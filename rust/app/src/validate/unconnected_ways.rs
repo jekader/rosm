@@ -5,6 +5,8 @@
 //! segment without a reasonably short connection. Obstacle-between checks and the Other-level
 //! near-middle-node checks are later slices.
 
+use std::collections::HashSet;
+
 use crate::osm::{DataSet, Node, Tags, Way};
 use crate::validate::{Prim, Severity, TestError, java_string_hash, osm_boolean};
 
@@ -223,11 +225,14 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
         .collect();
 
     let mut found: Vec<(i64, i64)> = Vec::new();
+    let mut reported: HashSet<i64> = HashSet::new();
     for node_id in &endnodes {
         let Some(node) = ds.node(*node_id) else {
             continue;
         };
         let (nx, ny) = project(&projection, node);
+        // The parent way of the end node does not depend on the segment under test.
+        let parent = wanted_parent_way(ds, *node_id, class);
         for candidate in &prepared {
             let way = candidate.way;
             if class.is_highway() && way.tags.get("highway") == Some("platform") {
@@ -256,7 +261,7 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
                 if distance >= mindist {
                     continue;
                 }
-                let Some(parent) = wanted_parent_way(ds, *node_id, class) else {
+                let Some(parent) = parent else {
                     continue;
                 };
                 if class.is_highway() {
@@ -279,7 +284,8 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
                 if connected(ds, &projection, way, index, *node_id, mindist) {
                     continue;
                 }
-                if !found.iter().any(|(id, _)| id == node_id) {
+                if !reported.contains(node_id) {
+                    reported.insert(*node_id);
                     found.push((*node_id, way.id));
                 }
             }
@@ -471,7 +477,12 @@ fn connected_rec(
     if ds.node(node).is_none() {
         return false;
     }
-    for way in &ds.ways {
+    // Only ways that actually contain this node can extend the path. Scanning every way in
+    // the data set here (and searching each one for the node) is quadratic on a city extract.
+    for way_id in ds.referrers().node_ways.get(&node).into_iter().flatten() {
+        let Some(way) = ds.way(*way_id) else {
+            continue;
+        };
         if !way.tags.contains_key("highway")
             && !way.tags.contains_key("railway")
             && !way.tags.contains_key("waterway")
@@ -519,4 +530,60 @@ fn connected_rec(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(ds: &mut DataSet, id: i64, lat: f64, lon: f64) {
+        ds.nodes.push(Node {
+            id,
+            lat,
+            lon,
+            tags: Tags::new(),
+        });
+    }
+
+    fn highway(ds: &mut DataSet, id: i64, nodes: &[i64]) {
+        let mut tags = Tags::new();
+        tags.put("highway", "residential");
+        ds.ways.push(Way {
+            id,
+            nodes: nodes.to_vec(),
+            tags,
+        });
+    }
+
+    #[test]
+    fn connected_follows_a_chain_of_ways() {
+        let mut ds = DataSet::default();
+        // About 11 m per hop at the equator, so the whole chain fits the 4 x 10 m budget.
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 0.0001);
+        node(&mut ds, 3, 0.0001, 0.0001);
+        node(&mut ds, 4, 0.0002, 0.0001);
+        highway(&mut ds, 10, &[1, 2]);
+        highway(&mut ds, 11, &[2, 3]);
+        highway(&mut ds, 12, &[3, 4]);
+        let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+        let way = ds.way(10).expect("way 10");
+        assert!(connected(&ds, &projection, way, 0, 4, MINDIST));
+    }
+
+    #[test]
+    fn connected_stops_at_the_detour_budget() {
+        let mut ds = DataSet::default();
+        // About 44 m per hop, over the 40 m budget after one step.
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 0.0004);
+        node(&mut ds, 3, 0.0004, 0.0004);
+        node(&mut ds, 4, 0.0008, 0.0004);
+        highway(&mut ds, 10, &[1, 2]);
+        highway(&mut ds, 11, &[2, 3]);
+        highway(&mut ds, 12, &[3, 4]);
+        let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+        let way = ds.way(10).expect("way 10");
+        assert!(!connected(&ds, &projection, way, 0, 4, MINDIST));
+    }
 }

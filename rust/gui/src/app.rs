@@ -6743,10 +6743,19 @@ fn dashed_polyline(
     if points.len() < 2 {
         return;
     }
+    let clip = painter.clip_rect();
     let mut drawing = true;
     let mut left = dash;
     for pair in points.windows(2) {
-        let (mut start, end) = (pair[0], pair[1]);
+        // Clip before stepping: a line that crosses the whole viewport at a
+        // high zoom has millions of dashes off screen, and an unbounded loop
+        // here would hang the frame.
+        let Some((clipped_start, clipped_end)) =
+            clip_segment(pair[0], pair[1], clip)
+        else {
+            continue;
+        };
+        let (mut start, end) = (clipped_start, clipped_end);
         let mut remaining = start.distance(end);
         while remaining > 1e-4 {
             let direction = (end - start).normalized();
@@ -6764,6 +6773,48 @@ fn dashed_polyline(
             }
         }
     }
+}
+
+/// Clips the segment `start`-`end` to `rect` (Liang-Barsky). `None` when the
+/// segment misses the rectangle entirely; a non-finite coordinate yields a
+/// degenerate segment the dash loop skips.
+fn clip_segment(
+    start: egui::Pos2,
+    end: egui::Pos2,
+    rect: egui::Rect,
+) -> Option<(egui::Pos2, egui::Pos2)> {
+    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+    let delta = end - start;
+    for (p, q) in [
+        (-delta.x, start.x - rect.min.x),
+        (delta.x, rect.max.x - start.x),
+        (-delta.y, start.y - rect.min.y),
+        (delta.y, rect.max.y - start.y),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                if r > t1 {
+                    return None;
+                }
+                if r > t0 {
+                    t0 = r;
+                }
+            } else {
+                if r < t0 {
+                    return None;
+                }
+                if r < t1 {
+                    t1 = r;
+                }
+            }
+        }
+    }
+    Some((start + delta * t0, start + delta * t1))
 }
 
 #[cfg(test)]
@@ -11117,5 +11168,56 @@ mod tests {
         ));
         app.undo();
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn a_dashed_line_is_clipped_before_dashing_so_a_huge_one_stays_cheap() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(rect);
+        let mut output = ctx.run_pass(input, |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            // One segment a million points long crosses the whole viewport; at
+            // a dash + gap of ten points the old loop made 100k line shapes.
+            dashed_polyline(
+                &painter,
+                &[
+                    egui::pos2(-500_000.0, 300.0),
+                    egui::pos2(500_000.0, 300.0),
+                ],
+                egui::Stroke::new(1.5, egui::Color32::RED),
+                6.0,
+                4.0,
+            );
+        });
+        output.textures_delta.clear();
+        let lines = output.shapes.len();
+        assert!(lines > 0, "the visible part is still dashed");
+        assert!(lines < 200, "{lines} dash shapes for an 800 px viewport");
+    }
+
+    #[test]
+    fn clipping_a_segment_keeps_the_visible_part_and_drops_the_invisible_one() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+        let clipped = clip_segment(
+            egui::pos2(-50.0, 50.0),
+            egui::pos2(50.0, 50.0),
+            rect,
+        )
+        .unwrap();
+        assert_eq!(clipped, (egui::pos2(0.0, 50.0), egui::pos2(50.0, 50.0)));
+        assert!(
+            clip_segment(
+                egui::pos2(-50.0, 50.0),
+                egui::pos2(-10.0, 50.0),
+                rect
+            )
+            .is_none(),
+            "a segment left of the rect is dropped"
+        );
+        // A segment fully inside is unchanged.
+        let inside = clip_segment(egui::pos2(10.0, 10.0), egui::pos2(20.0, 20.0), rect).unwrap();
+        assert_eq!(inside, (egui::pos2(10.0, 10.0), egui::pos2(20.0, 20.0)));
     }
 }

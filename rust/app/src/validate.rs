@@ -178,46 +178,72 @@ pub fn java_long_hash(value: i64) -> i32 {
 /// (a `TreeMap` keyed by class name: `MapCSSTagChecker` before `UnclosedWays`).
 pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
+    // Set `ROSM_VALIDATE_TRACE=1` to see which tester is running and how long each took.
+    // The start line matters: a tester that never prints its done line is the one that hung.
+    macro_rules! traced {
+        ($name:expr, $call:expr) => {{
+            let started = std::time::Instant::now();
+            trace(&format!("{} start", $name));
+            let found = $call;
+            trace(&format!(
+                "{} done in {:?} ({} errors)",
+                $name,
+                started.elapsed(),
+                found.len()
+            ));
+            errors.extend(found);
+        }};
+    }
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
-    errors.extend(addresses::run(ds));
-    errors.extend(barriers_entrances::run(ds));
-    errors.extend(coastlines::run(ds));
-    errors.extend(conditional_keys::run(ds));
-    errors.extend(connectivity_relations::run(ds));
-    errors.extend(crossing_ways::run_boundaries(ds));
-    errors.extend(crossing_ways::run_self_crossing(ds));
-    errors.extend(crossing_ways::run_ways(ds));
-    errors.extend(cycle_detector::run(ds));
-    errors.extend(direction_nodes::run(ds));
-    errors.extend(duplicate_node::run(ds));
-    errors.extend(duplicate_relation::run(ds));
-    errors.extend(duplicate_way::run(ds));
-    errors.extend(duplicated_way_nodes::run(ds));
-    errors.extend(highways::run(ds));
-    errors.extend(internet_tags::run(ds));
-    errors.extend(lanes::run(ds));
-    errors.extend(long_segment::run(ds));
-    errors.extend(mapcss_tag_checker::run(ds));
-    errors.extend(multipolygon_test::run(ds));
-    errors.extend(name_mismatch::run(ds));
-    errors.extend(opening_hour_test::run(ds));
-    errors.extend(overlapping_ways::run(ds));
-    errors.extend(power_lines::run(ds));
-    errors.extend(public_transport_route::run(ds));
-    errors.extend(relation_checker::run(ds));
-    errors.extend(right_angle_building::run(ds));
-    errors.extend(self_intersecting_way::run(ds));
-    errors.extend(sharp_angles::run(ds));
-    errors.extend(similar_named_ways::run(ds));
-    errors.extend(tag_checker::run(ds));
-    errors.extend(turnrestrictions::run(ds));
-    errors.extend(unclosed_ways::run(ds));
-    errors.extend(unconnected_ways::run(ds));
-    errors.extend(untagged_node::run(ds));
-    errors.extend(untagged_way::run(ds));
-    errors.extend(way_connected_to_area::run(ds));
-    errors.extend(coastlines::run_wrongly_ordered(ds));
+    traced!("addresses", addresses::run(ds));
+    traced!("barriers_entrances", barriers_entrances::run(ds));
+    traced!("coastlines", coastlines::run(ds));
+    traced!("conditional_keys", conditional_keys::run(ds));
+    traced!("connectivity_relations", connectivity_relations::run(ds));
+    traced!("crossing_ways boundaries", crossing_ways::run_boundaries(ds));
+    traced!(
+        "crossing_ways self-crossing",
+        crossing_ways::run_self_crossing(ds)
+    );
+    traced!("crossing_ways ways", crossing_ways::run_ways(ds));
+    traced!("cycle_detector", cycle_detector::run(ds));
+    traced!("direction_nodes", direction_nodes::run(ds));
+    traced!("duplicate_node", duplicate_node::run(ds));
+    traced!("duplicate_relation", duplicate_relation::run(ds));
+    traced!("duplicate_way", duplicate_way::run(ds));
+    traced!("duplicated_way_nodes", duplicated_way_nodes::run(ds));
+    traced!("highways", highways::run(ds));
+    traced!("internet_tags", internet_tags::run(ds));
+    traced!("lanes", lanes::run(ds));
+    traced!("long_segment", long_segment::run(ds));
+    traced!("mapcss_tag_checker", mapcss_tag_checker::run(ds));
+    traced!("multipolygon_test", multipolygon_test::run(ds));
+    traced!("name_mismatch", name_mismatch::run(ds));
+    traced!("opening_hour_test", opening_hour_test::run(ds));
+    traced!("overlapping_ways", overlapping_ways::run(ds));
+    traced!("power_lines", power_lines::run(ds));
+    traced!("public_transport_route", public_transport_route::run(ds));
+    traced!("relation_checker", relation_checker::run(ds));
+    traced!("right_angle_building", right_angle_building::run(ds));
+    traced!("self_intersecting_way", self_intersecting_way::run(ds));
+    traced!("sharp_angles", sharp_angles::run(ds));
+    traced!("similar_named_ways", similar_named_ways::run(ds));
+    traced!("tag_checker", tag_checker::run(ds));
+    traced!("turnrestrictions", turnrestrictions::run(ds));
+    traced!("unclosed_ways", unclosed_ways::run(ds));
+    traced!("unconnected_ways", unconnected_ways::run(ds));
+    traced!("untagged_node", untagged_node::run(ds));
+    traced!("untagged_way", untagged_way::run(ds));
+    traced!("way_connected_to_area", way_connected_to_area::run(ds));
+    traced!("coastlines wrongly ordered", coastlines::run_wrongly_ordered(ds));
     errors
+}
+
+/// Print a validator trace line when `ROSM_VALIDATE_TRACE` is set.
+pub(crate) fn trace(message: &str) {
+    if std::env::var_os("ROSM_VALIDATE_TRACE").is_some() {
+        eprintln!("[validate-trace] {message}");
+    }
 }
 
 /// The node ids referenced by at least one way.

@@ -33,10 +33,23 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
     for rules in all_rules() {
+        let started = std::time::Instant::now();
+        let traced = std::env::var_os("ROSM_VALIDATE_TRACE").is_some();
+        let mut rule_times = vec![std::time::Duration::ZERO; rules.len()];
+        crate::validate::trace(&format!(
+            "mapcss_tag_checker stylesheet start: {} rules, {} primitives",
+            rules.len(),
+            primitives.len()
+        ));
         for prim in &primitives {
             let mut classes = HashSet::new();
-            for rule in rules {
-                for found in rule.evaluate_all(ds, *prim, &mut classes) {
+            for (rule_index, rule) in rules.iter().enumerate() {
+                let rule_started = std::time::Instant::now();
+                let mut rule_found = rule.evaluate_all(ds, *prim, &mut classes);
+                if traced {
+                    rule_times[rule_index] += rule_started.elapsed();
+                }
+                for found in rule_found.drain(..) {
                     if found.severity == Severity::Other {
                         // `ValidationTask.finish` drops info-level errors when the
                         // `validator.other` preference is off (the CLI default).
@@ -44,6 +57,23 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                     }
                     add_if_not_similar(to_error(&found), &mut errors);
                 }
+            }
+        }
+        crate::validate::trace(&format!(
+            "mapcss_tag_checker stylesheet done in {:?} ({} errors)",
+            started.elapsed(),
+            errors.len()
+        ));
+        if traced {
+            let mut order: Vec<(usize, std::time::Duration)> =
+                rule_times.iter().copied().enumerate().collect();
+            order.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+            for (index, time) in order.into_iter().take(5) {
+                let selector = format!("{:?}", rules[index].selectors.first());
+                let selector: String = selector.chars().take(160).collect();
+                crate::validate::trace(&format!(
+                    "mapcss_tag_checker slow rule {index}: {time:?} {selector}"
+                ));
             }
         }
     }

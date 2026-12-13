@@ -56,10 +56,14 @@ fn check_parents(errors: &mut Vec<TestError>, ds: &DataSet, node: &Node, tag: &s
     let mut ways: Vec<&Way> = Vec::new();
     let mut count = 0;
     let mut count_highways = 0;
-    for way in &ds.ways {
-        if !way.nodes.contains(&node.id) {
-            continue;
-        }
+    for way in ds
+        .referrers()
+        .node_ways
+        .get(&node.id)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| ds.way(*id))
+    {
         if is_suitable_parent_way(way) {
             ways.push(way);
             if way.tags.contains_key("highway") {

@@ -101,9 +101,12 @@ impl<'a> PowerLines<'a> {
 
     fn referrer_ways(&self, node: i64) -> Vec<&Way> {
         self.ds
-            .ways
-            .iter()
-            .filter(|way| way.nodes.contains(&node))
+            .referrers()
+            .node_ways
+            .get(&node)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.ds.way(*id))
             .collect()
     }
 

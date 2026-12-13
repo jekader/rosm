@@ -29,6 +29,9 @@ const IGNORED_KEYS: &[&str] = &[
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     let mut pairs: Vec<((i64, i64), Vec<SegmentRef>)> = Vec::new();
+    // Searching `pairs` linearly for every segment is quadratic on a country
+    // extract; the map keeps the pair order while making the lookup O(1).
+    let mut pair_index: HashMap<(i64, i64), usize> = HashMap::new();
 
     for way in &ds.ways {
         let mut seen: HashMap<(i64, i64), usize> = HashMap::new();
@@ -68,9 +71,10 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                 first: pair[0],
                 second: pair[1],
             };
-            if let Some((_, list)) = pairs.iter_mut().find(|(k, _)| *k == key) {
-                list.push(segment);
+            if let Some(&pair) = pair_index.get(&key) {
+                pairs[pair].1.push(segment);
             } else {
+                pair_index.insert(key, pairs.len());
                 pairs.push((key, vec![segment]));
             }
             let _ = index;

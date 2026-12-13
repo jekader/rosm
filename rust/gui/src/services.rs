@@ -3513,6 +3513,7 @@ impl RosmApp {
         self.shell.data_browser_section_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
         self.map.show_ways = saved.show_ways;
+        self.map.show_downloaded_boundaries = saved.downloaded_boundaries;
         self.shell.performance = crate::adaptive::Settings {
             hud: saved.frame_hud,
             adaptive: saved.adaptive_detail,
@@ -3691,6 +3692,7 @@ impl RosmApp {
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;
+        saved.downloaded_boundaries = self.map.show_downloaded_boundaries;
         let performance = self.shell.performance.sanitized();
         saved.frame_hud = performance.hud;
         saved.adaptive_detail = performance.adaptive;

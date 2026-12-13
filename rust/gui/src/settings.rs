@@ -184,6 +184,9 @@ pub struct SavedSettings {
     pub data_browser_open: bool,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// Hatch the area outside a layer's downloaded extent (View → Downloaded
+    /// data boundaries); on by default like JOSM.
+    pub downloaded_boundaries: bool,
     /// The frame HUD overlay (Preferences → Rendering).
     pub frame_hud: bool,
     /// Adaptive detail `Auto` (`true`) or `Off` (`false`).
@@ -274,6 +277,7 @@ impl Default for SavedSettings {
             data_browser_open: false,
             show_nodes: true,
             show_ways: true,
+            downloaded_boundaries: true,
             frame_hud: false,
             adaptive_detail: true,
             adaptive_drop_ms: 33.0,
@@ -462,6 +466,9 @@ impl SavedSettings {
         ));
         out.push_str(&format!("show_nodes = {}\n", self.show_nodes));
         out.push_str(&format!("show_ways = {}\n", self.show_ways));
+        if !self.downloaded_boundaries {
+            out.push_str("downloaded_boundaries = false\n");
+        }
 
         let fields = [
             ("authorize_url", &self.authorize_url),
@@ -984,6 +991,11 @@ impl SavedSettings {
                     "show_ways" => {
                         if let Some(value) = toml_bool(value) {
                             settings.show_ways = value;
+                        }
+                    }
+                    "downloaded_boundaries" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.downloaded_boundaries = value;
                         }
                     }
                     _ => {}
@@ -1966,6 +1978,7 @@ mod tests {
             data_browser_open: true,
             show_nodes: false,
             show_ways: true,
+            downloaded_boundaries: false,
             frame_hud: true,
             adaptive_detail: false,
             adaptive_drop_ms: 40.0,
@@ -2037,6 +2050,7 @@ mod tests {
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
         assert!(text.contains("data_browser_open = true"), "{text}");
+        assert!(text.contains("downloaded_boundaries = false"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("[server]"), "{text}");
         assert!(text.contains("auth_method = \"basic\""), "{text}");

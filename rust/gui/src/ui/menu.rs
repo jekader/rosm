@@ -504,6 +504,17 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.menu_button(tr.t("Style"), |ui| view_style_menu(app, ui));
         ui.menu_button(tr.t("Navigate"), |ui| view_navigate_menu(app, ui));
         ui.separator();
+        let mut boundaries = app.map.show_downloaded_boundaries;
+        if ui
+            .checkbox(&mut boundaries, tr.t("Downloaded data boundaries"))
+            .on_hover_text(tr.t(
+                "Hatch the area outside the downloaded extent of each visible layer",
+            ))
+            .changed()
+        {
+            app.map.show_downloaded_boundaries = boundaries;
+            app.remember_ui_settings();
+        }
         let mut hud = app.shell.performance.hud;
         if ui
             .checkbox(&mut hud, tr.t("Frame HUD"))

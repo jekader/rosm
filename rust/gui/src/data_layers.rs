@@ -767,6 +767,9 @@ impl RosmApp {
     /// no known extent (a plain file without bounds) are not hatched, and the
     /// hatch is painted under the data.
     pub fn paint_downloaded_extents(&self, painter: &egui::Painter, rect: egui::Rect) {
+        if !self.map.show_downloaded_boundaries {
+            return;
+        }
         let hatch = egui::Stroke::new(
             1.0,
             egui::Color32::from_rgba_unmultiplied(190, 190, 190, 40),
@@ -1067,6 +1070,16 @@ mod tests {
                 .all(|shape| matches!(shape, egui::Shape::LineSegment { .. })),
             "expected hatch lines only, got {:?}",
             shapes.iter().map(std::mem::discriminant).collect::<Vec<_>>()
+        );
+        // View → Downloaded data boundaries off: the same extent draws nothing.
+        let hatched = shapes.len();
+        app.map.show_downloaded_boundaries = false;
+        assert!(paint(&mut app).is_empty(), "the toggle hides the hatch");
+        app.map.show_downloaded_boundaries = true;
+        assert_eq!(
+            paint(&mut app).len(),
+            hatched,
+            "the toggle shows exactly the same hatch again"
         );
     }
 

@@ -1793,6 +1793,9 @@ pub struct MapView {
     pub zoom: f64,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// Hatch the area outside a layer's downloaded extent (View → Downloaded
+    /// data boundaries).
+    pub show_downloaded_boundaries: bool,
     /// The projection used by the viewport and the projected geometry cache.
     pub projection: Projection,
     /// Map canvas background override (Display → colours).
@@ -1832,6 +1835,7 @@ impl Default for MapView {
             zoom: 200.0,
             show_nodes: true,
             show_ways: true,
+            show_downloaded_boundaries: true,
             projection: Projection::Mercator,
             background: MAP_BACKGROUND,
             selection_color: SELECTION_COLOR,

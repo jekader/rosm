@@ -1,0 +1,4 @@
+# The Preferences Presets tab: the built-in catalogue plus one custom file.
+preset-xml fixtures/presets-custom.xml
+preferences
+preferences-tab presets

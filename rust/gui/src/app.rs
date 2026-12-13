@@ -1855,10 +1855,18 @@ impl RosmApp {
             .selection
             .items()
             .iter()
+            .filter(|primitive| item.matches_kind(preset_kind_of(&self.editor.data, **primitive)))
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell.set_status(self.shell.t("Select the primitive(s) to tag with the preset"));
+            if self.shell.selection.items().is_empty() {
+                self.shell.set_status(self.shell.t("Select the primitive(s) to tag with the preset"));
+            } else {
+                self.shell.set_status(
+                    self.shell
+                        .t("The preset does not apply to the selected primitive type(s)"),
+                );
+            }
             return;
         }
         // A check's off value is a removal, not a tag to write.
@@ -6666,6 +6674,26 @@ fn is_closed_way(data: &DataSet, primitive: PrimitiveRef) -> bool {
 /// The `type` a new relation from `selection` starts with: a multipolygon
 /// when closed ways are selected, a route for nodes and open ways, and a
 /// collection for relations or node-only selections.
+/// The JOSM preset type of a primitive: a closed way is `closedway` and a
+/// multipolygon relation is `multipolygon`, distinct from a plain way or
+/// relation, exactly like `TaggingPresetType.forPrimitive`.
+fn preset_kind_of(data: &DataSet, primitive: PrimitiveRef) -> rosm_core::preset::PresetKind {
+    use rosm_core::preset::PresetKind;
+    match primitive {
+        PrimitiveRef::Node(_) => PresetKind::Node,
+        PrimitiveRef::Way(_) if is_closed_way(data, primitive) => PresetKind::ClosedWay,
+        PrimitiveRef::Way(_) => PresetKind::Way,
+        PrimitiveRef::Relation(id)
+            if data
+                .relation(id)
+                .is_some_and(|relation| relation.tags.get("type") == Some("multipolygon")) =>
+        {
+            PresetKind::Multipolygon
+        }
+        PrimitiveRef::Relation(_) => PresetKind::Relation,
+    }
+}
+
 fn suggested_relation_type(data: &DataSet, selection: &[PrimitiveRef]) -> &'static str {
     if selection
         .iter()
@@ -10446,7 +10474,9 @@ mod tests {
     #[test]
     fn a_preset_applies_to_the_whole_selection_in_one_undo_step() {
         let mut app = way_app();
-        app.shell.selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
         let item = app
             .presets
             .search("Residential")
@@ -10457,11 +10487,80 @@ mod tests {
         let before = app.editor.undo_len();
         app.apply_preset_item(&item, &std::collections::HashMap::new());
         assert_eq!(app.editor.undo_len(), before + 1);
-        assert_eq!(app.data().node(1).unwrap().tags.get("highway"), Some("residential"));
-        assert_eq!(app.data().node(2).unwrap().tags.get("highway"), Some("residential"));
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), Some("residential"));
+        assert_eq!(app.data().way(11).unwrap().tags.get("highway"), Some("residential"));
         app.undo();
-        assert_eq!(app.data().node(1).unwrap().tags.get("highway"), None);
-        assert_eq!(app.data().node(2).unwrap().tags.get("highway"), None);
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), None);
+        assert_eq!(app.data().way(11).unwrap().tags.get("highway"), None);
+    }
+
+    #[test]
+    fn a_preset_with_every_field_type_tags_a_multi_selection_and_skips_relations() {
+        let mut app = app();
+        app.presets = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><group name="All fields">
+                 <item name="Everything" type="node">
+                   <key key="amenity" value="bench" />
+                   <text key="name" />
+                   <combo key="surface" values="asphalt,gravel" />
+                   <multiselect key="cuisine" values="pizza;burger" />
+                   <check key="oneway" value_on="yes" value_off="no" />
+                 </item>
+               </group></presets>"#,
+        );
+        let item = app.presets.items[0].clone();
+        let mut relation_tags = rosm_core::model::Tags::new();
+        relation_tags.put("type", "site");
+        let relation = app
+            .editor
+            .add_relation(
+                &[rosm_core::model::Member {
+                    kind: "node".to_owned(),
+                    id: 1,
+                    role: String::new(),
+                }],
+                &relation_tags,
+            )
+            .unwrap();
+        let before = app.data().relation(relation).unwrap().clone();
+        app.shell.selection.set_many([
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Node(2),
+            PrimitiveRef::Relation(relation),
+        ]);
+        let mut values = std::collections::HashMap::new();
+        values.insert("name".to_owned(), "Main".to_owned());
+        values.insert("surface".to_owned(), "asphalt".to_owned());
+        values.insert("cuisine".to_owned(), "pizza;burger".to_owned());
+        values.insert("oneway".to_owned(), "yes".to_owned());
+        app.apply_preset_item(&item, &values);
+        for id in [1, 2] {
+            let tags = &app.data().node(id).unwrap().tags;
+            assert_eq!(tags.get("amenity"), Some("bench"));
+            assert_eq!(tags.get("name"), Some("Main"));
+            assert_eq!(tags.get("surface"), Some("asphalt"));
+            assert_eq!(tags.get("cuisine"), Some("pizza;burger"));
+            assert_eq!(tags.get("oneway"), Some("yes"));
+        }
+        let after = app.data().relation(relation).unwrap();
+        assert_eq!(after.tags, before.tags, "the relation keeps its tags");
+        assert_eq!(after.members, before.members, "the relation keeps its members");
+    }
+
+    #[test]
+    fn create_from_selection_still_tags_the_new_relation() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.tags.get("type"), Some("route"));
+        assert_eq!(relation.members.len(), 2);
+        assert!(app.shell.relation_editor.is_open());
     }
 
     #[test]

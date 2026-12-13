@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A custom preset file for the docs screenshots: it is loaded with
+     `preset-xml` and shows a group, a combo, a multiselect and a check. -->
+<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+  <group name="Local amenities">
+    <item name="Local cafe" type="node,closedway">
+      <key key="amenity" value="cafe" />
+      <text key="name" text="Name" />
+      <combo key="cuisine" text="Cuisine" values="pizza,burger" display_values="Pizza,Burger" default="pizza" />
+      <multiselect key="diet" text="Diet" values="vegetarian;vegan;gluten_free" default="vegetarian;vegan" />
+      <check key="outdoor_seating" text="Outdoor seating" value_on="yes" value_off="no" default="on" />
+    </item>
+  </group>
+</presets>

@@ -414,7 +414,7 @@ Fetch this note again, including new comments	Fetch this note again, including n
 File	File
 File name	File name
 File or folder:	File or folder:
-Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and the JOSM preset directories; F3 searches the same catalog.	Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and the JOSM preset directories; F3 searches the same catalog.
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.
 Fill the box from the visible map	Fill the box from the visible map
 Filter	Filter
 Filter action cancelled	Filter action cancelled
@@ -1577,3 +1577,10 @@ Remove these memberships	Remove these memberships
 The selection is not a member of relation {0}	The selection is not a member of relation {0}
 Removed {0} membership(s) from relation {1}; the objects stay	Removed {0} membership(s) from relation {1}; the objects stay
 Created empty relation {0}	Created empty relation {0}
+Loaded preset sources	Loaded preset sources
+Open folder	Open folder
+Open the preset directory in the file manager	Open the preset directory in the file manager
+Preset folder	Preset folder
+Reload presets	Reload presets
+Re-read the preset directory without restarting	Re-read the preset directory without restarting
+The preset does not apply to the selected primitive type(s)	The preset does not apply to the selected primitive type(s)

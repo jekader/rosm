@@ -1166,7 +1166,7 @@ impl PresetCatalog {
                             .push(format!("unknown preset chunk {reference:?}")),
                     }
                 }
-                "space" | "separator" => item.fields.push(PresetField {
+                "space" | "separator" | "item_separator" => item.fields.push(PresetField {
                     key: String::new(),
                     label: String::new(),
                     kind: FieldKind::Space,
@@ -1318,32 +1318,57 @@ fn split_regions(text: Option<&str>) -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// JOSM `ComboMultiSelect.splitEscaped`: splits on `delimiter`, a backslash
+/// escapes the next character, and a trailing empty entry is dropped.
+fn split_escaped(delimiter: char, text: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut item = String::new();
+    let mut escaped = false;
+    for ch in text.chars() {
+        if escaped {
+            item.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == delimiter {
+            result.push(std::mem::take(&mut item));
+        } else {
+            item.push(ch);
+        }
+    }
+    if !item.is_empty() {
+        result.push(item);
+    }
+    result
+}
+
 fn parse_field(node: &XmlNode) -> Option<PresetField> {
     let key = node.attr("key")?.to_owned();
     let label = node
         .attr("text")
         .map(str::to_owned)
         .unwrap_or_else(|| key.clone());
+    // JOSM splits the value lists with the field delimiter: ',' for a combo,
+    // ';' for a multiselect, overridable with the delimiter attribute.
+    let delimiter = node.attr("delimiter").unwrap_or(if node.name == "multiselect" {
+        ";"
+    } else {
+        ","
+    });
+    let delimiter_char = delimiter.chars().next().unwrap_or(',');
     let values: Vec<String> = node
         .attr("values")
-        .map(|values| {
-            values
-                .split(',')
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
+        .map(|values| split_escaped(delimiter_char, values))
         .unwrap_or_else(|| {
             node.children_named("list_entry")
                 .filter_map(|entry| entry.attr("value").map(str::to_owned))
                 .collect()
         });
-    // `display_values` is a comma list parallel to `values`; list entries
+    // `display_values` is a delimiter list parallel to `values`; list entries
     // carry their own `display_value` instead.
     let display_values: Vec<String> = node
         .attr("display_values")
-        .map(|text| text.split(',').map(|value| value.trim().to_owned()).collect())
+        .map(|text| split_escaped(delimiter_char, text))
         .unwrap_or_else(|| {
             node.children_named("list_entry")
                 .map(|entry| {
@@ -1370,7 +1395,7 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
             FieldKind::MultiSelect {
                 values,
                 display_values,
-                delimiter: node.attr("delimiter").unwrap_or(";").to_owned(),
+                delimiter: delimiter.to_owned(),
                 default,
             },
             MatchMode::None,
@@ -1853,6 +1878,26 @@ mod tests {
     }
 
     #[test]
+    fn value_lists_are_split_with_the_field_delimiter() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="opening_hours" values="24/7|Mo-Fr 08:00-12:00"
+                        display_values="always|weekdays" delimiter="|" />
+                 <multiselect key="cuisine" values="pizza;burger" />
+                 <combo key="escaped" values="A\, B,one" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        // A combo with delimiter="|" keeps the commas inside its entries.
+        assert_eq!(item.fields[0].values(), vec!["24/7", "Mo-Fr 08:00-12:00"]);
+        assert_eq!(item.fields[0].display_value("24/7"), "always");
+        // A multiselect defaults to ';'.
+        assert_eq!(item.fields[1].values(), vec!["pizza", "burger"]);
+        // A backslash escapes the delimiter.
+        assert_eq!(item.fields[2].values(), vec!["A, B", "one"]);
+    }
+
+    #[test]
     fn the_builtin_catalog_parses_and_mirrors_the_static_catalog() {
         let catalog = PresetCatalog::parse(BUILTIN_PRESETS_XML);
         assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
@@ -2103,7 +2148,7 @@ mod tests {
     fn combo_display_values_are_parallel_to_values() {
         let catalog = PresetCatalog::parse(
             r#"<presets><item name="X" type="node">
-                 <combo key="a" values="x,y" display_values="X ray, Yankee" />
+                 <combo key="a" values="x,y" display_values="X ray,Yankee" />
                  <multiselect key="b"><list_entry value="p" display_value="Papa" /></multiselect>
                </item></presets>"#,
         );

@@ -67,11 +67,10 @@ Element names used by the catalogue and understood by the reader: `presets`,
 JOSM's preset schema has no number, URL or colour widget: those are ordinary
 `<text>` fields (a URL is text, a colour is text). The complete JOSM widget set
 is text, combo, multiselect, check, checkgroup, optional, space, separator,
-label, link, preset_link and roles. Everything present in the catalogue is
-implemented. `<item_separator>` (JOSM's in-form separator) is the one element
-the reader does not know; the catalogue uses it 0 times, so no preset is
-affected. Top-level `<separator>` menu entries (97) are recorded as skipped:
-they are menu structure, not presets.
+item_separator, label, link, preset_link and roles. Everything present in the
+catalogue is implemented, and `<item_separator>` is mapped like `<space>`.
+Top-level `<separator>` menu entries (97) are recorded as skipped: they are
+menu structure, not presets.
 
 ### Preset sources upstream ships
 
@@ -86,8 +85,6 @@ vendored here. Custom files are covered by the `ROSM_PRESETS_DIR` directory
 
 | Area | JOSM | ROSM today |
 | --- | --- | --- |
-| `<combo delimiter="...">` | splits `values`/`display_values` on the given delimiter (14 combos use `\|`) | always splits on `,`, so those 14 value lists are wrong |
-| `<multiselect values="...">` | splits on `;` (the multiselect delimiter; 24 fields) | always splits on `,`, so each list becomes one value |
 | `match_expression` | evaluated when matching a preset | stored on the item, not evaluated by the core matcher (3 items: Power Plant, Power Generator, Route Network) |
 | `regions` / `exclude_regions` | filters presets and fields by region | parsed and kept, not applied (no region filter in the GUI) |
 | `<optional>` | fields are optional (disabled unless already tagged) | fields are shown normally (275 wrappers) |
@@ -101,6 +98,12 @@ vendored here. Custom files are covered by the `ROSM_PRESETS_DIR` directory
 None of these changes the fixed tags a preset writes; they change matching,
 filtering or the form. `PRESETS.md` is updated when one of them is
 implemented.
+
+Fixed in this round: the `<combo>`/`<multiselect>` value lists now follow JOSM's
+delimiter rules (`|` for the 14 combos that declare it, `;` for the 24
+multiselects, backslash escapes), and applying a preset to a mixed selection
+only tags primitives of an accepted type (JOSM's `typeMatches`), so a relation
+in the selection is left alone.
 
 ## Custom preset files
 

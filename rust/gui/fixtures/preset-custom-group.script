@@ -1,0 +1,3 @@
+# The preset menu with a custom group from a custom preset file.
+preset-xml fixtures/presets-custom.xml
+preset Local

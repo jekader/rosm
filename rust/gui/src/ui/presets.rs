@@ -239,68 +239,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let value = form.values.entry(field.key.clone()).or_default();
                 ui.horizontal(|ui| {
                     ui.label(&field.label);
-                    match &field.kind {
-                        FieldKind::Combo {
-                            values, editable, ..
-                        } => {
-                            egui::ComboBox::from_id_salt(("preset-combo", &field.key))
-                                .selected_text(if value.is_empty() {
-                                    "-".to_owned()
-                                } else {
-                                    field.display_value(value)
-                                })
-                                .show_ui(ui, |ui| {
-                                    for choice in values {
-                                        ui.selectable_value(
-                                            value,
-                                            choice.clone(),
-                                            field.display_value(choice),
-                                        );
-                                    }
-                                });
-                            if *editable {
-                                ui.add(
-                                    TextEdit::singleline(value)
-                                        .desired_width(120.0)
-                                        .hint_text(tr.t("value")),
-                                );
-                            }
-                        }
-                        FieldKind::Check {
-                            value_on,
-                            value_off,
-                            ..
-                        } => {
-                            let mut checked = *value == *value_on;
-                            if ui.checkbox(&mut checked, tr.t("")).changed() {
-                                *value = if checked {
-                                    value_on.clone()
-                                } else {
-                                    value_off.clone()
-                                };
-                            }
-                            if !value.is_empty()
-                                && ui
-                                    .small_button(tr.t("×"))
-                                    .on_hover_text(tr.t("Leave the tag untouched"))
-                                    .clicked()
-                            {
-                                value.clear();
-                            }
-                        }
-                        FieldKind::Text { .. } => {
-                            ui.add(TextEdit::singleline(value).desired_width(180.0));
-                        }
-                        FieldKind::MultiSelect {
-                            values,
-                            display_values,
-                            delimiter,
-                            ..
-                        } => {
-                            multiselect_editor(ui, value, values, display_values, delimiter);
-                        }
-                        FieldKind::Space | FieldKind::Label { .. } => {}
-                    }
+                    field_editor(ui, field, value, tr);
                 });
             }
             if !form.item.preset_links.is_empty() {
@@ -336,6 +275,86 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         if let Some(item) = app.presets.search(&name).into_iter().next().cloned() {
             app.preset_form = Some(PresetForm::new(app, item));
         }
+    }
+}
+
+/// The widget the dialog uses for a field; every [`FieldKind`] maps to one.
+pub fn field_widget(field: &PresetField) -> &'static str {
+    match field.kind {
+        FieldKind::Combo { .. } => "combo",
+        FieldKind::Check { .. } => "check",
+        FieldKind::Text { .. } => "text",
+        FieldKind::MultiSelect { .. } => "multiselect",
+        FieldKind::Space => "space/separator",
+        FieldKind::Label { .. } => "label",
+    }
+}
+
+/// The editable widget of one preset field, shared by the dialog and the
+/// field-coverage test.
+fn field_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    tr: crate::i18n::Language,
+) {
+    match &field.kind {
+        FieldKind::Combo {
+            values, editable, ..
+        } => {
+            egui::ComboBox::from_id_salt(("preset-combo", &field.key))
+                .selected_text(if value.is_empty() {
+                    "-".to_owned()
+                } else {
+                    field.display_value(value)
+                })
+                .show_ui(ui, |ui| {
+                    for choice in values {
+                        ui.selectable_value(value, choice.clone(), field.display_value(choice));
+                    }
+                });
+            if *editable {
+                ui.add(
+                    TextEdit::singleline(value)
+                        .desired_width(120.0)
+                        .hint_text(tr.t("value")),
+                );
+            }
+        }
+        FieldKind::Check {
+            value_on,
+            value_off,
+            ..
+        } => {
+            let mut checked = *value == *value_on;
+            if ui.checkbox(&mut checked, tr.t("")).changed() {
+                *value = if checked {
+                    value_on.clone()
+                } else {
+                    value_off.clone()
+                };
+            }
+            if !value.is_empty()
+                && ui
+                    .small_button(tr.t("×"))
+                    .on_hover_text(tr.t("Leave the tag untouched"))
+                    .clicked()
+            {
+                value.clear();
+            }
+        }
+        FieldKind::Text { .. } => {
+            ui.add(TextEdit::singleline(value).desired_width(180.0));
+        }
+        FieldKind::MultiSelect {
+            values,
+            display_values,
+            delimiter,
+            ..
+        } => {
+            multiselect_editor(ui, value, values, display_values, delimiter);
+        }
+        FieldKind::Space | FieldKind::Label { .. } => {}
     }
 }
 
@@ -457,5 +476,44 @@ mod tests {
             tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn every_field_type_in_the_catalogue_renders_in_the_preset_dialog() {
+        let catalog = rosm_core::preset::PresetCatalog::embedded();
+        let mut representatives: std::collections::BTreeMap<&str, &PresetField> =
+            Default::default();
+        for item in &catalog.items {
+            for field in &item.fields {
+                representatives.entry(field_widget(field)).or_insert(field);
+            }
+        }
+        let seen: Vec<&str> = representatives.keys().copied().collect();
+        assert_eq!(
+            seen,
+            vec![
+                "check",
+                "combo",
+                "label",
+                "multiselect",
+                "space/separator",
+                "text"
+            ],
+            "every widget the catalogue uses is covered"
+        );
+        // Render one representative field of every type in a headless egui
+        // context: a field kind the dialog cannot draw would panic here.
+        let ctx = egui::Context::default();
+        for (widget, field) in representatives {
+            let mut value = field.values().first().cloned().unwrap_or_default();
+            let _ = widget;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    field_editor(ui, field, &mut value, crate::i18n::Language::english());
+                });
+            });
+            // Headless runs have no painter that consumes the font atlas.
+            output.textures_delta.clear();
+        }
     }
 }

@@ -1,0 +1,3 @@
+# The preset form of a custom item: combo, multiselect and check prefilled.
+preset-xml fixtures/presets-custom.xml
+preset-form Local cafe

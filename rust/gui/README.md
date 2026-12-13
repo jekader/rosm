@@ -1023,6 +1023,9 @@ cargo run -- --screenshot docs/photo-thumbnails.png --script fixtures/photos.scr
 cargo run -- --screenshot docs/photo-viewer.png --script fixtures/photo-viewer.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets-sources.png --script fixtures/presets-sources.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets-custom-group.png --script fixtures/preset-custom-group.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets-custom-form.png --script fixtures/preset-custom-form.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-source-dialog.png --script fixtures/imagery-source.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/shortcut-preferences.png --script fixtures/shortcuts.script fixtures/crossingWays.osm

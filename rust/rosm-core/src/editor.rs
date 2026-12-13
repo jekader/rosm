@@ -331,7 +331,7 @@ fn insert_position(data: &DataSet, way: i64, index: usize) -> Result<usize, Edit
 }
 
 /// A primitive reference used by tag edits and deletes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Primitive {
     Node(i64),
     Way(i64),
@@ -426,6 +426,18 @@ pub struct Editor {
     undo: Vec<UndoEntry>,
     redo: Vec<UndoEntry>,
     revision: u64,
+    /// Parent-relation index, rebuilt lazily on the first lookup after a
+    /// revision change. `RefCell` keeps the lookups on `&self`, like JOSM's
+    /// referrer lists living inside the data set.
+    relation_index: std::cell::RefCell<RelationIndexCache>,
+}
+
+/// One cached [`RelationIndex`] with the editor revision it describes.
+#[derive(Clone, Debug, Default)]
+struct RelationIndexCache {
+    revision: u64,
+    valid: bool,
+    index: crate::relation_index::RelationIndex,
 }
 
 impl Editor {
@@ -436,6 +448,7 @@ impl Editor {
             undo: Vec::new(),
             redo: Vec::new(),
             revision: 0,
+            relation_index: std::cell::RefCell::new(RelationIndexCache::default()),
         }
     }
 
@@ -443,6 +456,43 @@ impl Editor {
     /// derived geometry against it instead of re-reading the whole data set.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// The relations containing `primitive`, with the role it has there,
+    /// ordered by relation id and role.
+    ///
+    /// The index is built on the first lookup after a revision change and
+    /// then served from hash maps, so asking for the parents of every row of a
+    /// table does not scan the relation set again.
+    pub fn parents_of(
+        &self,
+        primitive: Primitive,
+    ) -> Vec<crate::relation_index::ParentRelation> {
+        self.ensure_relation_index();
+        let cache = self.relation_index.borrow();
+        cache.index.parents_of(primitive).to_vec()
+    }
+
+    /// The members of `relation`, with roles, ordered by id, role and kind.
+    pub fn members_of(
+        &self,
+        relation: i64,
+    ) -> Vec<crate::relation_index::RelationMember> {
+        self.ensure_relation_index();
+        let cache = self.relation_index.borrow();
+        cache.index.members_of(relation).to_vec()
+    }
+
+    /// Rebuilds the parent-relation index when the data changed since it was
+    /// built (edits, undo and redo all bump the revision).
+    fn ensure_relation_index(&self) {
+        let mut cache = self.relation_index.borrow_mut();
+        if cache.valid && cache.revision == self.revision {
+            return;
+        }
+        cache.index = crate::relation_index::RelationIndex::build(&self.data);
+        cache.revision = self.revision;
+        cache.valid = true;
     }
 
     pub fn from_data(data: DataSet) -> Self {
@@ -550,6 +600,7 @@ impl Editor {
             after: self.data.snapshot(),
         });
         self.redo.clear();
+        self.revision += 1;
     }
 
     /// Runs a mutation as one undoable command. A mutation that fails is rolled
@@ -6682,6 +6733,95 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn the_relation_index_follows_membership_edits_and_relation_lifecycle() {
+        use crate::relation_index::ParentRelation;
+
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let parent = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".into(),
+                    id: way,
+                    role: "outer".into(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let child = editor
+            .add_relation(
+                &[Member {
+                    kind: "relation".into(),
+                    id: parent,
+                    role: "sub".into(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        assert_eq!(
+            editor.parents_of(Primitive::Way(way)),
+            [ParentRelation {
+                relation: parent,
+                role: "outer".into()
+            }]
+        );
+        assert_eq!(
+            editor.parents_of(Primitive::Relation(parent)),
+            [ParentRelation {
+                relation: child,
+                role: "sub".into()
+            }]
+        );
+
+        // Adding a member updates the index.
+        editor
+            .add_relation_members(
+                parent,
+                &[Member {
+                    kind: "node".into(),
+                    id: node,
+                    role: "label".into(),
+                }],
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            editor.parents_of(Primitive::Node(node)),
+            [ParentRelation {
+                relation: parent,
+                role: "label".into()
+            }]
+        );
+
+        // A role change shows the new role.
+        editor.set_relation_member_role(parent, 1, "stop").unwrap();
+        assert_eq!(editor.parents_of(Primitive::Node(node))[0].role, "stop");
+
+        // Undo restores both the membership and the index.
+        assert!(editor.undo());
+        assert_eq!(editor.parents_of(Primitive::Node(node))[0].role, "label");
+        assert!(editor.undo());
+        assert!(editor.parents_of(Primitive::Node(node)).is_empty());
+
+        // Removing a membership drops it from both directions.
+        editor.remove_relation_members(parent, &[0]).unwrap();
+        assert!(editor.parents_of(Primitive::Way(way)).is_empty());
+        assert!(editor.members_of(parent).is_empty());
+
+        // Deleting a relation drops it as a parent and its members.
+        editor
+            .delete_detaching(&[Primitive::Relation(child)], false)
+            .unwrap();
+        assert!(editor.parents_of(Primitive::Relation(parent)).is_empty());
+
+        // An unrelated bulk update still bumps the revision the cache keys on.
+        let revision = editor.revision();
+        editor.apply_undoable("Bulk", |_| {});
+        assert_eq!(editor.revision(), revision + 1);
     }
 
     #[test]

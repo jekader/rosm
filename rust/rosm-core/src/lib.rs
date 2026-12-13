@@ -22,6 +22,7 @@ pub mod plugin;
 pub mod pmap;
 pub mod preset;
 pub mod preset_xml;
+pub mod relation_index;
 pub mod search;
 pub mod simplify;
 pub mod validation;

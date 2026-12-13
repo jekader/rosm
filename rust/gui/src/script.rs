@@ -1447,6 +1447,18 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.preferences.tab = tab;
             app.shell.preferences.open = true;
         }
+        "preferences-scroll" => {
+            // Scroll the tab body by this many points on the next frame, so a
+            // screenshot can show an entry that is below the fold.
+            let offset: f32 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "preferences-scroll needs a number of points".to_owned())?;
+            if !offset.is_finite() || offset < 0.0 {
+                return Err("preferences-scroll needs a non-negative number".to_owned());
+            }
+            app.shell.preferences.scroll = Some(offset);
+        }
         "session-dialog" => {
             app.session.dialog = true;
             app.session.error = None;
@@ -2223,6 +2235,11 @@ mod tests {
         assert_eq!(app.shell.language.t("Preferences"), "Einstellungen");
         assert!(app.shell.preferences.open);
         assert!(run_script(&mut app, "language\n").is_err());
+        // A screenshot can scroll the tab body to an entry below the fold.
+        run_script(&mut app, "preferences-scroll 120\n").unwrap();
+        assert_eq!(app.shell.preferences.scroll, Some(120.0));
+        assert!(run_script(&mut app, "preferences-scroll -1\n").is_err());
+        assert!(run_script(&mut app, "preferences-scroll sideways\n").is_err());
     }
 
     #[test]

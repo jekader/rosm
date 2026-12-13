@@ -162,6 +162,9 @@ pub struct PreferencesState {
     pub tab: PreferencesTab,
     /// The tab search field.
     pub search: String,
+    /// One-shot vertical scroll offset for the tab body, in points, set by the
+    /// `preferences-scroll` script command and consumed by the next frame.
+    pub scroll: Option<f32>,
     /// The Shortcuts tab's own filter.
     pub shortcut_filter: String,
     /// The command currently recording a new key combination.
@@ -198,6 +201,7 @@ impl Default for PreferencesState {
             open: false,
             tab: PreferencesTab::Display,
             search: String::new(),
+            scroll: None,
             shortcut_filter: String::new(),
             rebinding: None,
             preset_filter: String::new(),
@@ -282,26 +286,30 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 // On a tall window the body may use the room; the 370 floor
                 // keeps the usual 800x600 window exactly as before.
                 let body_height = (ui.available_height() - 120.0).max(370.0);
-                egui::ScrollArea::vertical()
+                let scroll = app.shell.preferences.scroll.take();
+                let mut body = egui::ScrollArea::vertical()
                     .id_salt("preferences_body")
                     .max_height(body_height)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| match app.shell.preferences.tab {
-                        PreferencesTab::Display => display_tab(app, ui),
-                        PreferencesTab::MapStyle => map_style_tab(app, ui),
-                        PreferencesTab::Rendering => rendering_tab(app, ui),
-                        PreferencesTab::Audio => audio_tab(app, ui),
-                        PreferencesTab::Presets => presets_tab(app, ui),
-                        PreferencesTab::Imagery => imagery_tab(app, ui),
-                        PreferencesTab::Projection => projection_tab(app, ui),
-                        PreferencesTab::Server => services::server_body(app, ui),
-                        PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
-                        PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
-                        PreferencesTab::Validator => validator_tab(app, ui),
-                        PreferencesTab::Plugins => plugins_tab(app, ui),
-                        PreferencesTab::Backup => backup_tab(app, ui),
-                        PreferencesTab::Advanced => advanced_tab(app, ui),
-                    });
+                    .auto_shrink([false, true]);
+                if let Some(offset) = scroll {
+                    body = body.vertical_scroll_offset(offset);
+                }
+                body.show(ui, |ui| match app.shell.preferences.tab {
+                    PreferencesTab::Display => display_tab(app, ui),
+                    PreferencesTab::MapStyle => map_style_tab(app, ui),
+                    PreferencesTab::Rendering => rendering_tab(app, ui),
+                    PreferencesTab::Audio => audio_tab(app, ui),
+                    PreferencesTab::Presets => presets_tab(app, ui),
+                    PreferencesTab::Imagery => imagery_tab(app, ui),
+                    PreferencesTab::Projection => projection_tab(app, ui),
+                    PreferencesTab::Server => services::server_body(app, ui),
+                    PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
+                    PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
+                    PreferencesTab::Validator => validator_tab(app, ui),
+                    PreferencesTab::Plugins => plugins_tab(app, ui),
+                    PreferencesTab::Backup => backup_tab(app, ui),
+                    PreferencesTab::Advanced => advanced_tab(app, ui),
+                });
             }
         }
 

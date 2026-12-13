@@ -3,12 +3,16 @@
 # docs/plugin-examples-preferences.png.
 #
 # ROSM_PLUGINS_DIR is only a scan directory, not a trusted location (ADR-031),
-# so both example modules start as "blocked: untrusted". This script writes a
-# throwaway config whose [plugin_trust] table holds the current SHA-256 of
+# so both example modules start as "blocked: untrusted". This script clears the
+# scan directory of *.wasm first, copies the two examples in, writes a throwaway
+# config whose [plugin_trust] table holds the current SHA-256 of
 # hello_overlay.wasm, then runs fixtures/plugin-examples-preferences.script.
 # A rebuilt module has a new hash and is untrusted again until it is trusted.
 # mark_benches.wasm is deliberately not trusted, so the screenshot shows the
-# "Trust this build" state too.
+# "Trust this build" state too. The app re-installs its bundled Buildings tools
+# into the scan directory at startup, so the list also has that (and the two
+# built-in Rust plugins); the fixture script scrolls the tab body to the
+# examples.
 #
 # Override the scratch location with ROSM_FIXTURE_ROOT.
 set -euo pipefail
@@ -18,6 +22,9 @@ ROOT=${ROSM_FIXTURE_ROOT:-/home/jekader/code/tmp/rosm-plugin-config}
 PLUGINS="$ROOT/rosm/plugins"
 CONFIG="$ROOT/rosm/config.toml"
 mkdir -p "$PLUGINS"
+# Start from an empty scan directory: stale modules from earlier runs would
+# otherwise be listed (and push the trusted row out of view).
+find "$PLUGINS" -maxdepth 1 -type f -name '*.wasm' -delete
 cp plugins/examples/hello_overlay/hello_overlay.wasm "$PLUGINS/"
 cp plugins/examples/mark_benches/mark_benches.wasm "$PLUGINS/"
 

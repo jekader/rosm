@@ -19,3 +19,7 @@
 plugin-enable hello-overlay
 preferences
 preferences-tab plugins
+# The list is a ScrollArea and the bundled Buildings tools row comes first, so
+# scroll down to bring the two example rows (and the trusted Hello overlay)
+# into the frame.
+preferences-scroll 200

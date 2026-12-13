@@ -680,6 +680,7 @@ The scripted test/screenshot path (`--script FILE`) has plugin commands:
 | `plugin-mode <id>:<mode>` | Activate one map mode. |
 | `plugin-event <kind> [lat lon] [alt] [ctrl] [shift]` | Queue `press`, `drag`, `release`, `move`, `doubleclick` or `escape`; the point is optional. |
 | `plugin-event key <key> [alt] [ctrl] [shift]` | Queue a key event. |
+| `preferences-scroll <points>` | Scroll the Preferences tab body by this many points, so a screenshot can show an entry below the fold. |
 
 Queued events run on the first painted frame, so a script's `expect-counts`
 still sees the document before the event. Assert the resulting edit in a unit

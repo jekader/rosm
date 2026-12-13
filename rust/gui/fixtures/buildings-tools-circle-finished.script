@@ -1,0 +1,9 @@
+# A finished circle building for docs/plugin-buildings-tools-circle-finished.png:
+# two clicks, auto-selected, with building=yes in the Tags dock.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-mode buildings-tools:buildings
+plugin-event key z alt
+plugin-event press 52.5000 13.3975
+plugin-event press 52.5004 13.3982

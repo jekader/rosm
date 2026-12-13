@@ -1,0 +1,10 @@
+# Big-buildings diagonal in progress for
+# docs/plugin-buildings-tools-big-diagonal.png: Shift on the second corner
+# stretches the rotated outline from the first corner.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-setting buildings-tools big_buildings true
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5000 13.3975
+plugin-event move 52.5004 13.3982 shift

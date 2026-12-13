@@ -804,6 +804,13 @@ A short press-drag-release still sets the first corner and the wall end at
 once, as an alternative. With a way selected the wall follows its direction
 (angle snapping); a length step snaps the wall length; a fixed width sets the
 depth and the pointer only chooses the side (a negative width flips it).
+**Alt+Z** switches to circle mode (the first click is the centre, the second
+the edge, and the preview is a real circle) and **Alt+R** back to rectangles;
+with a fixed width a circle is one click, the width being its diameter.
+**Big buildings mode** makes Shift on the second click treat the wall as the
+diagonal: the rotated rectangle is created at once, with no depth click.
+The crosshair turns parallel to the wall while a preview is active, through
+the answer's `cursor_angle`.
 **Esc** at any stage clears the preview and cancels without an edit, and
 switching tools, disabling the plugin, changing the layer or panning abandons
 the gesture.
@@ -816,6 +823,9 @@ auto-select selects the finished building when enabled.
 ![Mid-wall stretch with the wall length hint](docs/plugin-buildings-tools-wall.png)
 ![Mid-depth stretch showing the rectangle preview](docs/plugin-buildings-tools-depth.png)
 ![A drawn building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-finished.png)
+![Circle preview mid-drag, with the diameter hint](docs/plugin-buildings-tools-circle-preview.png)
+![A finished circle building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-circle-finished.png)
+![Big-buildings diagonal in progress: the rotated outline from the first corner](docs/plugin-buildings-tools-big-diagonal.png)
 
 The guest's source is `plugins/buildings_tools/` (its own workspace); its
 README has the command that rebuilds the committed
@@ -958,6 +968,10 @@ ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-
 cargo run -- --screenshot docs/plugin-buildings-tools-wall.png --size 800x600 --script fixtures/buildings-tools-wall.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-buildings-tools-depth.png --size 800x600 --script fixtures/buildings-tools-depth.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-buildings-tools-finished.png --size 800x600 --script fixtures/buildings-tools-finished.script fixtures/plugins.osm
+# ... plus circle mode and big-buildings mode.
+cargo run -- --screenshot docs/plugin-buildings-tools-circle-preview.png --size 800x600 --script fixtures/buildings-tools-circle-preview.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-circle-finished.png --size 800x600 --script fixtures/buildings-tools-circle-finished.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-big-diagonal.png --size 800x600 --script fixtures/buildings-tools-big-diagonal.script fixtures/plugins.osm
 # selection-info.wat is trusted through a throwaway ROSM_SETTINGS_FILE, then
 # the script enables it and selects node 1.
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins ROSM_SETTINGS_FILE=/path/to/trust.toml \

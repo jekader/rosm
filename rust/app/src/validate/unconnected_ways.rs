@@ -191,13 +191,45 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
             .is_some_and(|node| !class.ignore_end_node(ds, node))
     });
 
+    // Project and bound every candidate way once: the node loop below used to redo both
+    // for every (end node, way, segment), which is hours on a country extract.
+    struct Candidate<'a> {
+        way: &'a Way,
+        bounds: (f64, f64, f64, f64),
+        points: Vec<Option<(f64, f64)>>,
+    }
+    let prepared: Vec<Candidate> = wanted
+        .iter()
+        .map(|way| {
+            let points: Vec<Option<(f64, f64)>> = way
+                .nodes
+                .iter()
+                .map(|id| ds.node(*id).map(|node| project(&projection, node)))
+                .collect();
+            let mut bounds = (
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            );
+            for (x, y) in points.iter().flatten() {
+                bounds.0 = bounds.0.min(*x);
+                bounds.1 = bounds.1.min(*y);
+                bounds.2 = bounds.2.max(*x);
+                bounds.3 = bounds.3.max(*y);
+            }
+            Candidate { way, bounds, points }
+        })
+        .collect();
+
     let mut found: Vec<(i64, i64)> = Vec::new();
     for node_id in &endnodes {
         let Some(node) = ds.node(*node_id) else {
             continue;
         };
         let (nx, ny) = project(&projection, node);
-        for way in &wanted {
+        for candidate in &prepared {
+            let way = candidate.way;
             if class.is_highway() && way.tags.get("highway") == Some("platform") {
                 continue;
             }
@@ -207,16 +239,20 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
             if !class.is_highway() && has_area_tags(&way.tags) {
                 continue;
             }
-            for index in 0..way.nodes.len().saturating_sub(1) {
-                let (Some(a), Some(b)) = (ds.node(way.nodes[index]), ds.node(way.nodes[index + 1]))
+            // The point can only be near a segment inside this box.
+            if nx < candidate.bounds.0 - mindist
+                || nx > candidate.bounds.2 + mindist
+                || ny < candidate.bounds.1 - mindist
+                || ny > candidate.bounds.3 + mindist
+            {
+                continue;
+            }
+            for index in 0..candidate.points.len().saturating_sub(1) {
+                let (Some(a), Some(b)) = (candidate.points[index], candidate.points[index + 1])
                 else {
                     continue;
                 };
-                let distance = point_segment_distance(
-                    (nx, ny),
-                    project(&projection, a),
-                    project(&projection, b),
-                );
+                let distance = point_segment_distance((nx, ny), a, b);
                 if distance >= mindist {
                     continue;
                 }
@@ -292,9 +328,12 @@ fn highway_ignore(ds: &DataSet, node: &Node) -> bool {
     {
         return true;
     }
-    ds.ways
-        .iter()
-        .filter(|way| way.nodes.contains(&node.id))
+    ds.referrers()
+        .node_ways
+        .get(&node.id)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| ds.way(*id))
         .any(|way| {
             is_building(&way.tags)
                 || matches!(
@@ -358,9 +397,13 @@ fn has_area_tags(tags: &Tags) -> bool {
 }
 
 fn wanted_parent_way(ds: &DataSet, node: i64, class: Class) -> Option<&Way> {
-    ds.ways
-        .iter()
-        .find(|way| class.candidate(&way.tags) && way.nodes.contains(&node))
+    ds.referrers()
+        .node_ways
+        .get(&node)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| ds.way(*id))
+        .find(|way| class.candidate(&way.tags))
 }
 
 fn get_layer(tags: &Tags) -> Option<&str> {

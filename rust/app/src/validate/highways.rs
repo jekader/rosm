@@ -113,10 +113,10 @@ fn visit_way(ds: &DataSet, way: &Way, errors: &mut Vec<TestError>) {
 }
 
 fn referred_by_ways(ds: &DataSet, node_id: i64) -> usize {
-    ds.ways
-        .iter()
-        .filter(|way| way.nodes.contains(&node_id))
-        .count()
+    ds.referrers()
+        .node_ways
+        .get(&node_id)
+        .map_or(0, Vec::len)
 }
 
 fn test_missing_pedestrian_crossing(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>) {
@@ -129,7 +129,15 @@ fn test_missing_pedestrian_crossing(ds: &DataSet, node: &Node, errors: &mut Vec<
     let mut pedestrian_ways = 0;
     let mut cyclist_ways = 0;
     let mut cars_ways = 0;
-    for way in ds.ways.iter().filter(|way| way.nodes.contains(&node.id)) {
+    let referring: Vec<&Way> = ds
+        .referrers()
+        .node_ways
+        .get(&node.id)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| ds.way(*id))
+        .collect();
+    for way in referring {
         let Some(highway) = way.tags.get("highway") else {
             continue;
         };
@@ -206,9 +214,12 @@ fn test_different_layers(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>)
         return;
     }
     let ways: Vec<&Way> = ds
-        .ways
-        .iter()
-        .filter(|way| way.nodes.contains(&node.id))
+        .referrers()
+        .node_ways
+        .get(&node.id)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| ds.way(*id))
         .filter(|way| {
             way.tags
                 .get("highway")
@@ -279,14 +290,15 @@ fn is_highway_link_okay(ds: &DataSet, way: &Way) -> bool {
     } else {
         vec![*first, *last]
     };
-    let mut referrers: Vec<&Way> = Vec::new();
+    let mut referrer_ids: Vec<i64> = Vec::new();
     for id in endpoints {
-        for other in &ds.ways {
-            if other.nodes.contains(&id) && !referrers.iter().any(|w| std::ptr::eq(*w, other)) {
-                referrers.push(other);
+        for way_id in ds.referrers().node_ways.get(&id).into_iter().flatten() {
+            if !referrer_ids.contains(way_id) {
+                referrer_ids.push(*way_id);
             }
         }
     }
+    let referrers: Vec<&Way> = referrer_ids.iter().filter_map(|id| ds.way(*id)).collect();
     let same_class: Vec<&Way> = referrers
         .into_iter()
         .filter(|other| other.id != way.id)

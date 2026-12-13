@@ -392,6 +392,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .size(11.0),
                 );
             });
+            let selected = app.shell.selection.items().to_vec();
+            let mut flat = Vec::new();
+            flatten_tree(&tree, 0, ui.ctx(), &mut flat);
             egui::CollapsingHeader::new(format!(
                 "Relation tree ({} member(s))",
                 relation.members.len()
@@ -402,15 +405,29 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if tree.is_empty() {
                     ui.label(RichText::new(tr.t("The relation has no members.")).weak());
                 }
-                for node in &tree {
-                    tree_rows(node, ui, tr, &app.shell.selection.items().to_vec(), &mut linked_select);
-                }
+                // Only the rows in the viewport are laid out: a country-sized
+                // relation has thousands of members.
+                egui::ScrollArea::vertical()
+                    .max_height(160.0)
+                    .auto_shrink([false, true])
+                    .show_rows(ui, ui.spacing().interact_size.y, flat.len(), |ui, range| {
+                        for (node, depth) in &flat[range] {
+                            tree_row(ui, node, *depth, tr, &selected, &mut linked_select);
+                        }
+                    });
             });
             ui.separator();
+            let visible: Vec<(usize, &Member)> = relation
+                .members
+                .iter()
+                .enumerate()
+                .filter(|(_, member)| app.shell.relation_editor.member_visible(member))
+                .collect();
+            let row_height = ui.spacing().interact_size.y + 4.0;
             egui::ScrollArea::vertical()
                 .max_height(320.0)
                 .auto_shrink([false, true])
-                .show(ui, |ui| {
+                .show_rows(ui, row_height, visible.len(), |ui, range| {
                     egui::Grid::new(format!("relation_members_{id}"))
                         .num_columns(4)
                         .spacing([8.0, 4.0])
@@ -421,10 +438,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ui.label(RichText::new(tr.t("Role")).strong());
                             ui.label(RichText::new(tr.t("Order")).strong());
                             ui.end_row();
-                            for (index, member) in relation.members.iter().enumerate() {
-                                if !app.shell.relation_editor.member_visible(member) {
-                                    continue;
-                                }
+                            for &(index, member) in &visible[range] {
                                 let reference = member_primitive(member);
                                 let linked = app.shell.selection.contains(reference);
                                 let present =
@@ -967,17 +981,47 @@ fn member_primitive(member: &Member) -> PrimitiveRef {
     }
 }
 
-fn tree_rows(
-    node: &MemberNode,
+/// The rows a relation tree shows when the stored collapse state is applied:
+/// every node, and its children only while it is open. A country-sized
+/// relation has thousands of members, so the tree is rendered from this flat
+/// list with only the viewport's rows laid out.
+fn flatten_tree<'a>(
+    nodes: &'a [MemberNode],
+    depth: usize,
+    ctx: &egui::Context,
+    out: &mut Vec<(&'a MemberNode, usize)>,
+) {
+    for node in nodes {
+        out.push((node, depth));
+        if node.children.is_empty() {
+            continue;
+        }
+        let id = tree_node_id(node);
+        if egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, true)
+            .is_open()
+        {
+            flatten_tree(&node.children, depth + 1, ctx, out);
+        }
+    }
+}
+
+fn tree_node_id(node: &MemberNode) -> egui::Id {
+    egui::Id::new(("relation_tree_node", node.kind.as_str(), node.id))
+}
+
+fn tree_row(
     ui: &mut egui::Ui,
+    node: &MemberNode,
+    depth: usize,
     tr: crate::i18n::Language,
     selected: &[PrimitiveRef],
     linked_select: &mut Option<PrimitiveRef>,
 ) {
     let primitive = node.primitive();
     let linked = selected.contains(&primitive);
-    if node.children.is_empty() {
-        ui.horizontal(|ui| {
+    ui.horizontal(|ui| {
+        ui.add_space(depth as f32 * 14.0);
+        if node.children.is_empty() {
             ui.add_space(14.0);
             let label = if node.present {
                 RichText::new(node.label()).monospace()
@@ -994,22 +1038,42 @@ fn tree_rows(
             {
                 *linked_select = Some(primitive);
             }
+            return;
+        }
+        let state = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            tree_node_id(node),
+            true,
+        );
+        let header = state.show_header(ui, |ui| {
+            let label = if node.present {
+                RichText::new(node.label()).monospace()
+            } else {
+                RichText::new(format!("{} ({})", node.label(), tr.t("not downloaded")))
+                    .monospace()
+                    .weak()
+            };
+            if ui
+                .selectable_label(linked, label)
+                .on_hover_text(tr.t("Select this member in the map"))
+                .clicked()
+                && node.present
+            {
+                *linked_select = Some(primitive);
+            }
         });
-    } else {
-        egui::CollapsingHeader::new(node.label())
-            .id_salt(("relation_tree_node", node.kind.as_str(), node.id))
-            .show(ui, |ui| {
-                if ui
-                    .selectable_label(linked, RichText::new(tr.t("Select this relation")).weak())
-                    .clicked()
-                {
-                    *linked_select = Some(primitive);
-                }
-                for child in &node.children {
-                    tree_rows(child, ui, tr, selected, linked_select);
-                }
-            });
-    }
+        // The body is virtualised, so store the header's toggle here instead
+        // of letting `body` lay it out (indenting needs a vertical layout).
+        let open = header.is_open();
+        drop(header);
+        let mut persisted = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            tree_node_id(node),
+            true,
+        );
+        persisted.set_open(open);
+        persisted.store(ui.ctx());
+    });
 }
 
 fn member_label(member: &Member) -> String {

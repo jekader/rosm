@@ -410,7 +410,9 @@ fn insert_position(data: &DataSet, way: i64, index: usize) -> Result<usize, Edit
     if len < 2 {
         return err(format!("way {way} has no segments"));
     }
-    if index + 1 < len {
+    // `index < len - 1` also rejects usize::MAX without overflowing on the
+    // `index + 1` below (a scripted segment index is not trusted).
+    if index < len - 1 {
         return Ok(index + 1);
     }
     if index == len - 1 && target.is_closed() {
@@ -8872,5 +8874,17 @@ mod tests {
         assert_eq!(editor.undo_len(), undo_len);
         assert_eq!(editor.data.nodes.len(), 3);
         assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+    }
+
+    #[test]
+    fn a_huge_segment_index_is_refused_without_overflow() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let undo_len = editor.undo_len();
+        assert!(editor.insert_node_into_way(way, usize::MAX, node).is_err());
+        assert!(editor.add_node_into_way(way, usize::MAX, 1.0, 2.0).is_err());
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
     }
 }

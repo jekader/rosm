@@ -3,7 +3,8 @@
 //! Compares names of ways whose endpoint cells coincide (the validator's 100 m grid for
 //! EPSG:3857) using Levenshtein distance after the same normalization rules as the original.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
 use crate::osm::{DataSet, Way};
 use crate::validate::{Prim, Severity, TestError, java_string_hash};
@@ -16,7 +17,7 @@ const GRID_DETAIL: f64 = 0.01;
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
     let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    let mut error_pairs: Vec<(usize, usize)> = Vec::new();
+    let mut error_pairs: HashSet<(usize, usize)> = HashSet::new();
     let mut errors = Vec::new();
 
     for (index, way) in ds.ways.iter().enumerate() {
@@ -55,7 +56,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                             highlighted: vec![Prim::Way(way.id), Prim::Way(other.id)],
                             highlighted_segments: Vec::new(),
                         });
-                        error_pairs.push((index, other_index));
+                        error_pairs.insert((index, other_index));
                     }
                 }
             }
@@ -146,20 +147,27 @@ fn replace_unicode_numbers(name: &str) -> String {
     out
 }
 
+/// Compiling a `fancy_regex` costs milliseconds, and `similar_name` used to recompile
+/// these three for every candidate pair; the fixtures spent seconds just parsing them.
+static ROMAN: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
+    fancy_regex::Regex::new("M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+        .expect("roman regex")
+});
+static ORDINAL: LazyLock<fancy_regex::Regex> =
+    LazyLock::new(|| fancy_regex::Regex::new("\\d+(st|nd|rd|th)").expect("ordinal regex"));
+static INITIAL: LazyLock<fancy_regex::Regex> =
+    LazyLock::new(|| fancy_regex::Regex::new("^[A-Z] ").expect("initial regex"));
+
 fn replace_roman(name: &str) -> String {
-    let regex = fancy_regex::Regex::new("M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
-        .expect("roman regex");
-    regex.replace_all(name, "0").into_owned()
+    ROMAN.replace_all(name, "0").into_owned()
 }
 
 fn replace_ordinal(name: &str) -> String {
-    let regex = fancy_regex::Regex::new("\\d+(st|nd|rd|th)").expect("ordinal regex");
-    regex.replace_all(name, "0st").into_owned()
+    ORDINAL.replace_all(name, "0st").into_owned()
 }
 
 fn replace_initial(name: &str) -> String {
-    let regex = fancy_regex::Regex::new("^[A-Z] ").expect("initial regex");
-    regex.replace(name, "X").into_owned()
+    INITIAL.replace(name, "X").into_owned()
 }
 
 fn replace_synonym(name: &str, words: &[&str]) -> String {
@@ -198,4 +206,27 @@ fn levenshtein(a: &str, b: &str) -> usize {
         std::mem::swap(&mut previous, &mut current);
     }
     previous[b.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identical_names_are_not_similar() {
+        // The rule distances are 0, and 0 means "the same name", which duplicate_way owns.
+        assert!(!similar_name("Bahnhofstraße", "Bahnhofstraße"));
+    }
+
+    #[test]
+    fn a_typo_is_similar() {
+        assert!(similar_name("Rathausplatz", "Rathausplaz"));
+    }
+
+    #[test]
+    fn differing_house_numbers_are_not_similar() {
+        // The first normalization rule collapses every number to one 0, so the
+        // normalized names are equal and the pair is rejected.
+        assert!(!similar_name("Hauptstraße 1", "Hauptstraße 2"));
+    }
 }

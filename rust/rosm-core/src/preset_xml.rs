@@ -832,6 +832,12 @@ impl PresetCatalog {
             files.push(path.to_path_buf());
         }
         let mut added = 0;
+        // Ids already in the catalogue, so a 10k-item file does not rescan and
+        // re-format every loaded id for every new item (quadratic before).
+        let mut known_ids: HashMap<String, usize> = HashMap::new();
+        for (index, item) in self.items.iter().enumerate() {
+            known_ids.entry(item.id()).or_insert(index);
+        }
         for file in files {
             let before_file = added;
             let mut source = PresetSource {
@@ -864,7 +870,7 @@ impl PresetCatalog {
                     }
                     for mut item in parsed.items {
                         let id = item.id();
-                        if let Some(index) = self.items.iter().position(|known| known.id() == id) {
+                        if let Some(index) = known_ids.get(&id).copied() {
                             if item.overrides {
                                 self.items[index] = item;
                                 source.notes.push(format!("overrides {id}"));
@@ -879,7 +885,7 @@ impl PresetCatalog {
                                 } else {
                                     format!("{base} (custom {suffix})")
                                 };
-                                if !self.items.iter().any(|known| known.id() == item.id()) {
+                                if !known_ids.contains_key(&item.id()) {
                                     break;
                                 }
                                 suffix += 1;
@@ -889,6 +895,7 @@ impl PresetCatalog {
                                 item.id()
                             ));
                         }
+                        known_ids.insert(item.id(), self.items.len());
                         self.items.push(item);
                         added += 1;
                     }
@@ -2342,5 +2349,111 @@ mod tests {
             paths,
             vec![std::path::PathBuf::from("/a"), std::path::PathBuf::from("/b")]
         );
+    }
+
+    #[test]
+    fn a_ten_thousand_item_file_loads_in_bounded_time() {
+        let dir = temp_preset_dir("ten-thousand");
+        let mut xml = String::from("<presets>");
+        for index in 0..10_000 {
+            xml.push_str(&format!(
+                "<item name=\"Item {index}\" type=\"node\">\
+                   <key key=\"amenity\" value=\"v{index}\"/>\
+                 </item>"
+            ));
+        }
+        xml.push_str("</presets>");
+        std::fs::write(dir.join("big.xml"), xml).unwrap();
+        let mut catalog = PresetCatalog::default();
+        let started = std::time::Instant::now();
+        let added = catalog.add_path(&dir);
+        let elapsed = started.elapsed();
+        assert_eq!(added, 10_000);
+        assert_eq!(catalog.len(), 10_000);
+        assert!(
+            elapsed < std::time::Duration::from_secs(3),
+            "loading 10k presets took {elapsed:?}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn duplicate_ids_in_one_file_are_renamed_not_lost() {
+        let dir = temp_preset_dir("duplicate");
+        std::fs::write(
+            dir.join("twice.xml"),
+            r#"<presets>
+              <item name="Twin" type="node"><key key="amenity" value="bench"/></item>
+              <item name="Twin" type="node"><key key="amenity" value="bench"/><key key="backrest" value="yes"/></item>
+            </presets>"#,
+        )
+        .unwrap();
+        let mut catalog = PresetCatalog::default();
+        assert_eq!(catalog.add_path(&dir), 2);
+        assert_eq!(catalog.len(), 2, "the clashing preset is kept under a new name");
+        assert_eq!(catalog.items[0].name, "Twin");
+        assert_eq!(catalog.items[1].name, "Twin (custom)");
+        assert!(
+            catalog.sources.last().unwrap().notes.iter().any(|note| note.contains("renamed")),
+            "{:?}",
+            catalog.sources.last().unwrap().notes
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_huge_text_field_value_is_kept_without_blowing_up() {
+        let value = "x".repeat(2 * 1024 * 1024);
+        let xml = format!(
+            "<presets><item name=\"Huge\" type=\"node\">\
+               <text key=\"note\" default=\"{value}\"/>\
+             </item></presets>"
+        );
+        let catalog = PresetCatalog::parse(&xml);
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].fields.len(), 1);
+        assert_eq!(catalog.items[0].fields[0].key, "note");
+        match &catalog.items[0].fields[0].kind {
+            FieldKind::Text { default } => {
+                assert_eq!(default.as_deref().map(str::len), Some(value.len()));
+            }
+            other => panic!("expected a text field, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_entity_bomb_is_not_expanded_and_parses_quickly() {
+        let dir = temp_preset_dir("entity-bomb");
+        let mut xml = String::from("<!DOCTYPE presets [\n");
+        xml.push_str("<!ENTITY a \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\">\n");
+        for level in 1..=10 {
+            let previous = if level == 1 {
+                "&a;".to_owned()
+            } else {
+                format!("&l{};", level - 1)
+            };
+            xml.push_str(&format!(
+                "<!ENTITY l{level} \"{}\">\n",
+                previous.repeat(10)
+            ));
+        }
+        xml.push_str("]>\n<presets><item name=\"Bomb &l10;\" type=\"node\"/></presets>");
+        std::fs::write(dir.join("bomb.xml"), xml).unwrap();
+        let mut catalog = PresetCatalog::default();
+        let started = std::time::Instant::now();
+        let added = catalog.add_path(&dir);
+        let elapsed = started.elapsed();
+        assert_eq!(added, 1);
+        // The reader never expands custom entities: the reference stays text.
+        assert!(
+            catalog.items[0].name.contains("&l10;"),
+            "the entity was not expanded: {:?}",
+            catalog.items[0].name
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "the entity bomb took {elapsed:?}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

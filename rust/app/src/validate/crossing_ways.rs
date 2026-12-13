@@ -88,7 +88,7 @@ impl SegmentGrid {
 }
 
 /// Projected endpoints of one segment, or `None` when a node is missing.
-fn projected(
+pub(crate) fn projected(
     ds: &DataSet,
     projection: &crate::proj::Projection,
     segment: &Segment,
@@ -100,7 +100,7 @@ fn projected(
 }
 
 /// `intersects` on endpoints that the caller has already projected.
-fn crosses(
+pub(crate) fn crosses(
     a: &Segment,
     a_points: ((f64, f64), (f64, f64)),
     b: &Segment,

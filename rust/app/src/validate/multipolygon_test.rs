@@ -435,13 +435,17 @@ fn find_intersection_nodes(ds: &DataSet, relation: &Relation) -> (HashSet<i64>, 
             continue;
         };
         let num_nodes = way.nodes.len();
+        let referrers = ds.referrers();
         for (index, node) in way.nodes.iter().enumerate() {
-            let referrers = ds
-                .ways
-                .iter()
-                .filter(|way| way.nodes.contains(node))
-                .count();
-            if referrers <= 1 {
+            // `Node.getReferrers().size()`: the number of distinct ways containing the node.
+            let mut containing = referrers
+                .node_ways
+                .get(node)
+                .map(|ways| ways.clone())
+                .unwrap_or_default();
+            containing.sort_unstable();
+            containing.dedup();
+            if containing.len() <= 1 {
                 continue;
             }
             let ways = node_map.entry(*node).or_default();
@@ -476,7 +480,9 @@ fn check_ring_segments(
 
     let projection = crossing_ways::projection();
     let ring_of = |way: i64| rings.iter().position(|ring| ring.way_ids.contains(&way));
-    let mut processed: Vec<crossing_ways::Segment> = Vec::new();
+    // Segments are projected once on insert; the old inner loop re-projected both
+    // segments for every pair, which is quadratic on a large multipolygon.
+    let mut processed: Vec<(crossing_ways::Segment, ((f64, f64), (f64, f64)))> = Vec::new();
     let mut crossings: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
     let mut shared: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
 
@@ -488,7 +494,10 @@ fn check_ring_segments(
             continue;
         };
         for segment in crossing_ways::segments(way) {
-            for other in &processed {
+            let Some(points) = crossing_ways::projected(ds, &projection, &segment) else {
+                continue;
+            };
+            for (other, other_points) in &processed {
                 if segment.way == other.way {
                     continue;
                 }
@@ -502,7 +511,7 @@ fn check_ring_segments(
                     first: other.first,
                     second: other.second,
                 };
-                if crossing_ways::intersects(ds, &projection, &segment, other) {
+                if crossing_ways::crosses(&segment, points, other, *other_points) {
                     let key = vec![segment.way, other.way];
                     if let Some((_, list)) = crossings.iter_mut().find(|(k, _)| *k == key) {
                         list.push(ours);
@@ -520,7 +529,7 @@ fn check_ring_segments(
                     }
                 }
             }
-            processed.push(segment);
+            processed.push((segment, points));
         }
     }
 

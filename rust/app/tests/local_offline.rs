@@ -203,6 +203,65 @@ fn validate_runs_without_a_token_or_network() {
 }
 
 #[test]
+fn validate_exit_codes_and_output_paths() {
+    let dir = temp_dir("validate-paths");
+    let input = dir.join("in.osm");
+    std::fs::write(
+        &input,
+        "<osm version='0.6'><node id='1' lat='1' lon='2'><tag k='name' v='A'/></node></osm>",
+    )
+    .unwrap();
+
+    // Without -o the default name (input with the extension replaced) is used.
+    let result = rosm(&["validate", "-i", input.to_str().unwrap()]);
+    assert!(result.status.success(), "stdout: {}", stdout(&result));
+    let default_output = dir.join("in.geojson");
+    assert!(default_output.is_file(), "default output was not written");
+
+    // With -o only the requested file is written.
+    let explicit = dir.join("explicit.geojson");
+    std::fs::remove_file(&default_output).unwrap();
+    let result = rosm(&[
+        "validate",
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        explicit.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "stdout: {}", stdout(&result));
+    assert!(explicit.is_file(), "explicit output was not written");
+    assert!(
+        !default_output.exists(),
+        "-o must suppress the default output name"
+    );
+
+    // A missing input exits non-zero with a message and writes nothing.
+    let missing_output = dir.join("missing.geojson");
+    let result = rosm(&[
+        "validate",
+        "-i",
+        dir.join("missing.osm").to_str().unwrap(),
+        "-o",
+        missing_output.to_str().unwrap(),
+    ]);
+    assert_eq!(result.status.code(), Some(1), "stdout: {}", stdout(&result));
+    assert!(stdout(&result).contains("Could not load input file"));
+    assert!(!missing_output.exists(), "no output on an unreadable input");
+
+    // An unwritable output path exits non-zero with a message.
+    let result = rosm(&[
+        "validate",
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        dir.join("no-such-dir/out.geojson").to_str().unwrap(),
+    ]);
+    assert_eq!(result.status.code(), Some(1), "stdout: {}", stdout(&result));
+    assert!(stdout(&result).contains("Could not write output file"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn project_runs_without_a_token_or_network() {
     let dir = temp_dir("project");
     let input = dir.join("coords.txt");

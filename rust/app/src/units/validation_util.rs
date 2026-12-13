@@ -6,7 +6,7 @@
 //! are not ported yet; those inputs are handed back to the original.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -56,7 +56,9 @@ fn run_validate(matches: &ArgMatches) -> Option<ExitCode> {
 
     let started = Instant::now();
     for input in &options.inputs {
-        process_file(input, options.output_for(input))?;
+        if process_file(input, options.output_for(input)).is_err() {
+            return Some(ExitCode::from(1));
+        }
     }
     log::info(&format!(
         "Finishing task : Processing files... ({})",
@@ -133,10 +135,18 @@ fn parse_arguments(arguments: &[String]) -> Option<Options> {
     Some(options)
 }
 
-fn process_file(input: &str, output: String) -> Option<()> {
+/// Validates one input and writes its GeoJSON. `Err` means the CLI must exit non-zero:
+/// the message has already been logged.
+fn process_file(input: &str, output: String) -> Result<(), ()> {
     let input_path = Path::new(input);
-    let absolute = std::path::absolute(input_path).ok()?;
-    let size = std::fs::metadata(input_path).ok()?.len();
+    let absolute = std::path::absolute(input_path).map_err(|error| {
+        log::info(&format!("Could not load input file: {input}: {error}"));
+    })?;
+    let size = std::fs::metadata(input_path)
+        .map_err(|error| {
+            log::info(&format!("Could not load input file: {input}: {error}"));
+        })?
+        .len();
     log::info(&format!(
         "Open file: {} ({} bytes)",
         absolute.display(),
@@ -155,13 +165,9 @@ fn process_file(input: &str, output: String) -> Option<()> {
     ));
     log::info(&format!("Validating {input}, saving output to {output}"));
 
-    let dataset = match osm::open_file(input_path) {
-        Ok(dataset) => dataset,
-        Err(error) => {
-            log::info(&format!("Could not load input file: {input}: {error}"));
-            return Some(());
-        }
-    };
+    let dataset = osm::open_file(input_path).map_err(|error| {
+        log::info(&format!("Could not load input file: {input}: {error}"));
+    })?;
     let errors = validate::run_all(&dataset);
 
     log::info(&format!(
@@ -169,22 +175,23 @@ fn process_file(input: &str, output: String) -> Option<()> {
         log::duration(import_started.elapsed())
     ));
 
-    let output_path = PathBuf::from(&output);
-    if output_path.is_file() {
-        let _ = std::fs::remove_file(&output_path);
-    }
-    let result = std::fs::File::create(&output_path)
-        .and_then(|mut file| geojson::write_errors(&mut file, &dataset, &errors));
-    if let Err(error) = result {
+    // Build the whole document first: a failed validation must not leave a partial or
+    // empty output file behind, and the output path is only touched once the data is ready.
+    let mut document = Vec::new();
+    if let Err(error) = geojson::write_errors(&mut document, &dataset, &errors) {
         log::info(&format!("Could not write output file: {output}: {error}"));
-        return Some(());
+        return Err(());
+    }
+    if let Err(error) = std::fs::write(&output, &document) {
+        log::info(&format!("Could not write output file: {output}: {error}"));
+        return Err(());
     }
 
     log::info(&format!(
         "Validating {input}, saving output to {output} completed in {}",
         log::duration(import_started.elapsed())
     ));
-    Some(())
+    Ok(())
 }
 
 /// `ValidatorCLI.getDefaultOutputName`.

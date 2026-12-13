@@ -25,23 +25,38 @@ and auto-select replaces the selection.
 ## Drawing
 
 Rectangle mode (the default; `shape` is the only option and only
-`rectangle` is implemented):
+`rectangle` is implemented). It works like the Add tool, in three clicks:
 
-- **Drag a wall**: press at corner A, drag to B along one wall, release, then
-  click C on the opposite side. The depth is C's perpendicular distance from
-  A-B, on C's side.
-- **Two clicks**: press and release at A, then click the opposite corner C.
-  The rectangle is aligned to the first segment of a selected way when there
-  is one (angle snapping), otherwise to screen axes (east/north).
-- **Fixed width**: when a width other than 0 is configured, the first click
-  sets a corner and the moving pointer sets the direction and length; the
-  second click places the building. A negative width flips the building to
-  the other side of the wall.
+1. **First corner.** Click a point. The click snaps: an existing node under
+   the pointer is reused, a click on a way inserts a node there, and empty
+   space creates a new node. Moving the pointer then stretches the first wall
+   (a live preview, with its length in the status hint, e.g.
+   `Wall 12.4 m - click to set`).
+2. **Second corner.** Click again to set the wall end. Moving the pointer now
+   stretches the rectangle perpendicular to that wall, on the pointer's side,
+   with all four corners previewed.
+3. **Depth.** Click a third time to place the building. The four corners become
+   one closed, tagged way, and the preview disappears.
+
+A short **press-drag-release** still works as the alternative: the drag sets the
+first corner and the wall end at once, so only the depth click is left. The
+first click also snaps to a selected way's angle when one is selected, and the
+wall follows it while moving.
+
+**Fixed width**: when a width other than 0 is configured, the depth stage uses
+that width instead of the pointer distance; the pointer only chooses which side
+of the wall, and a negative width flips the building to the other side.
+
+**Length step** snaps the wall length to its multiples while moving (0 disables
+it).
+
+**Esc** at any stage clears the preview and cancels the gesture without an edit.
+Switching tools, disabling the plugin, changing the active layer or panning the
+map also abandons a half-drawn building.
 
 Every new way gets the configured tags (default `building=yes`). With
 "Select newly drawn building" on, the new way is selected; "The selection
-replaces the existing one" clears the old selection first. A length step
-snaps the traced wall to its multiples (0 disables it).
+replaces the existing one" clears the old selection first.
 
 ## Building the module
 

@@ -1391,6 +1391,36 @@ unchanged at 4,451 findings (md5 `40d42cacdb1ee7897806ab6d221b15a8`). Clippy on
 both crates reports no new correctness or suspicious lints in the touched
 code.
 
+### Robustness round 3
+
+This round swept the newest subsystems: the WASM map-mode ABI up to v2.4
+(refs, membership and delete ops, previews, address nodes), node insertion,
+the parent-relation index, the layer dock order and session restore, the JOSM
+cursors, custom preset sources, the audio player plumbing and the Buildings
+tools guest. Every hostile input below got a test even when it passed.
+
+| Subsystem | Hostile cases tried | Bugs found and fixed |
+| --- | --- | --- |
+| WASM map-mode answers (`rosm-core/src/plugin/wasm.rs`) | invalid JSON, unknown op, missing fields, ref before/after/double use, `add_way` over a deleted node, delete of a referenced node/way/relation and of the primitive just created, 1e999 coordinates, 5000 ops, 65 polylines / 4097 coordinates, a 2000-char status, `cursor_angle` 1e9 and 1e999, a guest that answers then traps, a looping guest | `add_way` accepted the id of a **deleted** node (a tombstone stays in the data set) and built a live way on it; it now refuses like `insert_node` does, and the event rolls back with no undo entry. An out-of-range JSON number is rejected by the JSON parser itself (the guest is disabled); a range violation (`lat=91`) is a semantic refusal with a status. Serialising address-node parents also scanned **every relation once per address node**: one pass now builds the map (500 nodes over 20k relations: 0.3 s -> < 1 ms). |
+| Node insertion (`rosm-core/src/editor.rs`) | huge/absent segment index, deleted node, way and node, insertion into a way whose data changed | `insert_position` did `index + 1` on a caller-provided `usize`: `insert way:10 18446744073709551615 …` **panicked** in debug builds and wrapped to a wrong insertion point in release. It compares against `len - 1` now. |
+| Parent-relation index (`rosm-core/src/relation_index.rs`, `Editor` cache) | membership changed by undo/redo, plugin `add_member`/`remove_member`, relation delete, download merge, layer merge | none: every path goes through a command that bumps the editor revision, and the regression test asserts the fresh parent after each step. |
+| Layer dock order and session (`layer_dock.rs`, `session.rs`, `data_layers.rs`) | delete the active layer, duplicate it, reorder while dragging, drag out of bounds, saved order naming a missing layer / repeating one / an unknown kind, session with `NaN`/`inf` centre, zoom and offsets | none: `LayerOrder::resolved` repairs every stale stack to exactly one row per layer, and `load_session` clamps or ignores the extreme values. Tests pin the repair, the index shifts and the out-of-bounds drop target. |
+| JOSM cursors (`cursor.rs`, `ui/canvas.rs`, `app.rs`) | pointer on the map edge and outside, hover target deleted between frames, rotate/scale modes, preview at both zoom extremes, a very long dashed preview | `dashed_polyline` stepped one dash at a time over the **whole** segment ignoring the clip rect: at a high zoom a long preview line meant millions of off-screen shapes and a near-hang. Segments are clipped to the clip rect before dashing. The circle preview radius and the composed cursor stay finite at `MIN_ZOOM`/`MAX_ZOOM`. |
+| Custom preset sources (`rosm-core/src/preset_xml.rs`) | truncated XML, bad attribute, 10k items, duplicate ids, a 2 MiB text value, an XML entity bomb, reload while the dialog is open | loading compared every new id against every loaded one by formatting it: a **10,000-item file took 24 s**. A `HashMap` of loaded ids makes it 0.2 s. The entity bomb is not expanded (no custom entity support) and parses instantly; duplicate ids are renamed, the huge value is kept. The dialog holds no reference into the catalogue, so a reload is safe. |
+| Audio and plugin settings (`audio.rs`, `settings.rs`, `media.rs`) | corrupt `[audio]`/`[plugins]` values (NaN offset, unknown player, non-ASCII ids), corrupt WAV/FLAC/EXIF headers, player exits or cannot spawn | none in the audio state machine or the header readers (every length is checked). `percent_decode` however **panicked inside a multi-byte character** (`"%€"`, `"%aé"`) in both the settings and imagery decoders - the same class as the round-2 MapCSS fix; both are byte-based now. |
+| Buildings tools guest (`gui/plugins/buildings_tools`) | bad event JSON, missing fields, huge numbers, degenerate walls, address node merge edge cases | none: the guest answers a bad event with a status, the geometry is bounded and finite, the host caps stay enforced. |
+| Filter cache (`filter.rs`) | two data layers at the same revision | the marks cache was keyed only by `(revision, filter signature)`; switching layers reused the **first layer's hidden/disabled marks** because both editors start at revision 0. The data set identity is part of the key now. |
+| Double formatting (`rust/app/src/proj.rs`) | small coordinates through the GeoJSON writer | `java_double_to_string` cast `exp + 1` to `usize` first: for 0.001..0.1 it wrapped and the zero-fill loop allocated until **OOM** (validating a fixture with coordinates around 0.005 aborted after 6 GB), and 0.5 printed as 0.005. The decimal position stays signed now. |
+
+After the fixes: `rosm-core` 490 tests default / 538 with `--features wasm`,
+`rosm-gui` 984 + 2 ignored, `rust/app` 206 + 20 integration tests, Buildings
+tools 44, the recorded CLI replay 397/397 at 0.0% fallback, and
+`--validate-dump` on Liechtenstein unchanged at 4,451 findings (md5
+`40d42cacdb1ee7897806ab6d221b15a8`). The fixture GeoJSON digest named in the
+round's brief could not be reproduced: no GeoJSON file in the tree has it, and
+the recorded replay diffs every recorded GeoJSON output byte for byte and is
+unchanged.
+
 ## Screenshots
 
 All are generated headlessly through the same `RosmApp::show` code the window

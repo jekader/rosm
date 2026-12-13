@@ -10,7 +10,7 @@ use crate::model::Tags;
 #[path = "preset_xml.rs"]
 pub mod xml;
 
-pub use xml::{PresetCatalog, PresetField, PresetItem, PresetKind};
+pub use xml::{PresetCatalog, PresetField, PresetItem, PresetKind, PresetSource};
 
 /// One named tag set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

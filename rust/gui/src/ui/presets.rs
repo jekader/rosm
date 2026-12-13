@@ -435,4 +435,27 @@ mod tests {
             tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
         );
     }
+
+    #[test]
+    fn a_custom_preset_file_appears_in_the_preset_menu() {
+        let dir = std::env::temp_dir().join(format!("rosm-gui-preset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("custom.xml"),
+            r#"<presets><group name="My group">
+                 <item name="My preset" type="node"><key key="amenity" value="bench" /></item>
+               </group></presets>"#,
+        )
+        .unwrap();
+        let mut catalog = rosm_core::preset::PresetCatalog::embedded().clone();
+        assert_eq!(catalog.add_path(&dir), 1);
+        let tree = GroupTree::build(catalog.search("My preset"));
+        assert!(
+            tree.children.iter().any(|child| child.name == "My group"),
+            "{:?}",
+            tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

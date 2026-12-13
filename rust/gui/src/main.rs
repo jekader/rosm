@@ -352,6 +352,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => app::RosmApp::new(osm::DataSet::default()),
     };
     app.started_with_file = file.is_some();
+    // Scan the preset directory at startup; Preferences -> Presets can reload
+    // it later without a restart.
+    app.load_installed_presets();
     // Scripted and headless runs exist to produce docs or benchmarks. Their
     // demo state (for example the rotated engineering grid) must not be
     // written back as the user's own preference.

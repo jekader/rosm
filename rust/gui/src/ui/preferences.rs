@@ -945,19 +945,47 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .weak()
         .size(11.5),
     );
+    let folder = rosm_core::preset::xml::presets_dir();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tr.t("Filter")).weak());
-        ui.add(
-            TextEdit::singleline(&mut app.shell.preferences.preset_filter)
-                .desired_width(220.0)
-                .hint_text(tr.t("preset name or group")),
-        );
-        if ui.button(tr.t("Reload installed")).clicked() {
+        ui.label(RichText::new(tr.t("Preset folder")).weak());
+        ui.monospace(folder.display().to_string());
+        if ui
+            .button(tr.t("Open folder"))
+            .on_hover_text(tr.t("Open the preset directory in the file manager"))
+            .clicked()
+        {
+            match open_preset_folder(&folder) {
+                Ok(()) => {
+                    app.shell.preferences.message =
+                        Some(format!("Opened {}", folder.display()));
+                    app.shell.preferences.error = None;
+                }
+                Err(error) => app.shell.preferences.error = Some(error.to_string()),
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        if ui
+            .button(tr.t("Reload presets"))
+            .on_hover_text(tr.t("Re-read the preset directory without restarting"))
+            .clicked()
+        {
             app.reload_installed_presets();
-            app.shell.preferences.message = Some(format!(
-                "Reloaded {} preset(s)",
-                app.presets.len()
-            ));
+            let errors = app
+                .presets
+                .sources
+                .iter()
+                .filter(|source| source.error.is_some())
+                .count();
+            app.shell.preferences.message = Some(if errors == 0 {
+                format!("Reloaded {} preset(s)", app.presets.len())
+            } else {
+                format!(
+                    "Reloaded {} preset(s); {} file(s) with errors",
+                    app.presets.len(),
+                    errors
+                )
+            });
             app.shell.preferences.error = None;
         }
         if ui
@@ -967,17 +995,39 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         {
             app.pick_preset_file();
         }
-    });
-    if !app.presets.warnings.is_empty() {
-        ui.label(
-            RichText::new(format!(
-                "{} warning(s): {}",
-                app.presets.warnings.len(),
-                app.presets.warnings.first().map(String::as_str).unwrap_or("")
-            ))
-            .color(ui.visuals().warn_fg_color),
+        ui.label(RichText::new(tr.t("Filter")).weak());
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.preset_filter)
+                .desired_width(220.0)
+                .hint_text(tr.t("preset name or group")),
         );
+    });
+    if let Some(message) = &app.shell.preferences.message {
+        ui.label(RichText::new(message).weak().size(11.5));
     }
+    if let Some(error) = &app.shell.preferences.error {
+        ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+    }
+    ui.separator();
+    ui.label(RichText::new(tr.t("Loaded preset sources")).strong());
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_preset_sources")
+        .max_height(120.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for source in &app.presets.sources {
+                let row = preset_source_row(source);
+                if source.error.is_some() {
+                    ui.label(
+                        RichText::new(row)
+                            .color(ui.visuals().warn_fg_color)
+                            .size(11.5),
+                    );
+                } else {
+                    ui.label(RichText::new(row).weak().size(11.5));
+                }
+            }
+        });
     let query = app.shell.preferences.preset_filter.clone();
     let found = app.presets.search(&query);
     ui.label(
@@ -987,7 +1037,7 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
     egui::ScrollArea::vertical()
         .id_salt("preferences_presets")
-        .max_height(250.0)
+        .max_height(220.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new("preferences_preset_grid")
@@ -1006,13 +1056,43 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
             tr.t(
-                "Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and \
-                 the JOSM preset directories; F3 searches the same catalog.",
+                "Files are discovered in ROSM_PRESETS_DIR (default \
+                 ~/.config/rosm/presets) at startup and on reload; F3 searches \
+                 the same catalog.",
             ),
         )
         .weak()
         .size(11.5),
     );
+}
+
+/// One line of the Preferences → Presets source list.
+fn preset_source_row(source: &rosm_core::preset::xml::PresetSource) -> String {
+    let mut row = format!("{}: {} preset(s)", source.name, source.preset_count);
+    if let Some(error) = &source.error {
+        row.push_str(&format!(" — error: {error}"));
+    }
+    if !source.notes.is_empty() {
+        row.push_str(&format!(" — {}", source.notes.join("; ")));
+    }
+    row
+}
+
+/// Opens (creating it when needed) the preset directory in the file manager.
+fn open_preset_folder(path: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(path)?;
+    #[cfg(target_os = "windows")]
+    let opener = "explorer";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let opener = "xdg-open";
+    std::process::Command::new(opener)
+        .arg(path)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
 }
 
 fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -2305,6 +2385,30 @@ mod tests {
             PreferencesTab::from_key("aplay"),
             Some(PreferencesTab::Audio)
         );
+    }
+
+    #[test]
+    fn preset_sources_show_counts_errors_and_notes() {
+        use rosm_core::preset::xml::PresetSource;
+        let builtin = PresetSource {
+            name: "Built-in catalogue".to_owned(),
+            preset_count: 914,
+            ..PresetSource::default()
+        };
+        assert_eq!(preset_source_row(&builtin), "Built-in catalogue: 914 preset(s)");
+        let broken = PresetSource {
+            name: "/tmp/broken.xml".to_owned(),
+            error: Some("empty or malformed preset XML".to_owned()),
+            ..PresetSource::default()
+        };
+        assert!(preset_source_row(&broken).contains("error: empty or malformed preset XML"));
+        let clash = PresetSource {
+            name: "/tmp/mine.xml".to_owned(),
+            preset_count: 1,
+            notes: vec!["renamed Bench [node] to Bench (custom)".to_owned()],
+            ..PresetSource::default()
+        };
+        assert!(preset_source_row(&clash).contains("renamed Bench"));
     }
 
     #[test]

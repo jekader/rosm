@@ -104,11 +104,32 @@ implemented.
 
 ## Custom preset files
 
-`rosm_core::preset::xml::installed_preset_paths` currently reads
-`ROSM_PRESETS` (a `:`-separated list of files or directories) when set,
-otherwise `~/.config/rosm/presets` and `~/.josm/presets` when they exist.
-Every `*.xml` file in a directory is parsed with the same engine and parse
-problems are collected as warnings. The per-file source list, the
-`ROSM_PRESETS_DIR` override, the reload button and the override/rename rule
-for custom presets are the next step and are documented in
-`gui/FEATURES.md` once they land.
+`rosm_core::preset::xml::installed_preset_paths` reads `ROSM_PRESETS_DIR`
+when set (a directory), otherwise `ROSM_PRESETS` (a `:`-separated list of
+files or directories for compatibility), otherwise the ROSM preset directory
+`~/.config/rosm/presets` (always scanned, even when empty) plus
+`~/.josm/presets` when it exists. The GUI scans the paths at startup and
+Preferences → Presets reloads them on demand without a restart. Every `*.xml`
+file in a directory is parsed with the same engine.
+
+Each file is listed in Preferences → Presets with its path, preset count and
+any error. A file whose document yields no preset is skipped with its parse
+error; a file that parses partially is loaded with the warning kept as its
+error; a file that cannot be read is listed as an error. A broken file never
+takes the built-in catalogue down.
+
+### Conflict rule
+
+JOSM presets have no id attribute, so the id is derived from the document:
+**group path + name + sorted accepted types** (`PresetItem::id`, e.g.
+`Highways / Streets / Residential [closedway,way]`). When a custom preset has
+the same id as one already loaded:
+
+- `<item ... override="true">` replaces the loaded preset in place (the
+  source note says `overrides <id>`);
+- otherwise the custom preset is renamed `Name (custom)`, then
+  `Name (custom 2)` and so on until the id is unique, and the source note says
+  which id was renamed and why.
+
+Preferences lists those notes next to the file, so a rename is never silent.
+The override is explicit per item; there is no global "last file wins" rule.

@@ -484,6 +484,9 @@ pub struct PresetItem {
     pub preset_links: Vec<PresetLink>,
     /// `match_expression="..."`: stored for callers that can evaluate it.
     pub match_expression: Option<String>,
+    /// `override="true"`: on an id clash this item replaces the existing one
+    /// instead of being renamed (see [`PresetCatalog::add_path`]).
+    pub overrides: bool,
 }
 
 /// One `<preset_link>`: a jump to another preset, with its display text.
@@ -594,6 +597,19 @@ impl PresetItem {
             self.name.clone()
         } else {
             format!("{} ({})", self.name, self.group)
+        }
+    }
+
+    /// The identity used to detect a custom preset that clashes with a loaded
+    /// one: the group path, name and accepted types. JOSM presets have no id
+    /// attribute, so this is the stable key derived from the document.
+    pub fn id(&self) -> String {
+        let mut types: Vec<&str> = self.types.iter().map(|kind| kind.name()).collect();
+        types.sort_unstable();
+        if self.group.is_empty() {
+            format!("{} [{}]", self.name, types.join(","))
+        } else {
+            format!("{} / {} [{}]", self.group, self.name, types.join(","))
         }
     }
 
@@ -712,6 +728,21 @@ impl PresetItem {
     }
 }
 
+/// One loaded preset document: the built-in catalogue or an XML file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetSource {
+    /// Display name: "Built-in catalogue" or the file path.
+    pub name: String,
+    /// The file or directory entry, `None` for the embedded catalogue.
+    pub path: Option<PathBuf>,
+    /// Presets this source contributed to the catalogue.
+    pub preset_count: usize,
+    /// Why the file could not be used (or what was wrong with it), if anything.
+    pub error: Option<String>,
+    /// Conflict decisions: overridden or renamed presets.
+    pub notes: Vec<String>,
+}
+
 /// Every parsed preset, in document order.
 #[derive(Clone, Debug, Default)]
 pub struct PresetCatalog {
@@ -720,6 +751,8 @@ pub struct PresetCatalog {
     pub warnings: Vec<String>,
     /// Element names the reader skipped, with how often they occurred.
     pub skipped: Vec<(String, usize)>,
+    /// The built-in catalogue and every loaded file, in load order.
+    pub sources: Vec<PresetSource>,
 }
 
 impl PresetCatalog {
@@ -759,6 +792,14 @@ impl PresetCatalog {
     }
 
     /// Adds every XML file of a directory (or a single file).
+    ///
+    /// Each file is recorded as a [`PresetSource`] with its preset count and,
+    /// when it cannot be used, its error. A file whose document yields no
+    /// preset is skipped; a file that parses partially is loaded with the
+    /// warning kept as its error. A preset whose [`PresetItem::id`] is already
+    /// loaded is renamed with a ` (custom)` suffix unless the item carries
+    /// `override="true"`, in which case it replaces the existing one. Returns
+    /// the number of presets added (or replaced).
     pub fn add_path(&mut self, path: &Path) -> usize {
         let mut files = Vec::new();
         if path.is_dir() {
@@ -776,47 +817,112 @@ impl PresetCatalog {
                     files = paths;
                 }
                 Err(error) => {
-                    self.warnings
-                        .push(format!("cannot read {}: {error}", path.display()));
+                    let message = format!("cannot read {}: {error}", path.display());
+                    self.warnings.push(message.clone());
+                    self.sources.push(PresetSource {
+                        name: path.display().to_string(),
+                        path: Some(path.to_path_buf()),
+                        error: Some(message),
+                        ..PresetSource::default()
+                    });
                     return 0;
                 }
             }
         } else {
             files.push(path.to_path_buf());
         }
-        let before = self.items.len();
+        let mut added = 0;
         for file in files {
+            let before_file = added;
+            let mut source = PresetSource {
+                name: file.display().to_string(),
+                path: Some(file.clone()),
+                ..PresetSource::default()
+            };
             match std::fs::read_to_string(&file) {
                 Ok(text) => {
                     let parsed = Self::parse(&text);
-                    self.items.extend(parsed.items);
-                    self.warnings.extend(
-                        parsed
-                            .warnings
-                            .into_iter()
-                            .map(|warning| format!("{}: {warning}", file.display())),
-                    );
+                    if parsed.items.is_empty() {
+                        let error = if parsed.warnings.is_empty() {
+                            "no preset in the document".to_owned()
+                        } else {
+                            parsed.warnings.join("; ")
+                        };
+                        self.warnings.push(format!("{}: {error}", file.display()));
+                        source.error = Some(error);
+                        self.sources.push(source);
+                        continue;
+                    }
+                    if !parsed.warnings.is_empty() {
+                        source.error = Some(parsed.warnings.join("; "));
+                        self.warnings.extend(
+                            parsed
+                                .warnings
+                                .iter()
+                                .map(|warning| format!("{}: {warning}", file.display())),
+                        );
+                    }
+                    for mut item in parsed.items {
+                        let id = item.id();
+                        if let Some(index) = self.items.iter().position(|known| known.id() == id) {
+                            if item.overrides {
+                                self.items[index] = item;
+                                source.notes.push(format!("overrides {id}"));
+                                added += 1;
+                                continue;
+                            }
+                            let base = item.name.clone();
+                            let mut suffix = 1;
+                            loop {
+                                item.name = if suffix == 1 {
+                                    format!("{base} (custom)")
+                                } else {
+                                    format!("{base} (custom {suffix})")
+                                };
+                                if !self.items.iter().any(|known| known.id() == item.id()) {
+                                    break;
+                                }
+                                suffix += 1;
+                            }
+                            source.notes.push(format!(
+                                "renamed {id} to {} because the id is already loaded",
+                                item.id()
+                            ));
+                        }
+                        self.items.push(item);
+                        added += 1;
+                    }
+                    source.preset_count = added - before_file;
                 }
-                Err(error) => self
-                    .warnings
-                    .push(format!("cannot read {}: {error}", file.display())),
+                Err(error) => {
+                    let message = format!("cannot read {}: {error}", file.display());
+                    self.warnings.push(message.clone());
+                    source.error = Some(message);
+                }
             }
+            self.sources.push(source);
         }
-        self.items.len() - before
+        added
+    }
+
+    /// Loads preset files from `paths` on top of the embedded catalogue.
+    pub fn load_from(paths: &[PathBuf]) -> Self {
+        let mut catalog = Self::embedded().clone();
+        for path in paths {
+            catalog.add_path(path);
+        }
+        catalog
     }
 
     /// Loads the built-in catalog plus every installed preset.
     ///
-    /// `ROSM_PRESETS` is a `:`-separated list of files or directories. Without
-    /// it the user preset directories of ROSM and JOSM are read when they
-    /// exist. The embedded catalog always comes first, so the editor works
-    /// without any preset file on disk.
+    /// `ROSM_PRESETS_DIR` names the preset directory; `ROSM_PRESETS` is a
+    /// `:`-separated list of files or directories (compatibility). Without
+    /// either, the user preset directories of ROSM and JOSM are read. The
+    /// embedded catalog always comes first, so the editor works without any
+    /// preset file on disk.
     pub fn load_installed() -> Self {
-        let mut catalog = Self::embedded().clone();
-        for path in installed_preset_paths() {
-            catalog.add_path(&path);
-        }
-        catalog
+        Self::load_from(&installed_preset_paths())
     }
 
     /// The full JOSM catalogue vendored with the sources, parsed once and
@@ -825,12 +931,18 @@ impl PresetCatalog {
     pub fn embedded() -> &'static Self {
         static CATALOG: OnceLock<PresetCatalog> = OnceLock::new();
         CATALOG.get_or_init(|| {
-            let catalog = Self::parse(FULL_PRESETS_XML);
+            let mut catalog = Self::parse(FULL_PRESETS_XML);
             if catalog.items.is_empty() {
-                Self::parse(BUILTIN_PRESETS_XML)
-            } else {
-                catalog
+                catalog = Self::parse(BUILTIN_PRESETS_XML);
             }
+            catalog.sources.push(PresetSource {
+                name: "Built-in catalogue".to_owned(),
+                path: None,
+                preset_count: catalog.items.len(),
+                error: None,
+                notes: Vec::new(),
+            });
+            catalog
         })
     }
 
@@ -954,6 +1066,7 @@ impl PresetCatalog {
             regions: split_regions(node.attr("regions")),
             exclude_regions: node.attr("exclude_regions") == Some("true"),
             match_expression: node.attr("match_expression").map(str::to_owned),
+            overrides: node.attr("override") == Some("true"),
             ..PresetItem::default()
         };
         if let Some(types) = node.attr("type") {
@@ -1298,18 +1411,55 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
     })
 }
 
-/// The directories the editor reads user presets from, in order.
+/// The directory the editor reads user presets from: `ROSM_PRESETS_DIR` when
+/// set, otherwise `~/.config/rosm/presets`.
+pub fn presets_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("ROSM_PRESETS_DIR") {
+        return PathBuf::from(dir);
+    }
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".config").join("rosm").join("presets"))
+        .unwrap_or_else(|| PathBuf::from(".config/rosm/presets"))
+}
+
+/// The paths the editor reads user presets from, in order.
+///
+/// `ROSM_PRESETS` (a `:`-separated list of files or directories) wins for
+/// compatibility; otherwise the preset directory ([`presets_dir`], always
+/// returned even when it does not exist yet so Preferences can show and open
+/// it) plus the JOSM preset directory when that exists.
 pub fn installed_preset_paths() -> Vec<PathBuf> {
-    if let Some(value) = std::env::var_os("ROSM_PRESETS") {
-        return std::env::split_paths(&value).collect();
+    installed_preset_paths_from(
+        std::env::var_os("ROSM_PRESETS_DIR").as_deref(),
+        std::env::var_os("ROSM_PRESETS").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+/// The pure form of [`installed_preset_paths`], for tests.
+pub fn installed_preset_paths_from(
+    presets_dir: Option<&std::ffi::OsStr>,
+    presets: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> Vec<PathBuf> {
+    if let Some(value) = presets {
+        return std::env::split_paths(value).collect();
     }
     let mut paths = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        paths.push(home.join(".config").join("rosm").join("presets"));
-        paths.push(home.join(".josm").join("presets"));
+    if let Some(dir) = presets_dir {
+        paths.push(PathBuf::from(dir));
+    } else if let Some(home) = home {
+        paths.push(PathBuf::from(home).join(".config").join("rosm").join("presets"));
+    } else {
+        paths.push(PathBuf::from(".config/rosm/presets"));
     }
-    paths.retain(|path| path.exists());
+    if let Some(home) = home {
+        let josm = PathBuf::from(home).join(".josm").join("presets");
+        if josm.exists() {
+            paths.push(josm);
+        }
+    }
+    paths.dedup();
     paths
 }
 
@@ -2005,5 +2155,147 @@ mod tests {
         let mut catalog = PresetCatalog::default();
         assert_eq!(catalog.add_path(&dir), 4);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn temp_preset_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-preset-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_custom_file_adds_its_group_and_preset_and_is_listed() {
+        let dir = temp_preset_dir("custom");
+        std::fs::write(
+            dir.join("mine.xml"),
+            r#"<presets><group name="My group">
+                 <item name="My preset" type="node">
+                   <key key="amenity" value="bench" />
+                   <combo key="material" values="wood,metal" />
+                 </item>
+               </group></presets>"#,
+        )
+        .unwrap();
+        let mut catalog = PresetCatalog::embedded().clone();
+        let builtin = catalog.len();
+        assert_eq!(catalog.add_path(&dir), 1);
+        assert_eq!(catalog.len(), builtin + 1);
+        assert!(catalog
+            .items
+            .iter()
+            .any(|item| item.name == "My preset" && item.group == "My group"));
+        let source = catalog.sources.last().unwrap();
+        assert_eq!(source.preset_count, 1);
+        assert!(source.error.is_none(), "{:?}", source.error);
+        assert!(source.path.as_ref().unwrap().ends_with("mine.xml"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_malformed_file_is_listed_with_an_error_and_skipped() {
+        let dir = temp_preset_dir("malformed");
+        std::fs::write(dir.join("bad.xml"), "this is not preset xml").unwrap();
+        std::fs::write(
+            dir.join("good.xml"),
+            r#"<presets><item name="Good" type="node"><key key="a" value="b"/></item></presets>"#,
+        )
+        .unwrap();
+        let mut catalog = PresetCatalog::embedded().clone();
+        let before = catalog.len();
+        assert_eq!(catalog.add_path(&dir), 1);
+        assert_eq!(catalog.len(), before + 1);
+        let bad = catalog
+            .sources
+            .iter()
+            .find(|source| source.name.ends_with("bad.xml"))
+            .expect("the broken file is listed");
+        assert!(bad.error.is_some(), "the error is shown");
+        assert_eq!(bad.preset_count, 0);
+        // The built-in catalogue and the good file still work.
+        assert!(catalog.items.iter().any(|item| item.name == "Hospital"));
+        assert!(catalog.items.iter().any(|item| item.name == "Good"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reloading_picks_up_a_newly_added_file() {
+        let dir = temp_preset_dir("reload");
+        std::fs::write(
+            dir.join("a.xml"),
+            r#"<presets><item name="A" type="node"><key key="a" value="1"/></item></presets>"#,
+        )
+        .unwrap();
+        let first = PresetCatalog::load_from(std::slice::from_ref(&dir));
+        assert_eq!(first.sources.last().unwrap().preset_count, 1);
+        std::fs::write(
+            dir.join("b.xml"),
+            r#"<presets><item name="B" type="node"><key key="b" value="2"/></item></presets>"#,
+        )
+        .unwrap();
+        let second = PresetCatalog::load_from(std::slice::from_ref(&dir));
+        assert_eq!(second.sources.len(), first.sources.len() + 1);
+        assert_eq!(
+            second
+                .sources
+                .iter()
+                .rev()
+                .take(2)
+                .map(|source| source.preset_count)
+                .sum::<usize>(),
+            2
+        );
+        assert_eq!(second.len(), first.len() + 1);
+        assert!(second.items.iter().any(|item| item.name == "A"));
+        assert!(second.items.iter().any(|item| item.name == "B"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_clashing_custom_preset_is_renamed_unless_it_overrides() {
+        let dir = temp_preset_dir("clash");
+        std::fs::write(
+            dir.join("clash.xml"),
+            r#"<presets><item name="Bench" type="node"><key key="amenity" value="bench"/></item></presets>"#,
+        )
+        .unwrap();
+        let mut catalog = PresetCatalog::parse(SAMPLE);
+        let before = catalog.len();
+        assert_eq!(catalog.add_path(&dir), 1);
+        assert_eq!(catalog.len(), before + 1, "the built-in is kept");
+        assert!(catalog.items.iter().any(|item| item.name == "Bench (custom)"));
+        let source = catalog.sources.last().unwrap();
+        assert!(source.notes.iter().any(|note| note.contains("renamed")), "{:?}", source.notes);
+
+        std::fs::write(
+            dir.join("clash.xml"),
+            r#"<presets><item name="Bench" type="node" override="true"><key key="amenity" value="bench"/><key key="material" value="wood"/></item></presets>"#,
+        )
+        .unwrap();
+        let mut catalog = PresetCatalog::parse(SAMPLE);
+        assert_eq!(catalog.add_path(&dir), 1);
+        assert_eq!(catalog.len(), before, "the override replaces the built-in");
+        let bench = catalog.items.iter().find(|item| item.name == "Bench").unwrap();
+        assert!(bench.fixed_tags.iter().any(|(key, _)| key == "material"));
+        assert!(catalog.sources.last().unwrap().notes.iter().any(|note| note.contains("overrides")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn preset_paths_honour_the_directory_override() {
+        use std::ffi::OsStr;
+        let home = OsStr::new("/home/user");
+        let paths = installed_preset_paths_from(None, None, Some(home));
+        assert_eq!(paths[0], std::path::PathBuf::from("/home/user/.config/rosm/presets"));
+        let paths = installed_preset_paths_from(Some(OsStr::new("/custom/presets")), None, Some(home));
+        assert_eq!(paths[0], std::path::PathBuf::from("/custom/presets"));
+        let paths = installed_preset_paths_from(None, Some(OsStr::new("/a:/b")), Some(home));
+        assert_eq!(
+            paths,
+            vec![std::path::PathBuf::from("/a"), std::path::PathBuf::from("/b")]
+        );
     }
 }

@@ -241,6 +241,18 @@ pub fn paint(painter: &Painter, shape: &IconShape, center: Pos2, size: f32, opac
     paint_sized(painter, shape, center, size, size, opacity);
 }
 
+/// Draws a cached icon rotated `degrees` clockwise around `center`.
+pub fn paint_rotated(
+    painter: &Painter,
+    shape: &IconShape,
+    center: Pos2,
+    size: f32,
+    opacity: f32,
+    degrees: f32,
+) {
+    paint_impl(painter, shape, center, size, size, opacity, degrees);
+}
+
 /// Draws a cached icon at an explicit width and height, used for the patterns
 /// tiled by `repeat-image`.
 pub fn paint_sized(
@@ -251,14 +263,42 @@ pub fn paint_sized(
     height: f32,
     opacity: f32,
 ) {
+    paint_impl(painter, shape, center, width, height, opacity, 0.0);
+}
+
+/// The shared painter: scales the 32-unit icon to `width` x `height`, rotates
+/// it clockwise by `degrees` around `center`, then draws mesh, strokes and text.
+fn paint_impl(
+    painter: &Painter,
+    shape: &IconShape,
+    center: Pos2,
+    width: f32,
+    height: f32,
+    opacity: f32,
+    degrees: f32,
+) {
     let scale_x = (width / CANVAS).max(0.01);
     let scale_y = (height / CANVAS).max(0.01);
     let opacity = opacity.clamp(0.0, 1.0);
+    let radians = degrees.to_radians();
+    let (sin, cos) = radians.sin_cos();
+    let place = |local: Vec2| {
+        let scaled = Vec2::new(local.x * scale_x, local.y * scale_y);
+        if degrees == 0.0 {
+            center + scaled
+        } else {
+            center
+                + Vec2::new(
+                    scaled.x * cos - scaled.y * sin,
+                    scaled.x * sin + scaled.y * cos,
+                )
+        }
+    };
     if !shape.mesh.is_empty() {
         let mut mesh = shape.mesh.clone();
         for vertex in &mut mesh.vertices {
             let local = vertex.pos.to_vec2() - Vec2::splat(CANVAS * 0.5);
-            vertex.pos = center + Vec2::new(local.x * scale_x, local.y * scale_y);
+            vertex.pos = place(local);
             vertex.color = with_alpha(vertex.color, opacity);
         }
         painter.add(Shape::mesh(mesh));
@@ -267,10 +307,7 @@ pub fn paint_sized(
         let points: Vec<Pos2> = stroke
             .points
             .iter()
-            .map(|point| {
-                let local = point.to_vec2() - Vec2::splat(CANVAS * 0.5);
-                center + Vec2::new(local.x * scale_x, local.y * scale_y)
-            })
+            .map(|point| place(point.to_vec2() - Vec2::splat(CANVAS * 0.5)))
             .collect();
         if points.len() < 2 {
             continue;
@@ -300,7 +337,7 @@ pub fn paint_sized(
     }
     for text in &shape.texts {
         let local = text.position.to_vec2() - Vec2::splat(CANVAS * 0.5);
-        let position = center + Vec2::new(local.x * scale_x, local.y * scale_y);
+        let position = place(local);
         let size = (text.size * scale_y).max(1.0);
         painter.text(
             position,

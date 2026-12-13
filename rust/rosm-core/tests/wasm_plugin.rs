@@ -70,6 +70,8 @@ fn example_guest_offers_a_buildings_map_mode_and_edits_on_press() {
         buttons: 1,
         modifiers: Modifiers::default(),
         size: (800.0, 600.0),
+        key: None,
+        repeat: false,
     };
     let result = plugin.map_mode_event(&event(MapModeEventKind::Press), &context);
     assert!(result.consumed);

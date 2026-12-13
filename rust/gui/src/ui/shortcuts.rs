@@ -1056,6 +1056,43 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
             }
         }
     }
+    // A plugin map mode receives the keys it may use (ABI v2.3): letters,
+    // Backspace and Enter. Escape and the mode's own shortcut were handled
+    // above; consuming these keeps the built-in commands (Enter = Finish,
+    // Backspace, plain letters) from also running.
+    if !typing && app.plugin_mode.is_some() {
+        let pressed = ctx.input_mut(|input| {
+            let mut pressed = Vec::new();
+            input.events.retain(|event| match event {
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } => match plugin_key_name(*key) {
+                    Some(name) => {
+                        pressed.push((name, *modifiers, *repeat));
+                        false
+                    }
+                    None => true,
+                },
+                _ => true,
+            });
+            pressed
+        });
+        for (key, modifiers, repeat) in pressed {
+            app.dispatch_plugin_map_mode_key(
+                key,
+                rosm_core::plugin::Modifiers::new(
+                    modifiers.shift,
+                    modifiers.ctrl,
+                    modifiers.alt,
+                ),
+                repeat,
+            );
+        }
+    }
     for command in Command::ALL {
         if typing && command != Command::Quit {
             continue;
@@ -1072,10 +1109,56 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
     }
 }
 
+/// The key name a plugin map mode receives (ABI v2.3), or `None` for a key the
+/// host keeps to itself or does not forward this round.
+fn plugin_key_name(key: Key) -> Option<&'static str> {
+    match key {
+        Key::A => Some("a"),
+        Key::B => Some("b"),
+        Key::C => Some("c"),
+        Key::D => Some("d"),
+        Key::E => Some("e"),
+        Key::F => Some("f"),
+        Key::G => Some("g"),
+        Key::H => Some("h"),
+        Key::I => Some("i"),
+        Key::J => Some("j"),
+        Key::K => Some("k"),
+        Key::L => Some("l"),
+        Key::M => Some("m"),
+        Key::N => Some("n"),
+        Key::O => Some("o"),
+        Key::P => Some("p"),
+        Key::Q => Some("q"),
+        Key::R => Some("r"),
+        Key::S => Some("s"),
+        Key::T => Some("t"),
+        Key::U => Some("u"),
+        Key::V => Some("v"),
+        Key::W => Some("w"),
+        Key::X => Some("x"),
+        Key::Y => Some("y"),
+        Key::Z => Some("z"),
+        Key::Backspace => Some("backspace"),
+        Key::Enter => Some("enter"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn plugin_keys_are_forwarded_by_name_and_escape_is_not() {
+        assert_eq!(plugin_key_name(Key::Z), Some("z"));
+        assert_eq!(plugin_key_name(Key::A), Some("a"));
+        assert_eq!(plugin_key_name(Key::Backspace), Some("backspace"));
+        assert_eq!(plugin_key_name(Key::Enter), Some("enter"));
+        assert_eq!(plugin_key_name(Key::Escape), None, "the host owns Escape");
+        assert_eq!(plugin_key_name(Key::F5), None, "not forwarded this round");
+    }
 
     #[test]
     fn maps_commands_to_the_documented_keys() {

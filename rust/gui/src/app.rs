@@ -65,13 +65,17 @@ pub struct ActivePluginMode {
 }
 
 /// One map-mode event a script queued until the canvas rectangle is known.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PendingPluginEvent {
     pub kind: rosm_core::plugin::MapModeEventKind,
     /// Geographic point when the script named one; the canvas centre otherwise.
     pub position: Option<(f64, f64)>,
     pub buttons: u8,
     pub modifiers: rosm_core::plugin::Modifiers,
+    /// The key name of a key event (ABI v2.3), if any.
+    pub key: Option<String>,
+    /// Whether a key event is an auto-repeat.
+    pub repeat: bool,
 }
 
 /// One viewport state on the AutoScale zoom undo/redo stacks.
@@ -188,6 +192,9 @@ pub struct RosmApp {
     /// The temporary overlay the active map mode's last event returned
     /// (ABI v2.2); painted above the data and cleared by an empty answer.
     pub plugin_preview: Option<rosm_core::plugin::MapModePreview>,
+    /// Rotation of the mode's cursor sprite in degrees clockwise from screen
+    /// up (ABI v2.3); 0 is the default orientation.
+    pub plugin_cursor_angle: f32,
     /// Plugin ids already reported as disabled, so the status line is set once.
     reported_disabled_plugins: std::collections::BTreeSet<String>,
     /// The object history browser and reverter.
@@ -308,6 +315,7 @@ impl RosmApp {
             plugin_mode_errors: Vec::new(),
             plugin_mode: None,
             plugin_preview: None,
+            plugin_cursor_angle: 0.0,
             reported_disabled_plugins: std::collections::BTreeSet::new(),
             history: HistoryBrowser::default(),
             media: Media::default(),
@@ -2379,6 +2387,7 @@ impl RosmApp {
         {
             self.plugin_mode = None;
             self.plugin_preview = None;
+            self.plugin_cursor_angle = 0.0;
             self.plugins.reset_map_modes();
             self.shell
                 .set_status(self.shell.t("Plugin map mode closed"));
@@ -2427,6 +2436,7 @@ impl RosmApp {
         // Every entry starts a fresh gesture, never a half-drawn one from an
         // earlier activation.
         self.plugin_preview = None;
+        self.plugin_cursor_angle = 0.0;
         self.plugins.reset_map_modes();
         self.plugin_mode = Some(ActivePluginMode {
             plugin_id,
@@ -2450,6 +2460,7 @@ impl RosmApp {
     /// Leaves the active plugin map mode without sending an event.
     pub fn deactivate_plugin_map_mode(&mut self) {
         self.plugin_preview = None;
+        self.plugin_cursor_angle = 0.0;
         if let Some(active) = self.plugin_mode.take() {
             self.plugins.reset_map_modes();
             self.shell
@@ -2466,6 +2477,7 @@ impl RosmApp {
             return;
         }
         self.plugin_preview = None;
+        self.plugin_cursor_angle = 0.0;
         self.plugins.reset_map_modes();
         if let Some(active) = &mut self.plugin_mode {
             active.last_screen = None;
@@ -2557,6 +2569,45 @@ impl RosmApp {
         buttons: u8,
         modifiers: rosm_core::plugin::Modifiers,
     ) {
+        self.dispatch_plugin_map_mode_input(kind, screen, rect, buttons, modifiers, None, false);
+    }
+
+    /// Delivers one key press to the active map mode (ABI v2.3).
+    ///
+    /// The event repeats the last pointer position so a guest can update its
+    /// preview after switching shape; the host's own keys (Escape, the mode
+    /// shortcut) never come here.
+    pub fn dispatch_plugin_map_mode_key(
+        &mut self,
+        key: &str,
+        modifiers: rosm_core::plugin::Modifiers,
+        repeat: bool,
+    ) {
+        let Some(rect) = self.last_map_rect else {
+            return;
+        };
+        let screen = self.plugin_mode.as_ref().and_then(|active| active.last_screen);
+        self.dispatch_plugin_map_mode_input(
+            rosm_core::plugin::MapModeEventKind::Key,
+            screen,
+            rect,
+            0,
+            modifiers,
+            Some(key.to_owned()),
+            repeat,
+        );
+    }
+
+    fn dispatch_plugin_map_mode_input(
+        &mut self,
+        kind: rosm_core::plugin::MapModeEventKind,
+        screen: Option<(f32, f32)>,
+        rect: egui::Rect,
+        buttons: u8,
+        modifiers: rosm_core::plugin::Modifiers,
+        key: Option<String>,
+        repeat: bool,
+    ) {
         use rosm_core::plugin::MapModeEventKind;
         let Some(active) = self.plugin_mode.clone() else {
             return;
@@ -2569,7 +2620,9 @@ impl RosmApp {
         {
             return;
         }
-        if let Some(active) = &mut self.plugin_mode {
+        if kind != MapModeEventKind::Key
+            && let Some(active) = &mut self.plugin_mode
+        {
             active.last_screen = screen;
         }
         let position = screen.map(|(x, y)| self.map.lat_lon_at(rect, egui::pos2(x, y)));
@@ -2583,6 +2636,8 @@ impl RosmApp {
             buttons,
             modifiers,
             size: (rect.width(), rect.height()),
+            key,
+            repeat,
         };
         let result = {
             let context = self.plugin_context();
@@ -2598,6 +2653,7 @@ impl RosmApp {
             None => {
                 self.plugin_mode = None;
                 self.plugin_preview = None;
+                self.plugin_cursor_angle = 0.0;
                 self.shell
                     .set_status(self.shell.t("Plugin map mode is no longer available"));
             }
@@ -2610,6 +2666,7 @@ impl RosmApp {
         {
             self.plugin_mode = None;
             self.plugin_preview = None;
+            self.plugin_cursor_angle = 0.0;
             self.shell.set_status(format!(
                 "Plugin {} was disabled: {reason}",
                 active.plugin_id
@@ -2623,6 +2680,13 @@ impl RosmApp {
         // The preview is paint-only state: an absent or empty answer clears
         // whatever the previous event drew, and it never touches the document.
         self.plugin_preview = result.preview;
+        // The cursor rotation only applies while a preview is on screen; a
+        // missing field restores the default orientation (ABI v2.3).
+        self.plugin_cursor_angle = if self.plugin_preview.is_some() {
+            result.cursor_angle.unwrap_or(0.0)
+        } else {
+            0.0
+        };
         if !result.ops.is_empty() {
             match self.editor.apply_map_mode_ops(&result.ops) {
                 Ok(report) => {
@@ -2813,14 +2877,27 @@ impl RosmApp {
             painter.circle_stroke(self.map.screen_pos(rect, *lat, *lon), 3.5, stroke);
         }
         if let Some(circle) = &preview.circle {
-            let center = self.map.screen_pos(rect, circle.center.0, circle.center.1);
-            let edge = self.map.screen_pos(
-                rect,
-                circle.center.0 + circle.radius_m / 111_320.0,
-                circle.center.1,
-            );
-            painter.circle_stroke(center, center.distance(edge), stroke);
+            let (center, radius) = self.plugin_circle_screen(rect, circle);
+            painter.circle_stroke(center, radius, stroke);
         }
+    }
+
+    /// Screen centre and radius of one preview circle, shared by the painter
+    /// and its tests.
+    pub fn plugin_circle_screen(
+        &self,
+        rect: egui::Rect,
+        circle: &rosm_core::plugin::PreviewCircle,
+    ) -> (egui::Pos2, f32) {
+        let center = self.map.screen_pos(rect, circle.center.0, circle.center.1);
+        // A metre of latitude is the same on screen at this scale; the
+        // longitude scale would need the cos(lat) factor the map already has.
+        let edge = self.map.screen_pos(
+            rect,
+            circle.center.0 + circle.radius_m / 111_320.0,
+            circle.center.1,
+        );
+        (center, center.distance(edge))
     }
 
     /// Draws the optional grid over the map (View → Grid).
@@ -5737,6 +5814,26 @@ impl RosmApp {
             position,
             buttons,
             modifiers,
+            key: None,
+            repeat: false,
+        });
+    }
+
+    /// Queues one key press for the active map mode (ABI v2.3), used by the
+    /// scripted screenshots.
+    pub fn queue_plugin_key(
+        &mut self,
+        key: &str,
+        modifiers: rosm_core::plugin::Modifiers,
+        repeat: bool,
+    ) {
+        self.pending_plugin_events.push(PendingPluginEvent {
+            kind: rosm_core::plugin::MapModeEventKind::Key,
+            position: None,
+            buttons: 0,
+            modifiers,
+            key: Some(key.to_owned()),
+            repeat,
         });
     }
 
@@ -5748,16 +5845,22 @@ impl RosmApp {
             let screen = match event.position {
                 Some((lat, lon)) => {
                     let pos = self.map.screen_pos(rect, lat, lon);
-                    (pos.x, pos.y)
+                    Some((pos.x, pos.y))
                 }
-                None => (rect.center().x, rect.center().y),
+                None => self
+                    .plugin_mode
+                    .as_ref()
+                    .and_then(|active| active.last_screen)
+                    .or(Some((rect.center().x, rect.center().y))),
             };
-            self.dispatch_plugin_map_mode_event(
+            self.dispatch_plugin_map_mode_input(
                 event.kind,
-                Some(screen),
+                screen,
                 rect,
                 event.buttons,
                 event.modifiers,
+                event.key,
+                event.repeat,
             );
         }
     }
@@ -6931,6 +7034,43 @@ mod tests {
     }
 
     #[test]
+    fn alt_z_reaches_the_active_plugin_map_mode_and_switches_shape() {
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 600.0),
+        ));
+        let ctx = egui::Context::default();
+        let key = |app: &mut RosmApp, key, modifiers| {
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+            let mut output =
+                ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(app, ui.ctx()));
+            output.textures_delta.clear();
+        };
+        key(&mut app, egui::Key::Z, egui::Modifiers::ALT);
+        assert!(
+            app.shell.status.contains("Circle mode"),
+            "Alt+Z switched the shape: {}",
+            app.shell.status
+        );
+        key(&mut app, egui::Key::R, egui::Modifiers::ALT);
+        assert!(
+            app.shell.status.contains("Rectangle mode"),
+            "Alt+R switched it back: {}",
+            app.shell.status
+        );
+    }
+
+
+    #[test]
     fn a_plugin_map_mode_edit_is_one_undo_step_with_tags_and_geometry() {
         let guest = include_str!("../../rosm-core/tests/plugins/example.wat");
         let (mut app, _) = app_with_guest(guest);
@@ -7123,6 +7263,11 @@ mod tests {
         dispatch(&mut app, MapModeEventKind::Move, wall_end);
         assert!(app.shell.status.starts_with("Wall "), "{}", app.shell.status);
         assert!(app.shell.status.ends_with("- click to set"), "{}", app.shell.status);
+        assert!(
+            (app.plugin_cursor_angle - 90.0).abs() < 1.0,
+            "the eastward wall turns the crosshair, got {}",
+            app.plugin_cursor_angle
+        );
         // Click 2: the wall; the rectangle preview follows the pointer.
         dispatch(&mut app, MapModeEventKind::Press, wall_end);
         dispatch(&mut app, MapModeEventKind::Move, depth);
@@ -7287,6 +7432,186 @@ mod tests {
             !app.shell.selection.items().contains(&PrimitiveRef::Way(way.id)),
             "auto-select is off"
         );
+    }
+
+    #[test]
+    fn the_bundled_buildings_circle_mode_previews_and_creates_a_circle() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let existing: std::collections::BTreeSet<i64> =
+            app.editor.data.ways.keys().copied().collect();
+
+        // Alt+Z reaches the guest and switches the shape.
+        app.dispatch_plugin_map_mode_key("z", Modifiers::new(false, false, true), false);
+        assert!(
+            app.shell.status.contains("Circle mode"),
+            "{}",
+            app.shell.status
+        );
+
+        // Click 1 is the centre, the move previews the circle shape itself.
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((400.0, 300.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Move,
+            Some((480.0, 300.0)),
+            rect,
+            0,
+            Modifiers::default(),
+        );
+        let preview = app.plugin_preview.as_ref().expect("the circle preview");
+        assert!(preview.polylines.is_empty(), "not a polyline imitation");
+        let circle = preview.circle.expect("the circle field");
+        assert!(circle.radius_m > 0.0);
+        assert!(
+            app.shell.status.contains("Circle diameter"),
+            "{}",
+            app.shell.status
+        );
+        assert_eq!(app.plugin_cursor_angle, 0.0, "a circle does not rotate the crosshair");
+
+        // Click 2 creates the closed ring, tagged like a rectangle.
+        let undo_before = app.editor.undo_len();
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((480.0, 300.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        assert!(app.plugin_preview.is_none(), "the final click clears the preview");
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !existing.contains(&way.id))
+            .expect("the circle")
+            .clone();
+        assert!(
+            (17..=33).contains(&way.nodes.len()),
+            "16..=32 segments plus the closing node, got {}",
+            way.nodes.len()
+        );
+        assert_eq!(way.nodes[0], way.nodes[way.nodes.len() - 1]);
+        assert_eq!(way.tags.get("building"), Some("yes"));
+    }
+
+    #[test]
+    fn the_bundled_buildings_big_mode_finishes_from_a_diagonal() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        assert!(app.plugins.set_plugin_setting(
+            "buildings-tools",
+            "big_buildings",
+            "true"
+        ));
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let existing: std::collections::BTreeSet<i64> =
+            app.editor.data.ways.keys().copied().collect();
+        let undo_before = app.editor.undo_len();
+
+        let mut shift = Modifiers::default();
+        shift.shift = true;
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((400.0, 300.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Move,
+            Some((480.0, 340.0)),
+            rect,
+            0,
+            shift,
+        );
+        let preview = app.plugin_preview.as_ref().expect("the diagonal preview");
+        assert_eq!(preview.nodes.len(), 4, "the rotated outline");
+        assert!(
+            app.shell.status.contains("Diagonal"),
+            "{}",
+            app.shell.status
+        );
+        // The second click is the opposite corner: no depth click.
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((480.0, 340.0)),
+            rect,
+            1,
+            shift,
+        );
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !existing.contains(&way.id))
+            .expect("the diagonal building")
+            .clone();
+        assert_eq!(way.nodes.len(), 5);
+        assert_eq!(way.nodes[0], way.nodes[4]);
+        assert_eq!(way.tags.get("building"), Some("yes"));
+        assert!(app.plugin_preview.is_none());
+
+        // Escape still cancels a new half-drawn gesture.
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((400.0, 300.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.escape_plugin_map_mode();
+        assert!(app.plugin_mode.is_none());
+    }
+
+    #[test]
+    fn a_cursor_angle_from_a_guest_reaches_the_app_and_absent_means_zero() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
+        let angled = r#"{"ops":[],"preview":{"nodes":[[52.5,13.4]]},"cursor_angle":12.3,"consumed":true}"#;
+        let (mut app, _) = app_with_guest(&v2_guest(modes, angled));
+        app.toggle_plugin_map_mode("probe", "m");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        assert!(app.plugin_preview.is_some());
+        assert_eq!(app.plugin_cursor_angle, 12.3);
+
+        let plain = r#"{"ops":[],"preview":{"nodes":[[52.5,13.4]]},"consumed":true}"#;
+        let (mut app, _) = app_with_guest(&v2_guest(modes, plain));
+        app.toggle_plugin_map_mode("probe", "m");
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        assert!(app.plugin_preview.is_some());
+        assert_eq!(app.plugin_cursor_angle, 0.0, "no field leaves it unrotated");
     }
 
     #[test]

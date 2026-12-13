@@ -418,8 +418,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         let imagery_dragging_now =
             app.layers.imagery_drag && response.dragged_by(egui::PointerButton::Primary);
         let primary_down = ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
-        let map_cursor = if drawing_notes || app.plugin_mode.is_some() {
+        let plugin_cursor = plugin_map_cursor(app);
+        let map_cursor = if drawing_notes {
             None
+        } else if app.plugin_mode.is_some() {
+            // Only a rotated plugin cursor is painted; at 0 degrees the
+            // system cursor stays exactly as before.
+            plugin_cursor.filter(|cursor| cursor.rotation != 0.0)
         } else {
             map_cursor(
                 app,
@@ -711,8 +716,14 @@ fn set_cursor(
         return;
     }
     // A plugin map mode chooses its own cursor; the tool cursor stays out.
-    if let Some(active) = &app.plugin_mode {
-        ctx.set_cursor_icon(plugin_cursor_icon(&active.mode.cursor));
+    if app.plugin_mode.is_some() {
+        if painted {
+            // The mode asked for a rotated cursor sprite: hide the system
+            // pointer and let the painted sprite turn (ABI v2.3).
+            ctx.set_cursor_icon(egui::CursorIcon::None);
+        } else if let Some(active) = &app.plugin_mode {
+            ctx.set_cursor_icon(plugin_cursor_icon(&active.mode.cursor));
+        }
         return;
     }
     if painted {
@@ -1278,6 +1289,25 @@ fn handle_plugin_mode_events(
     }
 }
 
+/// The painted cursor of an active plugin map mode (ABI v2.3).
+///
+/// The sprite follows the mode's cursor name and turns to the answer's
+/// `cursor_angle` while a preview is active; without a preview or angle it is
+/// the default orientation, so the system cursor behaves as before.
+fn plugin_map_cursor(app: &RosmApp) -> Option<MapCursor> {
+    let active = app.plugin_mode.as_ref()?;
+    let base = match active.mode.cursor.as_str() {
+        "crosshair" => Base::Crosshair,
+        _ => Base::Normal,
+    };
+    let angle = if app.plugin_preview.is_some() {
+        app.plugin_cursor_angle
+    } else {
+        0.0
+    };
+    Some(MapCursor::new(base, None).rotated(angle))
+}
+
 /// The egui cursor a plugin map mode asks for.
 fn plugin_cursor_icon(name: &str) -> egui::CursorIcon {
     match name {
@@ -1412,6 +1442,36 @@ mod tests {
 
     fn select_rect() -> Rect {
         Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0))
+    }
+
+    #[test]
+    fn the_plugin_cursor_rotates_only_while_a_preview_is_active() {
+        let mut app = select_app();
+        app.plugin_mode = Some(crate::app::ActivePluginMode {
+            plugin_id: "probe".to_owned(),
+            mode: rosm_core::plugin::MapMode {
+                id: "m".to_owned(),
+                name: "M".to_owned(),
+                icon: "buildings".to_owned(),
+                shortcut: None,
+                cursor: "crosshair".to_owned(),
+            },
+            last_screen: None,
+        });
+        // No preview: the angle is ignored and the cursor stays unrotated.
+        app.plugin_cursor_angle = 12.3;
+        assert_eq!(plugin_map_cursor(&app).unwrap().rotation, 0.0);
+        // A preview carries the angle to the cursor painter.
+        app.plugin_preview = Some(rosm_core::plugin::MapModePreview {
+            nodes: vec![(10.0, 20.0)],
+            ..Default::default()
+        });
+        let cursor = plugin_map_cursor(&app).unwrap();
+        assert_eq!(cursor.rotation, 12.3);
+        assert_eq!(cursor.base, Base::Crosshair);
+        // The default 0 restores the upright sprite.
+        app.plugin_cursor_angle = 0.0;
+        assert_eq!(plugin_map_cursor(&app).unwrap().rotation, 0.0);
     }
 
     #[test]

@@ -184,14 +184,17 @@ impl Modifiers {
 }
 
 /// What a map-mode event is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MapModeEventKind {
+    #[default]
     Press,
     Drag,
     Release,
     Move,
     DoubleClick,
     Escape,
+    /// A key press while the mode is active (ABI v2.3).
+    Key,
 }
 
 impl MapModeEventKind {
@@ -204,6 +207,7 @@ impl MapModeEventKind {
             Self::Move => "move",
             Self::DoubleClick => "doubleclick",
             Self::Escape => "escape",
+            Self::Key => "key",
         }
     }
 }
@@ -229,12 +233,15 @@ pub enum HoverTarget {
     },
 }
 
-/// One pointer event handed to an active map mode.
+/// One pointer or key event handed to an active map mode.
 ///
 /// The host adds the document counts and the selection ids to the guest JSON;
 /// `position` is the geographic point under the pointer, when the event has
-/// one (an Escape has none). `hover` is the host's hit test at that point.
-#[derive(Clone, Debug, PartialEq)]
+/// one (an Escape has none; a key event repeats the last pointer position).
+/// `hover` is the host's hit test at that point. `key` is set only for a
+/// [`MapModeEventKind::Key`] event: the lower-case key name (`"z"`, `"escape"`,
+/// `"backspace"`, `"enter"`) and whether the press repeated.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MapModeEvent {
     pub mode: String,
     pub kind: MapModeEventKind,
@@ -249,6 +256,10 @@ pub struct MapModeEvent {
     pub modifiers: Modifiers,
     /// Map canvas size in screen points.
     pub size: (f32, f32),
+    /// The key name of a key event (ABI v2.3), `None` for pointer events.
+    pub key: Option<String>,
+    /// Whether a key event is an auto-repeat (ABI v2.3).
+    pub repeat: bool,
 }
 
 /// A circle a map-mode preview may draw (ABI v2.2).
@@ -337,6 +348,9 @@ pub struct MapModeResult {
     pub consumed: bool,
     /// Temporary overlay to paint, or `None` to clear the previous one.
     pub preview: Option<MapModePreview>,
+    /// Rotation of the mode's cursor sprite in degrees clockwise from screen
+    /// up (ABI v2.3), or `None` for no rotation.
+    pub cursor_angle: Option<f32>,
 }
 
 /// Whether `lat`/`lon` are finite WGS84 coordinates.

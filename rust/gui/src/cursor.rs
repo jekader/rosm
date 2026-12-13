@@ -114,15 +114,47 @@ impl Overlay {
 }
 
 /// One composed cursor: a base image plus an optional southeast overlay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MapCursor {
     pub base: Base,
     pub overlay: Option<Overlay>,
+    /// Rotation of the base sprite in degrees clockwise from screen up
+    /// (ABI v2.3). The system pointer never rotates; only this painted sprite.
+    pub rotation: f32,
 }
 
 impl MapCursor {
     pub fn new(base: Base, overlay: Option<Overlay>) -> Self {
-        Self { base, overlay }
+        Self {
+            base,
+            overlay,
+            rotation: 0.0,
+        }
+    }
+
+    /// The same cursor rotated `degrees` clockwise.
+    pub fn rotated(mut self, degrees: f32) -> Self {
+        self.rotation = degrees;
+        self
+    }
+
+    /// Where the 32 px base image is centred for a pointer at `pointer`.
+    ///
+    /// Without rotation the hot spot offset is the plain layout offset. With
+    /// rotation the image centre moves around the pointer so the hot spot
+    /// stays exactly under it after the sprite is turned.
+    pub fn sprite_center(self, pointer: Pos2) -> Pos2 {
+        let offset = Vec2::splat(CURSOR_SIZE * 0.5) - self.base.hotspot();
+        if self.rotation == 0.0 {
+            return pointer + offset;
+        }
+        let radians = self.rotation.to_radians();
+        let (sin, cos) = radians.sin_cos();
+        pointer
+            + Vec2::new(
+                offset.x * cos - offset.y * sin,
+                offset.x * sin + offset.y * cos,
+            )
     }
 
     /// Where the base image and the overlay are painted for a pointer at
@@ -251,7 +283,18 @@ pub fn draw_cursor(target: Option<SelectCandidate>) -> MapCursor {
 pub fn paint(painter: &Painter, cursor: MapCursor, pointer: Pos2) {
     let layout = cursor.layout(pointer);
     if let Some(shape) = svg::load(cursor.base.asset()) {
-        svg::paint(painter, &shape, layout.base.center(), CURSOR_SIZE, 1.0);
+        if cursor.rotation == 0.0 {
+            svg::paint(painter, &shape, layout.base.center(), CURSOR_SIZE, 1.0);
+        } else {
+            svg::paint_rotated(
+                painter,
+                &shape,
+                cursor.sprite_center(pointer),
+                CURSOR_SIZE,
+                1.0,
+                cursor.rotation,
+            );
+        }
     }
     if let (Some(overlay), Some(rect)) = (cursor.overlay, layout.overlay)
         && let Some(shape) = svg::load(overlay.asset())
@@ -348,6 +391,24 @@ mod tests {
             draw_cursor(way()).overlay,
             Some(Overlay::JoinWay)
         );
+    }
+
+    #[test]
+    fn a_rotated_cursor_keeps_its_hotspot_on_the_pointer() {
+        let pointer = Pos2::new(100.0, 50.0);
+        let plain = MapCursor::new(Base::Crosshair, None);
+        assert_eq!(plain.rotation, 0.0);
+        assert_eq!(plain.sprite_center(pointer), Pos2::new(106.0, 56.0));
+        let turned = plain.rotated(90.0);
+        assert_eq!(turned.rotation, 90.0);
+        // The hot spot (10,10 in the 32 px image) is 6,6 from the centre; a
+        // quarter turn clockwise moves the centre so the hot spot stays put.
+        let center = turned.sprite_center(pointer);
+        assert!((center.x - 94.0).abs() < 1e-4 && (center.y - 56.0).abs() < 1e-4, "{center:?}");
+        let offset = turned.base.hotspot() - Vec2::splat(CURSOR_SIZE * 0.5);
+        // A quarter turn clockwise: (x, y) -> (-y, x).
+        let hot_spot = center + Vec2::new(-offset.y, offset.x);
+        assert!((hot_spot.distance(pointer)) < 1e-4, "{hot_spot:?}");
     }
 
     #[test]

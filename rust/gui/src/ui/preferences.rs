@@ -1814,10 +1814,36 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         writes.push(("auto_select_replace", replace.to_string()));
     }
+    let mut shape = settings
+        .get("shape")
+        .map(|text| text.to_ascii_lowercase())
+        .unwrap_or_else(|| "rectangle".to_owned());
+    ui.horizontal(|ui| {
+        ui.label("Shape");
+        let before = shape.clone();
+        ui.radio_value(&mut shape, "rectangle".to_owned(), "Rectangle");
+        ui.radio_value(&mut shape, "circle".to_owned(), "Circle");
+        if shape != before {
+            writes.push(("shape", shape.clone()));
+        }
+    });
+    let mut big = settings
+        .get("big_buildings")
+        .map(|text| text == "true")
+        .unwrap_or(false);
+    if ui
+        .checkbox(&mut big, "Big buildings mode")
+        .on_hover_text("Shift on the second click uses the wall as the building's diagonal")
+        .changed()
+    {
+        writes.push(("big_buildings", big.to_string()));
+    }
     ui.label(
-        RichText::new("Shape: Rectangle (circle mode comes with the next slice)")
-            .weak()
-            .size(10.5),
+        RichText::new(
+            "While the mode is active, Alt+Z switches to Circle and Alt+R back to Rectangle.",
+        )
+        .weak()
+        .size(10.5),
     );
 
     let changed = !writes.is_empty();

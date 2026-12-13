@@ -80,7 +80,8 @@ use crate::plugin::{
     MAX_MAP_MODE_OPS, MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_SELECTION_NODES,
     MAX_MAP_MODE_STATUS_CHARS, MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES, MAX_PLUGIN_TAG_BYTES,
     MAX_PLUGIN_TAGS, MAX_PREVIEW_COORDINATES, MAX_PREVIEW_NODES, MAX_PREVIEW_POLYLINES, MapMode,
-    MapModeEvent, MapModeOp, MapModePreview, MapModeResult, MapModeWayNode, MapOverlay, Plugin,
+    MapModeEvent, MapModeEventKind, MapModeOp, MapModePreview, MapModeResult, MapModeWayNode,
+    MapOverlay, Plugin,
     PluginAction, PluginCommand, PluginContext, PluginLogLine, PreviewCircle, TEXT_OVERLAY_MAX_CHARS,
     valid_wgs84,
 };
@@ -1052,6 +1053,7 @@ impl Plugin for WasmPlugin {
                     status: Some(format!("Plugin map mode refused the event: {error}")),
                     consumed: true,
                     preview: None,
+                    cursor_angle: None,
                 }
             }
         }
@@ -1648,6 +1650,9 @@ struct GuestMapModeResult {
     /// event (ABI v2.2), not a fatal parse error that disables the guest.
     #[serde(default)]
     preview: Option<serde_json::Value>,
+    /// Rotation of the mode's cursor sprite in degrees (ABI v2.3).
+    #[serde(default)]
+    cursor_angle: Option<f64>,
 }
 
 /// One edit op. An unknown `op` fails to deserialize, so a garbage answer is
@@ -1912,6 +1917,19 @@ fn map_mode_event_json(
     let size_w = number(event.size.0.max(0.0) as f64);
     let size_h = number(event.size.1.max(0.0) as f64);
     let mode = serde_json::to_string(&event.mode).ok()?;
+    // ABI v2.3: the key fields come right after `kind`, so a tiny guest can
+    // branch on the kind byte and then read the key byte without a parser.
+    let key = match (&event.key, event.kind) {
+        (Some(key), MapModeEventKind::Key) => format!(
+            "\"key\":{},\"alt\":{},\"ctrl\":{},\"shift\":{},\"repeat\":{},",
+            serde_json::to_string(key).ok()?,
+            event.modifiers.alt,
+            event.modifiers.ctrl,
+            event.modifiers.shift,
+            event.repeat,
+        ),
+        _ => String::new(),
+    };
     let mut nodes = Vec::new();
     let mut ways = Vec::new();
     let mut relations = Vec::new();
@@ -1924,7 +1942,7 @@ fn map_mode_event_json(
     }
     let geometry = selection_geometry_json(context);
     let json = format!(
-        "{{\"kind\":\"{kind}\",\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
+        "{{\"kind\":\"{kind}\",{key}\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
          \"lat\":{lat},\"lon\":{lon},\"hover\":{hover},\"buttons\":{buttons},\
          \"modifiers\":{{\"shift\":{shift},\"ctrl\":{ctrl},\"alt\":{alt}}},\
          \"size\":[{size_w},{size_h}],\
@@ -2066,11 +2084,21 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
         .map(|text| plugin_text(&text, MAX_MAP_MODE_STATUS_CHARS))
         .filter(|text| !text.is_empty());
     let preview = parse_preview(guest.preview)?;
+    let cursor_angle = match guest.cursor_angle {
+        Some(angle) if angle.is_finite() => Some(angle.rem_euclid(360.0) as f32),
+        Some(angle) => {
+            return Err(WasmError::new(format!(
+                "cursor_angle is not a finite number: {angle}"
+            )));
+        }
+        None => None,
+    };
     Ok(MapModeResult {
         ops,
         status,
         consumed: guest.consumed,
         preview,
+        cursor_angle,
     })
 }
 
@@ -3401,6 +3429,8 @@ mod tests {
             buttons: 1,
             modifiers: Modifiers::new(true, false, true),
             size: (800.0, 600.0),
+            key: None,
+            repeat: false,
         }
     }
 
@@ -3495,6 +3525,69 @@ mod tests {
         let drag = plugin.map_mode_event(&mode_event(MapModeEventKind::Drag), &context);
         assert!(drag.ops.is_empty() && drag.consumed);
         assert!(plugin.disabled_reason().is_none());
+    }
+
+    #[test]
+    fn a_key_event_reaches_a_v23_guest_and_a_v2_guest_ignores_it() {
+        let modes = V2_MODES;
+        let key_answer = r#"{"ops":[],"status":"key seen","consumed":true}"#;
+        let empty = r#"{"ops":[],"consumed":true}"#;
+        let source = format!(
+            r#"
+(module
+  (memory (export "memory") 1)
+  (data (i32.const 1024) "keys")
+  (data (i32.const 1032) "Keys plugin")
+  (data (i32.const 2048) "{modes}")
+  (data (i32.const 4096) "{key_answer}")
+  (data (i32.const 8192) "{empty}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000004))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000B))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_result})
+  (func (export "map_mode_event") (param $ptr i32) (param $len i32) (result i64)
+    (if (result i64)
+      ;; 'k' at offset 9: the kind is always the first field.
+      (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 107))
+      (then {key_result})
+      (else {empty_result}))))
+"#,
+            modes = escaped(modes),
+            key_answer = escaped(key_answer),
+            empty = escaped(empty),
+            modes_result = packed(2048, modes.len()),
+            key_result = packed(4096, key_answer.len()),
+            empty_result = packed(8192, empty.len()),
+        );
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        let key = MapModeEvent {
+            kind: MapModeEventKind::Key,
+            key: Some("z".to_owned()),
+            modifiers: Modifiers::new(false, false, true),
+            repeat: false,
+            ..mode_event(MapModeEventKind::Key)
+        };
+
+        // The v2.3 guest reads the key fields and answers.
+        let guest = plugin(&source);
+        let result = guest.map_mode_event(&key, &context);
+        assert_eq!(result.status.as_deref(), Some("key seen"));
+        assert!(guest.disabled_reason().is_none());
+
+        // A v2 guest that only knows the pointer kinds ignores the key event:
+        // the unknown fields do not break it and it answers nothing.
+        let old = plugin(&v2_guest(
+            V2_MODES,
+            r#"{"ops":[],"status":"press","consumed":true}"#,
+        ));
+        let ignored = old.map_mode_event(&key, &context);
+        assert!(ignored.ops.is_empty());
+        assert_eq!(ignored.status, None, "the key event did not look like a press");
+        assert!(old.disabled_reason().is_none(), "the guest stays loaded");
     }
 
     fn geometry_context(
@@ -3754,6 +3847,20 @@ mod tests {
         let error = parse_map_mode_result(bad_insert).unwrap_err();
         assert!(!error.is_fatal());
         assert!(error.message().contains("invalid coordinate"), "{error}");
+    }
+
+    #[test]
+    fn map_mode_cursor_angle_is_optional_and_normalised() {
+        let result =
+            parse_map_mode_result(br#"{"ops":[],"cursor_angle":372.5}"#).unwrap();
+        assert_eq!(result.cursor_angle, Some(12.5));
+        let negative =
+            parse_map_mode_result(br#"{"ops":[],"cursor_angle":-15}"#).unwrap();
+        assert_eq!(negative.cursor_angle, Some(345.0));
+        let absent = parse_map_mode_result(br#"{"ops":[]}"#).unwrap();
+        assert_eq!(absent.cursor_angle, None);
+        let zero = parse_map_mode_result(br#"{"ops":[],"cursor_angle":0}"#).unwrap();
+        assert_eq!(zero.cursor_angle, Some(0.0));
     }
 
     #[test]
@@ -4061,13 +4168,38 @@ mod tests {
         let escape = MapModeEvent {
             kind: MapModeEventKind::Escape,
             position: None,
-            ..event
+            ..event.clone()
         };
         let json = map_mode_event_json(&escape, &context, MAX_INPUT_BYTES).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
         assert_eq!(value["kind"], "escape");
         assert_eq!(value["lat"], serde_json::Value::Null);
         assert_eq!(value["lon"], serde_json::Value::Null);
+
+        // ABI v2.3: a key event puts the key fields right after `kind`.
+        let key = MapModeEvent {
+            kind: MapModeEventKind::Key,
+            key: Some("z".to_owned()),
+            repeat: true,
+            ..event
+        };
+        let json = map_mode_event_json(&key, &context, MAX_INPUT_BYTES).unwrap();
+        assert!(
+            json.starts_with(
+                b"{\"kind\":\"key\",\"key\":\"z\",\"alt\":true,\"ctrl\":false,\"shift\":true,\"repeat\":true,"
+            ),
+            "{}",
+            String::from_utf8_lossy(&json)
+        );
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["key"], "z");
+        assert_eq!(value["alt"], true);
+        assert_eq!(value["ctrl"], false);
+        assert_eq!(value["shift"], true);
+        assert_eq!(value["repeat"], true);
+        // The pointer context is repeated for a key event.
+        assert_eq!(value["lat"], 52.5);
+        assert_eq!(value["lon"], 13.4);
 
         // A tiny limit refuses instead of returning a cut JSON document.
         assert!(map_mode_event_json(&escape, &context, 4).is_none());

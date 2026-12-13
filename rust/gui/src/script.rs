@@ -1288,6 +1288,23 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.plugins.apply_preferences();
             app.refresh_plugin_modes();
         }
+        "plugin-setting" => {
+            // plugin-setting <plugin-id> <key> <value>: the screenshots use it
+            // to switch the Buildings tools shape or big-buildings mode.
+            let mut parts = rest.split_whitespace();
+            let Some(id) = parts.next() else {
+                return Err("plugin-setting needs <plugin-id> <key> <value>".to_owned());
+            };
+            let Some(key) = parts.next() else {
+                return Err("plugin-setting needs <plugin-id> <key> <value>".to_owned());
+            };
+            let value = parts.collect::<Vec<_>>().join(" ");
+            if !app.plugins.set_plugin_setting(id, key, &value) {
+                return Err(format!(
+                    "plugin-setting: {id:?} refused {key:?} (unknown plugin or over the limit)"
+                ));
+            }
+        }
         "plugin-mode" => {
             let spec = rest.trim();
             let Some((plugin_id, mode_id)) = spec.split_once(':') else {
@@ -1303,9 +1320,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "plugin-event" => {
-            // plugin-event KIND [LAT LON]: the event is queued and lands once
-            // the canvas rectangle is known, so a scripted hover and click use
-            // the same geometry a pointer would.
+            // plugin-event KIND [LAT LON] [alt] [ctrl] [shift], or
+            // plugin-event key KEY [alt] [ctrl] [shift]: the event is queued
+            // and lands once the canvas rectangle is known, so a scripted
+            // hover and click use the same geometry a pointer would.
             use rosm_core::plugin::{MapModeEventKind, Modifiers};
             let mut parts = rest.split_whitespace();
             let kind = match parts.next() {
@@ -1315,28 +1333,62 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 Some("move") => MapModeEventKind::Move,
                 Some("doubleclick") => MapModeEventKind::DoubleClick,
                 Some("escape") => MapModeEventKind::Escape,
+                Some("key") => MapModeEventKind::Key,
                 other => {
                     return Err(format!(
-                        "unknown plugin event {other:?} (press, drag, release, move, doubleclick, escape)"
+                        "unknown plugin event {other:?} (press, drag, release, move, doubleclick, escape, key)"
                     ));
                 }
             };
-            let position = match (parts.next(), parts.next()) {
-                (Some(lat), Some(lon)) => Some((
-                    parse_f64(Some(lat), "latitude")?,
-                    parse_f64(Some(lon), "longitude")?,
-                )),
-                _ => None,
-            };
-            let buttons = if matches!(
-                kind,
-                MapModeEventKind::Press | MapModeEventKind::Drag | MapModeEventKind::DoubleClick
-            ) {
-                1
+            let key = if kind == MapModeEventKind::Key {
+                Some(
+                    parts
+                        .next()
+                        .ok_or_else(|| "plugin-event key needs a key name".to_owned())?
+                        .to_ascii_lowercase(),
+                )
             } else {
-                0
+                None
             };
-            app.queue_plugin_event(kind, position, buttons, Modifiers::default());
+            let position = if kind == MapModeEventKind::Key {
+                None
+            } else {
+                match (parts.next(), parts.next()) {
+                    (Some(lat), Some(lon)) => Some((
+                        parse_f64(Some(lat), "latitude")?,
+                        parse_f64(Some(lon), "longitude")?,
+                    )),
+                    _ => None,
+                }
+            };
+            let mut modifiers = Modifiers::default();
+            for token in parts {
+                match token {
+                    "alt" => modifiers.alt = true,
+                    "ctrl" => modifiers.ctrl = true,
+                    "shift" => modifiers.shift = true,
+                    other => {
+                        return Err(format!(
+                            "unknown plugin event modifier {other:?} (alt, ctrl, shift)"
+                        ));
+                    }
+                }
+            }
+            if let Some(key) = key {
+                app.queue_plugin_key(&key, modifiers, false);
+            } else {
+                let buttons = if matches!(
+                    kind,
+                    MapModeEventKind::Press
+                        | MapModeEventKind::Drag
+                        | MapModeEventKind::DoubleClick
+                ) {
+                    1
+                } else {
+                    0
+                };
+                app.queue_plugin_event(kind, position, buttons, modifiers);
+            }
         }
         "validator-management" => app.open_validator_management(),
         "user-list" => {

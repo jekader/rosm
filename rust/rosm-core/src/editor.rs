@@ -891,12 +891,15 @@ impl Editor {
                             let mut created: Vec<(f64, f64, i64)> = Vec::new();
                             for entry in nodes {
                                 let id = match entry {
-                                    MapModeWayNode::Id(id) => {
-                                        if data.node(*id).is_none() {
+                                    MapModeWayNode::Id(id) => match data.node(*id) {
+                                        Some(node) if !node.deleted => *id,
+                                        Some(_) => {
+                                            return err(format!("node {id} is deleted"));
+                                        }
+                                        None => {
                                             return err(format!("node {id} does not exist"));
                                         }
-                                        *id
-                                    }
+                                    },
                                     MapModeWayNode::New { lat, lon } => {
                                         if !valid_wgs84(*lat, *lon) {
                                             return err(format!(
@@ -8886,5 +8889,35 @@ mod tests {
         assert!(editor.add_node_into_way(way, usize::MAX, 1.0, 2.0).is_err());
         assert_eq!(editor.undo_len(), undo_len);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+    }
+
+    #[test]
+    fn add_way_refuses_a_deleted_node_and_leaves_no_partial_edit() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[1];
+        editor.delete(Primitive::Node(node)).unwrap();
+        assert!(editor.data.node(node).unwrap().deleted);
+        let undo_len = editor.undo_len();
+        let revision = editor.revision();
+        let ops = [
+            MapModeOp::AddNode {
+                lat: 1.0,
+                lon: 2.0,
+                tags: Tags::new(),
+                as_ref: None,
+            },
+            MapModeOp::AddWay {
+                nodes: vec![MapModeWayNode::Id(node)],
+                tags: Tags::new(),
+                select: false,
+                as_ref: None,
+            },
+        ];
+        assert!(editor.apply_map_mode_ops(&ops).is_err());
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.revision(), revision);
+        assert_eq!(editor.data.nodes.len(), 3);
+        assert_eq!(editor.data.ways.len(), 1);
     }
 }

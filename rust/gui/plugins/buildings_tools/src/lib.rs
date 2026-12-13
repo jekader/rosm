@@ -8,8 +8,9 @@
 //! big-buildings diagonal mode, corner snapping to nodes and ways, angle
 //! snapping to a selected way, a fixed width (the diameter for circles), a
 //! length step, tags, auto-select, Alt+Z/Alt+R shape switching (ABI v2.3 key
-//! events), the rotated crosshair (`cursor_angle`) and Escape. The address
-//! dialog and the address-node merge are a later item.
+//! events), the rotated crosshair (`cursor_angle`), Escape, the address
+//! fields with house-number stepping, and the merge of one address node under
+//! the new building (ABI v2.4).
 //!
 //! The crate is its own workspace under `rust/gui/plugins/buildings_tools/`;
 //! `README.md` documents the build command that regenerates the committed

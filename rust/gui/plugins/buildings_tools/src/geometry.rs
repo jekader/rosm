@@ -191,6 +191,44 @@ pub fn circle_ring(center: Point, radius: f64, nodes: usize) -> Vec<Point> {
         .collect()
 }
 
+/// Distance from `point` to the segment `a`-`b`, in the plane's units.
+fn distance_to_segment(point: Point, a: Point, b: Point) -> f64 {
+    let ab = b.sub(a);
+    let length_squared = ab.dot(ab);
+    if length_squared <= 1e-18 {
+        return point.sub(a).length();
+    }
+    let t = (point.sub(a).dot(ab) / length_squared).clamp(0.0, 1.0);
+    point.sub(a.add(ab.scale(t))).length()
+}
+
+/// Whether `point` is inside the polygon `ring` (an unclosed ring of at least
+/// three points) or within `tolerance` of its edge.
+///
+/// The even-odd rule handles concave rings (a circle approximation is convex,
+/// a building rectangle may not be); the edge distance makes a point exactly on
+/// a wall count as inside despite rounding.
+pub fn point_in_ring(point: Point, ring: &[Point], tolerance: f64) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    for index in 0..ring.len() {
+        let a = ring[index];
+        let b = ring[(index + 1) % ring.len()];
+        if distance_to_segment(point, a, b) <= tolerance {
+            return true;
+        }
+        if (a.y > point.y) != (b.y > point.y) {
+            let x = (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x;
+            if point.x < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,5 +361,35 @@ mod tests {
             snap_length(a, Point::new(12.3, 0.0), 0.0),
             Point::new(12.3, 0.0)
         );
+    }
+
+    #[test]
+    fn a_point_in_a_ring_counts_inside_on_the_edge_and_within_tolerance() {
+        let square = [
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(10.0, 10.0),
+            Point::new(0.0, 10.0),
+        ];
+        assert!(point_in_ring(Point::new(5.0, 5.0), &square, 0.05));
+        assert!(!point_in_ring(Point::new(15.0, 5.0), &square, 0.05));
+        assert!(!point_in_ring(Point::new(-0.1, 5.0), &square, 0.05));
+        // On the edge, and just within the tolerance of it.
+        assert!(point_in_ring(Point::new(0.0, 5.0), &square, 0.05));
+        assert!(point_in_ring(Point::new(-0.04, 5.0), &square, 0.05));
+        assert!(!point_in_ring(Point::new(-0.06, 5.0), &square, 0.05));
+        // A concave ring: the notch is outside, its body inside.
+        let notched = [
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(10.0, 10.0),
+            Point::new(6.0, 4.0),
+            Point::new(4.0, 10.0),
+            Point::new(0.0, 10.0),
+        ];
+        assert!(point_in_ring(Point::new(2.0, 5.0), &notched, 0.0));
+        assert!(!point_in_ring(Point::new(5.5, 9.0), &notched, 0.0));
+        // Fewer than three points is never a ring.
+        assert!(!point_in_ring(Point::new(0.0, 0.0), &square[..2], 1.0));
     }
 }

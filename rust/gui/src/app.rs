@@ -7507,6 +7507,130 @@ mod tests {
     }
 
     #[test]
+    fn the_bundled_buildings_merges_an_address_node_in_one_undo_step() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.persist_ui_settings = false;
+        assert!(app.plugins.set_plugin_setting(
+            "buildings-tools",
+            "use_address_nodes",
+            "true"
+        ));
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.fit_bounds(rect, 52.895, 8.395, 52.915, 8.415);
+
+        // An address node inside the rectangle to draw, in a relation.
+        let mut node = rosm_core::model::Node::new(100, 52.902, 8.402);
+        node.tags.put("addr:street", "Node Street");
+        node.tags.put("addr:housenumber", "99");
+        node.tags.put("addr:city", "Berlin");
+        app.editor.data.insert_node(node);
+        let relation = app
+            .editor
+            .add_relation(
+                &[rosm_core::model::Member {
+                    kind: "node".to_owned(),
+                    id: 100,
+                    role: "label".to_owned(),
+                }],
+                &rosm_core::model::Tags::new(),
+            )
+            .unwrap();
+
+        let a = app.map.screen_pos(rect, 52.90, 8.40);
+        let b = app.map.screen_pos(rect, 52.90, 8.405);
+        let c = app.map.screen_pos(rect, 52.905, 8.405);
+        let undo_before = app.editor.undo_len();
+        for position in [a, b, c] {
+            app.dispatch_plugin_map_mode_event(
+                MapModeEventKind::Press,
+                Some((position.x, position.y)),
+                rect,
+                1,
+                Modifiers::default(),
+            );
+        }
+        assert_eq!(app.editor.undo_len(), undo_before + 1, "one undo step");
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| way.tags.get("building") == Some("yes"))
+            .expect("the building")
+            .clone();
+        assert_eq!(way.tags.get("addr:street"), Some("Node Street"));
+        assert_eq!(way.tags.get("addr:housenumber"), Some("99"));
+        assert_eq!(way.tags.get("addr:city"), Some("Berlin"));
+        let members = &app.editor.data.relation(relation).unwrap().members;
+        assert_eq!(members.len(), 1);
+        assert_eq!((members[0].kind.as_str(), members[0].id), ("way", way.id));
+        assert_eq!(members[0].role, "label");
+        assert!(app.editor.data.node(100).unwrap().deleted);
+
+        // One undo restores the node, its membership and removes the building.
+        assert!(app.editor.undo());
+        assert!(!app.editor.data.node(100).unwrap().deleted);
+        let members = &app.editor.data.relation(relation).unwrap().members;
+        assert_eq!((members[0].kind.as_str(), members[0].id), ("node", 100));
+        assert!(app.editor.data.way(way.id).is_none());
+    }
+
+    #[test]
+    fn the_bundled_buildings_merges_none_of_two_address_nodes() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.persist_ui_settings = false;
+        assert!(app.plugins.set_plugin_setting(
+            "buildings-tools",
+            "use_address_nodes",
+            "true"
+        ));
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.fit_bounds(rect, 52.895, 8.395, 52.915, 8.415);
+        for (id, lat, lon) in [(100, 52.902, 8.402), (101, 52.903, 8.403)] {
+            let mut node = rosm_core::model::Node::new(id, lat, lon);
+            node.tags.put("addr:housenumber", id.to_string());
+            app.editor.data.insert_node(node);
+        }
+        let a = app.map.screen_pos(rect, 52.90, 8.40);
+        let b = app.map.screen_pos(rect, 52.90, 8.405);
+        let c = app.map.screen_pos(rect, 52.905, 8.405);
+        for position in [a, b, c] {
+            app.dispatch_plugin_map_mode_event(
+                MapModeEventKind::Press,
+                Some((position.x, position.y)),
+                rect,
+                1,
+                Modifiers::default(),
+            );
+        }
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| way.tags.get("building") == Some("yes"))
+            .expect("the building");
+        assert!(!way.tags.contains_key("addr:housenumber"));
+        assert!(
+            app.shell
+                .status
+                .contains("2 address nodes under the building; nothing merged"),
+            "{}",
+            app.shell.status
+        );
+        assert!(!app.editor.data.node(100).unwrap().deleted);
+        assert!(!app.editor.data.node(101).unwrap().deleted);
+    }
+
+    #[test]
     fn the_bundled_buildings_circle_mode_previews_and_creates_a_circle() {
         use rosm_core::plugin::{MapModeEventKind, Modifiers};
 

@@ -17,10 +17,13 @@
 use std::collections::BTreeMap;
 
 use crate::geometry::{
-    MIN_SIDE, Point, Projection, circle_nodes, circle_ring, rectangle_from_corners, snap_length,
+    MIN_SIDE, Point, Projection, circle_nodes, circle_ring, point_in_ring,
+    rectangle_from_corners, snap_length,
 };
 use crate::host::{Host, Level};
-use crate::protocol::{Answer, Event, EventKind, Geometry, Hover, Op, PointJson, Preview, WayNode};
+use crate::protocol::{
+    AddressNode, Answer, Event, EventKind, Geometry, Hover, Op, OpId, PointJson, Preview, WayNode,
+};
 
 /// Setting key: the tag map as a JSON object, e.g. `{"building":"yes"}`.
 pub const TAGS: &str = "tags";
@@ -272,6 +275,104 @@ fn address_tags(
     }
 }
 
+/// How far outside a wall an address node may be and still count as under the
+/// building, in metres.
+const ADDRESS_MERGE_TOLERANCE: f64 = 0.05;
+
+/// Merges at most one address node into a finished building (ABI v2.4).
+///
+/// A node counts when it lies inside `ring` or on its edge within
+/// [`ADDRESS_MERGE_TOLERANCE`], and is not one of the building's own corners
+/// (`skip`). With exactly one node its `addr:*` tags fill the building's
+/// missing address tags - the building's own tags win on a conflict - its
+/// parent relation memberships move from the node to the new way (which the
+/// caller names `b1`), and the node is deleted. Returns the ops to append
+/// after `add_way` and a status line when several nodes are under the building
+/// (nothing is merged then).
+fn merge_address_node(
+    address_nodes: &[AddressNode],
+    projection: &Projection,
+    ring: &[Point],
+    skip: &[i64],
+    tags: &mut BTreeMap<String, String>,
+) -> (Vec<Op>, Option<String>) {
+    let inside: Vec<&AddressNode> = address_nodes
+        .iter()
+        .filter(|node| !skip.contains(&node.id))
+        .filter(|node| {
+            point_in_ring(
+                projection.project(node.lat, node.lon),
+                ring,
+                ADDRESS_MERGE_TOLERANCE,
+            )
+        })
+        .collect();
+    match inside.len() {
+        0 => (Vec::new(), None),
+        1 => {
+            let node = inside[0];
+            for (key, value) in &node.tags {
+                if key.starts_with("addr:") {
+                    tags.entry(key.clone()).or_insert_with(|| value.clone());
+                }
+            }
+            let mut parents: Vec<(i64, &str)> = Vec::new();
+            for parent in &node.parents {
+                if !parents
+                    .iter()
+                    .any(|(relation, role)| *relation == parent.relation && *role == parent.role)
+                {
+                    parents.push((parent.relation, parent.role.as_str()));
+                }
+            }
+            let mut ops = Vec::with_capacity(parents.len() * 2 + 1);
+            for (relation, role) in parents {
+                ops.push(Op::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: OpId::Ref {
+                        reference: "b1".to_owned(),
+                    },
+                    role: role.to_owned(),
+                });
+                ops.push(Op::RemoveMember {
+                    relation,
+                    kind: "node".to_owned(),
+                    id: OpId::Number(node.id),
+                    role: role.to_owned(),
+                });
+            }
+            ops.push(Op::Delete {
+                kind: "node".to_owned(),
+                id: OpId::Number(node.id),
+            });
+            (ops, None)
+        }
+        count => (
+            Vec::new(),
+            Some(format!(
+                "{count} address nodes under the building; nothing merged"
+            )),
+        ),
+    }
+}
+
+/// The id of a corner when it is an existing node, for the merge's skip list.
+fn corner_node_id(corner: &Corner) -> Option<i64> {
+    match corner {
+        Corner::Node { id, .. } => Some(*id),
+        _ => None,
+    }
+}
+
+/// Joins two optional status fragments.
+fn combine_status(first: Option<String>, second: Option<String>) -> Option<String> {
+    match (first, second) {
+        (Some(first), Some(second)) => Some(format!("{first}; {second}")),
+        (first, second) => first.or(second),
+    }
+}
+
 /// One corner of the building, with the identity the final `add_way` uses.
 #[derive(Clone, Debug, PartialEq)]
 enum Corner {
@@ -366,6 +467,9 @@ pub struct Mode {
     /// Shift state of the last event, so a preview knows the big-buildings
     /// diagonal gesture without re-reading the pointer event.
     last_shift: bool,
+    /// The address nodes the host sent for this event (ABI v2.4), read when a
+    /// building is finished.
+    address_nodes: Vec<AddressNode>,
 }
 
 impl Mode {
@@ -402,6 +506,7 @@ impl Mode {
         }
         let settings = Settings::load(host);
         self.last_shift = event.shift();
+        self.address_nodes = event.address_nodes.clone();
         if let Some(position) = event.position() {
             self.last_pointer = Some(position);
         }
@@ -655,11 +760,28 @@ impl Mode {
         ];
         let mut tags = settings.tags.clone();
         let address_status = address_tags(host, settings, &mut tags);
+        let skip: Vec<i64> = [corner, &opposite]
+            .iter()
+            .filter_map(|entry| corner_node_id(entry))
+            .collect();
+        let (merge_ops, merge_status) = if settings.use_address_nodes {
+            merge_address_node(
+                &self.address_nodes,
+                &projection,
+                &corners,
+                &skip,
+                &mut tags,
+            )
+        } else {
+            (Vec::new(), None)
+        };
         ops.push(Op::AddWay {
             nodes,
             tags,
             select: settings.auto_select,
+            as_ref: (!merge_ops.is_empty()).then(|| "b1".to_owned()),
         });
+        ops.extend(merge_ops);
         let side = corners[1].sub(corners[0]).length();
         let other = corners[3].sub(corners[0]).length();
         self.cancel_gesture();
@@ -671,7 +793,7 @@ impl Mode {
                     format_length(side),
                     format_length(other)
                 ),
-                address_status,
+                combine_status(address_status, merge_status),
             )),
             None,
         )
@@ -798,11 +920,18 @@ impl Mode {
         }
         let mut tags = settings.tags.clone();
         let address_status = address_tags(host, settings, &mut tags);
+        let (merge_ops, merge_status) = if settings.use_address_nodes {
+            merge_address_node(&self.address_nodes, &projection, &ring, &[], &mut tags)
+        } else {
+            (Vec::new(), None)
+        };
         ops.push(Op::AddWay {
             nodes,
             tags,
             select: settings.auto_select,
+            as_ref: (!merge_ops.is_empty()).then(|| "b1".to_owned()),
         });
+        ops.extend(merge_ops);
         self.cancel_gesture();
         Answer::with_ops(
             ops,
@@ -811,7 +940,7 @@ impl Mode {
                     "Circle added: diameter {} m",
                     format_length(radius * 2.0)
                 ),
-                address_status,
+                combine_status(address_status, merge_status),
             )),
             None,
         )
@@ -1036,11 +1165,28 @@ impl Mode {
         nodes.push(corner.way_node());
         let mut tags = settings.tags.clone();
         let address_status = address_tags(host, settings, &mut tags);
+        let skip: Vec<i64> = [corner, wall_end]
+            .iter()
+            .filter_map(|entry| corner_node_id(entry))
+            .collect();
+        let (merge_ops, merge_status) = if settings.use_address_nodes {
+            merge_address_node(
+                &self.address_nodes,
+                &projection,
+                &corners,
+                &skip,
+                &mut tags,
+            )
+        } else {
+            (Vec::new(), None)
+        };
         ops.push(Op::AddWay {
             nodes,
             tags,
             select: settings.auto_select,
+            as_ref: (!merge_ops.is_empty()).then(|| "b1".to_owned()),
         });
+        ops.extend(merge_ops);
         let length = wall.length();
         let depth = depth.abs();
         self.cancel_gesture();
@@ -1052,7 +1198,7 @@ impl Mode {
                     format_length(length),
                     format_length(depth)
                 ),
-                address_status,
+                combine_status(address_status, merge_status),
             )),
             None,
         )
@@ -1103,7 +1249,7 @@ fn cursor_degrees(direction: Point) -> f32 {
 mod tests {
     use super::*;
     use crate::host::MemoryHost;
-    use crate::protocol::{NodeGeometry, WayGeometry};
+    use crate::protocol::{AddressNode, AddressParent, NodeGeometry, WayGeometry};
 
     fn event(kind: &str, position: Option<(f64, f64)>) -> Event {
         Event {
@@ -1157,6 +1303,7 @@ mod tests {
                     nodes,
                     tags,
                     select,
+                    ..
                 } => Some((nodes, tags, *select)),
                 _ => None,
             })
@@ -1795,6 +1942,255 @@ mod tests {
                 .borrow()
                 .iter()
                 .any(|(level, text)| *level == Level::Warn && text.contains("step"))
+        );
+    }
+
+    fn address_node(
+        id: i64,
+        position: (f64, f64),
+        tags: &[(&str, &str)],
+        parents: &[(i64, &str)],
+    ) -> AddressNode {
+        AddressNode {
+            id,
+            lat: position.0,
+            lon: position.1,
+            tags: tags
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+            parents: parents
+                .iter()
+                .map(|(relation, role)| AddressParent {
+                    relation: *relation,
+                    role: (*role).to_owned(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Three clicks that make a rectangle, with `nodes` available on the last.
+    fn draw_rectangle(host: &MemoryHost, nodes: Vec<AddressNode>) -> Answer {
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), host);
+        let mut last = event_at("press", C, [30.0, 20.0]);
+        last.address_nodes = nodes;
+        mode.handle(&last, host)
+    }
+
+    fn merge_refs(answer: &Answer) -> Vec<String> {
+        answer
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddMember { .. } | Op::RemoveMember { .. } | Op::Delete { .. } => {
+                    Some(format!("{op:?}"))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn one_address_node_under_the_building_is_merged_into_it() {
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "true")]);
+        let answer = draw_rectangle(
+            &host,
+            vec![address_node(
+                7,
+                (52.50002, 13.40002),
+                &[
+                    ("addr:street", "Node Street"),
+                    ("addr:housenumber", "99"),
+                    ("addr:city", "Berlin"),
+                    ("name", "not an address tag"),
+                ],
+                &[(20, "label"), (21, "entrance")],
+            )],
+        );
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(tags.get("addr:street").map(String::as_str), Some("Node Street"));
+        assert_eq!(tags.get("addr:housenumber").map(String::as_str), Some("99"));
+        assert_eq!(tags.get("addr:city").map(String::as_str), Some("Berlin"));
+        assert!(
+            !tags.contains_key("name"),
+            "only addr:* tags are copied"
+        );
+        let named = answer.ops.iter().find_map(|op| match op {
+            Op::AddWay { as_ref, .. } => as_ref.clone(),
+            _ => None,
+        });
+        assert_eq!(named.as_deref(), Some("b1"), "the way is named for the members");
+        assert_eq!(
+            merge_refs(&answer).len(),
+            5,
+            "two adds, two removes and one delete"
+        );
+        let adds: Vec<(i64, String, OpId, String)> = answer
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddMember {
+                    relation,
+                    kind,
+                    id,
+                    role,
+                } => Some((*relation, kind.clone(), id.clone(), role.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            adds,
+            vec![
+                (
+                    20,
+                    "way".to_owned(),
+                    OpId::Ref {
+                        reference: "b1".to_owned()
+                    },
+                    "label".to_owned()
+                ),
+                (
+                    21,
+                    "way".to_owned(),
+                    OpId::Ref {
+                        reference: "b1".to_owned()
+                    },
+                    "entrance".to_owned()
+                ),
+            ]
+        );
+        for relation in [20, 21] {
+            assert!(answer.ops.iter().any(|op| matches!(
+                op,
+                Op::RemoveMember { relation: r, kind, id: OpId::Number(7), role }
+                    if *r == relation && kind.as_str() == "node" && !role.is_empty()
+            )));
+        }
+        assert!(answer.ops.iter().any(|op| matches!(
+            op,
+            Op::Delete { kind, id: OpId::Number(7) } if kind.as_str() == "node"
+        )));
+    }
+
+    #[test]
+    fn the_buildings_own_address_tags_win_over_the_nodes() {
+        let host = MemoryHost::with(&[
+            (USE_ADDRESS_NODES, "true"),
+            (TAGS, r#"{"building":"yes","addr:street":"Own Street"}"#),
+        ]);
+        let answer = draw_rectangle(
+            &host,
+            vec![address_node(
+                7,
+                (52.50002, 13.40002),
+                &[("addr:street", "Node Street"), ("addr:city", "Berlin")],
+                &[],
+            )],
+        );
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(tags.get("addr:street").map(String::as_str), Some("Own Street"));
+        assert_eq!(
+            tags.get("addr:city").map(String::as_str),
+            Some("Berlin"),
+            "a missing key is filled"
+        );
+        // No parent: the only merge op is the delete.
+        assert_eq!(merge_refs(&answer).len(), 1);
+    }
+
+    #[test]
+    fn two_address_nodes_under_the_building_merge_none() {
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "true")]);
+        let answer = draw_rectangle(
+            &host,
+            vec![
+                address_node(7, (52.50002, 13.40002), &[("addr:housenumber", "1")], &[]),
+                address_node(8, (52.50003, 13.40003), &[("addr:housenumber", "2")], &[]),
+            ],
+        );
+        assert!(merge_refs(&answer).is_empty());
+        let (_, tags, _) = add_way(&answer);
+        assert!(!tags.contains_key("addr:housenumber"));
+        let status = answer.status.unwrap();
+        assert!(
+            status.contains("2 address nodes under the building; nothing merged"),
+            "{status}"
+        );
+    }
+
+    #[test]
+    fn an_address_node_outside_the_building_is_untouched() {
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "true")]);
+        let answer = draw_rectangle(
+            &host,
+            vec![address_node(
+                7,
+                (52.51, 13.41),
+                &[("addr:housenumber", "1")],
+                &[(20, "label")],
+            )],
+        );
+        assert!(merge_refs(&answer).is_empty());
+        let (_, tags, _) = add_way(&answer);
+        assert!(!tags.contains_key("addr:housenumber"));
+        assert!(!answer.status.unwrap().contains("address nodes"));
+    }
+
+    #[test]
+    fn an_address_node_on_the_wall_counts_as_under_the_building() {
+        // The wall runs from A east to B; this node is exactly on it.
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "true")]);
+        let answer = draw_rectangle(
+            &host,
+            vec![address_node(
+                7,
+                (A.0, A.1 + 0.00005),
+                &[("addr:housenumber", "1")],
+                &[],
+            )],
+        );
+        assert_eq!(merge_refs(&answer).len(), 1, "only the delete");
+    }
+
+    #[test]
+    fn use_address_nodes_off_ignores_the_nodes() {
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "false")]);
+        let answer = draw_rectangle(
+            &host,
+            vec![address_node(
+                7,
+                (52.50002, 13.40002),
+                &[("addr:housenumber", "1")],
+                &[(20, "label")],
+            )],
+        );
+        assert!(merge_refs(&answer).is_empty());
+        let (_, tags, _) = add_way(&answer);
+        assert!(!tags.contains_key("addr:housenumber"));
+    }
+
+    #[test]
+    fn an_address_node_used_as_a_corner_is_not_merged() {
+        let host = MemoryHost::with(&[(USE_ADDRESS_NODES, "true")]);
+        let mut mode = Mode::new();
+        let hover = Hover::Node {
+            id: 7,
+            lat: A.0,
+            lon: A.1,
+        };
+        let nodes = vec![address_node(7, A, &[("addr:housenumber", "1")], &[])];
+        let mut first = hover_event("press", hover, [10.0, 10.0]);
+        first.address_nodes = nodes.clone();
+        mode.handle(&first, &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let mut last = event_at("press", C, [30.0, 20.0]);
+        last.address_nodes = nodes;
+        let answer = mode.handle(&last, &host);
+        assert!(
+            merge_refs(&answer).is_empty(),
+            "the corner node is part of the building"
         );
     }
 }

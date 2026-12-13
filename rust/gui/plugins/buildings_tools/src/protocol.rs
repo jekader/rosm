@@ -68,6 +68,30 @@ pub enum Hover {
     },
 }
 
+/// An address-tagged node of the current view (ABI v2.4).
+///
+/// The host sends the nodes carrying `addr:housenumber`, capped at 500, with
+/// their tags and up to 16 parent relation memberships, so the merge option can
+/// move the address onto a new building.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct AddressNode {
+    pub id: i64,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(default)]
+    pub tags: BTreeMap<String, String>,
+    #[serde(default)]
+    pub parents: Vec<AddressParent>,
+}
+
+/// One relation membership of an address node.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct AddressParent {
+    pub relation: i64,
+    #[serde(default)]
+    pub role: String,
+}
+
 impl Hover {
     /// The point the host wants the gesture to use for this target.
     pub fn position(self) -> (f64, f64) {
@@ -112,6 +136,9 @@ pub struct Event {
     pub ctrl: bool,
     #[serde(default)]
     pub shift: bool,
+    /// The address nodes of the current view (ABI v2.4).
+    #[serde(default)]
+    pub address_nodes: Vec<AddressNode>,
 }
 
 impl Event {
@@ -199,6 +226,18 @@ pub enum WayNode {
     },
 }
 
+/// One primitive id in a membership or delete op: a number, or a ref an
+/// earlier op of the same answer declared with `as` (ABI v2.4).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum OpId {
+    Number(i64),
+    Ref {
+        #[serde(rename = "ref")]
+        reference: String,
+    },
+}
+
 /// One edit the host applies as part of the event's single undoable command.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -217,6 +256,31 @@ pub enum Op {
         /// ABI v2.1: select the way the host creates.
         #[serde(skip_serializing_if = "is_false")]
         select: bool,
+        /// ABI v2.4: name the created way for a later membership op.
+        #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
+        as_ref: Option<String>,
+    },
+    /// ABI v2.4: add one relation membership.
+    AddMember {
+        relation: i64,
+        #[serde(rename = "type")]
+        kind: String,
+        id: OpId,
+        role: String,
+    },
+    /// ABI v2.4: remove one relation membership.
+    RemoveMember {
+        relation: i64,
+        #[serde(rename = "type")]
+        kind: String,
+        id: OpId,
+        role: String,
+    },
+    /// ABI v2.4: delete one primitive.
+    Delete {
+        #[serde(rename = "type")]
+        kind: String,
+        id: OpId,
     },
     ClearSelection,
 }
@@ -445,6 +509,25 @@ mod tests {
                     ],
                     tags,
                     select: false,
+                    as_ref: Some("b1".to_owned()),
+                },
+                Op::AddMember {
+                    relation: 20,
+                    kind: "way".to_owned(),
+                    id: OpId::Ref {
+                        reference: "b1".to_owned(),
+                    },
+                    role: "outer".to_owned(),
+                },
+                Op::RemoveMember {
+                    relation: 20,
+                    kind: "node".to_owned(),
+                    id: OpId::Number(7),
+                    role: "label".to_owned(),
+                },
+                Op::Delete {
+                    kind: "node".to_owned(),
+                    id: OpId::Number(7),
                 },
             ],
             Some("added".to_owned()),
@@ -457,6 +540,23 @@ mod tests {
         assert!(json.contains(r#"{"op":"add_way","nodes":[{"ref":"p1"},{"lat":52.5,"lon":13.4}]"#));
         assert!(json.contains(r#""tags":{"building":"yes"}"#));
         assert!(!json.contains("select"), "false select is omitted");
+        assert!(json.contains(r#""as":"b1""#), "{json}");
+        assert!(
+            json.contains(
+                r#"{"op":"add_member","relation":20,"type":"way","id":{"ref":"b1"},"role":"outer"}"#
+            ),
+            "{json}"
+        );
+        assert!(
+            json.contains(
+                r#"{"op":"remove_member","relation":20,"type":"node","id":7,"role":"label"}"#
+            ),
+            "{json}"
+        );
+        assert!(
+            json.contains(r#"{"op":"delete","type":"node","id":7}"#),
+            "{json}"
+        );
         assert!(
             json.contains(r#""preview":{"polylines":[[[52.5,13.4],[52.5001,13.4]]]}"#),
             "{json}"

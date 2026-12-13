@@ -113,6 +113,24 @@ from screen up) parallel to the wall, and the host rotates the painted map
 cursor sprite to it. Only that sprite turns; the system pointer is never
 rotated, and the default 0 is upright.
 
+### Address
+
+The **Address** options write `addr:street` and `addr:housenumber` on every new
+building when **Use address** is on; the house number then advances by
+**Step** (a letter suffix is kept, `12a` + 2 -> `14a`, and a negative step goes
+back, `12a` - 2 -> `10a`). An unparsable number is used as written but not
+advanced, with a status message.
+
+With **Use address nodes under buildings** on, a finished building also looks
+at the address-tagged nodes (nodes with `addr:housenumber`) the host sends for
+the current view. If exactly one lies inside the ring - the edge counts within
+5 cm - the building takes the node's `addr:*` tags that it does not already
+have (the building's own tags win on a conflict), the node's parent relation
+memberships move to the new way with the same role, and the node is deleted.
+All of it is one undoable command. If several nodes are under the building,
+nothing is merged and the status bar says how many were found; if none is, the
+building is unchanged.
+
 Every new way gets the configured tags. With "Select newly drawn building" on,
 the new way is selected; "The selection replaces the existing one" clears the
 old selection first.

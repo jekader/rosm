@@ -17,12 +17,10 @@
 use std::collections::BTreeMap;
 
 use crate::geometry::{
-    MIN_SIDE, Point, Projection, snap_length,
+    MIN_SIDE, Point, Projection, circle_nodes, circle_ring, rectangle_from_corners, snap_length,
 };
 use crate::host::{Host, Level};
-use crate::protocol::{
-    Answer, Event, EventKind, Geometry, Hover, Op, PointJson, Preview, WayNode,
-};
+use crate::protocol::{Answer, Event, EventKind, Geometry, Hover, Op, PointJson, Preview, WayNode};
 
 /// Setting key: the tag map as a JSON object, e.g. `{"building":"yes"}`.
 pub const TAGS: &str = "tags";
@@ -34,8 +32,11 @@ pub const LENGTH_STEP: &str = "length_step";
 pub const AUTO_SELECT: &str = "auto_select";
 /// Setting key: the auto-select replaces the current selection.
 pub const AUTO_SELECT_REPLACE: &str = "auto_select_replace";
-/// Setting key: the shape; only `rectangle` is implemented in this round.
+/// Setting key: the shape, `rectangle` (default) or `circle`.
 pub const SHAPE: &str = "shape";
+/// Setting key: Shift on the second click uses the wall as the building's
+/// diagonal instead of asking for a depth.
+pub const BIG_BUILDINGS: &str = "big_buildings";
 
 /// How far the pointer must move between press and release to count as a drag
 /// rather than a click, in screen points.
@@ -50,6 +51,7 @@ pub struct Settings {
     pub auto_select: bool,
     pub auto_select_replace: bool,
     pub shape: String,
+    pub big_buildings: bool,
 }
 
 impl Default for Settings {
@@ -61,6 +63,7 @@ impl Default for Settings {
             auto_select: true,
             auto_select_replace: false,
             shape: "rectangle".to_owned(),
+            big_buildings: false,
         }
     }
 }
@@ -81,10 +84,35 @@ impl Settings {
         settings.auto_select = boolean(host, AUTO_SELECT, settings.auto_select);
         settings.auto_select_replace =
             boolean(host, AUTO_SELECT_REPLACE, settings.auto_select_replace);
+        settings.big_buildings = boolean(host, BIG_BUILDINGS, settings.big_buildings);
         if let Some(shape) = host.setting(SHAPE).filter(|text| !text.trim().is_empty()) {
             settings.shape = shape.trim().to_ascii_lowercase();
         }
         settings
+    }
+}
+
+/// The building shape the mode draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Rectangle,
+    Circle,
+}
+
+impl Shape {
+    fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "rectangle" | "rect" => Some(Self::Rectangle),
+            "circle" | "round" => Some(Self::Circle),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Rectangle => "Rectangle",
+            Self::Circle => "Circle",
+        }
     }
 }
 
@@ -193,6 +221,13 @@ enum Phase {
     },
     /// The wall is set; the pointer stretches the depth.
     Depth { corner: Corner, wall_end: Corner },
+    /// Circle mode: the centre is set; the pointer is on the edge.
+    Circle {
+        center: (f64, f64),
+        /// Screen position of the press that set the centre, so its release
+        /// does not create a zero-radius circle.
+        press_screen: [f32; 2],
+    },
 }
 
 /// The mode's state, kept by the host between events of one active mode.
@@ -203,6 +238,11 @@ pub struct Mode {
     last_pointer: Option<(f64, f64)>,
     /// How many refs this gesture has named (`p1`, `p2`, ...).
     next_ref: u32,
+    /// Alt+Z / Alt+R while the mode is active; wins over the `shape` setting.
+    shape_override: Option<Shape>,
+    /// Shift state of the last event, so a preview knows the big-buildings
+    /// diagonal gesture without re-reading the pointer event.
+    last_shift: bool,
 }
 
 impl Mode {
@@ -212,9 +252,21 @@ impl Mode {
 
     /// Clears any half-drawn gesture (the host also drops the instance).
     pub fn reset(&mut self) {
+        self.cancel_gesture();
+        self.shape_override = None;
+    }
+
+    /// Clears the half-drawn gesture but keeps the shape the user switched to.
+    fn cancel_gesture(&mut self) {
         self.phase = Phase::Idle;
         self.last_pointer = None;
         self.next_ref = 0;
+    }
+
+    /// The shape this event draws: the Alt+Z/Alt+R override, else the setting.
+    fn shape(&self, settings: &Settings) -> Option<Shape> {
+        self.shape_override
+            .or_else(|| Shape::parse(&settings.shape))
     }
 
     /// Handles one event and returns the answer for the host.
@@ -226,22 +278,45 @@ impl Mode {
             return Answer::status("Building cancelled");
         }
         let settings = Settings::load(host);
-        if settings.shape != "rectangle" {
-            return Answer::status(format!(
-                "Buildings tools: shape {:?} is not available yet",
-                settings.shape
-            ));
-        }
+        self.last_shift = event.shift();
         if let Some(position) = event.position() {
             self.last_pointer = Some(position);
         }
-        let answer = match event.kind() {
-            EventKind::Press => self.press(event, &settings),
-            EventKind::Drag => self.move_event(event, &settings),
-            EventKind::Release => self.release(event, &settings),
-            EventKind::Move => self.move_event(event, &settings),
-            EventKind::Escape | EventKind::DoubleClick => unreachable!("handled above"),
-            EventKind::Unknown => Answer::consumed(),
+        if event.kind() == EventKind::Key {
+            return self.key(event);
+        }
+        let Some(shape) = self.shape(&settings) else {
+            return Answer::status(format!(
+                "Buildings tools: shape {:?} is not available",
+                settings.shape
+            ));
+        };
+        // A shape change under a half-drawn gesture must not mix the two
+        // state machines; start that gesture over.
+        match (shape, &self.phase) {
+            (Shape::Circle, Phase::Wall { .. } | Phase::Depth { .. })
+            | (Shape::Rectangle, Phase::Circle { .. }) => self.cancel_gesture(),
+            _ => {}
+        }
+        let answer = match shape {
+            Shape::Rectangle => match event.kind() {
+                EventKind::Press => self.press(event, &settings),
+                EventKind::Drag => self.move_event(event, &settings),
+                EventKind::Release => self.release(event, &settings),
+                EventKind::Move => self.move_event(event, &settings),
+                EventKind::Escape | EventKind::DoubleClick => unreachable!("handled above"),
+                EventKind::Key => unreachable!("handled above"),
+                EventKind::Unknown => Answer::consumed(),
+            },
+            Shape::Circle => match event.kind() {
+                EventKind::Press => self.press_circle(event, &settings),
+                EventKind::Drag => self.move_circle(event, &settings),
+                EventKind::Release => self.release_circle(event, &settings),
+                EventKind::Move => self.move_circle(event, &settings),
+                EventKind::Escape | EventKind::DoubleClick => unreachable!("handled above"),
+                EventKind::Key => unreachable!("handled above"),
+                EventKind::Unknown => Answer::consumed(),
+            },
         };
         // A preview is paint-only state: keep the current one on screen for
         // events that do not produce a new drawing (a release, a click that
@@ -250,7 +325,53 @@ impl Mode {
         if answer.preview.is_none() && !matches!(self.phase, Phase::Idle) {
             answer.preview = self.preview(&settings, &event.selection_geometry);
         }
+        if answer.preview.is_some() && answer.cursor_angle.is_none() {
+            answer.cursor_angle = self.current_cursor_angle(&settings, &event.selection_geometry);
+        }
         answer
+    }
+
+    /// The crosshair rotation for the current stage: parallel to the wall, so
+    /// the next click reads along the building's walls (ABI v2.3).
+    fn current_cursor_angle(&self, settings: &Settings, geometry: &Geometry) -> Option<f32> {
+        match &self.phase {
+            Phase::Wall { corner, .. } => {
+                let (_, wall) = self.wall(corner, settings, geometry);
+                let (a, b, _) = wall?;
+                Some(cursor_degrees(b.sub(a)))
+            }
+            Phase::Depth { corner, wall_end } => {
+                let (a_lat, a_lon) = corner.position();
+                let projection = Projection::new(a_lat, a_lon);
+                let a = projection.project(a_lat, a_lon);
+                let (b_lat, b_lon) = wall_end.position();
+                let b = projection.project(b_lat, b_lon);
+                Some(cursor_degrees(b.sub(a)))
+            }
+            Phase::Idle | Phase::Circle { .. } => None,
+        }
+    }
+
+    /// Alt+Z / Alt+R switch the shape while the mode is active (ABI v2.3).
+    fn key(&mut self, event: &Event) -> Answer {
+        let Some(key) = event.key() else {
+            return Answer::consumed();
+        };
+        if event.alt() {
+            let shape = match key.as_str() {
+                "z" => Some(Shape::Circle),
+                "r" => Some(Shape::Rectangle),
+                _ => None,
+            };
+            if let Some(shape) = shape {
+                if self.shape_override != Some(shape) {
+                    self.cancel_gesture();
+                }
+                self.shape_override = Some(shape);
+                return Answer::status(format!("{} mode: click the map to draw", shape.name()));
+            }
+        }
+        Answer::consumed()
     }
 
     fn press(&mut self, event: &Event, settings: &Settings) -> Answer {
@@ -266,6 +387,9 @@ impl Mode {
                 Answer::status("Click to set the second corner")
             }
             Phase::Wall { corner, .. } => {
+                if settings.big_buildings && event.shift() {
+                    return self.build_diagonal(event, &corner, settings);
+                }
                 let Some(wall_end) = self.wall_end(event, &corner, settings) else {
                     return Answer::consumed();
                 };
@@ -275,6 +399,7 @@ impl Mode {
             Phase::Depth { corner, wall_end } => {
                 self.build(event.position(), &corner, &wall_end, settings)
             }
+            Phase::Circle { .. } => Answer::consumed(),
         }
     }
 
@@ -293,6 +418,9 @@ impl Mode {
             // A click, not a drag: the wall is still waiting for its end.
             return Answer::status("Click to set the second corner");
         }
+        if settings.big_buildings && event.shift() {
+            return self.build_diagonal(event, &corner, settings);
+        }
         let Some(wall_end) = self.wall_end(event, &corner, settings) else {
             return Answer::consumed();
         };
@@ -304,6 +432,16 @@ impl Mode {
         match &self.phase {
             Phase::Idle => Answer::consumed(),
             Phase::Wall { corner, .. } => {
+                if settings.big_buildings && event.shift() {
+                    let (length, _) = self.wall(corner, settings, &event.selection_geometry);
+                    return Answer::status_with_preview(
+                        format!(
+                            "Diagonal {} m - click the opposite corner",
+                            format_length(length)
+                        ),
+                        self.preview(settings, &event.selection_geometry),
+                    );
+                }
                 let (length, _) = self.wall(corner, settings, &event.selection_geometry);
                 Answer::status_with_preview(
                     format!("Wall {} m - click to set", format_length(length)),
@@ -324,7 +462,214 @@ impl Mode {
                     self.preview(settings, &event.selection_geometry),
                 )
             }
+            Phase::Circle { .. } => Answer::consumed(),
         }
+    }
+
+    /// The diagonal rectangle of the big-buildings mode: `corner` and
+    /// `opposite` are opposite corners, and the sides follow the selected
+    /// way's direction (or the screen axes when nothing is selected).
+    fn diagonal_corners(
+        &self,
+        corner: &Corner,
+        opposite: (f64, f64),
+        geometry: &Geometry,
+    ) -> Option<(Projection, [Point; 4])> {
+        let (a_lat, a_lon) = corner.position();
+        let projection = Projection::new(a_lat, a_lon);
+        let a = projection.project(a_lat, a_lon);
+        let c = projection.project(opposite.0, opposite.1);
+        let direction =
+            selected_way_direction(&projection, geometry).unwrap_or(Point::new(1.0, 0.0));
+        let corners = rectangle_from_corners(a, c, direction)?;
+        Some((projection, corners))
+    }
+
+    /// Big-buildings mode: the second click is the opposite corner and the
+    /// building is finished at once (no depth click).
+    fn build_diagonal(&mut self, event: &Event, corner: &Corner, settings: &Settings) -> Answer {
+        if let Some(position) = event.position() {
+            self.last_pointer = Some(position);
+        }
+        let Some(opposite) = self.corner_at(event) else {
+            return Answer::status("Click the opposite corner");
+        };
+        let Some((projection, corners)) =
+            self.diagonal_corners(corner, opposite.position(), &event.selection_geometry)
+        else {
+            return Answer::status("The building is too small; move further from the first corner");
+        };
+        if settings.tags.is_empty() {
+            return Answer::status(
+                "No tags configured; set at least one tag in the plugin settings",
+            );
+        }
+        let mut ops = Vec::new();
+        for entry in [corner, &opposite] {
+            if let Some(op) = entry.insert_op() {
+                ops.push(op);
+            }
+        }
+        if settings.auto_select && settings.auto_select_replace {
+            ops.push(Op::ClearSelection);
+        }
+        let point = |projection: &Projection, local: Point| {
+            let (lat, lon) = projection.unproject(local);
+            WayNode::Point(PointJson { lat, lon })
+        };
+        let nodes = vec![
+            corner.way_node(),
+            point(&projection, corners[1]),
+            opposite.way_node(),
+            point(&projection, corners[3]),
+            corner.way_node(),
+        ];
+        ops.push(Op::AddWay {
+            nodes,
+            tags: settings.tags.clone(),
+            select: settings.auto_select,
+        });
+        let side = corners[1].sub(corners[0]).length();
+        let other = corners[3].sub(corners[0]).length();
+        self.cancel_gesture();
+        Answer::with_ops(
+            ops,
+            Some(format!(
+                "Building added: {} x {} m",
+                format_length(side),
+                format_length(other)
+            )),
+            None,
+        )
+    }
+
+    fn press_circle(&mut self, event: &Event, settings: &Settings) -> Answer {
+        match self.phase.clone() {
+            Phase::Idle => {
+                let Some(center) = event.position() else {
+                    return Answer::consumed();
+                };
+                // A configured width is the diameter: one click makes the
+                // circle, as in JOSM.
+                if settings.width != 0.0 {
+                    return self.build_circle(center, settings.width.abs() / 2.0, settings);
+                }
+                self.phase = Phase::Circle {
+                    center,
+                    press_screen: event.screen,
+                };
+                Answer::status("Circle: click the other side")
+            }
+            Phase::Circle { center, .. } => {
+                let Some(radius) = self.circle_radius(center, settings) else {
+                    return Answer::status("The circle is too small; move further from the centre");
+                };
+                self.build_circle(center, radius, settings)
+            }
+            _ => Answer::consumed(),
+        }
+    }
+
+    fn release_circle(&mut self, event: &Event, settings: &Settings) -> Answer {
+        let Phase::Circle {
+            center,
+            press_screen,
+        } = self.phase.clone()
+        else {
+            return Answer::consumed();
+        };
+        let moved = ((event.screen[0] - press_screen[0]).powi(2)
+            + (event.screen[1] - press_screen[1]).powi(2))
+        .sqrt();
+        if moved < DRAG_THRESHOLD {
+            // The click that set the centre is not also the radius click.
+            return Answer::status("Circle: click the other side");
+        }
+        let Some(radius) = self.circle_radius(center, settings) else {
+            return Answer::status("The circle is too small; move further from the centre");
+        };
+        self.build_circle(center, radius, settings)
+    }
+
+    fn move_circle(&mut self, _event: &Event, settings: &Settings) -> Answer {
+        let Phase::Circle { center, .. } = self.phase else {
+            return Answer::consumed();
+        };
+        let Some(radius) = self.circle_radius(center, settings) else {
+            return Answer::consumed();
+        };
+        Answer::status_with_preview(
+            format!(
+                "Circle diameter {} m - click to place",
+                format_length(radius * 2.0)
+            ),
+            Some(Preview::circle(center, radius)),
+        )
+    }
+
+    /// The circle radius for the last pointer position: the distance to the
+    /// centre, or half the configured diameter (its absolute value), with the
+    /// length step snapping the diameter when no width is set.
+    fn circle_radius(&self, center: (f64, f64), settings: &Settings) -> Option<f64> {
+        let pointer = self.last_pointer?;
+        let projection = Projection::new(center.0, center.1);
+        let a = projection.project(center.0, center.1);
+        let b = projection.project(pointer.0, pointer.1);
+        let distance = b.sub(a).length();
+        let diameter = if settings.width != 0.0 {
+            settings.width.abs()
+        } else {
+            if distance < MIN_SIDE {
+                return None;
+            }
+            let mut diameter = distance * 2.0;
+            if settings.length_step > 0.0 {
+                diameter = ((diameter / settings.length_step).round() * settings.length_step)
+                    .max(settings.length_step);
+            }
+            diameter
+        };
+        (diameter >= MIN_SIDE * 2.0).then_some(diameter / 2.0)
+    }
+
+    fn build_circle(&mut self, center: (f64, f64), radius: f64, settings: &Settings) -> Answer {
+        if radius < MIN_SIDE {
+            return Answer::status("The circle is too small; move further from the centre");
+        }
+        if settings.tags.is_empty() {
+            return Answer::status(
+                "No tags configured; set at least one tag in the plugin settings",
+            );
+        }
+        let projection = Projection::new(center.0, center.1);
+        let local = projection.project(center.0, center.1);
+        let ring = circle_ring(local, radius, circle_nodes(radius));
+        let mut nodes: Vec<WayNode> = ring
+            .iter()
+            .map(|point| {
+                let (lat, lon) = projection.unproject(*point);
+                WayNode::Point(PointJson { lat, lon })
+            })
+            .collect();
+        nodes.push(nodes[0].clone());
+        let mut ops = Vec::new();
+        if settings.auto_select && settings.auto_select_replace {
+            ops.push(Op::ClearSelection);
+        }
+        ops.push(Op::AddWay {
+            nodes,
+            tags: settings.tags.clone(),
+            select: settings.auto_select,
+        });
+        self.cancel_gesture();
+        Answer::with_ops(
+            ops,
+            Some(format!(
+                "Circle added: diameter {} m",
+                format_length(radius * 2.0)
+            )),
+            None,
+        )
     }
 
     /// The corner a click sets, snapped the way the Add tool snaps: an
@@ -342,7 +687,9 @@ impl Mode {
                     name: format!("p{}", self.next_ref),
                 })
             }
-            None => event.position().map(|(lat, lon)| Corner::Point { lat, lon }),
+            None => event
+                .position()
+                .map(|(lat, lon)| Corner::Point { lat, lon }),
         }
     }
 
@@ -359,13 +706,11 @@ impl Mode {
         let mut p = projection.project(lat, lon);
         if let Some(direction) = selected_way_direction(&projection, &event.selection_geometry) {
             let along = p.sub(a).dot(direction);
-            p = a.add(
-                direction.scale(if along.abs() < MIN_SIDE {
-                    MIN_SIDE
-                } else {
-                    along
-                }),
-            );
+            p = a.add(direction.scale(if along.abs() < MIN_SIDE {
+                MIN_SIDE
+            } else {
+                along
+            }));
         }
         p = snap_length(a, p, settings.length_step);
         let (lat, lon) = projection.unproject(p);
@@ -388,13 +733,11 @@ impl Mode {
         let mut b = projection.project(pointer.0, pointer.1);
         if let Some(direction) = selected_way_direction(&projection, geometry) {
             let along = b.sub(a).dot(direction);
-            b = a.add(
-                direction.scale(if along.abs() < MIN_SIDE {
-                    MIN_SIDE
-                } else {
-                    along
-                }),
-            );
+            b = a.add(direction.scale(if along.abs() < MIN_SIDE {
+                MIN_SIDE
+            } else {
+                along
+            }));
         }
         b = snap_length(a, b, settings.length_step);
         (b.sub(a).length(), Some((a, b, projection)))
@@ -419,10 +762,7 @@ impl Mode {
         let b = projection.project(b_lat, b_lon);
         let wall = b.sub(a);
         let normal = wall.left_normal()?;
-        let side = projection
-            .project(pointer.0, pointer.1)
-            .sub(a)
-            .dot(normal);
+        let side = projection.project(pointer.0, pointer.1).sub(a).dot(normal);
         let depth = if settings.width != 0.0 {
             let side_sign = if side < 0.0 { -1.0 } else { 1.0 };
             settings.width.abs() * side_sign * settings.width.signum()
@@ -437,6 +777,26 @@ impl Mode {
         match &self.phase {
             Phase::Idle => None,
             Phase::Wall { corner, .. } => {
+                if settings.big_buildings
+                    && self.last_shift
+                    && let Some(pointer) = self.last_pointer
+                    && let Some((projection, corners)) =
+                        self.diagonal_corners(corner, pointer, geometry)
+                {
+                    let ring: Vec<[f64; 2]> = corners
+                        .iter()
+                        .chain(std::iter::once(&corners[0]))
+                        .map(|point| {
+                            let (lat, lon) = projection.unproject(*point);
+                            [lat, lon]
+                        })
+                        .collect();
+                    return Some(Preview {
+                        polylines: vec![ring.clone()],
+                        nodes: ring[..4].to_vec(),
+                        circle: None,
+                    });
+                }
                 let (_, wall) = self.wall(corner, settings, geometry);
                 let (a, b, projection) = wall?;
                 let start = projection.unproject(a);
@@ -475,6 +835,10 @@ impl Mode {
                     nodes: ring[..4].to_vec(),
                     circle: None,
                 })
+            }
+            Phase::Circle { center, .. } => {
+                let radius = self.circle_radius(*center, settings)?;
+                Some(Preview::circle(*center, radius))
             }
         }
     }
@@ -531,7 +895,7 @@ impl Mode {
         });
         let length = wall.length();
         let depth = depth.abs();
-        self.reset();
+        self.cancel_gesture();
         Answer::with_ops(
             ops,
             Some(format!(
@@ -564,6 +928,16 @@ fn format_length(metres: f64) -> String {
     } else {
         format!("{metres:.1}")
     }
+}
+
+/// Degrees clockwise from screen up for a local-plane direction (x east,
+/// y north): north is 0, east 90, south 180, west 270.
+fn cursor_degrees(direction: Point) -> f32 {
+    direction
+        .x
+        .atan2(direction.y)
+        .to_degrees()
+        .rem_euclid(360.0) as f32
 }
 
 #[cfg(test)]
@@ -655,9 +1029,18 @@ mod tests {
     fn three_clicks_make_one_closed_add_way_with_the_four_corners() {
         let host = MemoryHost::default();
         let mut mode = Mode::new();
-        assert!(mode.handle(&event_at("press", A, [10.0, 10.0]), &host).ops.is_empty());
+        assert!(
+            mode.handle(&event_at("press", A, [10.0, 10.0]), &host)
+                .ops
+                .is_empty()
+        );
         let dragged = mode.handle(&event_at("move", B, [30.0, 10.0]), &host);
         assert!(dragged.preview.is_some());
+        assert_eq!(
+            dragged.cursor_angle.map(|angle| angle.round() as i32),
+            Some(90),
+            "an eastward wall turns the crosshair 90 degrees"
+        );
         let wall = mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
         assert!(wall.ops.is_empty());
         let depth = mode.handle(&event_at("move", C, [30.0, 20.0]), &host);
@@ -670,7 +1053,10 @@ mod tests {
         assert_eq!(nodes[0], nodes[4], "the ring is closed");
         assert_eq!(tags.get("building").map(String::as_str), Some("yes"));
         assert!(select, "auto-select is on by default");
-        assert!(answer.preview.is_none(), "the final click clears the preview");
+        assert!(
+            answer.preview.is_none(),
+            "the final click clears the preview"
+        );
         let status = answer.status.clone().unwrap();
         assert!(status.starts_with("Building added: "), "{status}");
 
@@ -680,7 +1066,10 @@ mod tests {
         let b = projection.project(point_of(&nodes[1]).0, point_of(&nodes[1]).1);
         let c = projection.project(point_of(&nodes[2]).0, point_of(&nodes[2]).1);
         assert!((b.sub(a).length() - 6.8).abs() < 1.0);
-        assert!(b.sub(a).x > 0.0 && b.sub(a).y.abs() < 0.1, "the wall is east");
+        assert!(
+            b.sub(a).x > 0.0 && b.sub(a).y.abs() < 0.1,
+            "the wall is east"
+        );
         assert!(c.y > b.y, "the depth is on the pointer's side (north)");
         assert!((c.sub(b).length() - 4.4).abs() < 0.5);
 
@@ -751,7 +1140,10 @@ mod tests {
         let (nodes, _, _) = add_way(&answer);
         let a = projection.project(point_of(&nodes[0]).0, point_of(&nodes[0]).1);
         let b = projection.project(point_of(&nodes[1]).0, point_of(&nodes[1]).1);
-        assert!((b.sub(a).length() - 10.0).abs() < 1e-6, "12.3 m snaps to 10 m");
+        assert!(
+            (b.sub(a).length() - 10.0).abs() < 1e-6,
+            "12.3 m snaps to 10 m"
+        );
     }
 
     #[test]
@@ -889,12 +1281,7 @@ mod tests {
         let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
         let (_, _, select) = add_way(&answer);
         assert!(!select);
-        assert!(
-            answer
-                .ops
-                .iter()
-                .all(|op| matches!(op, Op::AddWay { .. }))
-        );
+        assert!(answer.ops.iter().all(|op| matches!(op, Op::AddWay { .. })));
 
         let replace = MemoryHost::with(&[(AUTO_SELECT_REPLACE, "true")]);
         let mut mode = Mode::new();
@@ -933,14 +1320,175 @@ mod tests {
 
     #[test]
     fn an_unavailable_shape_says_so_but_escape_still_cancels() {
-        let host = MemoryHost::with(&[(SHAPE, "circle")]);
+        let host = MemoryHost::with(&[(SHAPE, "hexagon")]);
         let mut mode = Mode::new();
         let press = mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
         assert!(
-            press.status.unwrap().contains("not available yet"),
-            "circle mode is item 95"
+            press.status.unwrap().contains("not available"),
+            "hexagon mode is not a shape"
         );
         let escape = mode.handle(&event("escape", None), &host);
         assert_eq!(escape.status.as_deref(), Some("Building cancelled"));
+    }
+
+    fn key_event(key: &str, alt: bool) -> Event {
+        Event {
+            kind: "key".to_owned(),
+            key: Some(key.to_owned()),
+            alt,
+            ..Event::default()
+        }
+    }
+
+    #[test]
+    fn alt_z_switches_to_circle_and_alt_r_back() {
+        let host = MemoryHost::default();
+        let mut mode = Mode::new();
+        let circle = mode.handle(&key_event("z", true), &host);
+        assert!(
+            circle.status.as_deref().unwrap().contains("Circle mode"),
+            "{circle:?}"
+        );
+        // The next click starts a circle, not a rectangle.
+        let press = mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        assert!(matches!(mode.phase, Phase::Circle { .. }));
+        assert!(press.status.as_deref().unwrap().contains("Circle"));
+        let back = mode.handle(&key_event("r", true), &host);
+        assert!(
+            back.status.as_deref().unwrap().contains("Rectangle mode"),
+            "{back:?}"
+        );
+        assert_eq!(mode.phase, Phase::Idle, "switching shape starts over");
+        // A plain key is consumed and changes nothing.
+        let plain = mode.handle(&key_event("z", false), &host);
+        assert_eq!(plain, Answer::consumed());
+        assert_eq!(mode.shape_override, Some(Shape::Rectangle));
+    }
+
+    #[test]
+    fn circle_takes_two_clicks_and_previews_the_circle_shape() {
+        let host = MemoryHost::default();
+        let mut mode = Mode::new();
+        mode.handle(&key_event("z", true), &host);
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        let moved = mode.handle(&event_at("move", B, [30.0, 10.0]), &host);
+        let preview = moved.preview.expect("a circle preview");
+        assert!(
+            preview.polylines.is_empty(),
+            "the circle shape, not a polyline"
+        );
+        let circle = preview.circle.expect("the circle preview");
+        assert_eq!(circle.center, [A.0, A.1]);
+        assert!(circle.radius_m > 0.0);
+        assert!(
+            moved.cursor_angle.is_none(),
+            "a circle has no wall to turn to"
+        );
+        let status = moved.status.unwrap();
+        assert!(status.contains("Circle diameter"), "{status}");
+
+        let answer = mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let (nodes, tags, select) = add_way(&answer);
+        assert!(
+            (17..=33).contains(&nodes.len()),
+            "a closed ring of 16..=32 segments, got {}",
+            nodes.len()
+        );
+        assert_eq!(nodes[0], nodes[nodes.len() - 1], "the ring is closed");
+        assert_eq!(tags.get("building").map(String::as_str), Some("yes"));
+        assert!(select, "auto-select is on by default");
+        assert!(answer.preview.is_none());
+        assert!(mode.phase == Phase::Idle);
+        // Every ring node is on the circle around the first click.
+        let projection = Projection::new(A.0, A.1);
+        let center = projection.project(A.0, A.1);
+        for node in &nodes[..nodes.len() - 1] {
+            let point = projection.project(point_of(node).0, point_of(node).1);
+            assert!((point.sub(center).length() - circle.radius_m).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_configured_width_is_the_circle_diameter_in_one_click() {
+        for (width, expected) in [("10", 5.0), ("-10", 5.0)] {
+            let host = MemoryHost::with(&[(SHAPE, "circle"), (WIDTH, width)]);
+            let mut mode = Mode::new();
+            let answer = mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+            let (nodes, _, _) = add_way(&answer);
+            assert_eq!(nodes[0], nodes[nodes.len() - 1]);
+            let projection = Projection::new(A.0, A.1);
+            let center = projection.project(A.0, A.1);
+            let radius = projection
+                .project(point_of(&nodes[0]).0, point_of(&nodes[0]).1)
+                .sub(center)
+                .length();
+            assert!((radius - expected).abs() < 1e-6, "width {width}: {radius}");
+            // One click finished the gesture.
+            assert_eq!(mode.phase, Phase::Idle);
+        }
+    }
+
+    #[test]
+    fn big_buildings_shift_builds_a_rotated_diagonal_rectangle_at_once() {
+        let host = MemoryHost::with(&[(BIG_BUILDINGS, "true")]);
+        let geometry = way_geometry(&[(52.5, 13.4), (52.5001, 13.4001)]);
+        let opposite = (52.5002, 13.4003);
+        let mut press = event_at("press", A, [10.0, 10.0]);
+        press.selection_geometry = geometry.clone();
+        let mut mode = Mode::new();
+        mode.handle(&press, &host);
+        let mut second = event_at("press", opposite, [30.0, 10.0]);
+        second.modifiers.shift = true;
+        second.selection_geometry = geometry.clone();
+        let answer = mode.handle(&second, &host);
+        let (nodes, tags, _) = add_way(&answer);
+        assert_eq!(nodes.len(), 5, "four corners and the closing repeat");
+        assert_eq!(nodes[0], nodes[4]);
+        assert_eq!(tags.get("building").map(String::as_str), Some("yes"));
+        assert!(mode.phase == Phase::Idle, "no third click is needed");
+
+        let projection = Projection::new(A.0, A.1);
+        let a = projection.project(point_of(&nodes[0]).0, point_of(&nodes[0]).1);
+        let p1 = projection.project(point_of(&nodes[1]).0, point_of(&nodes[1]).1);
+        let c = projection.project(point_of(&nodes[2]).0, point_of(&nodes[2]).1);
+        let p3 = projection.project(point_of(&nodes[3]).0, point_of(&nodes[3]).1);
+        // The clicked corners are opposite corners of the rectangle.
+        assert!((a.add(c).scale(0.5).sub(p1.add(p3).scale(0.5))).length() < 1e-6);
+        // Its sides follow the selected way, not the screen axes.
+        let direction = projection
+            .project(52.5001, 13.4001)
+            .sub(projection.project(52.5, 13.4))
+            .normalized()
+            .unwrap();
+        assert!(
+            p1.sub(a).normalized().unwrap().dot(direction).abs() > 0.999
+                || p3.sub(a).normalized().unwrap().dot(direction).abs() > 0.999
+        );
+    }
+
+    #[test]
+    fn shift_without_big_buildings_keeps_the_depth_stage() {
+        let host = MemoryHost::default();
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        let mut second = event_at("press", B, [30.0, 10.0]);
+        second.modifiers.shift = true;
+        let answer = mode.handle(&second, &host);
+        assert!(answer.ops.is_empty());
+        assert!(matches!(mode.phase, Phase::Depth { .. }));
+    }
+
+    #[test]
+    fn escape_still_cancels_a_big_buildings_diagonal() {
+        let host = MemoryHost::with(&[(BIG_BUILDINGS, "true")]);
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        let mut moved = event_at("move", C, [30.0, 10.0]);
+        moved.modifiers.shift = true;
+        let preview = mode.handle(&moved, &host);
+        assert_eq!(preview.preview.unwrap().nodes.len(), 4);
+        let cancelled = mode.handle(&event("escape", None), &host);
+        assert!(cancelled.ops.is_empty());
+        assert_eq!(mode.phase, Phase::Idle);
     }
 }

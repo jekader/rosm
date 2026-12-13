@@ -16,6 +16,8 @@ pub enum EventKind {
     Move,
     DoubleClick,
     Escape,
+    /// A key press (ABI v2.3).
+    Key,
     #[default]
     Unknown,
 }
@@ -29,9 +31,24 @@ impl EventKind {
             "move" => Self::Move,
             "doubleclick" => Self::DoubleClick,
             "escape" => Self::Escape,
+            "key" => Self::Key,
             _ => Self::Unknown,
         }
     }
+}
+
+/// Keyboard modifiers of an event.
+///
+/// Pointer events carry them in the `modifiers` object; a key event (ABI
+/// v2.3) also flattens them next to the key name, so both forms are read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Modifiers {
+    #[serde(default)]
+    pub shift: bool,
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub alt: bool,
 }
 
 /// The host's own hit test under the pointer (ABI v2.2).
@@ -79,6 +96,22 @@ pub struct Event {
     /// The selected primitives' geometry (ABI v2.1).
     #[serde(default)]
     pub selection_geometry: Geometry,
+    #[serde(default)]
+    pub modifiers: Modifiers,
+    /// The key name of a key event (ABI v2.3): a lower-case letter,
+    /// `escape`, `backspace` or `enter`.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// Whether a key event is an auto-repeat.
+    #[serde(default)]
+    pub repeat: bool,
+    /// The flat modifier flags a key event also carries (ABI v2.3).
+    #[serde(default)]
+    pub alt: bool,
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub shift: bool,
 }
 
 impl Event {
@@ -91,6 +124,29 @@ impl Event {
             (Some(lat), Some(lon)) if lat.is_finite() && lon.is_finite() => Some((lat, lon)),
             _ => None,
         }
+    }
+
+    /// The key name of a key event, lower-cased.
+    pub fn key(&self) -> Option<String> {
+        self.key
+            .as_deref()
+            .map(|key| key.trim().to_ascii_lowercase())
+            .filter(|key| !key.is_empty())
+    }
+
+    /// Shift, from either the modifiers object or the flat key field.
+    pub fn shift(&self) -> bool {
+        self.shift || self.modifiers.shift
+    }
+
+    /// Ctrl, from either the modifiers object or the flat key field.
+    pub fn ctrl(&self) -> bool {
+        self.ctrl || self.modifiers.ctrl
+    }
+
+    /// Alt, from either the modifiers object or the flat key field.
+    pub fn alt(&self) -> bool {
+        self.alt || self.modifiers.alt
     }
 }
 
@@ -192,6 +248,17 @@ impl Preview {
             ..Self::default()
         }
     }
+
+    /// One circle preview (ABI v2.2's `circle` shape).
+    pub fn circle(center: (f64, f64), radius_m: f64) -> Self {
+        Self {
+            circle: Some(PreviewCircle {
+                center: [center.0, center.1],
+                radius_m,
+            }),
+            ..Self::default()
+        }
+    }
 }
 
 /// The guest's answer to one event.
@@ -204,6 +271,10 @@ pub struct Answer {
     pub consumed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<Preview>,
+    /// Degrees clockwise from screen up for the mode's cursor sprite
+    /// (ABI v2.3); absent means no rotation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor_angle: Option<f32>,
 }
 
 impl Answer {
@@ -214,6 +285,7 @@ impl Answer {
             status: None,
             consumed: true,
             preview: None,
+            cursor_angle: None,
         }
     }
 
@@ -224,6 +296,7 @@ impl Answer {
             status: Some(text.into()),
             consumed: true,
             preview: None,
+            cursor_angle: None,
         }
     }
 
@@ -234,20 +307,24 @@ impl Answer {
             status: Some(text.into()),
             consumed: true,
             preview,
+            cursor_angle: None,
         }
     }
 
-    pub fn with_ops(
-        ops: Vec<Op>,
-        status: Option<String>,
-        preview: Option<Preview>,
-    ) -> Self {
+    pub fn with_ops(ops: Vec<Op>, status: Option<String>, preview: Option<Preview>) -> Self {
         Self {
             ops,
             status,
             consumed: true,
             preview,
+            cursor_angle: None,
         }
+    }
+
+    /// The same answer with a cursor rotation (ABI v2.3).
+    pub fn with_cursor_angle(mut self, degrees: f32) -> Self {
+        self.cursor_angle = Some(degrees);
+        self
     }
 }
 
@@ -296,6 +373,48 @@ mod tests {
         assert_eq!(event.position(), None);
         assert_eq!(event.hover, None);
         assert_eq!(EventKind::parse("something-new"), EventKind::Unknown);
+    }
+
+    #[test]
+    fn a_key_event_reads_the_flat_and_nested_modifiers() {
+        let flat: Event = serde_json::from_str(
+            r#"{"kind":"key","key":"Z","alt":true,"ctrl":false,"shift":false,"repeat":true}"#,
+        )
+        .unwrap();
+        assert_eq!(flat.kind(), EventKind::Key);
+        assert_eq!(flat.key().as_deref(), Some("z"));
+        assert!(flat.alt() && !flat.ctrl() && !flat.shift());
+        assert!(flat.repeat);
+        assert_eq!(flat.position(), None, "a key event has no coordinates");
+
+        // The modifiers object is still read for pointer events, and merges
+        // with the flat fields on a key event.
+        let nested: Event = serde_json::from_str(
+            r#"{"kind":"move","modifiers":{"shift":true,"ctrl":true,"alt":false}}"#,
+        )
+        .unwrap();
+        assert!(nested.shift() && nested.ctrl() && !nested.alt());
+        let both: Event = serde_json::from_str(
+            r#"{"kind":"key","key":"r","alt":true,"modifiers":{"shift":true}}"#,
+        )
+        .unwrap();
+        assert!(both.alt() && both.shift());
+    }
+
+    #[test]
+    fn a_circle_preview_and_a_cursor_angle_serialise() {
+        let answer =
+            Answer::status_with_preview("circle", Some(Preview::circle((52.5, 13.4), 12.5)))
+                .with_cursor_angle(12.3);
+        let json = serde_json::to_string(&answer).unwrap();
+        assert!(
+            json.contains(r#""preview":{"circle":{"center":[52.5,13.4],"radius_m":12.5}}"#),
+            "{json}"
+        );
+        assert!(json.contains(r#""cursor_angle":12.3"#), "{json}");
+        // No angle: the field is absent, so the host keeps the default.
+        let plain = serde_json::to_string(&Answer::consumed()).unwrap();
+        assert!(!plain.contains("cursor_angle"), "{plain}");
     }
 
     #[test]

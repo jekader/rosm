@@ -159,6 +159,38 @@ pub fn snap_length(a: Point, b: Point, step: f64) -> Point {
     a.add(wall.scale(snapped / length))
 }
 
+/// Fewest nodes a circle building gets, however small it is.
+pub const MIN_CIRCLE_NODES: usize = 16;
+/// Most nodes a circle building gets, so a huge circle stays a small edit.
+pub const MAX_CIRCLE_NODES: usize = 32;
+
+/// How many nodes approximate a circle of `radius` metres.
+///
+/// JOSM's circle action draws a regular polygon; a target edge of about two
+/// metres keeps small buildings smooth without making a large one expensive,
+/// clamped to 16..=32 so every circle is a reasonable way.
+pub fn circle_nodes(radius: f64) -> usize {
+    if !radius.is_finite() || radius <= 0.0 {
+        return MIN_CIRCLE_NODES;
+    }
+    let circumference = std::f64::consts::TAU * radius;
+    ((circumference / 2.0).round() as usize).clamp(MIN_CIRCLE_NODES, MAX_CIRCLE_NODES)
+}
+
+/// The node positions of a regular polygon approximating a circle.
+///
+/// The first node is due east of `center` and the rest run counter-clockwise;
+/// the caller closes the ring.
+pub fn circle_ring(center: Point, radius: f64, nodes: usize) -> Vec<Point> {
+    let nodes = nodes.clamp(3, 256);
+    (0..nodes)
+        .map(|index| {
+            let angle = std::f64::consts::TAU * index as f64 / nodes as f64;
+            center.add(Point::new(radius * angle.cos(), radius * angle.sin()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +285,25 @@ mod tests {
         let back = rectangle_from_wall_and_width(a, b, -6.0).unwrap();
         assert!(close(front[2].y, 6.0) && close(back[2].y, -6.0));
         assert!(rectangle_from_wall_and_width(a, b, 0.0).is_none());
+    }
+
+    #[test]
+    fn a_circle_ring_is_a_regular_polygon_with_a_sensible_node_count() {
+        let center = Point::new(100.0, 200.0);
+        let ring = circle_ring(center, 10.0, 16);
+        assert_eq!(ring.len(), 16);
+        for point in &ring {
+            assert!((point.sub(center).length() - 10.0).abs() < 1e-9);
+        }
+        // The first node is due east and the next turns counter-clockwise.
+        assert!((ring[0].x - 110.0).abs() < 1e-9 && (ring[0].y - 200.0).abs() < 1e-9);
+        assert!(ring[1].y > 200.0);
+        // A tiny circle gets the floor, a huge one the ceiling.
+        assert_eq!(circle_nodes(0.5), MIN_CIRCLE_NODES);
+        assert_eq!(circle_nodes(10_000.0), MAX_CIRCLE_NODES);
+        assert_eq!(circle_nodes(f64::NAN), MIN_CIRCLE_NODES);
+        // In between the count grows with the circumference.
+        assert!(circle_nodes(30.0) >= circle_nodes(5.0));
     }
 
     #[test]

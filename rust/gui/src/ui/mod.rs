@@ -448,6 +448,8 @@ pub struct Shell {
     pub delete_confirm: Option<DeleteRelationConfirm>,
     /// The optional lat/lon grid overlay.
     pub grid: GridSettings,
+    /// View → Follow the pointer: pan toward a pointer held in the edge margin.
+    pub viewport_follow: bool,
     /// The plugin log panel (Plugins → Show log).
     pub plugin_log_open: bool,
     /// A message a plugin command asked the host to show.
@@ -540,6 +542,7 @@ impl Default for Shell {
             delete_confirm: None,
             fullscreen: false,
             grid: GridSettings::default(),
+            viewport_follow: false,
             plugin_log_open: false,
             plugin_message: None,
             ui_scale: 1.0,

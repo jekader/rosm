@@ -504,6 +504,17 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.menu_button(tr.t("Style"), |ui| view_style_menu(app, ui));
         ui.menu_button(tr.t("Navigate"), |ui| view_navigate_menu(app, ui));
         ui.separator();
+        let mut follow = app.shell.viewport_follow;
+        if ui
+            .checkbox(&mut follow, tr.t("Follow the pointer"))
+            .on_hover_text(tr.t(
+                "Pan toward the pointer while it stays in the edge margin of the map",
+            ))
+            .changed()
+        {
+            app.shell.viewport_follow = follow;
+            app.remember_ui_settings();
+        }
         let mut boundaries = app.map.show_downloaded_boundaries;
         if ui
             .checkbox(&mut boundaries, tr.t("Downloaded data boundaries"))

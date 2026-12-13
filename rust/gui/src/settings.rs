@@ -187,6 +187,8 @@ pub struct SavedSettings {
     /// Hatch the area outside a layer's downloaded extent (View → Downloaded
     /// data boundaries); on by default like JOSM.
     pub downloaded_boundaries: bool,
+    /// View → Follow the pointer; off by default.
+    pub viewport_follow: bool,
     /// The frame HUD overlay (Preferences → Rendering).
     pub frame_hud: bool,
     /// Adaptive detail `Auto` (`true`) or `Off` (`false`).
@@ -278,6 +280,7 @@ impl Default for SavedSettings {
             show_nodes: true,
             show_ways: true,
             downloaded_boundaries: true,
+            viewport_follow: false,
             frame_hud: false,
             adaptive_detail: true,
             adaptive_drop_ms: 33.0,
@@ -468,6 +471,9 @@ impl SavedSettings {
         out.push_str(&format!("show_ways = {}\n", self.show_ways));
         if !self.downloaded_boundaries {
             out.push_str("downloaded_boundaries = false\n");
+        }
+        if self.viewport_follow {
+            out.push_str("viewport_follow = true\n");
         }
 
         let fields = [
@@ -996,6 +1002,11 @@ impl SavedSettings {
                     "downloaded_boundaries" => {
                         if let Some(value) = toml_bool(value) {
                             settings.downloaded_boundaries = value;
+                        }
+                    }
+                    "viewport_follow" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.viewport_follow = value;
                         }
                     }
                     _ => {}
@@ -1979,6 +1990,7 @@ mod tests {
             show_nodes: false,
             show_ways: true,
             downloaded_boundaries: false,
+            viewport_follow: true,
             frame_hud: true,
             adaptive_detail: false,
             adaptive_drop_ms: 40.0,
@@ -2051,6 +2063,7 @@ mod tests {
         assert!(text.contains("[ui]"), "{text}");
         assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("downloaded_boundaries = false"), "{text}");
+        assert!(text.contains("viewport_follow = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("[server]"), "{text}");
         assert!(text.contains("auth_method = \"basic\""), "{text}");

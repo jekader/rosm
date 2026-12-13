@@ -2194,6 +2194,75 @@ impl RosmApp {
         self.shell.set_status(self.shell.t("Panned the map"));
     }
 
+    /// Edge margin (in points) where View → Follow the pointer starts pulling.
+    pub const VIEWPORT_FOLLOW_MARGIN: f32 = 24.0;
+    /// Pan speed at the very edge, in points per second.
+    pub const VIEWPORT_FOLLOW_MAX_SPEED: f32 = 900.0;
+
+    /// The pan for one frame of pointer following: zero in the centre and in
+    /// the middle of the map, growing with how deep the pointer is inside the
+    /// margin of the nearest edge. The sign is the drag-style pan delta, so
+    /// moving the view *toward* the pointer moves the content the other way.
+    pub fn follow_pointer_delta(
+        rect: egui::Rect,
+        pos: egui::Pos2,
+        margin: f32,
+        max_speed: f32,
+        dt: f32,
+    ) -> egui::Vec2 {
+        if !rect.contains(pos)
+            || !(margin > 0.0)
+            || !dt.is_finite()
+            || dt <= 0.0
+            || !max_speed.is_finite()
+            || max_speed <= 0.0
+        {
+            return egui::Vec2::ZERO;
+        }
+        let depth = |distance: f32| ((margin - distance) / margin).clamp(0.0, 1.0);
+        // Positive means the pointer is near the right/bottom edge.
+        let x = depth(rect.right() - pos.x) - depth(pos.x - rect.left());
+        let y = depth(rect.bottom() - pos.y) - depth(pos.y - rect.top());
+        let direction = egui::vec2(x, y);
+        if direction == egui::Vec2::ZERO {
+            return egui::Vec2::ZERO;
+        }
+        let strength = x.abs().max(y.abs());
+        // One smooth step per frame, proportional to the depth in the margin.
+        -(direction.normalized() * (max_speed * strength * dt).min(margin))
+    }
+
+    /// Runs one frame of View → Follow the pointer. `pointer` is the hovered
+    /// map position, `drag_active` any pointer drag (so drawing and a manual
+    /// drag-pan keep the view still) and `dt` the frame time. Returns whether
+    /// the view moved; it never pushes an undo entry.
+    pub fn follow_pointer_step(
+        &mut self,
+        rect: egui::Rect,
+        pointer: Option<egui::Pos2>,
+        drag_active: bool,
+        dt: f32,
+    ) -> bool {
+        if !self.shell.viewport_follow || drag_active {
+            return false;
+        }
+        let Some(pos) = pointer else {
+            return false;
+        };
+        let delta = Self::follow_pointer_delta(
+            rect,
+            pos,
+            Self::VIEWPORT_FOLLOW_MARGIN,
+            Self::VIEWPORT_FOLLOW_MAX_SPEED,
+            dt,
+        );
+        if delta == egui::Vec2::ZERO {
+            return false;
+        }
+        self.map.pan(delta);
+        true
+    }
+
     /// Frames the data once; the canvas calls this before painting.
     pub fn fit_if_needed(&mut self, rect: egui::Rect) {
         if let Some((min_lat, min_lon, max_lat, max_lon)) = self.pending_view_bounds.take() {
@@ -8140,6 +8209,95 @@ mod tests {
         app.finish_pan();
         app.remember_pan_zoom();
         assert_eq!(app.zoom_undo.len(), 4);
+    }
+
+    #[test]
+    fn viewport_follow_pans_toward_the_pointer_only_in_the_margin() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.shell.viewport_follow = true;
+        let (lat, lon) = (app.map.center_lat, app.map.center_lon);
+        // Centre: no movement.
+        assert!(!app.follow_pointer_step(rect, Some(rect.center()), false, 0.1));
+        assert_eq!((app.map.center_lat, app.map.center_lon), (lat, lon));
+        // Right edge: the view moves east, the pointer is to the east.
+        assert!(app.follow_pointer_step(
+            rect,
+            Some(egui::pos2(rect.right() - 1.0, rect.center().y)),
+            false,
+            0.1
+        ));
+        assert!(app.map.center_lon > lon);
+        assert_eq!(app.map.center_lat, lat);
+        // Left edge: west.
+        let lon = app.map.center_lon;
+        assert!(app.follow_pointer_step(
+            rect,
+            Some(egui::pos2(rect.left() + 1.0, rect.center().y)),
+            false,
+            0.1
+        ));
+        assert!(app.map.center_lon < lon);
+        // Bottom edge: south, so the centre latitude decreases.
+        let lat = app.map.center_lat;
+        assert!(app.follow_pointer_step(
+            rect,
+            Some(egui::pos2(rect.center().x, rect.bottom() - 1.0)),
+            false,
+            0.1
+        ));
+        assert!(app.map.center_lat < lat);
+        // Following is a view gesture, not an edit or a zoom-history entry.
+        assert!(app.zoom_undo.is_empty());
+        assert!(!app.editor.can_undo());
+    }
+
+    #[test]
+    fn viewport_follow_speed_grows_with_the_depth_in_the_margin() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.shell.viewport_follow = true;
+        let start = app.map.center_lon;
+        // One pixel inside the right edge.
+        app.follow_pointer_step(
+            rect,
+            Some(egui::pos2(rect.right() - 1.0, rect.center().y)),
+            false,
+            0.01,
+        );
+        let at_edge = app.map.center_lon - start;
+        // Halfway through the margin is slower.
+        let start = app.map.center_lon;
+        app.follow_pointer_step(
+            rect,
+            Some(egui::pos2(
+                rect.right() - RosmApp::VIEWPORT_FOLLOW_MARGIN / 2.0,
+                rect.center().y,
+            )),
+            false,
+            0.01,
+        );
+        let halfway = app.map.center_lon - start;
+        assert!(at_edge > 0.0);
+        assert!(halfway > 0.0);
+        assert!(at_edge > halfway, "{at_edge} vs {halfway}");
+    }
+
+    #[test]
+    fn viewport_follow_is_inert_without_hover_a_drag_or_the_toggle() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let edge = egui::pos2(rect.right() - 1.0, rect.center().y);
+        let (lat, lon) = (app.map.center_lat, app.map.center_lon);
+        // Off by default.
+        assert!(!app.shell.viewport_follow);
+        assert!(!app.follow_pointer_step(rect, Some(edge), false, 0.1));
+        app.shell.viewport_follow = true;
+        // Not hovered.
+        assert!(!app.follow_pointer_step(rect, None, false, 0.1));
+        // A drag owns the view, whether it is a tool drag or a manual pan.
+        assert!(!app.follow_pointer_step(rect, Some(edge), true, 0.1));
+        assert_eq!((app.map.center_lat, app.map.center_lon), (lat, lon));
     }
 
     #[test]

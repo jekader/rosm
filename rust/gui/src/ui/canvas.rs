@@ -327,6 +327,21 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
 
+        // View → Follow the pointer: one smooth pan step per frame while the
+        // pointer sits in the edge margin. A drag (drawing, moving, a manual
+        // pan) owns the view, so following pauses until the button is up.
+        let follow_hovered = response.hovered() || app.forced_pointer.is_some();
+        let drag_active = response.dragged() || ui.input(|input| input.pointer.any_down());
+        let dt = ui.input(|input| input.stable_dt).clamp(0.0, 0.1);
+        if app.follow_pointer_step(
+            rect,
+            hover_pos.filter(|_| follow_hovered),
+            drag_active,
+            dt,
+        ) {
+            ui.ctx().request_repaint();
+        }
+
         let preview = if let Some(drag) = &app.drag {
             Some(drag.preview(&app.shell.selection))
         } else {

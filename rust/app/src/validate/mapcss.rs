@@ -517,7 +517,7 @@ pub struct MatchState {
 pub struct Env<'a> {
     pub ds: &'a DataSet,
     pub classes: &'a HashSet<String>,
-    pub rings: &'a RingsCache,
+    pub rings: &'a MatchCache,
 }
 
 /// One area's rings and their bounds, computed once and reused.
@@ -536,11 +536,12 @@ impl AreaGeometry {
 /// `area_rings` memoized for one validator run: the spatial link selectors ask for the
 /// same candidate's rings once per primitive on the other side, which is quadratic.
 #[derive(Default)]
-pub struct RingsCache {
+pub struct MatchCache {
     areas: std::cell::RefCell<std::collections::HashMap<Prim, std::rc::Rc<AreaGeometry>>>,
+    spatial: OnceLock<SpatialIndex>,
 }
 
-impl RingsCache {
+impl MatchCache {
     fn area(&self, ds: &DataSet, prim: Prim) -> std::rc::Rc<AreaGeometry> {
         if let Some(area) = self.areas.borrow().get(&prim) {
             return area.clone();
@@ -548,6 +549,251 @@ impl RingsCache {
         let area = std::rc::Rc::new(AreaGeometry::new(area_rings(ds, prim)));
         self.areas.borrow_mut().insert(prim, area.clone());
         area
+    }
+
+    fn spatial(&self, ds: &DataSet) -> &SpatialIndex {
+        self.spatial.get_or_init(|| SpatialIndex::build(ds))
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Spatial index
+// ---------------------------------------------------------------------------------------
+
+/// A uniform lon/lat grid over the primitives' bounding boxes: the spatial selectors
+/// (`∈`, `⧉`, `⊆`, `⊇`) used to walk every primitive of the data set for every area they
+/// matched, which is quadratic on a country extract.
+const FINE_CELL: f64 = 0.001;
+const COARSE_CELL: f64 = 0.01;
+/// Objects touching at most this many fine cells go in the fine grid.
+const MAX_FINE_INSERT_CELLS: i64 = 64;
+/// Otherwise at most this many coarse cells; larger objects are global.
+const MAX_COARSE_INSERT_CELLS: i64 = 64;
+/// A query covering more fine cells than this falls back to a linear scan, which is
+/// cheaper than enumerating a country-sized cell rectangle.
+const MAX_QUERY_FINE_CELLS: i64 = 1024;
+
+fn cell_key(lon: f64, lat: f64, cell: f64) -> (i64, i64) {
+    ((lon / cell).floor() as i64, (lat / cell).floor() as i64)
+}
+
+fn bounds_overlap(a: RingBounds, b: RingBounds) -> bool {
+    a.0 <= b.2 && a.2 >= b.0 && a.1 <= b.3 && a.3 >= b.1
+}
+
+fn bounds_contain(outer: RingBounds, inner: RingBounds) -> bool {
+    outer.0 <= inner.0 && outer.1 <= inner.1 && outer.2 >= inner.2 && outer.3 >= inner.3
+}
+
+fn bounds_union(bounds: Option<RingBounds>, other: Option<RingBounds>) -> Option<RingBounds> {
+    match (bounds, other) {
+        (None, other) => other,
+        (bounds, None) => bounds,
+        (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))),
+    }
+}
+
+fn cell_span(bounds: RingBounds, cell: f64) -> i64 {
+    let (min_col, min_row) = cell_key(bounds.0, bounds.1, cell);
+    let (max_col, max_row) = cell_key(bounds.2, bounds.3, cell);
+    (max_col - min_col + 1).max(1) * (max_row - min_row + 1).max(1)
+}
+
+fn insert_into_cells(
+    cells: &mut HashMap<(i64, i64), Vec<u32>>,
+    index: u32,
+    bounds: RingBounds,
+    cell: f64,
+) {
+    let (min_col, min_row) = cell_key(bounds.0, bounds.1, cell);
+    let (max_col, max_row) = cell_key(bounds.2, bounds.3, cell);
+    for row in min_row..=max_row {
+        for col in min_col..=max_col {
+            cells.entry((col, row)).or_default().push(index);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Grid {
+    fine: HashMap<(i64, i64), Vec<u32>>,
+    coarse: HashMap<(i64, i64), Vec<u32>>,
+    /// Very large objects (a country boundary, say), always tested.
+    huge: Vec<u32>,
+}
+
+impl Grid {
+    fn insert(&mut self, index: u32, bounds: RingBounds) {
+        if cell_span(bounds, FINE_CELL) <= MAX_FINE_INSERT_CELLS {
+            insert_into_cells(&mut self.fine, index, bounds, FINE_CELL);
+        } else if cell_span(bounds, COARSE_CELL) <= MAX_COARSE_INSERT_CELLS {
+            insert_into_cells(&mut self.coarse, index, bounds, COARSE_CELL);
+        } else {
+            self.huge.push(index);
+        }
+    }
+
+    /// Collects the object indices in the cells the query touches. An object spans
+    /// several cells, so the caller de-duplicates.
+    fn gather(&self, query: RingBounds, found: &mut Vec<u32>) {
+        let (min_col, min_row) = cell_key(query.0, query.1, FINE_CELL);
+        let (max_col, max_row) = cell_key(query.2, query.3, FINE_CELL);
+        for row in min_row..=max_row {
+            for col in min_col..=max_col {
+                if let Some(list) = self.fine.get(&(col, row)) {
+                    found.extend_from_slice(list);
+                }
+            }
+        }
+        let (min_col, min_row) = cell_key(query.0, query.1, COARSE_CELL);
+        let (max_col, max_row) = cell_key(query.2, query.3, COARSE_CELL);
+        for row in min_row..=max_row {
+            for col in min_col..=max_col {
+                if let Some(list) = self.coarse.get(&(col, row)) {
+                    found.extend_from_slice(list);
+                }
+            }
+        }
+        found.extend_from_slice(&self.huge);
+    }
+}
+
+/// Every primitive's bounding box, in dataset order, with a grid per primitive kind.
+#[derive(Default)]
+struct SpatialIndex {
+    /// Every object once, in insertion order (nodes, ways, relations).
+    objects: Vec<(Prim, RingBounds)>,
+    bounds: HashMap<Prim, RingBounds>,
+    /// Slots of each kind, in the same order as `objects`.
+    node_slots: Vec<u32>,
+    way_slots: Vec<u32>,
+    relation_slots: Vec<u32>,
+    nodes: Grid,
+    ways: Grid,
+    relations: Grid,
+}
+
+/// The bounding box of all coordinates [`primitive_coords`] visits for `prim`.
+fn primitive_bounds(ds: &DataSet, prim: Prim) -> Option<RingBounds> {
+    match prim {
+        Prim::Node(id) => ds
+            .node(id)
+            .map(|node| (node.lon, node.lat, node.lon, node.lat)),
+        Prim::Way(id) => way_bounds(ds, id),
+        Prim::Relation(id) => ds.relation(id).and_then(|relation| {
+            let mut bounds = None;
+            for (kind, member, _) in &relation.members {
+                let member_bounds = match kind.as_str() {
+                    "node" => ds
+                        .node(*member)
+                        .map(|node| (node.lon, node.lat, node.lon, node.lat)),
+                    "way" => way_bounds(ds, *member),
+                    _ => None,
+                };
+                bounds = bounds_union(bounds, member_bounds);
+            }
+            bounds
+        }),
+    }
+}
+
+fn way_bounds(ds: &DataSet, id: i64) -> Option<RingBounds> {
+    let way = ds.way(id)?;
+    let mut bounds = None;
+    for member in &way.nodes {
+        let node_bounds = ds
+            .node(*member)
+            .map(|node| (node.lon, node.lat, node.lon, node.lat));
+        bounds = bounds_union(bounds, node_bounds);
+    }
+    bounds
+}
+
+impl SpatialIndex {
+    fn build(ds: &DataSet) -> SpatialIndex {
+        let mut index = SpatialIndex::default();
+        for node in &ds.nodes {
+            let bounds = (node.lon, node.lat, node.lon, node.lat);
+            let slot = index.push(Prim::Node(node.id), bounds);
+            index.node_slots.push(slot);
+            index.nodes.insert(slot, bounds);
+        }
+        for way in &ds.ways {
+            if let Some(bounds) = primitive_bounds(ds, Prim::Way(way.id)) {
+                let slot = index.push(Prim::Way(way.id), bounds);
+                index.way_slots.push(slot);
+                index.ways.insert(slot, bounds);
+            }
+        }
+        for relation in &ds.relations {
+            if let Some(bounds) = primitive_bounds(ds, Prim::Relation(relation.id)) {
+                let slot = index.push(Prim::Relation(relation.id), bounds);
+                index.relation_slots.push(slot);
+                index.relations.insert(slot, bounds);
+            }
+        }
+        index
+    }
+
+    fn push(&mut self, prim: Prim, bounds: RingBounds) -> u32 {
+        let slot = self.objects.len() as u32;
+        self.objects.push((prim, bounds));
+        self.bounds.insert(prim, bounds);
+        slot
+    }
+
+    fn bounds(&self, prim: Prim) -> Option<RingBounds> {
+        self.bounds.get(&prim).copied()
+    }
+
+    fn scan(
+        slots: &[u32],
+        objects: &[(Prim, RingBounds)],
+        query: RingBounds,
+        found: &mut Vec<Prim>,
+    ) {
+        for &slot in slots {
+            let (prim, bounds) = objects[slot as usize];
+            if bounds_overlap(bounds, query) {
+                found.push(prim);
+            }
+        }
+    }
+
+    /// Every primitive of the requested kinds whose bounding box overlaps `query`, in
+    /// dataset order (nodes, ways, relations).
+    fn query(&self, query: RingBounds, nodes: bool, ways: bool, relations: bool) -> Vec<Prim> {
+        let mut found = Vec::new();
+        if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
+            if nodes {
+                Self::scan(&self.node_slots, &self.objects, query, &mut found);
+            }
+            if ways {
+                Self::scan(&self.way_slots, &self.objects, query, &mut found);
+            }
+            if relations {
+                Self::scan(&self.relation_slots, &self.objects, query, &mut found);
+            }
+            return found;
+        }
+        let mut raw = Vec::new();
+        if nodes {
+            self.nodes.gather(query, &mut raw);
+        }
+        if ways {
+            self.ways.gather(query, &mut raw);
+        }
+        if relations {
+            self.relations.gather(query, &mut raw);
+        }
+        raw.sort_unstable();
+        raw.dedup();
+        found.extend(
+            raw.into_iter()
+                .filter(|slot| bounds_overlap(self.objects[*slot as usize].1, query))
+                .map(|slot| self.objects[slot as usize].0),
+        );
+        found
     }
 }
 
@@ -591,17 +837,28 @@ fn base_matches(base: Base, ds: &DataSet, osm: Prim) -> bool {
     }
 }
 
-/// All primitives of the data set in JOSM's search order (nodes, ways, relations).
-fn all_primitives(ds: &DataSet) -> impl Iterator<Item = Prim> + '_ {
-    ds.nodes
-        .iter()
-        .map(|node| Prim::Node(node.id))
-        .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
-        .chain(
-            ds.relations
-                .iter()
-                .map(|relation| Prim::Relation(relation.id)),
-        )
+/// The primitive kinds a selector's right-hand side can match, as bit flags.
+pub(crate) const KIND_NODE: u8 = 1;
+pub(crate) const KIND_WAY: u8 = 2;
+pub(crate) const KIND_RELATION: u8 = 4;
+
+pub(crate) fn base_kind_mask(base: Base) -> u8 {
+    match base {
+        Base::Any => KIND_NODE | KIND_WAY | KIND_RELATION,
+        Base::Node => KIND_NODE,
+        // `area` selectors match closed ways and multipolygon relations.
+        Base::Way => KIND_WAY,
+        Base::Area => KIND_WAY | KIND_RELATION,
+        Base::Relation => KIND_RELATION,
+    }
+}
+
+pub(crate) fn selector_kind_mask(selector: &Selector) -> u8 {
+    match selector {
+        Selector::General(general) => base_kind_mask(general.base),
+        // The right-hand selector is matched against the primitive under test.
+        Selector::Link(link) => selector_kind_mask(&link.right),
+    }
 }
 
 fn way_coords(ds: &DataSet, id: i64) -> Vec<(f64, f64)> {
@@ -844,6 +1101,47 @@ impl LinkSelector {
                         state.count = Some(count);
                         return true;
                     }
+                    let exact = self.link.iter().all(|condition| {
+                        matches!(
+                            condition,
+                            LinkCond::Index { op: Op::Eq, expected }
+                                if expected == "1" || expected == "-1"
+                        )
+                    });
+                    if exact {
+                        // `[index=1]`/`[index=-1]` only ever allow the first/last child;
+                        // check those directly instead of walking every index.
+                        for condition in &self.link {
+                            let LinkCond::Index { expected, .. } = condition else {
+                                continue;
+                            };
+                            let index = if expected == "1" {
+                                0
+                            } else {
+                                count.saturating_sub(1)
+                            };
+                            if index >= count || child_at(env.ds, parent, index) != Some(osm) {
+                                continue;
+                            }
+                            let link_state = MatchState {
+                                parent: Some(parent),
+                                index: Some(index),
+                                count: Some(count),
+                                ..MatchState::default()
+                            };
+                            if self
+                                .link
+                                .iter()
+                                .all(|condition| condition.applies(env, osm, &link_state))
+                            {
+                                state.parent = Some(parent);
+                                state.index = Some(index);
+                                state.count = Some(count);
+                                return true;
+                            }
+                        }
+                        continue;
+                    }
                     for index in 0..count {
                         if child_at(env.ds, parent, index) != Some(osm) {
                             continue;
@@ -911,19 +1209,35 @@ impl LinkSelector {
                 }
                 let area = env.rings.area(env.ds, osm);
                 let mut children = Vec::new();
-                for candidate in all_primitives(env.ds) {
-                    if candidate == osm {
-                        continue;
-                    }
-                    let mut left_state = MatchState {
-                        parent: Some(osm),
-                        ..MatchState::default()
-                    };
-                    if !self.left.matches(env, candidate, &mut left_state) {
-                        continue;
-                    }
-                    if primitive_inside_rings(env.ds, candidate, &area) {
-                        children.push(candidate);
+                if let Some(area_bounds) = area.bounds {
+                    let mask = selector_kind_mask(&self.left);
+                    let spatial = env.rings.spatial(env.ds);
+                    for candidate in spatial.query(
+                        area_bounds,
+                        mask & KIND_NODE != 0,
+                        mask & KIND_WAY != 0,
+                        mask & KIND_RELATION != 0,
+                    ) {
+                        if candidate == osm {
+                            continue;
+                        }
+                        // A contained primitive must lie inside the area's bounds.
+                        // Reject before evaluating the left selector's tags.
+                        if !spatial.bounds(candidate).is_some_and(|candidate_bounds| {
+                            bounds_contain(area_bounds, candidate_bounds)
+                        }) {
+                            continue;
+                        }
+                        let mut left_state = MatchState {
+                            parent: Some(osm),
+                            ..MatchState::default()
+                        };
+                        if !self.left.matches(env, candidate, &mut left_state) {
+                            continue;
+                        }
+                        if primitive_inside_rings(env.ds, candidate, &area) {
+                            children.push(candidate);
+                        }
                     }
                 }
                 state.parent = Some(osm);
@@ -940,23 +1254,41 @@ impl LinkSelector {
                     return !superset;
                 }
                 let mut children = Vec::new();
-                for candidate in all_primitives(env.ds) {
-                    if candidate == osm || !matches!(candidate, Prim::Way(_) | Prim::Relation(_)) {
-                        continue;
-                    }
-                    if !is_area_prim(env.ds, candidate) {
-                        continue;
-                    }
-                    let mut left_state = MatchState {
-                        parent: Some(osm),
-                        ..MatchState::default()
-                    };
-                    if !self.left.matches(env, candidate, &mut left_state) {
-                        continue;
-                    }
-                    let area = env.rings.area(env.ds, candidate);
-                    if primitive_inside_rings(env.ds, osm, &area) {
-                        children.push(candidate);
+                let spatial = env.rings.spatial(env.ds);
+                if let Some(osm_bounds) = spatial.bounds(osm) {
+                    let mask = selector_kind_mask(&self.left);
+                    for candidate in spatial.query(
+                        osm_bounds,
+                        false,
+                        mask & KIND_WAY != 0,
+                        mask & KIND_RELATION != 0,
+                    ) {
+                        if candidate == osm
+                            || !matches!(candidate, Prim::Way(_) | Prim::Relation(_))
+                        {
+                            continue;
+                        }
+                        if !is_area_prim(env.ds, candidate) {
+                            continue;
+                        }
+                        // The containing area's bounds must cover the primitive's
+                        // bounds; reject before evaluating the left selector's tags.
+                        if !spatial.bounds(candidate).is_some_and(|candidate_bounds| {
+                            bounds_contain(candidate_bounds, osm_bounds)
+                        }) {
+                            continue;
+                        }
+                        let mut left_state = MatchState {
+                            parent: Some(osm),
+                            ..MatchState::default()
+                        };
+                        if !self.left.matches(env, candidate, &mut left_state) {
+                            continue;
+                        }
+                        let area = env.rings.area(env.ds, candidate);
+                        if primitive_inside_rings(env.ds, osm, &area) {
+                            children.push(candidate);
+                        }
                     }
                 }
                 state.parent = Some(osm);
@@ -968,20 +1300,29 @@ impl LinkSelector {
                 if is_area_prim(env.ds, osm) {
                     let area = env.rings.area(env.ds, osm);
                     let mut children = Vec::new();
-                    for candidate in all_primitives(env.ds) {
-                        if candidate == osm || !is_area_prim(env.ds, candidate) {
-                            continue;
-                        }
-                        let mut left_state = MatchState {
-                            parent: Some(osm),
-                            ..MatchState::default()
-                        };
-                        if !self.left.matches(env, candidate, &mut left_state) {
-                            continue;
-                        }
-                        let other = env.rings.area(env.ds, candidate);
-                        if areas_cross(&area, &other) {
-                            children.push(candidate);
+                    if let Some(area_bounds) = area.bounds {
+                        let mask = selector_kind_mask(&self.left);
+                        let spatial = env.rings.spatial(env.ds);
+                        for candidate in spatial.query(
+                            area_bounds,
+                            false,
+                            mask & KIND_WAY != 0,
+                            mask & KIND_RELATION != 0,
+                        ) {
+                            if candidate == osm || !is_area_prim(env.ds, candidate) {
+                                continue;
+                            }
+                            let mut left_state = MatchState {
+                                parent: Some(osm),
+                                ..MatchState::default()
+                            };
+                            if !self.left.matches(env, candidate, &mut left_state) {
+                                continue;
+                            }
+                            let other = env.rings.area(env.ds, candidate);
+                            if areas_cross(&area, &other) {
+                                children.push(candidate);
+                            }
                         }
                     }
                     state.children = children;
@@ -1061,7 +1402,7 @@ impl Rule {
         osm: Prim,
         classes: &mut HashSet<String>,
     ) -> Vec<Match> {
-        self.evaluate_all_with(ds, osm, classes, &RingsCache::default())
+        self.evaluate_all_with(ds, osm, classes, &MatchCache::default())
     }
 
     /// [`Rule::evaluate_all`] with an area cache shared across primitives and rules.
@@ -1070,7 +1411,7 @@ impl Rule {
         ds: &DataSet,
         osm: Prim,
         classes: &mut HashSet<String>,
-        rings: &RingsCache,
+        rings: &MatchCache,
     ) -> Vec<Match> {
         let mut matches = Vec::new();
         for selector in &self.selectors {
@@ -2564,6 +2905,47 @@ mod tests {
         let found = matches(&rule, &ds, Prim::Way(10));
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].primitives, vec![Prim::Way(10), Prim::Way(11)]);
+    }
+
+    #[test]
+    fn spatial_query_matches_a_brute_force_scan() {
+        let ds = spatial_dataset();
+        let index = SpatialIndex::build(&ds);
+        let brute_force = |query: RingBounds| {
+            let mut found = Vec::new();
+            for node in &ds.nodes {
+                let prim = Prim::Node(node.id);
+                if primitive_bounds(&ds, prim).is_some_and(|b| bounds_overlap(b, query)) {
+                    found.push(prim);
+                }
+            }
+            for way in &ds.ways {
+                let prim = Prim::Way(way.id);
+                if primitive_bounds(&ds, prim).is_some_and(|b| bounds_overlap(b, query)) {
+                    found.push(prim);
+                }
+            }
+            for relation in &ds.relations {
+                let prim = Prim::Relation(relation.id);
+                if primitive_bounds(&ds, prim).is_some_and(|b| bounds_overlap(b, query)) {
+                    found.push(prim);
+                }
+            }
+            found
+        };
+        // A small query uses the grid, a huge one the linear fallback.
+        for query in [(-0.5, -0.5, 2.5, 2.5), (-1000.0, -1000.0, 1000.0, 1000.0)] {
+            let found = index.query(query, true, true, true);
+            assert_eq!(found, brute_force(query), "{query:?}");
+        }
+        // Kind filters and dataset order.
+        let found = index.query((-0.5, -0.5, 2.5, 2.5), false, true, false);
+        let expected: Vec<Prim> = brute_force((-0.5, -0.5, 2.5, 2.5))
+            .into_iter()
+            .filter(|prim| matches!(prim, Prim::Way(_)))
+            .collect();
+        assert_eq!(found, expected);
+        assert!(!found.is_empty());
     }
 
     #[test]

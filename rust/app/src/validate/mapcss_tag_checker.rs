@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use crate::osm::{DataSet, Tags};
 use crate::validate::mapcss::{
-    self, Base, Cond, KeyPattern, LinkKind, Match, Op, Rule, Selector, TagCond,
+    self, Cond, KeyPattern, LinkKind, Match, Op, Rule, Selector, TagCond, selector_kind_mask,
 };
 use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
@@ -42,7 +42,7 @@ fn run_sheets_with(ds: &DataSet, sheets: Vec<&[Rule]>, indexed: bool) -> Vec<Tes
                 .map(|relation| Prim::Relation(relation.id)),
         )
         .collect();
-    let rings = mapcss::RingsCache::default();
+    let rings = mapcss::MatchCache::default();
     let mut chosen: Vec<usize> = Vec::new();
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
@@ -355,30 +355,6 @@ fn is_escaped(bytes: &[u8], position: usize) -> bool {
         index -= 1;
     }
     backslashes % 2 == 1
-}
-
-/// The primitive kinds a selector's right-hand side can match, as bit flags.
-const KIND_NODE: u8 = 1;
-const KIND_WAY: u8 = 2;
-const KIND_RELATION: u8 = 4;
-
-fn base_kind_mask(base: Base) -> u8 {
-    match base {
-        Base::Any => KIND_NODE | KIND_WAY | KIND_RELATION,
-        Base::Node => KIND_NODE,
-        // `area` selectors match closed ways and multipolygon relations.
-        Base::Way => KIND_WAY,
-        Base::Area => KIND_WAY | KIND_RELATION,
-        Base::Relation => KIND_RELATION,
-    }
-}
-
-fn selector_kind_mask(selector: &Selector) -> u8 {
-    match selector {
-        Selector::General(general) => base_kind_mask(general.base),
-        // The right-hand selector is matched against the primitive under test.
-        Selector::Link(link) => selector_kind_mask(&link.right),
-    }
 }
 
 fn prim_kind_index(prim: Prim) -> usize {

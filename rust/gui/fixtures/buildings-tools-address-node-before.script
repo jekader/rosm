@@ -1,0 +1,5 @@
+# The tagged address node 7 of fixtures/address.osm before the merge, for
+# docs/plugin-buildings-tools-address-node-before.png: its addr tags in the
+# Tags dock and its relation 30 membership in the Relations dock.
+view 52.5001 13.3978 20
+select node:7

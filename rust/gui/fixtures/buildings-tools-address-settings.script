@@ -1,0 +1,9 @@
+# Settings → Plugins with the Address group filled in, for
+# docs/plugin-buildings-tools-address-settings.png.
+plugin-enable buildings-tools
+plugin-apply
+plugin-setting buildings-tools use_address true
+plugin-setting buildings-tools street Main Street
+plugin-setting buildings-tools next_house_number 12a
+plugin-setting buildings-tools use_address_nodes true
+preferences-tab plugins

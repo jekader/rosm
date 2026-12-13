@@ -279,9 +279,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .weak(),
                 );
             } else {
+                // On a tall window the body may use the room; the 370 floor
+                // keeps the usual 800x600 window exactly as before.
+                let body_height = (ui.available_height() - 120.0).max(370.0);
                 egui::ScrollArea::vertical()
                     .id_salt("preferences_body")
-                    .max_height(370.0)
+                    .max_height(body_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| match app.shell.preferences.tab {
                         PreferencesTab::Display => display_tab(app, ui),

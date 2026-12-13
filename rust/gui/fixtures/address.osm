@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='ROSM address demo'>
+  <bounds minlat='52.4990' minlon='13.3965' maxlat='52.5010' maxlon='13.3990'/>
+  <node id='7' lat='52.5001' lon='13.3977'>
+    <tag k='addr:street' v='Hauptstraße'/>
+    <tag k='addr:housenumber' v='12'/>
+    <tag k='addr:postcode' v='10115'/>
+    <tag k='addr:city' v='Berlin'/>
+  </node>
+  <node id='8' lat='52.4995' lon='13.3965'/>
+  <node id='9' lat='52.4995' lon='13.3990'/>
+  <way id='20'>
+    <nd ref='8'/>
+    <nd ref='9'/>
+    <tag k='highway' v='residential'/>
+    <tag k='name' v='Hauptstraße'/>
+  </way>
+  <relation id='30'>
+    <member type='way' ref='20' role='street'/>
+    <member type='node' ref='7' role='house'/>
+    <tag k='type' v='associatedStreet'/>
+    <tag k='name' v='Hauptstraße'/>
+  </relation>
+</osm>

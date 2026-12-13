@@ -1,0 +1,13 @@
+# A finished building with an address for
+# docs/plugin-buildings-tools-address-tags.png: Use address writes
+# addr:street/addr:housenumber, and the Tags dock shows them.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-setting buildings-tools use_address true
+plugin-setting buildings-tools street Main Street
+plugin-setting buildings-tools next_house_number 12a
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5000 13.3975
+plugin-event press 52.5000 13.3980
+plugin-event press 52.5002 13.3980

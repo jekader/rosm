@@ -787,8 +787,24 @@ To enable it:
 Then press **B** or click the **Buildings** toggle in the toolbar. **Esc**
 leaves the mode. Its options are in the same **Settings → Plugins** tab under
 "Buildings tools options": the tag list applied to every new building
-(default `building=yes`), width, length step, "Select newly drawn building"
-and "The selection replaces the existing one".
+(default `building=yes`), width, length step, shape, big buildings mode,
+"Select newly drawn building", "The selection replaces the existing one", and
+the **Address** group: "Use address", street, next house number, step and
+"Use address nodes under buildings".
+
+With "Use address" on, every new building gets `addr:street` and
+`addr:housenumber` from those fields, and the number advances by the step after
+each building, keeping a letter suffix (`12a` + 2 -> `14a`; a negative step
+goes back). An unparsable number is used as written but not advanced, with a
+status message. JOSM opens a modal address dialog per building; the WASM ABI
+has no modal, so these settings fields replace it.
+
+With "Use address nodes under buildings" on, a finished building looks at the
+address-tagged nodes inside its ring (the host sends up to 500 of the current
+view). Exactly one node: its `addr:*` tags fill the building's missing address
+tags (the building's own tags win), its relation memberships move to the new
+way with the same roles, and the node is deleted - all in one undoable
+command. Several nodes under the building merge none, with a status message.
 
 Rectangle mode works like the Add tool, in three clicks:
 
@@ -826,6 +842,10 @@ auto-select selects the finished building when enabled.
 ![Circle preview mid-drag, with the diameter hint](docs/plugin-buildings-tools-circle-preview.png)
 ![A finished circle building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-circle-finished.png)
 ![Big-buildings diagonal in progress: the rotated outline from the first corner](docs/plugin-buildings-tools-big-diagonal.png)
+![The Address settings group](docs/plugin-buildings-tools-address-settings.png)
+![A building with addr:street and addr:housenumber in the Tags dock](docs/plugin-buildings-tools-address-tags.png)
+![An address node before the merge: its tags and relation membership](docs/plugin-buildings-tools-address-node-before.png)
+![After the merge: the building carries the address and the relation membership](docs/plugin-buildings-tools-address-node-merged.png)
 
 The guest's source is `plugins/buildings_tools/` (its own workspace); its
 README has the command that rebuilds the committed
@@ -972,6 +992,11 @@ cargo run -- --screenshot docs/plugin-buildings-tools-finished.png --size 800x60
 cargo run -- --screenshot docs/plugin-buildings-tools-circle-preview.png --size 800x600 --script fixtures/buildings-tools-circle-preview.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-buildings-tools-circle-finished.png --size 800x600 --script fixtures/buildings-tools-circle-finished.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-buildings-tools-big-diagonal.png --size 800x600 --script fixtures/buildings-tools-big-diagonal.script fixtures/plugins.osm
+# ... plus the Address group, address tags and the address-node merge.
+cargo run -- --screenshot docs/plugin-buildings-tools-address-settings.png --size 900x1100 --script fixtures/buildings-tools-address-settings.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-address-tags.png --size 800x600 --script fixtures/buildings-tools-address-tags.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-address-node-before.png --size 800x600 --script fixtures/buildings-tools-address-node-before.script fixtures/address.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-address-node-merged.png --size 800x600 --script fixtures/buildings-tools-address-node-merged.script fixtures/address.osm
 # selection-info.wat is trusted through a throwaway ROSM_SETTINGS_FILE, then
 # the script enables it and selects node 1.
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins ROSM_SETTINGS_FILE=/path/to/trust.toml \

@@ -1198,6 +1198,26 @@ the ring above is closed. A `select` op adds to the GUI selection in order and
 way, whose id the guest cannot know in advance. The guest never receives the
 editor: it can only name these ops, and only for the active layer.
 
+ABI v2.4 lets `add_node` and `add_way` name what they create with `"as":"b1"`
+(the same ref namespace `insert_node` uses, at most 32 refs per event), and adds
+three ops:
+
+```json
+{"op":"add_member","relation":20,"type":"way","id":{"ref":"b1"},"role":"outer"},
+{"op":"remove_member","relation":20,"type":"node","id":7,"role":"label"},
+{"op":"delete","type":"node","id":7}
+```
+
+`add_member` adds one membership (a duplicate member with the same role is a
+semantic refusal), `remove_member` removes exactly one (a missing membership is
+a refusal), and `delete` deletes a primitive, refused while a live way or
+relation still references it - the same op list may remove the reference or
+delete the referrer. One event carries at most 64 membership/delete ops, a role
+is at most 255 bytes, and the relation must exist and not be deleted. The event
+also gains `address_nodes`, the `addr:housenumber` nodes of the current view
+(non-deleted, at most 500) with their tags and up to 16 parent memberships:
+`[{"id":7,"lat":..,"lon":..,"tags":{"addr:street":"Main"},"parents":[{"relation":20,"role":"label"}]}]`.
+
 **Deliberately not exposed.** A guest gets no WASI, filesystem, network,
 socket, process, clock or random import; no direct editor, clipboard, undo or
 upload handle (only the map-mode op allow-list above); no way to register a
@@ -1222,7 +1242,8 @@ calling plugin's own table.
 | One setting | 128-byte key, 4 KiB value, 64 entries / 64 KiB per plugin |
 | Commands | 32 per plugin, 64-byte id, 160-byte title, 32 host actions per run |
 | Map modes | 32 per plugin, 64-byte id, 160-character name, 1024-character status per event |
-| Map-mode ops | 4,096 per event, 2,000 nodes per `add_way`, 255 tags per op, 32 `insert_node` refs |
+| Map-mode ops | 4,096 per event, 2,000 nodes per `add_way`, 255 tags per op, 32 refs (`insert_node`/`add_node`/`add_way`), 64 membership/delete ops, 255-byte role |
+| Address nodes | 500 per event, 16 parent memberships each |
 | Map-mode preview | 64 polylines, 4,096 polyline coordinates, 256 nodes |
 | `insert_node` distance | 5 m from the way segment |
 | One guest tag | 255-byte key and value, non-empty key, no control characters |

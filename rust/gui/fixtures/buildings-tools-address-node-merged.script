@@ -1,0 +1,12 @@
+# A building drawn over the address node 7 of fixtures/address.osm with
+# Use address nodes under buildings on, for
+# docs/plugin-buildings-tools-address-node-merged.png: the new way carries the
+# node's addr tags and its relation 30 membership (role house), the node is gone.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-setting buildings-tools use_address_nodes true
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5000 13.3975
+plugin-event press 52.5000 13.3980
+plugin-event press 52.5002 13.3980

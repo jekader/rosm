@@ -147,7 +147,7 @@ cp target/wasm32-unknown-unknown/release/buildings_tools.wasm ../buildings_tools
 ```
 
 The release profile uses `opt-level = "s"`, LTO and strip to stay well under
-the host's 512 KiB module limit (the committed module is about 220 KiB). The
+the host's 512 KiB module limit (the committed module is about 240 KiB). The
 GUI embeds `../buildings_tools.wasm` with `include_bytes!`, so rebuild the GUI
 after replacing it. `cargo test` in this crate runs the geometry, JSON and
 mode state machine natively; the GUI tests load the built module end to end.

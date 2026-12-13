@@ -722,21 +722,24 @@ session-restore and Backup-tab screenshots are headless renders.
   of truth. Each OSM data layer has its own `Editor` (data set and undo stack):
   the active one lives in `RosmApp::editor` and the others keep theirs in
   `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
-  Every visible layer is painted (inactive ones from their own cached
-  geometry, the active one last with the selection) and the shared viewport is
-  like JOSM's. An imagery layer's source is an `ImagerySource` (slippy tiles,
-  WMS or a generic template; see below), filled per tile by
-  `src/imagery.rs`, which also holds the service presets and the JOSM imagery
-  XML reader: tiles are chosen at the zoom where one tile is about
-  256 px, fetched at most four per frame, decoded into textures and drawn
-  between the map background and the OSM data. Each imagery layer has an
-  alignment offset in metres east/north; the viewport converts it to its
-  projected plane at paint time and shifts every tile rectangle, so the
-  `(z,x,y)` texture cache stays valid and a pure offset change never
-  refetches. Ctrl+drag adjusts the topmost visible layer, the Info window's
-  arrow buttons nudge it and the offset is part of the session's
-  `imagery-offset` lines. GPX files are parsed by `rosm_core::gpx` and drawn
-  over the data.
+  Every visible layer is painted in dock order, bottom row first, as one
+  interleaved stack: an inactive data layer from its own cached geometry, the
+  active one with the selection, the drag preview and the hovered node at its
+  own place in the stack. One vertex budget covers the whole frame, spent in
+  paint order, and the shared viewport is like JOSM's. An imagery layer's
+  source is an `ImagerySource` (slippy tiles, WMS or a generic template; see
+  below), filled per tile by `src/imagery.rs`, which also holds the service
+  presets and the JOSM imagery XML reader: tiles are chosen at the zoom where
+  one tile is about 256 px, fetched at most four per frame, decoded into
+  textures and drawn at the layer's dock position with its adjustment and
+  opacity, so imagery below data looks exactly as before and imagery above
+  data hides it. Each imagery layer has an alignment offset in metres
+  east/north; the viewport converts it to its projected plane at paint time
+  and shifts every tile rectangle, so the `(z,x,y)` texture cache stays valid
+  and a pure offset change never refetches. Ctrl+drag adjusts the topmost
+  visible layer, the Info window's arrow buttons nudge it and the offset is
+  part of the session's `imagery-offset` lines. GPX files are parsed by
+  `rosm_core::gpx` and drawn at their dock position too.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEGs (EXIF GPS and
   time), WAV and other audio; markers are drawn over the map and picked before
   OSM primitives, and "Correlate with GPX" interpolates each timed entry along

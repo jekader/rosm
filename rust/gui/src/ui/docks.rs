@@ -2252,26 +2252,29 @@ fn relation_members_panel(app: &mut RosmApp, ui: &mut egui::Ui, id: i64) {
         );
         return;
     }
+    // A country-sized relation has thousands of members: lay out only the
+    // rows the scroll viewport shows, not every member on every frame.
+    let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
     egui::ScrollArea::vertical()
         .max_height(220.0)
         .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for (primitive, role, present) in rows {
-                let mut text = format!("{} ({})", primitive.label(), role_label(&role, tr));
+        .show_rows(ui, row_height, rows.len(), |ui, range| {
+            for (primitive, role, present) in &rows[range] {
+                let mut text = format!("{} ({})", primitive.label(), role_label(role, tr));
                 if !present {
                     text.push_str(&format!(" ({})", tr.t("missing")));
                 }
-                let rich = if present {
+                let rich = if *present {
                     RichText::new(text).monospace()
                 } else {
                     RichText::new(text).monospace().weak().italics()
                 };
                 if ui
-                    .selectable_label(app.shell.selection.contains(primitive), rich)
+                    .selectable_label(app.shell.selection.contains(*primitive), rich)
                     .on_hover_text(tr.t("Select this member in the map"))
                     .clicked()
                 {
-                    app.select_primitive(primitive);
+                    app.select_primitive(*primitive);
                 }
             }
         });

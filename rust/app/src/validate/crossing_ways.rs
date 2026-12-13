@@ -691,4 +691,144 @@ mod tests {
             .expect("CrossingWays.Boundaries did not finish within 30 s");
         assert_eq!(count, 0);
     }
+
+    /// The pre-grid algorithm: every segment is compared with every segment processed
+    /// before it, in insertion order, re-projecting both for each pair.
+    fn run_ways_exhaustive(ds: &DataSet) -> Vec<TestError> {
+        let projection = projection();
+        let mut errors: Vec<TestError> = Vec::new();
+        let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
+        let mut processed: Vec<Segment> = Vec::new();
+        for way in ds.ways.iter().filter(|way| is_primitive_usable(way)) {
+            for segment in segments(way) {
+                for other in &processed {
+                    if segment.way == other.way
+                        || ignore_way_segment_combination(ds, way, other.way)
+                    {
+                        continue;
+                    }
+                    if !intersects(ds, &projection, &segment, other) {
+                        continue;
+                    }
+                    let primitives = [segment.way, other.way];
+                    if let Some(index) = seen.get(primitives.as_slice()) {
+                        errors[*index].highlighted_segments.push(SegmentRef {
+                            way: segment.way,
+                            first: segment.first,
+                            second: segment.second,
+                        });
+                        errors[*index].highlighted_segments.push(SegmentRef {
+                            way: other.way,
+                            first: other.first,
+                            second: other.second,
+                        });
+                    } else {
+                        let (message, code) = create_message(ds, segment.way, other.way);
+                        seen.insert(primitives.to_vec(), errors.len());
+                        errors.push(TestError {
+                            message: message.to_string(),
+                            description: None,
+                            code,
+                            fixable: false,
+                            fix: None,
+                            severity: Severity::Warning,
+                            test: "Crossing ways",
+                            primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
+                            highlighted: Vec::new(),
+                            highlighted_segments: vec![
+                                SegmentRef {
+                                    way: segment.way,
+                                    first: segment.first,
+                                    second: segment.second,
+                                },
+                                SegmentRef {
+                                    way: other.way,
+                                    first: other.first,
+                                    second: other.second,
+                                },
+                            ],
+                        });
+                    }
+                }
+                processed.push(segment);
+            }
+        }
+        errors
+    }
+
+    fn summary(errors: &[TestError]) -> Vec<(String, i32, Vec<Prim>, Vec<SegmentRef>)> {
+        errors
+            .iter()
+            .map(|error| {
+                (
+                    error.message.clone(),
+                    error.code,
+                    error.primitives.clone(),
+                    error.highlighted_segments.clone(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ways_grid_matches_the_exhaustive_scan() {
+        let mut ds = DataSet::default();
+        let nodes: &[(i64, f64, f64)] = &[
+            (1, 0.000, 0.000),
+            (2, 0.000, 0.010),
+            (3, 0.005, -0.005),
+            (4, 0.005, 0.015),
+            (5, -0.005, 0.002),
+            (6, 0.010, 0.002),
+            (7, -0.005, 0.007),
+            (8, 0.010, 0.007),
+            (9, 0.002, -0.005),
+            (10, 0.002, 0.015),
+            (11, 0.001, -0.005),
+            (12, 0.001, 0.015),
+            (13, 0.0002, 0.000),
+            (14, -0.005, 0.000),
+            (15, 0.010, 0.000),
+            (16, 0.003, -0.005),
+            (17, 0.003, 0.015),
+            (18, 0.004, 0.004),
+            (19, 0.004, 0.012),
+            (22, 0.001, 0.003),
+            (23, 0.001, 0.011),
+        ];
+        for &(id, lat, lon) in nodes {
+            node(&mut ds, id, lat, lon);
+        }
+        let way = |ds: &mut DataSet, id: i64, nodes: &[i64], tags: &[(&str, &str)]| {
+            let mut tags_map = Tags::new();
+            for (key, value) in tags {
+                tags_map.put(*key, *value);
+            }
+            ds.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags_map,
+            });
+        };
+        // Two horizontal highways, crossed by a highway, a railway and a waterway.
+        way(&mut ds, 100, &[1, 2], &[("highway", "residential")]);
+        way(&mut ds, 101, &[3, 4], &[("highway", "residential")]);
+        way(&mut ds, 102, &[5, 6], &[("highway", "residential")]);
+        way(&mut ds, 103, &[7, 8], &[("railway", "rail")]);
+        way(&mut ds, 104, &[9, 10], &[("waterway", "stream")]);
+        // A parallel highway, a way sharing an end node, a bridge over everything,
+        // a building crossing highways, and a way with a missing node in the middle.
+        way(&mut ds, 105, &[11, 12], &[("highway", "residential")]);
+        way(&mut ds, 106, &[2, 13], &[("highway", "residential")]);
+        way(&mut ds, 107, &[14, 15], &[("highway", "residential"), ("layer", "1")]);
+        way(&mut ds, 108, &[16, 17], &[("building", "yes")]);
+        way(&mut ds, 109, &[18, 19], &[("landuse", "residential")]);
+        way(&mut ds, 110, &[22, 999, 23], &[("highway", "residential")]);
+
+        let grid = run_ways(&ds);
+        let exhaustive = run_ways_exhaustive(&ds);
+
+        assert!(!exhaustive.is_empty());
+        assert_eq!(summary(&grid), summary(&exhaustive));
+    }
 }

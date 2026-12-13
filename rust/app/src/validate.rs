@@ -306,3 +306,26 @@ pub fn osm_boolean(value: &str) -> Option<bool> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The fixture hung for 18+ minutes before the quadratic rules were indexed. The
+    /// remaining time is dominated by the MapCSS per-rule scan (~20 s), so a debug run
+    /// is about 23 s; 60 s leaves room for parallel test load and still catches any
+    /// rule that goes quadratic again.
+    #[test]
+    fn liechtenstein_fixture_validates_within_budget() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../gui/fixtures/liechtenstein.osm");
+        let ds = crate::osm::open_file(&path).expect("fixture loads");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let errors = super::run_all(&ds);
+            let _ = sender.send(errors.len());
+        });
+        let count = receiver
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the fixture did not validate within 60 s");
+        assert!(count > 0, "the fixture has findings");
+    }
+}

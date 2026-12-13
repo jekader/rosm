@@ -8920,4 +8920,231 @@ mod tests {
         assert_eq!(editor.data.nodes.len(), 3);
         assert_eq!(editor.data.ways.len(), 1);
     }
+
+    #[test]
+    fn the_cached_parent_relation_index_never_returns_a_stale_parent() {
+        use crate::relation_index::ParentRelation;
+
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_owned(),
+                    id: way,
+                    role: "outer".to_owned(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let parent = |editor: &Editor, primitive| editor.parents_of(primitive);
+        assert_eq!(
+            parent(&editor, Primitive::Way(way)),
+            vec![ParentRelation {
+                relation,
+                role: "outer".to_owned()
+            }]
+        );
+
+        // A plugin membership op is visible at once.
+        editor
+            .apply_map_mode_ops(&[MapModeOp::AddMember {
+                relation,
+                kind: "node".to_owned(),
+                id: MapModeId::Id(node),
+                role: "label".to_owned(),
+            }])
+            .unwrap();
+        assert_eq!(
+            parent(&editor, Primitive::Node(node)),
+            vec![ParentRelation {
+                relation,
+                role: "label".to_owned()
+            }]
+        );
+
+        // Undo drops it, redo brings it back.
+        assert!(editor.undo());
+        assert!(parent(&editor, Primitive::Node(node)).is_empty());
+        assert!(editor.redo());
+        assert_eq!(parent(&editor, Primitive::Node(node)).len(), 1);
+
+        // Deleting the relation drops every membership; undo restores them.
+        editor.delete(Primitive::Relation(relation)).unwrap();
+        assert!(parent(&editor, Primitive::Way(way)).is_empty());
+        assert!(parent(&editor, Primitive::Node(node)).is_empty());
+        assert!(editor.undo());
+        assert_eq!(parent(&editor, Primitive::Way(way)).len(), 1);
+        assert_eq!(parent(&editor, Primitive::Node(node)).len(), 1);
+
+        // A download merge adds a new relation containing the way.
+        let mut download = DataSet::default();
+        let mut downloaded = Relation::new(99);
+        downloaded.members.push(Member {
+            kind: "way".to_owned(),
+            id: way,
+            role: "inner".to_owned(),
+        });
+        download.insert_relation(downloaded);
+        editor.merge_download(&download).unwrap();
+        assert!(
+            parent(&editor, Primitive::Way(way))
+                .iter()
+                .any(|entry| entry.relation == 99)
+        );
+
+        // A layer merge adds one for the node, and undo removes it again.
+        let mut source = DataSet::default();
+        let mut merged = Relation::new(100);
+        merged.members.push(Member {
+            kind: "node".to_owned(),
+            id: node,
+            role: "stop".to_owned(),
+        });
+        source.insert_relation(merged);
+        editor.merge_layer(&source).unwrap();
+        assert!(
+            parent(&editor, Primitive::Node(node))
+                .iter()
+                .any(|entry| entry.relation == 100)
+        );
+        assert!(editor.undo());
+        assert!(
+            !parent(&editor, Primitive::Node(node))
+                .iter()
+                .any(|entry| entry.relation == 100)
+        );
+    }
+
+    #[test]
+    fn map_mode_refs_are_checked_in_order_and_never_half_applied() {
+        let mut editor = three_node_way();
+        let undo_len = editor.undo_len();
+
+        // A ref used before it is declared.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddWay {
+                    nodes: vec![MapModeWayNode::Ref("early".to_owned())],
+                    tags: Tags::new(),
+                    select: false,
+                    as_ref: None,
+                }])
+                .is_err()
+        );
+        // The same name declared twice, through two different ops.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[
+                    MapModeOp::AddNode {
+                        lat: 1.0,
+                        lon: 2.0,
+                        tags: Tags::new(),
+                        as_ref: Some("twice".to_owned()),
+                    },
+                    MapModeOp::AddNode {
+                        lat: 3.0,
+                        lon: 4.0,
+                        tags: Tags::new(),
+                        as_ref: Some("twice".to_owned()),
+                    },
+                ])
+                .is_err()
+        );
+        // A ref that is never used is harmless.
+        let report = editor
+            .apply_map_mode_ops(&[MapModeOp::AddNode {
+                lat: 5.0,
+                lon: 6.0,
+                tags: Tags::new(),
+                as_ref: Some("unused".to_owned()),
+            }])
+            .unwrap();
+        assert_eq!(report.nodes_added.len(), 1);
+        editor.undo();
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.data.nodes.len(), 3, "no partial primitive");
+    }
+
+    #[test]
+    fn a_map_mode_add_way_cannot_reuse_a_node_deleted_earlier_in_the_event() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let undo_len = editor.undo_len();
+        let ops = [
+            MapModeOp::Delete {
+                kind: "node".to_owned(),
+                id: MapModeId::Id(node),
+            },
+            MapModeOp::AddWay {
+                nodes: vec![MapModeWayNode::Id(node)],
+                tags: Tags::new(),
+                select: false,
+                as_ref: None,
+            },
+        ];
+        // The node is still in the way, so even the delete alone is refused;
+        // if it were deletable, the new way would have to be refused too.
+        assert!(editor.apply_map_mode_ops(&ops).is_err());
+        assert_eq!(editor.undo_len(), undo_len);
+        assert!(!editor.data.node(node).unwrap().deleted);
+        assert_eq!(editor.data.ways.len(), 1);
+    }
+
+    #[test]
+    fn deleting_a_primitive_created_in_the_same_event_is_one_undoable_tombstone() {
+        let mut editor = three_node_way();
+        let undo_len = editor.undo_len();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::AddNode {
+                    lat: 1.0,
+                    lon: 2.0,
+                    tags: Tags::new(),
+                    as_ref: Some("n1".to_owned()),
+                },
+                MapModeOp::Delete {
+                    kind: "node".to_owned(),
+                    id: MapModeId::Ref("n1".to_owned()),
+                },
+            ])
+            .unwrap();
+        let created = report.nodes_added[0];
+        assert_eq!(report.deleted, vec![Primitive::Node(created)]);
+        assert!(editor.data.node(created).unwrap().deleted);
+        assert_eq!(editor.undo_len(), undo_len + 1);
+        // Undo reverts the whole event: the node did not exist before it.
+        assert!(editor.undo());
+        assert!(editor.data.node(created).is_none());
+        assert!(editor.redo());
+        assert!(editor.data.node(created).unwrap().deleted);
+    }
+
+    #[test]
+    fn an_event_with_only_selection_or_messages_adds_no_undo_entry() {
+        let mut editor = three_node_way();
+        let undo_len = editor.undo_len();
+        let revision = editor.revision();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::Select {
+                    primitive: Primitive::Node(999),
+                },
+                MapModeOp::ClearSelection,
+                MapModeOp::Message {
+                    text: "nothing to do".to_owned(),
+                },
+            ])
+            .unwrap();
+        assert_eq!(report.selection.len(), 2);
+        assert_eq!(report.messages, vec!["nothing to do".to_owned()]);
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.revision(), revision);
+        // An empty op list is the same no-op.
+        let report = editor.apply_map_mode_ops(&[]).unwrap();
+        assert!(report.selection.is_empty() && report.messages.is_empty());
+        assert_eq!(editor.undo_len(), undo_len);
+    }
 }

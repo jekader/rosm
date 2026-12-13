@@ -1,7 +1,7 @@
 # Circle preview mid-drag for docs/plugin-buildings-tools-circle-preview.png:
 # Alt+Z switches the shape, the first click is the centre and the pointer is
-# on the edge.
-view 52.5001 13.3978 20
+# on the edge. Zoom 17 keeps the whole 130 m circle in the 800x600 frame.
+view 52.5001 13.3978 17
 plugin-enable buildings-tools
 plugin-apply
 plugin-mode buildings-tools:buildings

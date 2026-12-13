@@ -1,6 +1,7 @@
 # A finished circle building for docs/plugin-buildings-tools-circle-finished.png:
-# two clicks, auto-selected, with building=yes in the Tags dock.
-view 52.5001 13.3978 20
+# two clicks, auto-selected, with building=yes in the Tags dock. Zoom 17 keeps
+# the 130 m ring (33 node entries) inside the frame instead of filling it.
+view 52.5001 13.3978 17
 plugin-enable buildings-tools
 plugin-apply
 plugin-mode buildings-tools:buildings

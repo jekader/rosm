@@ -100,15 +100,37 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
             }
             ui.label(RichText::new(tr.t("Tags")).strong());
+            let mut restore_selected = app.history.restore_selected.clone();
             egui::Grid::new("history_tags")
-                .num_columns(3)
+                .num_columns(4)
                 .striped(true)
                 .show(ui, |ui| {
+                    ui.label("");
                     ui.label(RichText::new(tr.t("Key")).strong());
                     ui.label(RichText::new(tr.t("Reference")).strong());
                     ui.label(RichText::new(tr.t("Selected")).strong());
                     ui.end_row();
                     for row in app.history.tag_diff() {
+                        let can_restore = row.selected.is_some();
+                        let mut checked = can_restore && restore_selected.contains(&row.key);
+                        let response = ui
+                            .add_enabled(can_restore, egui::Checkbox::new(&mut checked, ""));
+                        let response = if can_restore {
+                            response.on_hover_text(tr.t(
+                                "Tick to restore this tag from the selected version",
+                            ))
+                        } else {
+                            response.on_disabled_hover_text(tr.t(
+                                "This tag does not exist in the selected version",
+                            ))
+                        };
+                        if response.changed() {
+                            if checked {
+                                restore_selected.insert(row.key.clone());
+                            } else {
+                                restore_selected.remove(&row.key);
+                            }
+                        }
                         ui.label(&row.key);
                         ui.label(
                             row.reference
@@ -131,6 +153,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.end_row();
                     }
                 });
+            app.history.restore_selected = restore_selected;
             ui.separator();
             ui.horizontal(|ui| {
                 let can_revert = app.history.selected.is_some();

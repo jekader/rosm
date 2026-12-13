@@ -3558,6 +3558,29 @@ impl RosmApp {
         }
     }
 
+    /// Restores the tag rows ticked in the object history window onto the
+    /// selected primitive as one undoable command (JOSM `RestorePropertyAction`).
+    pub fn restore_history_tags(&mut self) {
+        let Some(primitive) = self.history.primitive else {
+            return;
+        };
+        let Some(version) = self.history.selected_version().cloned() else {
+            return;
+        };
+        let keys = self.history.restorable_keys();
+        match crate::history::restore_tags(&mut self.editor, primitive, &version, &keys) {
+            Ok(status) => {
+                self.dirty = true;
+                self.history.status = Some(status.clone());
+                self.history.error = None;
+                self.invalidate_caches();
+                self.reload_tags();
+                self.shell.set_status(status);
+            }
+            Err(error) => self.history.error = Some(error),
+        }
+    }
+
     pub fn redo(&mut self) {
         let label = self.editor.redo_label().map(str::to_owned);
         if self.editor.redo() {

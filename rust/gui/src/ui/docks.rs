@@ -1279,7 +1279,41 @@ fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef)
     }
     ui.add_space(4.0);
     tag_editor(app, ui);
+    history_tag_restore(app, ui, primitive);
     memberships_section(app, ui, &[primitive]);
+}
+
+/// The "Restore selected tags" shortcut under the tag table. It copies the
+/// rows ticked in the object history window from the selected version onto
+/// this primitive as one undoable command, and explains itself while disabled.
+fn history_tag_restore(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef) {
+    let tr = app.shell.language;
+    let loaded = app.history.primitive == Some(primitive) && !app.history.versions.is_empty();
+    let selected = if loaded {
+        app.history.restorable_keys().len()
+    } else {
+        0
+    };
+    let button = ui.add_enabled(
+        loaded && selected > 0,
+        egui::Button::new(tr.t("Restore selected tags")),
+    );
+    let response = if !loaded {
+        button.on_disabled_hover_text(tr.t(
+            "No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.",
+        ))
+    } else if selected == 0 {
+        button.on_disabled_hover_text(tr.t(
+            "Tick tag rows in the object history window first.",
+        ))
+    } else {
+        button.on_hover_text(tr.t(
+            "Copy the ticked history tags onto this primitive as one undoable command.",
+        ))
+    };
+    if response.clicked() {
+        app.restore_history_tags();
+    }
 }
 
 const TAG_ROW_HEIGHT: f32 = 24.0;

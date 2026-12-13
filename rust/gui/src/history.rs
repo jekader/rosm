@@ -39,6 +39,8 @@ pub struct HistoryBrowser {
     pub selected: Option<usize>,
     /// The version compared against; `None` compares with the previous one.
     pub reference: Option<usize>,
+    /// Tag keys ticked for "Restore selected tags" in the tag comparison.
+    pub restore_selected: std::collections::BTreeSet<String>,
     pub error: Option<String>,
     pub status: Option<String>,
 }
@@ -51,6 +53,7 @@ impl HistoryBrowser {
         self.versions.clear();
         self.selected = None;
         self.reference = None;
+        self.restore_selected.clear();
         self.error = None;
         self.status = None;
     }
@@ -66,11 +69,24 @@ impl HistoryBrowser {
         self.versions = versions;
         self.selected = self.versions.len().checked_sub(1);
         self.reference = self.selected.and_then(|index| index.checked_sub(1));
+        self.restore_selected.clear();
         self.error = None;
     }
 
     pub fn selected_version(&self) -> Option<&HistoryVersion> {
         self.versions.get(self.selected?)
+    }
+
+    /// The ticked keys that actually exist in the selected version.
+    pub fn restorable_keys(&self) -> Vec<String> {
+        let Some(version) = self.selected_version() else {
+            return Vec::new();
+        };
+        self.restore_selected
+            .iter()
+            .filter(|key| version.tags.get(key).is_some())
+            .cloned()
+            .collect()
     }
 
     /// The index actually compared against `selected`: the chosen reference,
@@ -259,6 +275,65 @@ pub fn revert_to_version(
     ))
 }
 
+/// Restores the tags `keys` of one history version onto the primitive as one
+/// undoable command. Keys the version does not contain are skipped, and every
+/// other tag on the primitive is left alone.
+pub fn restore_tags(
+    editor: &mut Editor,
+    primitive: PrimitiveRef,
+    version: &HistoryVersion,
+    keys: &[String],
+) -> Result<String, String> {
+    if !version.visible {
+        return Err(format!(
+            "Version {} is deleted; there are no tags to restore",
+            version.version
+        ));
+    }
+    if !crate::osm::is_live(&editor.data, primitive) {
+        return Err(format!("{} is not in the data", primitive.label()));
+    }
+    let restored: Vec<(String, String)> = keys
+        .iter()
+        .filter_map(|key| {
+            version
+                .tags
+                .get(key)
+                .map(|value| (key.clone(), value.to_owned()))
+        })
+        .collect();
+    if restored.is_empty() {
+        return Err(
+            "Select at least one tag row that exists in the chosen version".to_owned(),
+        );
+    }
+    let count = restored.len();
+    let label = format!("Restore {count} tag(s) of {}", primitive.label());
+    editor.apply_undoable(label, move |data| {
+        let target = match primitive {
+            PrimitiveRef::Node(id) => data
+                .node_mut(id)
+                .filter(|node| !node.deleted)
+                .map(|node| (&mut node.tags, &mut node.modified)),
+            PrimitiveRef::Way(id) => data
+                .way_mut(id)
+                .filter(|way| !way.deleted)
+                .map(|way| (&mut way.tags, &mut way.modified)),
+            PrimitiveRef::Relation(id) => data
+                .relation_mut(id)
+                .filter(|relation| !relation.deleted)
+                .map(|relation| (&mut relation.tags, &mut relation.modified)),
+        };
+        if let Some((tags, modified)) = target {
+            for (key, value) in restored {
+                tags.put(key, value);
+            }
+            *modified = true;
+        }
+    });
+    Ok(format!("Restored {count} tag(s) on {}", primitive.label()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -420,5 +495,59 @@ mod tests {
         assert!(editor.data.node(2).unwrap().deleted);
         editor.undo();
         assert!(!editor.data.node(2).unwrap().deleted);
+    }
+
+    #[test]
+    fn restoring_one_tag_leaves_the_others_alone_and_undoes_in_one_step() {
+        let mut editor = editor();
+        let old = version(
+            PrimitiveKind::Node,
+            1,
+            1,
+            &[("name", "old"), ("amenity", "cafe")],
+            HistoryGeometry::Node { lat: 1.0, lon: 2.0 },
+        );
+        let status =
+            restore_tags(&mut editor, PrimitiveRef::Node(1), &old, &["name".to_owned()])
+                .unwrap();
+        assert!(status.contains("1 tag"), "{status}");
+        let node = editor.data.node(1).unwrap();
+        assert_eq!(node.tags.get("name"), Some("old"));
+        assert_eq!(node.tags.get("amenity"), None, "an unticked tag is not copied");
+        assert!(node.modified);
+        // One undo step puts the previous name back.
+        editor.undo();
+        let node = editor.data.node(1).unwrap();
+        assert_eq!(node.tags.get("name"), Some("new"));
+        assert_eq!(node.tags.get("amenity"), None);
+    }
+
+    #[test]
+    fn restoring_several_rows_applies_exactly_those_tags_in_one_step() {
+        let mut editor = editor();
+        let old = version(
+            PrimitiveKind::Way,
+            10,
+            1,
+            &[
+                ("highway", "track"),
+                ("surface", "asphalt"),
+                ("name", "Old path"),
+            ],
+            HistoryGeometry::Way(vec![1, 2]),
+        );
+        let keys = ["highway".to_owned(), "surface".to_owned()];
+        let status = restore_tags(&mut editor, PrimitiveRef::Way(10), &old, &keys).unwrap();
+        assert!(status.contains("2 tag"), "{status}");
+        let way = editor.data.way(10).unwrap();
+        assert_eq!(way.tags.get("highway"), Some("track"));
+        assert_eq!(way.tags.get("surface"), Some("asphalt"));
+        assert_eq!(way.tags.get("name"), None, "an unticked tag is not copied");
+        assert_eq!(way.nodes, vec![1, 2], "geometry is left alone");
+        // Both rows revert together.
+        editor.undo();
+        let way = editor.data.way(10).unwrap();
+        assert_eq!(way.tags.get("highway"), Some("path"));
+        assert_eq!(way.tags.get("surface"), None);
     }
 }

@@ -21,6 +21,97 @@ pub(crate) struct Segment {
     pub second: i64,
 }
 
+/// Cell size of the segment lookup grid: JOSM's `OsmValidator.getGridDetail()`
+/// of 0.01 on the EPSG:3857 plane, i.e. roughly 100 m cells.
+const SEGMENT_GRID_DETAIL: f64 = 0.01;
+
+#[derive(Clone, Copy)]
+struct GridSegment {
+    segment: Segment,
+    a: (f64, f64),
+    b: (f64, f64),
+}
+
+/// Uniform grid of the segments seen so far, so a new segment is only tested
+/// against segments whose bounding box shares a cell. This replaces the
+/// quadratic "compare with every processed segment" loop, which runs for hours
+/// on a country extract. `segments` keeps insertion order, and candidates are
+/// returned in that order, so the reported pairs stay in the same order as the
+/// exhaustive scan.
+#[derive(Default)]
+struct SegmentGrid {
+    cells: HashMap<(i64, i64), Vec<u32>>,
+    segments: Vec<GridSegment>,
+}
+
+fn grid_cell(x: f64, y: f64) -> (i64, i64) {
+    (
+        (x * SEGMENT_GRID_DETAIL).floor() as i64,
+        (y * SEGMENT_GRID_DETAIL).floor() as i64,
+    )
+}
+
+impl SegmentGrid {
+    /// Inserts a segment whose endpoints are already projected.
+    fn insert(&mut self, segment: Segment, a: (f64, f64), b: (f64, f64)) {
+        let min = grid_cell(a.0.min(b.0), a.1.min(b.1));
+        let max = grid_cell(a.0.max(b.0), a.1.max(b.1));
+        let index = self.segments.len() as u32;
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                self.cells.entry((col, row)).or_default().push(index);
+            }
+        }
+        self.segments.push(GridSegment { segment, a, b });
+    }
+
+    /// Indices of the previously inserted segments whose bounding box shares a
+    /// cell with this segment, in insertion order and without duplicates.
+    fn candidates(&self, a: (f64, f64), b: (f64, f64), out: &mut Vec<u32>) {
+        out.clear();
+        let min = grid_cell(a.0.min(b.0), a.1.min(b.1));
+        let max = grid_cell(a.0.max(b.0), a.1.max(b.1));
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                if let Some(list) = self.cells.get(&(col, row)) {
+                    out.extend_from_slice(list);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    fn segment(&self, index: u32) -> &GridSegment {
+        &self.segments[index as usize]
+    }
+}
+
+/// Projected endpoints of one segment, or `None` when a node is missing.
+fn projected(
+    ds: &DataSet,
+    projection: &crate::proj::Projection,
+    segment: &Segment,
+) -> Option<((f64, f64), (f64, f64))> {
+    Some((
+        east_north(ds, projection, segment.first)?,
+        east_north(ds, projection, segment.second)?,
+    ))
+}
+
+/// `intersects` on endpoints that the caller has already projected.
+fn crosses(
+    a: &Segment,
+    a_points: ((f64, f64), (f64, f64)),
+    b: &Segment,
+    b_points: ((f64, f64), (f64, f64)),
+) -> bool {
+    if a.first == b.first || a.second == b.second || a.first == b.second || a.second == b.first {
+        return false;
+    }
+    lines_intersect(a_points.0, a_points.1, b_points.0, b_points.1)
+}
+
 pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
     let projection = projection();
     let mut candidates: Vec<i64> = Vec::new();
@@ -38,22 +129,34 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
         }
     }
 
+    crate::validate::trace(&format!(
+        "boundaries: {} candidate ways",
+        candidates.len()
+    ));
     let mut errors: Vec<TestError> = Vec::new();
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
-    let mut processed: Vec<Segment> = Vec::new();
+    let mut grid = SegmentGrid::default();
+    let mut near = Vec::new();
     for id in candidates {
         let Some(way) = ds.way(id) else {
             continue;
         };
         for segment in segments(way) {
-            for other in &processed {
-                if !intersects(ds, &projection, &segment, other) {
+            let Some((a, b)) = projected(ds, &projection, &segment) else {
+                // A missing node can never intersect; leaving the segment out
+                // of the grid is the same as never matching it.
+                continue;
+            };
+            grid.candidates(a, b, &mut near);
+            for &index in &near {
+                let other = grid.segment(index);
+                if !crosses(&segment, (a, b), &other.segment, (other.a, other.b)) {
                     continue;
                 }
-                if !share_boundary_tags(ds, segment.way, other.way) {
+                if !share_boundary_tags(ds, segment.way, other.segment.way) {
                     continue;
                 }
-                let primitives = [segment.way, other.way];
+                let primitives = [segment.way, other.segment.way];
                 if let Some(index) = seen.get(primitives.as_slice()) {
                     errors[*index].highlighted_segments.push(SegmentRef {
                         way: segment.way,
@@ -61,9 +164,9 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                         second: segment.second,
                     });
                     errors[*index].highlighted_segments.push(SegmentRef {
-                        way: other.way,
-                        first: other.first,
-                        second: other.second,
+                        way: other.segment.way,
+                        first: other.segment.first,
+                        second: other.segment.second,
                     });
                 } else {
                     seen.insert(primitives.to_vec(), errors.len());
@@ -75,7 +178,7 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                         fix: None,
                         severity: Severity::Warning,
                         test: "Crossing boundaries",
-                        primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
+                        primitives: vec![Prim::Way(segment.way), Prim::Way(other.segment.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
                             SegmentRef {
@@ -84,15 +187,15 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                                 second: segment.second,
                             },
                             SegmentRef {
-                                way: other.way,
-                                first: other.first,
-                                second: other.second,
+                                way: other.segment.way,
+                                first: other.segment.first,
+                                second: other.segment.second,
                             },
                         ],
                     });
                 }
             }
-            processed.push(segment);
+            grid.insert(segment, a, b);
         }
     }
     errors
@@ -140,29 +243,58 @@ pub fn run_self_crossing(ds: &DataSet) -> Vec<TestError> {
     let projection = projection();
     let mut errors = Vec::new();
     for way in &ds.ways {
-        let mut processed: Vec<Segment> = Vec::new();
+        // Fewer than four nodes is at most two segments, which only meet at a
+        // shared node (the equality checks below skip those).
+        if way.nodes.len() < 4 {
+            continue;
+        }
+        // Project every node once; the pairwise loop below would otherwise
+        // repeat the node lookup and projection for both segments.
+        let points: Vec<Option<(f64, f64)>> = way
+            .nodes
+            .iter()
+            .map(|id| east_north(ds, &projection, *id))
+            .collect();
         let mut highlights: Vec<SegmentRef> = Vec::new();
         let mut found = false;
-        for segment in segments(way) {
-            for other in &processed {
-                if !intersects(ds, &projection, &segment, other) {
+        for second in 1..way.nodes.len() - 1 {
+            let (b, b_next) = (points[second], points[second + 1]);
+            let (Some(b), Some(b_next)) = (b, b_next) else {
+                continue;
+            };
+            let (min_x, max_x) = (b.0.min(b_next.0), b.0.max(b_next.0));
+            let (min_y, max_y) = (b.1.min(b_next.1), b.1.max(b_next.1));
+            for first in 0..second {
+                if way.nodes[first] == way.nodes[second]
+                    || way.nodes[first + 1] == way.nodes[second + 1]
+                    || way.nodes[first] == way.nodes[second + 1]
+                    || way.nodes[first + 1] == way.nodes[second]
+                {
                     continue;
                 }
-                if !found {
+                let (a, a_next) = (points[first], points[first + 1]);
+                let (Some(a), Some(a_next)) = (a, a_next) else {
+                    continue;
+                };
+                if a.0.min(a_next.0) <= max_x
+                    && a.0.max(a_next.0) >= min_x
+                    && a.1.min(a_next.1) <= max_y
+                    && a.1.max(a_next.1) >= min_y
+                    && lines_intersect(a, a_next, b, b_next)
+                {
                     found = true;
+                    highlights.push(SegmentRef {
+                        way: way.id,
+                        first: way.nodes[second],
+                        second: way.nodes[second + 1],
+                    });
+                    highlights.push(SegmentRef {
+                        way: way.id,
+                        first: way.nodes[first],
+                        second: way.nodes[first + 1],
+                    });
                 }
-                highlights.push(SegmentRef {
-                    way: segment.way,
-                    first: segment.first,
-                    second: segment.second,
-                });
-                highlights.push(SegmentRef {
-                    way: other.way,
-                    first: other.first,
-                    second: other.second,
-                });
             }
-            processed.push(segment);
         }
         if found {
             errors.push(TestError {
@@ -186,17 +318,25 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
     let projection = projection();
     let mut errors: Vec<TestError> = Vec::new();
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
-    let mut processed: Vec<Segment> = Vec::new();
+    let mut grid = SegmentGrid::default();
+    let mut near = Vec::new();
     for way in ds.ways.iter().filter(|way| is_primitive_usable(way)) {
         for segment in segments(way) {
-            for other in &processed {
-                if !intersects(ds, &projection, &segment, other) {
+            let Some((a, b)) = projected(ds, &projection, &segment) else {
+                continue;
+            };
+            grid.candidates(a, b, &mut near);
+            for &index in &near {
+                let other = grid.segment(index);
+                if !crosses(&segment, (a, b), &other.segment, (other.a, other.b)) {
                     continue;
                 }
-                if segment.way == other.way || ignore_way_segment_combination(ds, way, other.way) {
+                if segment.way == other.segment.way
+                    || ignore_way_segment_combination(ds, way, other.segment.way)
+                {
                     continue;
                 }
-                let primitives = [segment.way, other.way];
+                let primitives = [segment.way, other.segment.way];
                 if let Some(index) = seen.get(primitives.as_slice()) {
                     errors[*index].highlighted_segments.push(SegmentRef {
                         way: segment.way,
@@ -204,12 +344,12 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                         second: segment.second,
                     });
                     errors[*index].highlighted_segments.push(SegmentRef {
-                        way: other.way,
-                        first: other.first,
-                        second: other.second,
+                        way: other.segment.way,
+                        first: other.segment.first,
+                        second: other.segment.second,
                     });
                 } else {
-                    let (message, code) = create_message(ds, segment.way, other.way);
+                    let (message, code) = create_message(ds, segment.way, other.segment.way);
                     seen.insert(primitives.to_vec(), errors.len());
                     errors.push(TestError {
                         message: message.to_string(),
@@ -219,7 +359,7 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                         fix: None,
                         severity: Severity::Warning,
                         test: "Crossing ways",
-                        primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
+                        primitives: vec![Prim::Way(segment.way), Prim::Way(other.segment.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
                             SegmentRef {
@@ -228,15 +368,15 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                                 second: segment.second,
                             },
                             SegmentRef {
-                                way: other.way,
-                                first: other.first,
-                                second: other.second,
+                                way: other.segment.way,
+                                first: other.segment.first,
+                                second: other.segment.second,
                             },
                         ],
                     });
                 }
             }
-            processed.push(segment);
+            grid.insert(segment, a, b);
         }
     }
     errors
@@ -487,4 +627,68 @@ fn create_message(ds: &DataSet, w1: i64, w2: i64) -> (&'static str, i32) {
         }
     };
     (message, code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::osm::Node;
+
+    fn node(ds: &mut DataSet, id: i64, lat: f64, lon: f64) {
+        ds.nodes.push(Node {
+            id,
+            lat,
+            lon,
+            tags: Tags::new(),
+        });
+    }
+
+    fn boundary_way(ds: &mut DataSet, id: i64, nodes: &[i64]) {
+        let mut tags = Tags::new();
+        tags.put("boundary", "administrative");
+        ds.ways.push(Way {
+            id,
+            nodes: nodes.to_vec(),
+            tags,
+        });
+    }
+
+    #[test]
+    fn crossing_boundary_ways_are_reported() {
+        let mut ds = DataSet::default();
+        // Two straight boundary ways crossing in the middle.
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 2.0);
+        node(&mut ds, 3, -1.0, 1.0);
+        node(&mut ds, 4, 1.0, 1.0);
+        boundary_way(&mut ds, 10, &[1, 2]);
+        boundary_way(&mut ds, 11, &[3, 4]);
+
+        let errors = run_boundaries(&ds);
+
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].message, "Crossing boundaries");
+        // The later way is the segment under test, so it comes first.
+        assert_eq!(errors[0].primitives, vec![Prim::Way(11), Prim::Way(10)]);
+        assert_eq!(errors[0].highlighted_segments.len(), 2);
+    }
+
+    /// The exhaustive segment scan took over 18 minutes on this 8.8k-node fixture; the
+    /// grid makes it finish in well under a second. A 30 s budget keeps debug builds
+    /// honest without depending on machine speed.
+    #[test]
+    fn liechtenstein_boundaries_finish_within_budget() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../gui/fixtures/liechtenstein.osm");
+        let ds = crate::osm::open_file(&path).expect("fixture loads");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let errors = run_boundaries(&ds);
+            let _ = sender.send(errors.len());
+        });
+        let count = receiver
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("CrossingWays.Boundaries did not finish within 30 s");
+        assert_eq!(count, 0);
+    }
 }

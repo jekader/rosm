@@ -1,5 +1,21 @@
-# Scripted state for docs/plugin-examples-preferences.png: both example
-# guests are in the plugin directory and Hello overlay is enabled and running.
+# Scripted state for docs/plugin-examples-preferences.png.
+#
+# Render it with fixtures/plugin-examples-preferences.sh. That script copies
+# both example modules into a fixture plugin directory and writes a throwaway
+# config:
+#
+#   ROSM_PLUGINS_DIR=/home/jekader/code/tmp/rosm-plugin-config/rosm/plugins
+#   ROSM_CONFIG_FILE=/home/jekader/code/tmp/rosm-plugin-config/rosm/config.toml
+#
+# ROSM_PLUGINS_DIR is only the directory the GUI scans; unlike the user plugin
+# directory it is not a trusted location (ADR-031). A module there starts as
+# "blocked: untrusted" until its exact SHA-256 is in [plugin_trust], which is
+# what the config above records for hello_overlay.wasm. A rebuild changes the
+# hash, so the module is untrusted again.
+#
+# mark_benches.wasm is deliberately left untrusted: the screenshot shows its
+# SHA-256 and "Trust this build" state next to the trusted, enabled Hello
+# overlay.
 plugin-enable hello-overlay
 preferences
 preferences-tab plugins

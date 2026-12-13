@@ -619,6 +619,11 @@ Rules:
   `"absolute/path" = "sha256"` in `[plugin_trust]`. If the bytes change, the
   entry is revoked. This is content-addressed local trust, not publisher
   identity or a signature format.
+- **Trusting a build.** Settings → Plugins shows every disk module's SHA-256.
+  A module outside the user directory says **blocked: untrusted** with a
+  **Trust this build** button; the checkbox stays disabled until you press
+  it. Trust records that path and that exact hash, so rebuilding the
+  module changes the hash and it is untrusted again until you trust it anew.
 - **Resource bounds.** Module size, memory, input/output, fuel and the op caps
   above bound what one guest can do.
 
@@ -629,14 +634,22 @@ Rules:
    too.
 2. Open **Settings → Plugins** (the Preferences dialog, `F12`; menu
    **Edit → Preferences…**).
-3. Tick the plugin's checkbox and press **Reload plugins**. No restart is
+3. **Trust the build when it is not in the user plugin directory.** A module
+   loaded through `ROSM_PLUGINS_DIR` (or copied from a download folder) is
+   listed as **blocked: untrusted** with its SHA-256 and a **Trust this build**
+   button. Press it once for that exact module; the checkbox stays disabled
+   until then. Trust is recorded per path and hash in `[plugin_trust]`,
+   so a rebuilt module (new SHA-256) is untrusted again and must be trusted
+   again.
+4. Tick the plugin's checkbox and press **Reload plugins**. No restart is
    needed.
-4. For a guest with a map mode, click its toolbar toggle or press its
+5. For a guest with a map mode, click its toolbar toggle or press its
    shortcut; **Esc** leaves the mode. Guest commands appear in the top-level
    **Plugins** menu.
 
-Bundled plugins (Buildings tools) are already copied into the plugin
-directory on first run, so they need no download: just tick and reload.
+A module in the user plugin directory needs no trust step: that directory is
+trusted by location. Bundled plugins (Buildings tools) are already copied into
+it on first run, so they need no download either: just tick and reload.
 
 ## 8. Debugging
 
@@ -686,10 +699,13 @@ XDG_CONFIG_HOME="$CFG" cargo run --manifest-path rust/gui/Cargo.toml -- \
   rust/gui/fixtures/plugins.osm
 ```
 
-The same recipe with `plugin-hello-overlay.script` renders the v1 overlay, and
-with `plugin-examples-preferences.script` renders the plugin list. Useful
-flags: `--script-times` prints per-command timings, `--check-layout` reports
-clipped text, and `--size WxH` changes the frame.
+The same recipe with `plugin-hello-overlay.script` renders the v1 overlay. The
+preferences screenshot instead runs from `ROSM_PLUGINS_DIR`, which is not a
+trusted location, so `fixtures/plugin-examples-preferences.sh` seeds
+`[plugin_trust]` with the current `hello_overlay.wasm` SHA-256 before running
+`plugin-examples-preferences.script`. Useful flags: `--script-times` prints
+per-command timings, `--check-layout` reports clipped text, and `--size WxH`
+changes the frame.
 
 A `--script` run without `--screenshot` executes the script and exits without
 opening a window, which is handy for `counts`/`expect-counts` checks.
@@ -703,6 +719,7 @@ opening a window, which is handy for `counts`/`expect-counts` checks.
 | Metadata or answer reads garbage | A negative pointer, or an output buffer that was freed before the host read it. Keep it in a static/thread-local. |
 | Input is corrupted by `get_setting` | `alloc` returned the same address twice; the host calls it for input and for 4096 scratch bytes. |
 | Mode missing from the toolbar | An unknown icon/cursor, a duplicate or colliding shortcut, or no `map_mode_event`; see **Plugin map mode problems**. |
+| Checkbox disabled and the plugin never starts | The module is outside the user plugin directory and shows **blocked: untrusted**; press **Trust this build** (a rebuilt module has a new SHA-256 and needs it again). |
 | Guest silently stops | It was disabled after a trap/garbage answer; see **Disabled this session** and Show log. |
 | Edit refused with a status | A semantic limit (ops, coordinates, tags, refs, missing primitive); the guest is still running. |
 

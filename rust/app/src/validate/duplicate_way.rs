@@ -86,6 +86,12 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut known_hashes: HashSet<i32> = HashSet::new();
     let mut by_tags: Vec<Group> = Vec::new();
     let mut by_coords: Vec<Group> = Vec::new();
+    // Hash → group indexes. Searching the group list linearly per way is quadratic
+    // (minutes on a country extract); the map keeps the group order intact.
+    let mut tags_groups: std::collections::HashMap<i32, Vec<usize>> =
+        std::collections::HashMap::new();
+    let mut coords_groups: std::collections::HashMap<i32, Vec<usize>> =
+        std::collections::HashMap::new();
 
     for way in &ds.ways {
         let Some(mut coords) = ordered_coords(ds, way) else {
@@ -105,8 +111,22 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             }
         }
         let tags = filtered_tags(&way.tags);
-        insert(&mut by_tags, &coords, &tags, way.id, true);
-        insert(&mut by_coords, &coords, &[], way.id, false);
+        insert(
+            &mut by_tags,
+            &mut tags_groups,
+            &coords,
+            &tags,
+            way.id,
+            true,
+        );
+        insert(
+            &mut by_coords,
+            &mut coords_groups,
+            &coords,
+            &[],
+            way.id,
+            false,
+        );
     }
 
     let mut errors = Vec::new();
@@ -152,6 +172,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 
 fn insert(
     groups: &mut Vec<Group>,
+    index: &mut std::collections::HashMap<i32, Vec<usize>>,
     coords: &[(f64, f64)],
     tags: &[(String, String)],
     way: i64,
@@ -166,18 +187,22 @@ fn insert(
     } else {
         31i32.wrapping_add(coords_hash(coords))
     };
-    if let Some(group) = groups.iter_mut().find(|group| {
-        group.coords.as_slice() == coords && (!with_tags || group.tags.as_slice() == tags)
-    }) {
-        group.ways.push(way);
-    } else {
-        groups.push(Group {
-            hash,
-            coords: coords.to_vec(),
-            tags: tags.to_vec(),
-            ways: vec![way],
-        });
+    if let Some(candidates) = index.get(&hash) {
+        for &group_index in candidates {
+            let group = &mut groups[group_index];
+            if group.coords.as_slice() == coords && (!with_tags || group.tags.as_slice() == tags) {
+                group.ways.push(way);
+                return;
+            }
+        }
     }
+    index.entry(hash).or_default().push(groups.len());
+    groups.push(Group {
+        hash,
+        coords: coords.to_vec(),
+        tags: tags.to_vec(),
+        ways: vec![way],
+    });
 }
 
 /// Java `HashMap` iteration order: bucket, then insertion order (capacity 16, growing).
@@ -213,7 +238,7 @@ fn ordered_coords(ds: &DataSet, way: &Way) -> Option<Vec<(f64, f64)>> {
     let mut lowest_index = 0;
     let mut lowest_position = 0;
     for (index, id) in way.nodes.iter().enumerate() {
-        let position = ds.nodes.iter().position(|node| node.id == *id).unwrap_or(0);
+        let position = ds.node_position(*id).unwrap_or(0);
         if position >= lowest_position {
             lowest_position = position;
             lowest_index = index;
@@ -346,5 +371,70 @@ fn error(message: &str, severity: Severity, fixable: bool, ways: &[i64]) -> Test
         primitives: ways.iter().map(|id| Prim::Way(*id)).collect(),
         highlighted: ways.iter().map(|id| Prim::Way(*id)).collect(),
         highlighted_segments: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::osm::Node;
+
+    #[test]
+    fn identical_ways_are_grouped() {
+        let mut ds = DataSet::default();
+        for id in [1, 2] {
+            ds.nodes.push(Node {
+                id,
+                lat: id as f64,
+                lon: 0.0,
+                tags: Tags::new(),
+            });
+        }
+        for way in [10, 11] {
+            ds.ways.push(Way {
+                id: way,
+                nodes: vec![1, 2],
+                tags: Tags::new(),
+            });
+        }
+        let errors = run(&ds);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].message, "Duplicated ways");
+        assert_eq!(errors[0].primitives.len(), 2);
+    }
+
+    /// Grouping used to scan every group seen so far, which is minutes on a
+    /// country extract; 50k distinct ways must stay well under the budget.
+    #[test]
+    fn many_distinct_ways_finish_quickly() {
+        let mut ds = DataSet::default();
+        for index in 0..50_000i64 {
+            ds.nodes.push(Node {
+                id: index * 2,
+                lat: index as f64,
+                lon: 1.0,
+                tags: Tags::new(),
+            });
+            ds.nodes.push(Node {
+                id: index * 2 + 1,
+                lat: index as f64,
+                lon: 2.0,
+                tags: Tags::new(),
+            });
+            ds.ways.push(Way {
+                id: index,
+                nodes: vec![index * 2, index * 2 + 1],
+                tags: Tags::new(),
+            });
+        }
+        ds.rebuild_indexes();
+        let started = std::time::Instant::now();
+        let errors = run(&ds);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "grouping 50k ways took {:?}",
+            started.elapsed()
+        );
     }
 }

@@ -18,17 +18,21 @@ const TYPES: &[&str] = &[
 ];
 
 pub fn run(ds: &DataSet) -> Vec<TestError> {
+    // Nodes are grouped by their rounded position. A linear search over the groups
+    // seen so far is quadratic (minutes on a country extract); the map keeps the
+    // group order while making the lookup O(1).
     let mut groups: Vec<((f64, f64), Vec<usize>)> = Vec::new();
+    let mut by_position: HashMap<(u64, u64), usize> = HashMap::new();
     for (index, node) in ds.nodes.iter().enumerate() {
         let key = (
             round_to_osm_precision(node.lat),
             round_to_osm_precision(node.lon),
         );
-        if let Some((_, members)) = groups.iter_mut().find(|(group_key, _)| {
-            group_key.0.to_bits() == key.0.to_bits() && group_key.1.to_bits() == key.1.to_bits()
-        }) {
-            members.push(index);
+        let position = (key.0.to_bits(), key.1.to_bits());
+        if let Some(group) = by_position.get(&position) {
+            groups[*group].1.push(index);
         } else {
+            by_position.insert(position, groups.len());
             groups.push((key, vec![index]));
         }
     }
@@ -184,5 +188,51 @@ fn same_tag_error(ds: &DataSet, nodes: &[&Node]) -> TestError {
         primitives: nodes.iter().map(|node| Prim::Node(node.id)).collect(),
         highlighted: nodes.iter().map(|node| Prim::Node(node.id)).collect(),
         highlighted_segments: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(id: i64, lat: f64, lon: f64) -> Node {
+        Node {
+            id,
+            lat,
+            lon,
+            tags: Tags::new(),
+        }
+    }
+
+    #[test]
+    fn nodes_at_the_same_position_still_group() {
+        let mut ds = DataSet::default();
+        for (id, name) in [(1, "A"), (2, "B")] {
+            let mut node = node(id, 1.0, 2.0);
+            node.tags.put("name", name);
+            ds.nodes.push(node);
+        }
+        let errors = run(&ds);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].message, "Nodes at same position");
+        assert_eq!(errors[0].primitives.len(), 2);
+    }
+
+    /// The group search used to be a linear scan per node, which is minutes on a
+    /// country extract; 50k distinct positions must stay well under the budget.
+    #[test]
+    fn many_distinct_positions_finish_quickly() {
+        let mut ds = DataSet::default();
+        for index in 0..50_000i64 {
+            ds.nodes.push(node(index, index as f64 * 1e-4, index as f64 * 1e-4));
+        }
+        let started = std::time::Instant::now();
+        let errors = run(&ds);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "grouping 50k nodes took {:?}",
+            started.elapsed()
+        );
     }
 }

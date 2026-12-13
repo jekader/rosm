@@ -175,6 +175,14 @@ impl DataSet {
         self.node_ids.get(&id).map(|index| &self.nodes[*index])
     }
 
+    /// The position of a node in `nodes`, using the index when it has been built.
+    pub fn node_position(&self, id: i64) -> Option<usize> {
+        if self.node_ids.is_empty() {
+            return self.nodes.iter().position(|node| node.id == id);
+        }
+        self.node_ids.get(&id).copied()
+    }
+
     pub fn way(&self, id: i64) -> Option<&Way> {
         if self.way_ids.is_empty() {
             return self.ways.iter().find(|w| w.id == id);

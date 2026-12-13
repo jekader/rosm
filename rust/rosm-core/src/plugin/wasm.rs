@@ -76,14 +76,14 @@ use wasmi::{
 use crate::model::{DataSet, Tags};
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{
-    ActiveLayer, HoverTarget, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_MAP_MODE_MESSAGE_CHARS,
-    MAX_MAP_MODE_OPS, MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_SELECTION_NODES,
+    ActiveLayer, HoverTarget, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_ADDRESS_NODES,
+    MAX_ADDRESS_NODE_PARENTS, MAX_MAP_MODE_MEMBERSHIP_OPS, MAX_MAP_MODE_MESSAGE_CHARS,
+    MAX_MAP_MODE_OPS, MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_ROLE_BYTES, MAX_MAP_MODE_SELECTION_NODES,
     MAX_MAP_MODE_STATUS_CHARS, MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES, MAX_PLUGIN_TAG_BYTES,
     MAX_PLUGIN_TAGS, MAX_PREVIEW_COORDINATES, MAX_PREVIEW_NODES, MAX_PREVIEW_POLYLINES, MapMode,
-    MapModeEvent, MapModeEventKind, MapModeOp, MapModePreview, MapModeResult, MapModeWayNode,
-    MapOverlay, Plugin,
-    PluginAction, PluginCommand, PluginContext, PluginLogLine, PreviewCircle, TEXT_OVERLAY_MAX_CHARS,
-    valid_wgs84,
+    MapModeEvent, MapModeEventKind, MapModeId, MapModeOp, MapModePreview, MapModeResult,
+    MapModeWayNode, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
+    PreviewCircle, TEXT_OVERLAY_MAX_CHARS, valid_wgs84,
 };
 use crate::validation::{Primitive, Severity, ValidationError};
 
@@ -1665,6 +1665,9 @@ enum GuestMapModeOp {
         lon: f64,
         #[serde(default)]
         tags: BTreeMap<String, String>,
+        /// ABI v2.4: name the created node for later ops.
+        #[serde(default, rename = "as")]
+        as_ref: Option<String>,
     },
     AddWay {
         nodes: Vec<GuestWayNode>,
@@ -1673,6 +1676,9 @@ enum GuestMapModeOp {
         /// ABI v2.1: select the way the host creates (its id is unknown here).
         #[serde(default)]
         select: bool,
+        /// ABI v2.4: name the created way for later ops.
+        #[serde(default, rename = "as")]
+        as_ref: Option<String>,
     },
     /// ABI v2.2: insert a node into a way segment and optionally name it.
     InsertNode {
@@ -1689,6 +1695,30 @@ enum GuestMapModeOp {
         #[serde(default)]
         tags: BTreeMap<String, String>,
     },
+    /// ABI v2.4: add one relation membership.
+    AddMember {
+        relation: i64,
+        #[serde(rename = "type")]
+        kind: String,
+        id: GuestMapId,
+        #[serde(default)]
+        role: String,
+    },
+    /// ABI v2.4: remove one relation membership.
+    RemoveMember {
+        relation: i64,
+        #[serde(rename = "type")]
+        kind: String,
+        id: GuestMapId,
+        #[serde(default)]
+        role: String,
+    },
+    /// ABI v2.4: delete one primitive.
+    Delete {
+        #[serde(rename = "type")]
+        kind: String,
+        id: GuestMapId,
+    },
     Select {
         #[serde(rename = "type")]
         kind: String,
@@ -1698,6 +1728,17 @@ enum GuestMapModeOp {
     Message {
         #[serde(default)]
         text: String,
+    },
+}
+
+/// A membership/delete op id: a number or a ref name (ABI v2.4).
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum GuestMapId {
+    Number(i64),
+    Ref {
+        #[serde(rename = "ref")]
+        reference: String,
     },
 }
 
@@ -1870,6 +1911,67 @@ fn selection_geometry_json(context: &PluginContext<'_>) -> String {
     )
 }
 
+/// Serialises the address nodes of the current view (ABI v2.4).
+///
+/// Only nodes carrying `addr:housenumber` are address nodes; deleted nodes
+/// are skipped, and when the host knows the viewport only nodes inside it are
+/// sent (the active layer is the visible one). At most [`MAX_ADDRESS_NODES`]
+/// nodes are listed, each with its tags and up to [`MAX_ADDRESS_NODE_PARENTS`]
+/// parent relation memberships (relation id and role), so a guest can move the
+/// address onto a new building and delete the node in the same op list.
+fn address_nodes_json(context: &PluginContext<'_>) -> String {
+    let number = |value: f64| {
+        if value.is_finite() {
+            serde_json::Number::from_f64(value)
+                .map(|number| number.to_string())
+                .unwrap_or_else(|| "null".to_owned())
+        } else {
+            "null".to_owned()
+        }
+    };
+    let data = context.data;
+    let mut entries = Vec::new();
+    for node in data.nodes.values() {
+        if entries.len() >= MAX_ADDRESS_NODES {
+            break;
+        }
+        if node.deleted || !node.tags.contains_key("addr:housenumber") {
+            continue;
+        }
+        if let Some(viewport) = context.viewport
+            && !viewport.contains(node.lon, node.lat)
+        {
+            continue;
+        }
+        let tags = serde_json::to_string(&tags_json(&node.tags)).unwrap_or_else(|_| "{}".to_owned());
+        let mut parents = Vec::new();
+        'relations: for relation in data.relations.values() {
+            if relation.deleted {
+                continue;
+            }
+            for member in &relation.members {
+                if member.kind != "node" || member.id != node.id {
+                    continue;
+                }
+                if parents.len() >= MAX_ADDRESS_NODE_PARENTS {
+                    break 'relations;
+                }
+                let role = serde_json::to_string(&member.role)
+                    .unwrap_or_else(|_| "\"\"".to_owned());
+                parents.push(format!("{{\"relation\":{},\"role\":{role}}}", relation.id));
+            }
+        }
+        entries.push(format!(
+            "{{\"id\":{},\"lat\":{},\"lon\":{},\"tags\":{tags},\"parents\":[{}]}}",
+            node.id,
+            number(node.lat),
+            number(node.lon),
+            parents.join(","),
+        ));
+    }
+    format!("\"address_nodes\":[{}]", entries.join(","))
+}
+
 /// Serialises one map-mode event for the guest.
 ///
 /// The field order is fixed (`kind` first) so a small WAT guest can branch on
@@ -1941,6 +2043,7 @@ fn map_mode_event_json(
         }
     }
     let geometry = selection_geometry_json(context);
+    let address_nodes = address_nodes_json(context);
     let json = format!(
         "{{\"kind\":\"{kind}\",{key}\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
          \"lat\":{lat},\"lon\":{lon},\"hover\":{hover},\"buttons\":{buttons},\
@@ -1948,7 +2051,8 @@ fn map_mode_event_json(
          \"size\":[{size_w},{size_h}],\
          \"data\":{{\"nodes\":{nodes_count},\"ways\":{ways_count},\"relations\":{relations_count}}},\
          \"selection\":{{\"nodes\":[{nodes}],\"ways\":[{ways}],\"relations\":[{relations}]}},\
-         {geometry}}}",
+         {geometry},\
+         {address_nodes}}}",
         kind = event.kind.as_str(),
         buttons = event.buttons,
         shift = event.modifiers.shift,
@@ -1980,10 +2084,33 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
             guest.ops.len()
         )));
     }
+    let membership_ops = guest
+        .ops
+        .iter()
+        .filter(|op| {
+            matches!(
+                op,
+                GuestMapModeOp::AddMember { .. }
+                    | GuestMapModeOp::RemoveMember { .. }
+                    | GuestMapModeOp::Delete { .. }
+            )
+        })
+        .count();
+    if membership_ops > MAX_MAP_MODE_MEMBERSHIP_OPS {
+        return Err(WasmError::new(format!(
+            "map_mode_event returned {membership_ops} membership/delete ops, over the \
+             {MAX_MAP_MODE_MEMBERSHIP_OPS} limit"
+        )));
+    }
     let mut ops = Vec::with_capacity(guest.ops.len());
     for op in guest.ops {
         ops.push(match op {
-            GuestMapModeOp::AddNode { lat, lon, tags } => {
+            GuestMapModeOp::AddNode {
+                lat,
+                lon,
+                tags,
+                as_ref,
+            } => {
                 if !valid_wgs84(lat, lon) {
                     return Err(WasmError::new(format!(
                         "add_node has an invalid coordinate {lat},{lon}"
@@ -1993,12 +2120,14 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                     lat,
                     lon,
                     tags: guest_tags(tags)?,
+                    as_ref: guest_ref(as_ref, "add_node")?,
                 }
             }
             GuestMapModeOp::AddWay {
                 nodes,
                 tags,
                 select,
+                as_ref,
             } => {
                 if nodes.is_empty() || nodes.len() > MAX_MAP_MODE_WAY_NODES {
                     return Err(WasmError::new(format!(
@@ -2035,6 +2164,7 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                     nodes: converted,
                     tags: guest_tags(tags)?,
                     select,
+                    as_ref: guest_ref(as_ref, "add_way")?,
                 }
             }
             GuestMapModeOp::InsertNode {
@@ -2048,13 +2178,7 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                         "insert_node has an invalid coordinate {lat},{lon}"
                     )));
                 }
-                if let Some(name) = &as_ref
-                    && (name.is_empty()
-                        || name.len() > MAX_MAP_MODE_REF_BYTES
-                        || name.chars().any(char::is_control))
-                {
-                    return Err(WasmError::new("insert_node has an invalid ref".to_owned()));
-                }
+                let as_ref = guest_ref(as_ref, "insert_node")?;
                 MapModeOp::InsertNode {
                     way,
                     lat,
@@ -2065,6 +2189,48 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
             GuestMapModeOp::SetTags { kind, id, tags } => MapModeOp::SetTags {
                 primitive: guest_primitive(&kind, id)?,
                 tags: guest_tags(tags)?,
+            },
+            GuestMapModeOp::AddMember {
+                relation,
+                kind,
+                id,
+                role,
+            } => {
+                if role.len() > MAX_MAP_MODE_ROLE_BYTES {
+                    return Err(WasmError::new(format!(
+                        "add_member role is {} bytes, over the {MAX_MAP_MODE_ROLE_BYTES} limit",
+                        role.len()
+                    )));
+                }
+                MapModeOp::AddMember {
+                    relation,
+                    kind: guest_member_kind(&kind)?,
+                    id: guest_id(id, "add_member")?,
+                    role,
+                }
+            }
+            GuestMapModeOp::RemoveMember {
+                relation,
+                kind,
+                id,
+                role,
+            } => {
+                if role.len() > MAX_MAP_MODE_ROLE_BYTES {
+                    return Err(WasmError::new(format!(
+                        "remove_member role is {} bytes, over the {MAX_MAP_MODE_ROLE_BYTES} limit",
+                        role.len()
+                    )));
+                }
+                MapModeOp::RemoveMember {
+                    relation,
+                    kind: guest_member_kind(&kind)?,
+                    id: guest_id(id, "remove_member")?,
+                    role,
+                }
+            }
+            GuestMapModeOp::Delete { kind, id } => MapModeOp::Delete {
+                kind: guest_member_kind(&kind)?,
+                id: guest_id(id, "delete")?,
             },
             GuestMapModeOp::Select { kind, id } => MapModeOp::Select {
                 primitive: guest_primitive(&kind, id)?,
@@ -2240,6 +2406,44 @@ fn guest_primitive(kind: &str, id: i64) -> Result<EditorPrimitive, WasmError> {
         "way" => Ok(EditorPrimitive::Way(id)),
         "relation" => Ok(EditorPrimitive::Relation(id)),
         _ => Err(WasmError::new(format!("unknown primitive type `{kind}`"))),
+    }
+}
+
+/// Validates an optional `as` ref name (ABI v2.2/v2.4).
+fn guest_ref(name: Option<String>, op: &str) -> Result<Option<String>, WasmError> {
+    if let Some(name) = &name
+        && (name.is_empty()
+            || name.len() > MAX_MAP_MODE_REF_BYTES
+            || name.chars().any(char::is_control))
+    {
+        return Err(WasmError::new(format!("{op} has an invalid ref")));
+    }
+    Ok(name)
+}
+
+/// Validates the `type` of a membership or delete op (ABI v2.4).
+fn guest_member_kind(kind: &str) -> Result<String, WasmError> {
+    let kind = kind.to_ascii_lowercase();
+    if matches!(kind.as_str(), "node" | "way" | "relation") {
+        Ok(kind)
+    } else {
+        Err(WasmError::new(format!("unknown primitive type `{kind}`")))
+    }
+}
+
+/// Parses a membership/delete op id: a number or a ref name (ABI v2.4).
+fn guest_id(id: GuestMapId, op: &str) -> Result<MapModeId, WasmError> {
+    match id {
+        GuestMapId::Number(id) => {
+            if id == 0 {
+                return Err(WasmError::new("a primitive id must not be 0"));
+            }
+            Ok(MapModeId::Id(id))
+        }
+        GuestMapId::Ref { reference } => {
+            guest_ref(Some(reference.clone()), op)?;
+            Ok(MapModeId::Ref(reference))
+        }
     }
 }
 
@@ -3513,7 +3717,7 @@ mod tests {
         assert_eq!(result.ops.len(), 1);
         match &result.ops[0] {
             MapModeOp::AddWay {
-                nodes, tags, select,
+                nodes, tags, select, ..
             } => {
                 assert_eq!(nodes.len(), 3);
                 assert_eq!(tags.get("building"), Some("yes"));
@@ -3847,6 +4051,164 @@ mod tests {
         let error = parse_map_mode_result(bad_insert).unwrap_err();
         assert!(!error.is_fatal());
         assert!(error.message().contains("invalid coordinate"), "{error}");
+    }
+
+    #[test]
+    fn v24_refs_and_membership_ops_parse_into_the_abi_types() {
+        let result = parse_map_mode_result(
+            br#"{"ops":[
+                {"op":"add_node","lat":52.5,"lon":13.4,"as":"n1",
+                 "tags":{"addr:housenumber":"12"}},
+                {"op":"add_way","nodes":[{"ref":"n1"},{"lat":52.5001,"lon":13.4001}],
+                 "tags":{"building":"yes"},"as":"b1","select":true},
+                {"op":"add_member","relation":20,"type":"way","id":{"ref":"b1"},
+                 "role":"outer"},
+                {"op":"remove_member","relation":20,"type":"node","id":7,
+                 "role":"label"},
+                {"op":"delete","type":"node","id":7}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(result.ops.len(), 5);
+        assert!(matches!(
+            &result.ops[0],
+            MapModeOp::AddNode { as_ref: Some(name), tags, .. }
+                if name == "n1" && tags.get("addr:housenumber") == Some("12")
+        ));
+        assert!(matches!(
+            &result.ops[1],
+            MapModeOp::AddWay { as_ref: Some(name), select: true, .. } if name == "b1"
+        ));
+        assert_eq!(
+            result.ops[2],
+            MapModeOp::AddMember {
+                relation: 20,
+                kind: "way".to_owned(),
+                id: MapModeId::Ref("b1".to_owned()),
+                role: "outer".to_owned(),
+            }
+        );
+        assert_eq!(
+            result.ops[3],
+            MapModeOp::RemoveMember {
+                relation: 20,
+                kind: "node".to_owned(),
+                id: MapModeId::Id(7),
+                role: "label".to_owned(),
+            }
+        );
+        assert_eq!(
+            result.ops[4],
+            MapModeOp::Delete {
+                kind: "node".to_owned(),
+                id: MapModeId::Id(7),
+            }
+        );
+
+        // A bad ref name, an unknown member type and a long role are refused.
+        for bad in [
+            br#"{"ops":[{"op":"add_node","lat":1,"lon":2,"as":""}]}"#.as_slice(),
+            br#"{"ops":[{"op":"add_member","relation":1,"type":"bogus","id":1}]}"#.as_slice(),
+            br#"{"ops":[{"op":"delete","type":"way","id":{"ref":"\u0000"}}]}"#.as_slice(),
+        ] {
+            let error = parse_map_mode_result(bad).unwrap_err();
+            assert!(!error.is_fatal(), "a semantic refusal keeps the guest alive");
+        }
+        let long_role = format!(
+            r#"{{"ops":[{{"op":"add_member","relation":1,"type":"node","id":1,"role":"{}"}}]}}"#,
+            "x".repeat(MAX_MAP_MODE_ROLE_BYTES + 1)
+        );
+        let error = parse_map_mode_result(long_role.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("role"), "{error}");
+    }
+
+    #[test]
+    fn a_v24_event_refuses_more_than_64_membership_ops() {
+        let ops: Vec<String> = (0..=MAX_MAP_MODE_MEMBERSHIP_OPS)
+            .map(|_| r#"{"op":"delete","type":"node","id":1}"#.to_owned())
+            .collect();
+        let answer = format!(r#"{{"ops":[{}]}}"#, ops.join(","));
+        let error = parse_map_mode_result(answer.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("membership/delete"), "{error}");
+    }
+
+    #[test]
+    fn map_mode_event_carries_capped_address_nodes_and_parents() {
+        let mut data = DataSet::default();
+        for id in 1..=MAX_ADDRESS_NODES as i64 + 1 {
+            let mut node = Node::new(id, 52.0 + id as f64 / 100_000.0, 13.0);
+            node.tags.put("addr:housenumber", id.to_string());
+            node.tags.put("addr:street", "Main Street");
+            data.insert_node(node);
+        }
+        // Not an address node, and a deleted one: both are skipped.
+        let mut plain = Node::new(1000, 52.0, 13.0);
+        plain.tags.put("name", "no address");
+        data.insert_node(plain);
+        let mut deleted = Node::new(1001, 52.0, 13.0);
+        deleted.tags.put("addr:housenumber", "1");
+        deleted.deleted = true;
+        data.insert_node(deleted);
+        // One relation with more memberships of node 1 than the parent cap.
+        let mut relation = Relation::new(20);
+        for index in 0..MAX_ADDRESS_NODE_PARENTS + 1 {
+            relation.members.push(crate::model::Member {
+                kind: "node".to_owned(),
+                id: 1,
+                role: format!("r{index}"),
+            });
+        }
+        relation.members.push(crate::model::Member {
+            kind: "way".to_owned(),
+            id: 2,
+            role: "ignored".to_owned(),
+        });
+        data.insert_relation(relation);
+
+        let context = PluginContext::new(&data);
+        let json =
+            map_mode_event_json(&mode_event(MapModeEventKind::Press), &context, MAX_INPUT_BYTES)
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let nodes = value["address_nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), MAX_ADDRESS_NODES, "capped at 500");
+        assert_eq!(nodes[0]["id"], 1);
+        assert_eq!(nodes[0]["tags"]["addr:housenumber"], "1");
+        assert_eq!(nodes[0]["tags"]["addr:street"], "Main Street");
+        assert_eq!(
+            nodes[0]["parents"].as_array().unwrap().len(),
+            MAX_ADDRESS_NODE_PARENTS,
+            "parents are capped at 16"
+        );
+        assert_eq!(nodes[0]["parents"][0]["relation"], 20);
+        assert_eq!(nodes[0]["parents"][0]["role"], "r0");
+        assert_eq!(nodes[MAX_ADDRESS_NODES - 1]["id"], MAX_ADDRESS_NODES);
+        assert!(
+            nodes.iter().all(|node| node["id"] != 1000 && node["id"] != 1001),
+            "a non-address and a deleted node are not sent"
+        );
+
+        // The viewport filters the list to the visible nodes.
+        let context = PluginContext {
+            data: &data,
+            selection: Vec::new(),
+            viewport: Some(crate::model::Bounds {
+                min_lat: 52.0 + 9.5 / 100_000.0,
+                min_lon: 12.999,
+                max_lat: 52.0 + 10.5 / 100_000.0,
+                max_lon: 13.001,
+            }),
+            active_layer: None,
+        };
+        let json =
+            map_mode_event_json(&mode_event(MapModeEventKind::Move), &context, MAX_INPUT_BYTES)
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let nodes = value["address_nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 1, "only node 10 is in the viewport");
+        assert_eq!(nodes[0]["id"], 10);
     }
 
     #[test]

@@ -112,10 +112,27 @@ pub enum PluginAction {
 pub const MAX_MAP_MODE_OPS: usize = 4096;
 /// Most node entries one `add_way` op may carry.
 pub const MAX_MAP_MODE_WAY_NODES: usize = 2000;
-/// Most `insert_node` refs one map-mode event may declare (ABI v2.2).
+/// Most refs one map-mode event may declare with `as` (ABI v2.2/v2.4).
+///
+/// `insert_node`, `add_node` and `add_way` share one ref namespace, so this
+/// bounds them together.
 pub const MAX_MAP_MODE_REFS: usize = 32;
-/// Longest `insert_node` ref name, in bytes.
+/// Longest ref name, in bytes.
 pub const MAX_MAP_MODE_REF_BYTES: usize = 64;
+/// Most `add_member`, `remove_member` and `delete` ops one map-mode event may
+/// carry (ABI v2.4).
+pub const MAX_MAP_MODE_MEMBERSHIP_OPS: usize = 64;
+/// Longest relation member role an `add_member`/`remove_member` op may use, in
+/// bytes (ABI v2.4).
+pub const MAX_MAP_MODE_ROLE_BYTES: usize = 255;
+/// Most address nodes one map-mode event carries (ABI v2.4).
+///
+/// Only nodes with `addr:housenumber`, in the current view, are sent; the
+/// Buildings tools merge option needs them to describe the address of a new
+/// building.
+pub const MAX_ADDRESS_NODES: usize = 500;
+/// Most parent relation memberships one address node carries (ABI v2.4).
+pub const MAX_ADDRESS_NODE_PARENTS: usize = 16;
 /// How far an `insert_node` point may be from the way segment it names, in
 /// metres. The host inserts the node at the closest point on that segment.
 pub const MAP_MODE_INSERT_TOLERANCE_METERS: f64 = 5.0;
@@ -298,6 +315,18 @@ pub enum MapModeWayNode {
     Ref(String),
 }
 
+/// A primitive id in a membership or delete op (ABI v2.4).
+///
+/// A number names an existing primitive; a ref names a node or way an earlier
+/// `insert_node`, `add_node` or `add_way` of the same event declared with `as`.
+/// `as` refs share one namespace and are limited to
+/// [`MAX_MAP_MODE_REFS`] per event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MapModeId {
+    Id(i64),
+    Ref(String),
+}
+
 /// One edit a map mode asked the host to perform.
 ///
 /// The host validates every op before touching the document and applies the
@@ -308,6 +337,8 @@ pub enum MapModeOp {
         lat: f64,
         lon: f64,
         tags: Tags,
+        /// ABI v2.4: a ref name for a later op of this event.
+        as_ref: Option<String>,
     },
     AddWay {
         nodes: Vec<MapModeWayNode>,
@@ -315,6 +346,8 @@ pub enum MapModeOp {
         /// Select the created way (ABI v2.1), so a guest can auto-select a
         /// building whose host-assigned id it cannot know in advance.
         select: bool,
+        /// ABI v2.4: a ref name for a later op of this event.
+        as_ref: Option<String>,
     },
     /// Inserts a node into a way's segment and optionally names it for later
     /// ops of the same event (ABI v2.2).
@@ -329,6 +362,24 @@ pub enum MapModeOp {
         primitive: Primitive,
         tags: Tags,
     },
+    /// Adds one member to a relation (ABI v2.4).
+    AddMember {
+        relation: i64,
+        /// `node`, `way` or `relation`; it must match a ref's primitive.
+        kind: String,
+        id: MapModeId,
+        role: String,
+    },
+    /// Removes one existing membership from a relation (ABI v2.4).
+    RemoveMember {
+        relation: i64,
+        kind: String,
+        id: MapModeId,
+        role: String,
+    },
+    /// Deletes one primitive (ABI v2.4), refused while a live way or
+    /// relation still references it.
+    Delete { kind: String, id: MapModeId },
     Select {
         primitive: Primitive,
     },

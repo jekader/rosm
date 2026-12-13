@@ -12,7 +12,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use crate::model::{DataSet, IdGenerator, Member, Node, Relation, Tags, Way};
-use crate::plugin::MapModeOp;
+use crate::plugin::{MapModeId, MapModeOp};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditError(pub String);
@@ -223,6 +223,10 @@ pub struct MapModeEditReport {
     pub ways_changed: Vec<i64>,
     /// Primitives whose tags were changed.
     pub tags_changed: Vec<Primitive>,
+    /// Relations whose member list changed (ABI v2.4).
+    pub members_changed: Vec<i64>,
+    /// Primitives marked deleted (ABI v2.4).
+    pub deleted: Vec<Primitive>,
     /// Selection changes in the order the guest asked for them.
     pub selection: Vec<MapModeSelectionOp>,
     /// Texts of the `message` ops.
@@ -294,6 +298,91 @@ fn mark_deleted(data: &mut DataSet, primitive: Primitive) {
         }
     }
 }
+
+/// The JSON type name of a primitive.
+fn primitive_kind(primitive: Primitive) -> &'static str {
+    match primitive {
+        Primitive::Node(_) => "node",
+        Primitive::Way(_) => "way",
+        Primitive::Relation(_) => "relation",
+    }
+}
+
+/// Whether the primitive exists in the data set and is not deleted.
+fn primitive_is_live(data: &DataSet, primitive: Primitive) -> bool {
+    match primitive {
+        Primitive::Node(id) => data.node(id).is_some_and(|node| !node.deleted),
+        Primitive::Way(id) => data.way(id).is_some_and(|way| !way.deleted),
+        Primitive::Relation(id) => data.relation(id).is_some_and(|relation| !relation.deleted),
+    }
+}
+
+/// Validates a map-mode ref name (`insert_node`/`add_node`/`add_way` `as`).
+fn check_map_mode_ref(name: &str) -> Result<(), EditError> {
+    if name.is_empty()
+        || name.len() > crate::plugin::MAX_MAP_MODE_REF_BYTES
+        || name.chars().any(char::is_control)
+    {
+        return err(format!("invalid map-mode ref `{name}`"));
+    }
+    Ok(())
+}
+
+/// Declares a ref for later ops of the same event, refusing a duplicate name
+/// or a declaration over the per-event cap.
+fn declare_map_mode_ref(
+    refs: &mut BTreeMap<String, Primitive>,
+    name: &Option<String>,
+    primitive: Primitive,
+) -> Result<(), EditError> {
+    let Some(name) = name else {
+        return Ok(());
+    };
+    check_map_mode_ref(name)?;
+    if refs.contains_key(name) {
+        return err(format!("ref `{name}` is declared twice"));
+    }
+    if refs.len() >= crate::plugin::MAX_MAP_MODE_REFS {
+        return err(format!(
+            "more than {} map-mode refs",
+            crate::plugin::MAX_MAP_MODE_REFS
+        ));
+    }
+    refs.insert(name.clone(), primitive);
+    Ok(())
+}
+
+/// Resolves a membership/delete op id against the refs of this event, checking
+/// that the declared type matches.
+fn resolve_map_mode_id(
+    refs: &BTreeMap<String, Primitive>,
+    kind: &str,
+    id: &MapModeId,
+) -> Result<Primitive, EditError> {
+    let primitive = match id {
+        MapModeId::Id(id) => match kind {
+            "node" => Primitive::Node(*id),
+            "way" => Primitive::Way(*id),
+            "relation" => Primitive::Relation(*id),
+            other => return err(format!("unknown primitive type `{other}`")),
+        },
+        MapModeId::Ref(name) => {
+            check_map_mode_ref(name)?;
+            match refs.get(name) {
+                Some(primitive) => *primitive,
+                None => return err(format!("unknown ref `{name}`")),
+            }
+        }
+    };
+    if primitive_kind(primitive) != kind {
+        return err(format!(
+            "the op names a {kind} but the ref is a {}",
+            primitive_kind(primitive)
+        ));
+    }
+    Ok(primitive)
+}
+
 
 /// A fresh node at the same place with the same tags, like JOSM's
 /// `new Node(originalNode, true)` inside `UnGlueAction`.
@@ -714,14 +803,31 @@ impl Editor {
         ops: &[MapModeOp],
     ) -> Result<MapModeEditReport, EditError> {
         use crate::plugin::{
-            MAP_MODE_INSERT_TOLERANCE_METERS, MAX_MAP_MODE_OPS, MAX_MAP_MODE_REFS,
-            MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_WAY_NODES, MapModeWayNode, valid_wgs84,
-            validate_guest_tags,
+            MAP_MODE_INSERT_TOLERANCE_METERS, MAX_MAP_MODE_MEMBERSHIP_OPS, MAX_MAP_MODE_OPS,
+            MAX_MAP_MODE_REFS, MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_ROLE_BYTES,
+            MAX_MAP_MODE_WAY_NODES, MapModeWayNode, valid_wgs84, validate_guest_tags,
         };
         if ops.len() > MAX_MAP_MODE_OPS {
             return err(format!(
                 "{} ops, over the {MAX_MAP_MODE_OPS} op limit",
                 ops.len()
+            ));
+        }
+        let membership_ops = ops
+            .iter()
+            .filter(|op| {
+                matches!(
+                    op,
+                    MapModeOp::AddMember { .. }
+                        | MapModeOp::RemoveMember { .. }
+                        | MapModeOp::Delete { .. }
+                )
+            })
+            .count();
+        if membership_ops > MAX_MAP_MODE_MEMBERSHIP_OPS {
+            return err(format!(
+                "{membership_ops} membership/delete ops, over the \
+                 {MAX_MAP_MODE_MEMBERSHIP_OPS} limit"
             ));
         }
         let edits = ops.iter().any(|op| {
@@ -731,16 +837,24 @@ impl Editor {
                     | MapModeOp::AddWay { .. }
                     | MapModeOp::InsertNode { .. }
                     | MapModeOp::SetTags { .. }
+                    | MapModeOp::AddMember { .. }
+                    | MapModeOp::RemoveMember { .. }
+                    | MapModeOp::Delete { .. }
             )
         });
         let apply_all =
             |data: &mut DataSet, ids: &mut IdGenerator, report: &mut MapModeEditReport| {
-                // Nodes an `insert_node` op named with `as`, for later ops of
-                // this same event (ABI v2.2).
-                let mut refs: BTreeMap<String, i64> = BTreeMap::new();
+                // Primitives an earlier op named with `as`, for later ops of
+                // this same event (ABI v2.2/v2.4).
+                let mut refs: BTreeMap<String, Primitive> = BTreeMap::new();
                 for op in ops {
                     match op {
-                        MapModeOp::AddNode { lat, lon, tags } => {
+                        MapModeOp::AddNode {
+                            lat,
+                            lon,
+                            tags,
+                            as_ref,
+                        } => {
                             if !valid_wgs84(*lat, *lon) {
                                 return err(format!("invalid node coordinate {lat},{lon}"));
                             }
@@ -751,11 +865,13 @@ impl Editor {
                             node.modified = true;
                             data.insert_node(node);
                             report.nodes_added.push(id);
+                            declare_map_mode_ref(&mut refs, as_ref, Primitive::Node(id))?;
                         }
                         MapModeOp::AddWay {
                             nodes,
                             tags,
                             select,
+                            as_ref,
                         } => {
                             if nodes.is_empty() {
                                 return err("an added way needs at least one node");
@@ -803,7 +919,13 @@ impl Editor {
                                         }
                                     }
                                     MapModeWayNode::Ref(name) => match refs.get(name) {
-                                        Some(id) => *id,
+                                        Some(Primitive::Node(id)) => *id,
+                                        Some(other) => {
+                                            return err(format!(
+                                                "add_way ref `{name}` names a {}, not a node",
+                                                primitive_kind(*other)
+                                            ));
+                                        }
                                         None => {
                                             return err(format!(
                                                 "add_way uses unknown ref `{name}`"
@@ -825,6 +947,7 @@ impl Editor {
                                     .selection
                                     .push(MapModeSelectionOp::Select(Primitive::Way(id)));
                             }
+                            declare_map_mode_ref(&mut refs, as_ref, Primitive::Way(id))?;
                         }
                         MapModeOp::InsertNode {
                             way,
@@ -901,9 +1024,7 @@ impl Editor {
                             }
                             report.nodes_added.push(id);
                             report.ways_changed.push(*way);
-                            if let Some(name) = as_ref {
-                                refs.insert(name.clone(), id);
-                            }
+                            declare_map_mode_ref(&mut refs, as_ref, Primitive::Node(id))?;
                         }
                         MapModeOp::SetTags { primitive, tags } => {
                             validate_guest_tags(tags).map_err(EditError)?;
@@ -933,6 +1054,94 @@ impl Editor {
                             *modified = true;
                             report.tags_changed.push(*primitive);
                         }
+                        MapModeOp::AddMember {
+                            relation,
+                            kind,
+                            id,
+                            role,
+                        } => {
+                            if role.len() > MAX_MAP_MODE_ROLE_BYTES {
+                                return err(format!(
+                                    "role is {} bytes, over the {MAX_MAP_MODE_ROLE_BYTES} limit",
+                                    role.len()
+                                ));
+                            }
+                            let member = resolve_map_mode_id(&refs, kind, id)?;
+                            if !primitive_is_live(data, member) {
+                                return err(format!(
+                                    "{kind} {} does not exist or is deleted",
+                                    member.id()
+                                ));
+                            }
+                            let Some(target) = data.relation_mut(*relation) else {
+                                return err(format!("relation {relation} does not exist"));
+                            };
+                            if target.deleted {
+                                return err(format!("relation {relation} is deleted"));
+                            }
+                            if target.members.iter().any(|existing| {
+                                existing.kind == *kind
+                                    && existing.id == member.id()
+                                    && existing.role == *role
+                            }) {
+                                return err(format!(
+                                    "relation {relation} already has {kind} {} with role \
+                                     {role:?}",
+                                    member.id()
+                                ));
+                            }
+                            target.members.push(Member {
+                                kind: kind.clone(),
+                                id: member.id(),
+                                role: role.clone(),
+                            });
+                            target.modified = true;
+                            report.members_changed.push(*relation);
+                        }
+                        MapModeOp::RemoveMember {
+                            relation,
+                            kind,
+                            id,
+                            role,
+                        } => {
+                            if role.len() > MAX_MAP_MODE_ROLE_BYTES {
+                                return err(format!(
+                                    "role is {} bytes, over the {MAX_MAP_MODE_ROLE_BYTES} limit",
+                                    role.len()
+                                ));
+                            }
+                            let member = resolve_map_mode_id(&refs, kind, id)?;
+                            let Some(target) = data.relation_mut(*relation) else {
+                                return err(format!("relation {relation} does not exist"));
+                            };
+                            if target.deleted {
+                                return err(format!("relation {relation} is deleted"));
+                            }
+                            let Some(index) = target.members.iter().position(|existing| {
+                                existing.kind == *kind
+                                    && existing.id == member.id()
+                                    && existing.role == *role
+                            }) else {
+                                return err(format!(
+                                    "relation {relation} has no {kind} {} with role {role:?}",
+                                    member.id()
+                                ));
+                            };
+                            target.members.remove(index);
+                            target.modified = true;
+                            report.members_changed.push(*relation);
+                        }
+                        MapModeOp::Delete { kind, id } => {
+                            let primitive = resolve_map_mode_id(&refs, kind, id)?;
+                            if !primitive_is_live(data, primitive) {
+                                return err(format!(
+                                    "{kind} {} does not exist or is already deleted",
+                                    primitive.id()
+                                ));
+                            }
+                            mark_deleted(data, primitive);
+                            report.deleted.push(primitive);
+                        }
                         MapModeOp::Select { primitive } => {
                             report.selection.push(MapModeSelectionOp::Select(*primitive));
                         }
@@ -940,6 +1149,34 @@ impl Editor {
                             report.selection.push(MapModeSelectionOp::Clear);
                         }
                         MapModeOp::Message { text } => report.messages.push(text.clone()),
+                    }
+                }
+                // A delete must leave no live way or relation pointing at
+                // the deleted primitive. Checking the final state (not the
+                // order) lets the same op list remove the references or
+                // delete the referrers first.
+                for primitive in &report.deleted {
+                    let id = primitive.id();
+                    let kind = primitive_kind(*primitive);
+                    if matches!(primitive, Primitive::Node(_))
+                        && let Some(way) = data
+                            .ways
+                            .values()
+                            .find(|way| !way.deleted && way.nodes.contains(&id))
+                    {
+                        return err(format!("{kind} {id} is still referenced by way {}", way.id));
+                    }
+                    if let Some(relation) = data.relations.values().find(|relation| {
+                        !relation.deleted
+                            && relation
+                                .members
+                                .iter()
+                                .any(|member| member.kind == kind && member.id == id)
+                    }) {
+                        return err(format!(
+                            "{kind} {id} is still referenced by relation {}",
+                            relation.id
+                        ));
                     }
                 }
                 Ok(())
@@ -8010,6 +8247,7 @@ mod tests {
                 lat: 52.0,
                 lon: 13.0,
                 tags: plugin_tags(&[("amenity", "bench")]),
+                as_ref: None,
             },
             MapModeOp::AddWay {
                 // [a, b, a]: the repeated coordinate is one node, so the way
@@ -8030,6 +8268,7 @@ mod tests {
                 ],
                 tags: plugin_tags(&[("building", "yes"), ("name", "WAT shed")]),
                 select: true,
+                as_ref: None,
             },
         ];
         let report = editor.apply_map_mode_ops(&ops).unwrap();
@@ -8071,6 +8310,7 @@ mod tests {
                 lat: 1.0,
                 lon: 2.0,
                 tags: Tags::new(),
+                as_ref: None,
             },
             MapModeOp::SetTags {
                 primitive: Primitive::Node(node),
@@ -8128,6 +8368,7 @@ mod tests {
             lat: 91.0,
             lon: 0.0,
             tags: Tags::new(),
+            as_ref: None,
         }];
         assert!(editor.apply_map_mode_ops(&bad_coordinate).is_err());
 
@@ -8135,6 +8376,7 @@ mod tests {
             lat: 1.0,
             lon: 2.0,
             tags: plugin_tags(&[("k", &"x".repeat(256))]),
+            as_ref: None,
         }];
         assert!(editor.apply_map_mode_ops(&long_tag).is_err());
 
@@ -8142,6 +8384,7 @@ mod tests {
             nodes: vec![MapModeWayNode::Id(404)],
             tags: Tags::new(),
             select: false,
+            as_ref: None,
         }];
         assert!(editor.apply_map_mode_ops(&missing_node).is_err());
         assert!(editor.data.nodes.is_empty() && editor.data.ways.is_empty());
@@ -8172,6 +8415,7 @@ mod tests {
                     ],
                     tags: plugin_tags(&[("building", "yes")]),
                     select: true,
+                    as_ref: None,
                 },
             ])
             .unwrap();
@@ -8212,6 +8456,7 @@ mod tests {
             lat: 1.0,
             lon: 2.0,
             tags: Tags::new(),
+            as_ref: None,
         };
 
         // An unknown ref in a later op rolls the earlier node back.
@@ -8223,6 +8468,7 @@ mod tests {
                         nodes: vec![MapModeWayNode::Ref("missing".to_owned())],
                         tags: Tags::new(),
                         select: false,
+                        as_ref: None,
                     },
                 ])
                 .is_err()
@@ -8286,5 +8532,345 @@ mod tests {
         assert_eq!(editor.data.nodes.len(), 3);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
         assert_eq!(editor.undo_len(), undo_len);
+    }
+
+    #[test]
+    fn add_node_and_add_way_refs_reach_later_ops_of_the_same_event() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let relation = editor.add_relation(&[], &Tags::new()).unwrap();
+        let undo_len = editor.undo_len();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::AddNode {
+                    lat: 1.0,
+                    lon: 2.0,
+                    tags: Tags::new(),
+                    as_ref: Some("n1".to_owned()),
+                },
+                MapModeOp::AddWay {
+                    nodes: vec![
+                        MapModeWayNode::Ref("n1".to_owned()),
+                        MapModeWayNode::New {
+                            lat: 1.1,
+                            lon: 2.1,
+                        },
+                        MapModeWayNode::Ref("n1".to_owned()),
+                    ],
+                    tags: Tags::new(),
+                    select: false,
+                    as_ref: Some("b1".to_owned()),
+                },
+                MapModeOp::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Ref("b1".to_owned()),
+                    role: "outer".to_owned(),
+                },
+                MapModeOp::AddMember {
+                    relation,
+                    kind: "node".to_owned(),
+                    id: MapModeId::Ref("n1".to_owned()),
+                    role: "label".to_owned(),
+                },
+            ])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_len + 1, "one undo step");
+        let node = report.nodes_added[0];
+        let way = report.ways_added[0];
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes, vec![node, nodes[1], node], "the ref is the new node");
+        let members = &editor.data.relation(relation).unwrap().members;
+        assert_eq!(members.len(), 2);
+        assert_eq!((members[0].kind.as_str(), members[0].id), ("way", way));
+        assert_eq!(members[0].role, "outer");
+        assert_eq!((members[1].kind.as_str(), members[1].id), ("node", node));
+        assert_eq!(members[1].role, "label");
+
+        // Undo takes the way, its nodes and both memberships back together.
+        assert!(editor.undo());
+        assert!(editor.data.ways.is_empty());
+        assert!(editor.data.nodes.is_empty());
+        assert!(editor.data.relation(relation).unwrap().members.is_empty());
+    }
+
+    #[test]
+    fn member_and_delete_ops_are_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.add_node(0.5, 0.5).unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "node".to_owned(),
+                    id: node,
+                    role: "label".to_owned(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_len = editor.undo_len();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: "outer".to_owned(),
+                },
+                MapModeOp::RemoveMember {
+                    relation,
+                    kind: "node".to_owned(),
+                    id: MapModeId::Id(node),
+                    role: "label".to_owned(),
+                },
+                MapModeOp::Delete {
+                    kind: "node".to_owned(),
+                    id: MapModeId::Id(node),
+                },
+            ])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_len + 1, "one undo step");
+        assert_eq!(report.members_changed, vec![relation, relation]);
+        assert_eq!(report.deleted, vec![Primitive::Node(node)]);
+        let members = &editor.data.relation(relation).unwrap().members;
+        assert_eq!(members.len(), 1);
+        assert_eq!((members[0].kind.as_str(), members[0].id), ("way", way));
+        assert!(editor.data.node(node).unwrap().deleted);
+
+        // One undo restores the node and the original membership.
+        assert!(editor.undo());
+        assert!(!editor.data.node(node).unwrap().deleted);
+        let members = &editor.data.relation(relation).unwrap().members;
+        assert_eq!(members.len(), 1);
+        assert_eq!((members[0].kind.as_str(), members[0].id), ("node", node));
+        assert_eq!(members[0].role, "label");
+    }
+
+    #[test]
+    fn a_delete_is_allowed_when_the_same_event_handles_the_reference() {
+        // The node is a member of the relation and part of the way: deleting
+        // all three in one event is consistent, deleting only the node is not.
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "node".to_owned(),
+                    id: node,
+                    role: "label".to_owned(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_len = editor.undo_len();
+
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::Delete {
+                    kind: "node".to_owned(),
+                    id: MapModeId::Id(node),
+                }])
+                .is_err(),
+            "a referenced node is refused"
+        );
+        assert_eq!(editor.undo_len(), undo_len);
+        assert!(!editor.data.node(node).unwrap().deleted);
+
+        // Removing the relation membership and deleting the way first makes
+        // the node deletable in the same op list.
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::RemoveMember {
+                    relation,
+                    kind: "node".to_owned(),
+                    id: MapModeId::Id(node),
+                    role: "label".to_owned(),
+                },
+                MapModeOp::Delete {
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                },
+                MapModeOp::Delete {
+                    kind: "node".to_owned(),
+                    id: MapModeId::Id(node),
+                },
+            ])
+            .unwrap();
+        assert_eq!(report.deleted.len(), 2);
+        assert_eq!(editor.undo_len(), undo_len + 1);
+        assert!(editor.undo());
+        assert!(!editor.data.node(node).unwrap().deleted);
+        assert!(!editor.data.way(way).unwrap().deleted);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+    }
+
+    #[test]
+    fn membership_and_delete_refusals_leave_no_partial_edit() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_owned(),
+                    id: way,
+                    role: "outer".to_owned(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_len = editor.undo_len();
+
+        // A duplicate member with the same role.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: "outer".to_owned(),
+                }])
+                .is_err()
+        );
+        // The same member with a different role is a different membership.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: "label".to_owned(),
+                }])
+                .is_ok()
+        );
+        editor.undo();
+        // Removing a membership that is not there.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::RemoveMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: "missing".to_owned(),
+                }])
+                .is_err()
+        );
+        // A missing relation, and a deleted one.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddMember {
+                    relation: 999,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: String::new(),
+                }])
+                .is_err()
+        );
+        let deleted = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_owned(),
+                    id: way,
+                    role: String::new(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        editor.delete(Primitive::Relation(deleted)).unwrap();
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddMember {
+                    relation: deleted,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: String::new(),
+                }])
+                .is_err()
+        );
+        // A ref of the wrong type, and an unknown ref.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[
+                    MapModeOp::AddNode {
+                        lat: 1.0,
+                        lon: 2.0,
+                        tags: Tags::new(),
+                        as_ref: Some("n1".to_owned()),
+                    },
+                    MapModeOp::AddMember {
+                        relation,
+                        kind: "way".to_owned(),
+                        id: MapModeId::Ref("n1".to_owned()),
+                        role: String::new(),
+                    },
+                ])
+                .is_err()
+        );
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::Delete {
+                    kind: "node".to_owned(),
+                    id: MapModeId::Ref("missing".to_owned()),
+                }])
+                .is_err()
+        );
+        // A role over the limit.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::AddMember {
+                    relation,
+                    kind: "way".to_owned(),
+                    id: MapModeId::Id(way),
+                    role: "x".repeat(crate::plugin::MAX_MAP_MODE_ROLE_BYTES + 1),
+                }])
+                .is_err()
+        );
+        assert_eq!(editor.data.nodes.len(), 3);
+        assert_eq!(editor.data.ways.len(), 1);
+        // Undo the two setup edits (the extra relation and its delete) so the
+        // history is back where it started.
+        assert!(editor.undo());
+        assert!(editor.undo());
+        assert_eq!(editor.undo_len(), undo_len);
+    }
+
+    #[test]
+    fn too_many_membership_ops_and_refs_are_refused() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_owned(),
+                    id: way,
+                    role: String::new(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_len = editor.undo_len();
+        let too_many: Vec<MapModeOp> = (0..=crate::plugin::MAX_MAP_MODE_MEMBERSHIP_OPS)
+            .map(|_| MapModeOp::Delete {
+                kind: "way".to_owned(),
+                id: MapModeId::Id(way),
+            })
+            .collect();
+        assert!(editor.apply_map_mode_ops(&too_many).is_err());
+
+        // 32 refs fit, the 33rd is refused.
+        let mut ops = Vec::new();
+        for index in 0..=crate::plugin::MAX_MAP_MODE_REFS {
+            ops.push(MapModeOp::AddNode {
+                lat: 1.0 + index as f64,
+                lon: 2.0,
+                tags: Tags::new(),
+                as_ref: Some(format!("n{index}")),
+            });
+        }
+        assert!(editor.apply_map_mode_ops(&ops).is_err());
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.data.nodes.len(), 3);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
     }
 }

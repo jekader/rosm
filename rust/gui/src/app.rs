@@ -2693,7 +2693,9 @@ impl RosmApp {
                     if !(report.nodes_added.is_empty()
                         && report.ways_added.is_empty()
                         && report.ways_changed.is_empty()
-                        && report.tags_changed.is_empty())
+                        && report.tags_changed.is_empty()
+                        && report.members_changed.is_empty()
+                        && report.deleted.is_empty())
                     {
                         self.dirty = true;
                         self.invalidate_caches();

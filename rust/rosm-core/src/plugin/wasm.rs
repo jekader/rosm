@@ -1930,6 +1930,24 @@ fn address_nodes_json(context: &PluginContext<'_>) -> String {
         }
     };
     let data = context.data;
+    // One pass over the relations builds every node's parent list, instead of
+    // scanning the whole relation set once per address node.
+    let mut parents_by_node: std::collections::HashMap<i64, Vec<(i64, &str)>> =
+        std::collections::HashMap::new();
+    for relation in data.relations.values() {
+        if relation.deleted {
+            continue;
+        }
+        for member in &relation.members {
+            if member.kind != "node" {
+                continue;
+            }
+            let parents = parents_by_node.entry(member.id).or_default();
+            if parents.len() < MAX_ADDRESS_NODE_PARENTS {
+                parents.push((relation.id, member.role.as_str()));
+            }
+        }
+    }
     let mut entries = Vec::new();
     for node in data.nodes.values() {
         if entries.len() >= MAX_ADDRESS_NODES {
@@ -1945,21 +1963,9 @@ fn address_nodes_json(context: &PluginContext<'_>) -> String {
         }
         let tags = serde_json::to_string(&tags_json(&node.tags)).unwrap_or_else(|_| "{}".to_owned());
         let mut parents = Vec::new();
-        'relations: for relation in data.relations.values() {
-            if relation.deleted {
-                continue;
-            }
-            for member in &relation.members {
-                if member.kind != "node" || member.id != node.id {
-                    continue;
-                }
-                if parents.len() >= MAX_ADDRESS_NODE_PARENTS {
-                    break 'relations;
-                }
-                let role = serde_json::to_string(&member.role)
-                    .unwrap_or_else(|_| "\"\"".to_owned());
-                parents.push(format!("{{\"relation\":{},\"role\":{role}}}", relation.id));
-            }
+        for (relation, role) in parents_by_node.get(&node.id).map(Vec::as_slice).unwrap_or_default() {
+            let role = serde_json::to_string(role).unwrap_or_else(|_| "\"\"".to_owned());
+            parents.push(format!("{{\"relation\":{relation},\"role\":{role}}}"));
         }
         entries.push(format!(
             "{{\"id\":{},\"lat\":{},\"lon\":{},\"tags\":{tags},\"parents\":[{}]}}",
@@ -4607,5 +4613,153 @@ mod tests {
             value["hover"],
             serde_json::json!({"kind":"way","id":9,"segment":2,"lat":52.5001,"lon":13.4001})
         );
+    }
+
+    #[test]
+    fn hostile_map_mode_answers_are_refused_without_panicking() {
+        // Unknown op and missing fields are structural garbage: the whole
+        // answer is rejected (fatal), never half-applied.
+        for bad in [
+            br#"{"ops":[{"op":"teleport"}]}"#.as_slice(),
+            br#"{"ops":[{"op":"add_node","lon":2}]}"#.as_slice(),
+            br#"{"ops":[{"op":"add_way"}]}"#.as_slice(),
+            br#"{"ops":[{"op":"delete","type":"node"}]}"#.as_slice(),
+        ] {
+            let error = parse_map_mode_result(bad).unwrap_err();
+            assert!(error.is_fatal(), "{error} must reject the guest answer");
+        }
+
+        // Out-of-range JSON numbers are rejected by the JSON parser itself
+        // (they cannot be represented as a finite f64), so the answer is
+        // structural garbage and the guest is disabled - never a panic.
+        for bad in [
+            br#"{"ops":[{"op":"add_node","lat":1e999,"lon":0}]}"#.as_slice(),
+            br#"{"ops":[{"op":"add_node","lat":0,"lon":-1e999}]}"#.as_slice(),
+            br#"{"ops":[{"op":"add_way","nodes":[{"lat":1e999,"lon":0}]}]}"#.as_slice(),
+            br#"{"ops":[{"op":"insert_node","way":1,"lat":1e999,"lon":0}]}"#.as_slice(),
+            br#"{"ops":[],"cursor_angle":1e999}"#.as_slice(),
+        ] {
+            let error = parse_map_mode_result(bad).unwrap_err();
+            assert!(error.is_fatal(), "{error} must reject the guest answer");
+        }
+        // An out-of-range coordinate in a range the host can still read is a
+        // semantic refusal instead.
+        let error = parse_map_mode_result(br#"{"ops":[{"op":"add_node","lat":91,"lon":181}]}"#)
+            .unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("invalid coordinate"), "{error}");
+
+        // A preview with over 4096 coordinates across its polylines.
+        let coordinates = (0..=MAX_PREVIEW_COORDINATES)
+            .map(|index| format!("[{},{}]", index % 80, index % 170))
+            .collect::<Vec<_>>()
+            .join(",");
+        let answer = format!(r#"{{"ops":[],"preview":{{"polylines":[[{coordinates}]]}}}}"#);
+        let error = parse_map_mode_result(answer.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("coordinates"), "{error}");
+
+        // An add_way over the node limit.
+        let nodes = (0..=MAX_MAP_MODE_WAY_NODES)
+            .map(|index| format!("{{\"lat\":{},\"lon\":{}}}", index % 80, index % 170))
+            .collect::<Vec<_>>()
+            .join(",");
+        let answer = format!(r#"{{"ops":[{{"op":"add_way","nodes":[{nodes}]}}]}}"#);
+        let error = parse_map_mode_result(answer.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("nodes"), "{error}");
+
+        // A status of 2000 characters is truncated to the documented cap.
+        let long = "s".repeat(2000);
+        let answer = format!(r#"{{"ops":[],"status":"{long}"}}"#);
+        let result = parse_map_mode_result(answer.as_bytes()).unwrap();
+        let status = result.status.expect("a status");
+        assert_eq!(status.chars().count(), MAX_MAP_MODE_STATUS_CHARS);
+
+        // A cursor angle of 1e9 is normalised into one turn.
+        let result = parse_map_mode_result(br#"{"ops":[],"cursor_angle":1e9}"#).unwrap();
+        let angle = result.cursor_angle.expect("an angle");
+        assert!(angle.is_finite() && (0.0..360.0).contains(&angle), "{angle}");
+    }
+
+    #[test]
+    fn address_node_parents_are_collected_in_one_pass() {
+        let mut data = DataSet::default();
+        for id in 1..=MAX_ADDRESS_NODES as i64 {
+            let mut node = Node::new(id, 52.0 + id as f64 / 100_000.0, 13.0);
+            node.tags.put("addr:housenumber", id.to_string());
+            data.insert_node(node);
+        }
+        for id in 1..=20_000i64 {
+            let mut relation = Relation::new(id);
+            relation.members.push(crate::model::Member {
+                kind: "node".to_owned(),
+                id: id % MAX_ADDRESS_NODES as i64 + 1,
+                role: format!("r{id}"),
+            });
+            data.insert_relation(relation);
+        }
+        let context = PluginContext::new(&data);
+        let started = std::time::Instant::now();
+        let json = address_nodes_json(&context);
+        let elapsed = started.elapsed();
+        assert!(json.contains("\"address_nodes\""));
+        assert!(
+            elapsed < std::time::Duration::from_millis(100),
+            "serialising 500 address nodes over 20k relations took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn a_guest_that_answers_then_traps_is_disabled_after_the_good_event() {
+        let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
+        let answer = r#"{"ops":[],"status":"first","consumed":true}"#;
+        let source = format!(
+            r#"
+(module
+  (memory (export "memory") 1 2)
+  (data (i32.const 1024) "probe")
+  (data (i32.const 1032) "Probe plugin")
+  (data (i32.const 2048) "{modes}")
+  (data (i32.const 4096) "{answer}")
+  (global $calls (mut i32) (i32.const 0))
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000005))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000C))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_result})
+  (func (export "map_mode_event") (param i32 i32) (result i64)
+    (if (result i64) (i32.eqz (global.get $calls))
+      (then
+        (global.set $calls (i32.const 1))
+        {answer_result})
+      (else (unreachable))))
+)"#,
+            modes = escaped(modes),
+            answer = escaped(answer),
+            modes_result = packed(2048, modes.len()),
+            answer_result = packed(4096, answer.len()),
+        );
+        let plugin = plugin(&source);
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        // The first event is a good answer.
+        let first = plugin.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert_eq!(first.status.as_deref(), Some("first"));
+        assert!(plugin.disabled_reason().is_none());
+        // The second traps: the event is refused and the guest is disabled.
+        let second = plugin.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert!(second.ops.is_empty());
+        assert!(second.status.is_some());
+        let reason = plugin.disabled_reason().expect("disabled after the trap");
+        assert!(
+            reason.contains("trapped") || reason.contains("unreachable"),
+            "{reason}"
+        );
+        // Later events stay no-ops, with no new instantiation.
+        let later = plugin.map_mode_event(&mode_event(MapModeEventKind::Release), &context);
+        assert!(later.ops.is_empty());
     }
 }

@@ -5,7 +5,7 @@
 //! segment without a reasonably short connection. Obstacle-between checks and the Other-level
 //! near-middle-node checks are later slices.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::osm::{DataSet, Node, Tags, Way};
 use crate::validate::{Prim, Severity, TestError, java_string_hash, osm_boolean};
@@ -163,7 +163,53 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     errors
 }
 
+/// A uniform grid of the candidate segments, so an end node only tests the segments
+/// whose bounding box (grown by the search radius) covers the node's cell. Each entry
+/// is the `(candidate, segment)` pair in the order the exhaustive scan visits them.
+struct SegmentGrid {
+    cell: f64,
+    cells: HashMap<(i64, i64), Vec<u32>>,
+    entries: Vec<(usize, usize)>,
+}
+
+impl SegmentGrid {
+    fn new(cell: f64) -> Self {
+        Self {
+            cell: cell.max(1e-9),
+            cells: HashMap::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    fn key(&self, x: f64, y: f64) -> (i64, i64) {
+        ((x / self.cell).floor() as i64, (y / self.cell).floor() as i64)
+    }
+
+    fn insert(&mut self, a: (f64, f64), b: (f64, f64), margin: f64, pair: (usize, usize)) {
+        let id = self.entries.len() as u32;
+        self.entries.push(pair);
+        let min = self.key(a.0.min(b.0) - margin, a.1.min(b.1) - margin);
+        let max = self.key(a.0.max(b.0) + margin, a.1.max(b.1) + margin);
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                self.cells.entry((col, row)).or_default().push(id);
+            }
+        }
+    }
+
+    fn query(&self, point: (f64, f64), out: &mut Vec<(usize, usize)>) {
+        out.clear();
+        if let Some(list) = self.cells.get(&self.key(point.0, point.1)) {
+            out.extend(list.iter().map(|id| self.entries[*id as usize]));
+        }
+    }
+}
+
 fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
+    run_class_with(ds, class, false)
+}
+
+fn run_class_with(ds: &DataSet, class: Class, exhaustive: bool) -> Vec<TestError> {
     let mindist = if class == Class::Railway {
         1.0
     } else {
@@ -224,8 +270,25 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
         })
         .collect();
 
+    // Bucket every candidate segment once. The margin is in projected units; a point
+    // within `mindist` of a segment is inside the segment's grown bounding box, so its
+    // cell holds the segment. `entries` keeps the exhaustive scan's order, so the
+    // candidate pairs of a cell come back in that same order.
+    let grid_margin = mindist * 1.6;
+    let mut grid = SegmentGrid::new(grid_margin * 2.0);
+    for (candidate_index, candidate) in prepared.iter().enumerate() {
+        for index in 0..candidate.points.len().saturating_sub(1) {
+            let (Some(a), Some(b)) = (candidate.points[index], candidate.points[index + 1])
+            else {
+                continue;
+            };
+            grid.insert(a, b, grid_margin, (candidate_index, index));
+        }
+    }
+
     let mut found: Vec<(i64, i64)> = Vec::new();
     let mut reported: HashSet<i64> = HashSet::new();
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
     for node_id in &endnodes {
         let Some(node) = ds.node(*node_id) else {
             continue;
@@ -233,7 +296,21 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
         let (nx, ny) = project(&projection, node);
         // The parent way of the end node does not depend on the segment under test.
         let parent = wanted_parent_way(ds, *node_id, class);
-        for candidate in &prepared {
+        if exhaustive {
+            // The pre-index scan: every segment of every candidate way, in order.
+            pairs.clear();
+            for (candidate_index, candidate) in prepared.iter().enumerate() {
+                for index in 0..candidate.points.len().saturating_sub(1) {
+                    if candidate.points[index].is_some() && candidate.points[index + 1].is_some() {
+                        pairs.push((candidate_index, index));
+                    }
+                }
+            }
+        } else {
+            grid.query((nx, ny), &mut pairs);
+        }
+        for &(candidate_index, index) in &pairs {
+            let candidate = &prepared[candidate_index];
             let way = candidate.way;
             if class.is_highway() && way.tags.get("highway") == Some("platform") {
                 continue;
@@ -252,42 +329,39 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
             {
                 continue;
             }
-            for index in 0..candidate.points.len().saturating_sub(1) {
-                let (Some(a), Some(b)) = (candidate.points[index], candidate.points[index + 1])
-                else {
-                    continue;
-                };
-                let distance = point_segment_distance((nx, ny), a, b);
-                if distance >= mindist {
-                    continue;
-                }
-                let Some(parent) = parent else {
-                    continue;
-                };
-                if class.is_highway() {
-                    if parent.tags.get("highway") == Some("platform")
-                        || get_layer(&parent.tags) != get_layer(&way.tags)
-                    {
-                        continue;
-                    }
-                } else if class == Class::Power && way.tags.contains_key("power") {
-                    let bad = ["voltage", "frequency"].iter().any(|key| {
-                        matches!(
-                            (way.tags.get(key), parent.tags.get(key)),
-                            (Some(v1), Some(v2)) if v1 != v2
-                        )
-                    });
-                    if bad {
-                        continue;
-                    }
-                }
-                if connected(ds, &projection, way, index, *node_id, mindist) {
+            let (Some(a), Some(b)) = (candidate.points[index], candidate.points[index + 1]) else {
+                continue;
+            };
+            let distance = point_segment_distance((nx, ny), a, b);
+            if distance >= mindist {
+                continue;
+            }
+            let Some(parent) = parent else {
+                continue;
+            };
+            if class.is_highway() {
+                if parent.tags.get("highway") == Some("platform")
+                    || get_layer(&parent.tags) != get_layer(&way.tags)
+                {
                     continue;
                 }
-                if !reported.contains(node_id) {
-                    reported.insert(*node_id);
-                    found.push((*node_id, way.id));
+            } else if class == Class::Power && way.tags.contains_key("power") {
+                let bad = ["voltage", "frequency"].iter().any(|key| {
+                    matches!(
+                        (way.tags.get(key), parent.tags.get(key)),
+                        (Some(v1), Some(v2)) if v1 != v2
+                    )
+                });
+                if bad {
+                    continue;
                 }
+            }
+            if connected(ds, &projection, way, index, *node_id, mindist) {
+                continue;
+            }
+            if !reported.contains(node_id) {
+                reported.insert(*node_id);
+                found.push((*node_id, way.id));
             }
         }
     }
@@ -553,6 +627,74 @@ mod tests {
             nodes: nodes.to_vec(),
             tags,
         });
+    }
+
+    fn summary(errors: &[TestError]) -> Vec<(String, Vec<Prim>)> {
+        errors
+            .iter()
+            .map(|error| (error.test.to_string(), error.primitives.clone()))
+            .collect()
+    }
+
+    /// A street ending near a disconnected street is reported; the indexed scan must
+    /// agree with the exhaustive scan on every case, including the boundary ones.
+    #[test]
+    fn indexed_scan_matches_exhaustive_scan() {
+        let mut ds = DataSet::default();
+        // Way 10 runs along the equator; way 20 passes about 5.5 m from node 2.
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 0.0002);
+        node(&mut ds, 3, 0.00005, 0.00018);
+        node(&mut ds, 4, 0.00005, 0.00022);
+        highway(&mut ds, 10, &[1, 2]);
+        highway(&mut ds, 20, &[3, 4]);
+
+        let indexed = run_class(&ds, Class::Highway);
+        let scanned = run_class_with(&ds, Class::Highway, true);
+        assert_eq!(summary(&indexed), summary(&scanned));
+        assert!(!indexed.is_empty(), "the near end nodes are reported");
+
+        // Connect the two streets with a short way: the end nodes are now connected
+        // within the detour budget, so nothing is reported.
+        node(&mut ds, 5, 0.00005, 0.0002);
+        highway(&mut ds, 30, &[2, 5, 3]);
+        // The referrer cache was built by the run above; the edited data set needs a
+        // fresh one (a real run never mutates the data set after validating it).
+        ds.referrers = std::sync::OnceLock::new();
+        let indexed = run_class(&ds, Class::Highway);
+        let scanned = run_class_with(&ds, Class::Highway, true);
+        assert_eq!(summary(&indexed), summary(&scanned));
+        assert!(
+            indexed.is_empty(),
+            "connected ways are not reported: {:?}",
+            summary(&indexed)
+        );
+
+        // A shared node is skipped (`way.nodes.contains(node_id)`); crossing without
+        // a shared node is what made the previous case a finding.
+        let mut ds = DataSet::default();
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 0.0002);
+        node(&mut ds, 3, 0.001, 0.001);
+        highway(&mut ds, 10, &[1, 2]);
+        highway(&mut ds, 20, &[2, 3]);
+        let indexed = run_class(&ds, Class::Highway);
+        let scanned = run_class_with(&ds, Class::Highway, true);
+        assert_eq!(summary(&indexed), summary(&scanned));
+        assert!(indexed.is_empty(), "a shared node is not an unconnected end");
+
+        // Just over the 10 m radius: the same geometry as the first case, moved out.
+        let mut ds = DataSet::default();
+        node(&mut ds, 1, 0.0, 0.0);
+        node(&mut ds, 2, 0.0, 0.0002);
+        node(&mut ds, 3, 0.0001, 0.00018);
+        node(&mut ds, 4, 0.0001, 0.00022);
+        highway(&mut ds, 10, &[1, 2]);
+        highway(&mut ds, 20, &[3, 4]);
+        let indexed = run_class(&ds, Class::Highway);
+        let scanned = run_class_with(&ds, Class::Highway, true);
+        assert_eq!(summary(&indexed), summary(&scanned));
+        assert!(indexed.is_empty(), "an end node over 10 m away is not reported");
     }
 
     #[test]

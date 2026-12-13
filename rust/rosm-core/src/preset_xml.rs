@@ -1863,6 +1863,66 @@ mod tests {
         assert!(catalog.skipped.iter().any(|(name, count)| name == "separator" && *count > 0));
     }
 
+    /// The element names of a preset document, for the catalogue audit.
+    fn element_names(xml: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut rest = xml;
+        while let Some(start) = rest.find('<') {
+            rest = &rest[start..];
+            if rest.starts_with("<!--") || rest.starts_with("<![CDATA[") {
+                let marker = if rest.starts_with("<!--") { "-->" } else { "]]>" };
+                match rest.find(marker) {
+                    Some(end) => rest = &rest[end + marker.len()..],
+                    None => break,
+                }
+                continue;
+            }
+            if rest.starts_with("<?") || rest.starts_with("<!") || rest.starts_with("</") {
+                match rest.find('>') {
+                    Some(end) => rest = &rest[end + 1..],
+                    None => break,
+                }
+                continue;
+            }
+            let after = &rest[1..];
+            let end = after
+                .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                .unwrap_or(after.len());
+            names.push(after[..end].to_owned());
+            rest = &after[end..];
+        }
+        names
+    }
+
+    #[test]
+    fn the_full_catalogue_keeps_every_upstream_item() {
+        // The vendored file is JOSM's defaultpresets.xml byte for byte (see
+        // PRESETS.md); the reader must not drop an item on the way in.
+        let catalog = PresetCatalog::parse(FULL_PRESETS_XML);
+        let raw_items = FULL_PRESETS_XML.match_indices("<item ").count();
+        assert_eq!(raw_items, 914, "upstream defaultpresets.xml has 914 items");
+        assert_eq!(catalog.items.len(), raw_items, "every <item> is parsed");
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    }
+
+    #[test]
+    fn the_full_catalogue_only_uses_elements_the_reader_understands() {
+        // A refreshed upstream file that starts using a new preset element
+        // must fail this test instead of being skipped silently.
+        let supported = [
+            "presets", "group", "item", "chunk", "reference", "separator",
+            "item_separator", "key", "text", "combo", "multiselect", "check",
+            "checkgroup", "optional", "roles", "role", "space", "label", "link",
+            "preset_link", "list_entry",
+        ];
+        for name in element_names(FULL_PRESETS_XML) {
+            assert!(
+                supported.contains(&name.as_str()),
+                "unsupported preset element <{name}> in the vendored catalogue"
+            );
+        }
+    }
+
     #[test]
     fn unknown_elements_are_skipped_without_panic() {
         let catalog = PresetCatalog::parse(

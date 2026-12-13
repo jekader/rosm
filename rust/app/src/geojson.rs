@@ -558,4 +558,12 @@ mod tests {
         assert_eq!(coordinate(47.25354089820264), "47.25354089820");
         assert_eq!(coordinate(11.282305449039825), "11.28230544904");
     }
+
+    #[test]
+    fn a_small_coordinate_is_written_without_hanging() {
+        // This is the fixture coordinate that used to allocate until OOM.
+        assert_eq!(coordinate(0.005), "0.00500000000");
+        assert_eq!(coordinate(0.5), "0.50000000000");
+        assert_eq!(coordinate(-0.001), "-0.00100000000");
+    }
 }

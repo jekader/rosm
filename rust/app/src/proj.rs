@@ -82,24 +82,29 @@ pub fn java_double_to_string(x: f64) -> String {
     let mut digits = String::from(int_digit);
     digits.push_str(frac_digits);
     if (-3..7).contains(&exp) {
-        // Decimal notation.
-        let decimal_pos = (exp + 1) as usize;
-        if decimal_pos == 0 {
+        // Decimal notation. Keep the position signed: for |x| < 1 it is
+        // zero or negative, and casting it to usize first wrapped it to a
+        // huge number and looped until the process ran out of memory.
+        let decimal_pos = exp as i64 + 1;
+        if decimal_pos <= 0 {
             let mut out = String::from("0.");
-            for _ in 0..(1 - (exp as i64)) {
+            for _ in 0..(-decimal_pos) {
                 out.push('0');
             }
             out.push_str(&digits);
             format!("{sign}{out}")
-        } else if decimal_pos >= digits.len() {
-            let mut out = String::from(&digits);
-            for _ in 0..(decimal_pos - digits.len()) {
-                out.push('0');
-            }
-            format!("{sign}{out}.0")
         } else {
-            let (a, b) = digits.split_at(decimal_pos);
-            format!("{sign}{a}.{b}")
+            let decimal_pos = decimal_pos as usize;
+            if decimal_pos >= digits.len() {
+                let mut out = String::from(&digits);
+                for _ in 0..(decimal_pos - digits.len()) {
+                    out.push('0');
+                }
+                format!("{sign}{out}.0")
+            } else {
+                let (a, b) = digits.split_at(decimal_pos);
+                format!("{sign}{a}.{b}")
+            }
         }
     } else {
         // Computerized scientific notation.
@@ -3180,5 +3185,22 @@ mod tests {
                 .unwrap_err(),
             "Unable to parse value of parameter 'towgs84' ('x')"
         );
+    }
+
+    #[test]
+    fn java_double_to_string_handles_small_values_without_hanging() {
+        // The value below 1 used to be formatted with a wrapped position and
+        // looped until the process ran out of memory; 0.5 was already wrong.
+        assert_eq!(java_double_to_string(0.5), "0.5");
+        assert_eq!(java_double_to_string(0.05), "0.05");
+        assert_eq!(java_double_to_string(0.005), "0.005");
+        assert_eq!(java_double_to_string(-0.005), "-0.005");
+        assert_eq!(java_double_to_string(0.001), "0.001");
+        assert_eq!(java_double_to_string(0.0005), "5.0E-4");
+        // Larger values keep their notation.
+        assert_eq!(java_double_to_string(12.5), "12.5");
+        assert_eq!(java_double_to_string(1.0), "1.0");
+        assert_eq!(java_double_to_string(-0.0), "-0.0");
+        assert_eq!(java_double_to_string(f64::NAN), "NaN");
     }
 }

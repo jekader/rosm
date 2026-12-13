@@ -66,6 +66,7 @@ fn example_guest_offers_a_buildings_map_mode_and_edits_on_press() {
         kind,
         screen: (100.0, 50.0),
         position: Some((52.5, 13.4)),
+        hover: None,
         buttons: 1,
         modifiers: Modifiers::default(),
         size: (800.0, 600.0),

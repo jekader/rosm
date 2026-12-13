@@ -1523,7 +1523,7 @@ fn slippy_map_tab(
                 egui::Rect::from_two_pos(first, second)
             })
             .collect();
-        let shade = egui::Color32::from_black_alpha(120);
+        let shade = egui::Color32::from_black_alpha(90);
         for band in extent_mask_bands(rect, &areas) {
             painter.rect_filled(band, 0.0, shade);
         }

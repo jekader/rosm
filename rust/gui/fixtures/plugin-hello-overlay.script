@@ -1,0 +1,4 @@
+# Scripted state for docs/plugin-hello-overlay.png: Hello overlay enabled,
+# so its fixme markers, lines and labels are painted over the fixture.
+plugin-enable hello-overlay
+view 52.5000 13.4000 16.8

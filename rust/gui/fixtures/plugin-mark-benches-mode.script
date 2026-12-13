@@ -1,0 +1,6 @@
+# Scripted state for docs/plugin-mark-benches-mode.png: the Mark benches map
+# mode active after one click on an empty spot, which created a bench node.
+plugin-enable mark-benches
+plugin-mode mark-benches:benches
+plugin-event press 52.5015 13.4030
+view 52.5015 13.4030 17.0

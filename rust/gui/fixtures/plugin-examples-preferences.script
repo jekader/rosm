@@ -1,0 +1,5 @@
+# Scripted state for docs/plugin-examples-preferences.png: both example
+# guests are in the plugin directory and Hello overlay is enabled and running.
+plugin-enable hello-overlay
+preferences
+preferences-tab plugins

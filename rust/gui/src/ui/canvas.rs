@@ -49,6 +49,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // Scripted clicks wait for the real canvas rectangle, so they hit the
         // same point a pointer would.
         app.run_pending_canvas_clicks(rect);
+        app.run_pending_plugin_events(rect);
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Ctrl+drag moves the imagery under the data instead of panning or
@@ -1260,6 +1261,13 @@ fn handle_plugin_mode_events(
         && !ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary))
         && let Some(pos) = hover_pos
     {
+        // A headless frame injects a pointer at the canvas centre just so the
+        // status bar has a position; it must not overwrite a scripted plugin
+        // gesture with a move the user never made. A scripted `cursor-at`
+        // pointer is real and still dispatches.
+        if app.headless && app.forced_pointer.is_none() {
+            return;
+        }
         app.dispatch_plugin_map_mode_event(
             Kind::Move,
             Some((pos.x, pos.y)),

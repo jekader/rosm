@@ -63,6 +63,16 @@ pub struct ActivePluginMode {
     pub last_screen: Option<(f32, f32)>,
 }
 
+/// One map-mode event a script queued until the canvas rectangle is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PendingPluginEvent {
+    pub kind: rosm_core::plugin::MapModeEventKind,
+    /// Geographic point when the script named one; the canvas centre otherwise.
+    pub position: Option<(f64, f64)>,
+    pub buttons: u8,
+    pub modifiers: rosm_core::plugin::Modifiers,
+}
+
 /// One viewport state on the AutoScale zoom undo/redo stacks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ZoomSnapshot {
@@ -109,6 +119,9 @@ pub struct RosmApp {
     /// Canvas clicks queued by a script, applied once the map rectangle is
     /// known (scripted screenshots have no pointer events of their own).
     pub pending_canvas_clicks: Vec<(f64, f64)>,
+    /// Map-mode events queued by a script, applied once the map rectangle is
+    /// known so their hover and position use the real canvas.
+    pub pending_plugin_events: Vec<PendingPluginEvent>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -257,6 +270,7 @@ impl RosmApp {
             select_press: None,
             click_cycle: crate::tools::ClickCycle::default(),
             pending_canvas_clicks: Vec::new(),
+            pending_plugin_events: Vec::new(),
             drag: None,
             extrude: None,
             accuracy: None,
@@ -5563,6 +5577,45 @@ impl RosmApp {
         }
     }
 
+    /// Queues one map-mode event for the next painted frame, so a script can
+    /// address it in geographic coordinates without knowing the canvas size.
+    pub fn queue_plugin_event(
+        &mut self,
+        kind: rosm_core::plugin::MapModeEventKind,
+        position: Option<(f64, f64)>,
+        buttons: u8,
+        modifiers: rosm_core::plugin::Modifiers,
+    ) {
+        self.pending_plugin_events.push(PendingPluginEvent {
+            kind,
+            position,
+            buttons,
+            modifiers,
+        });
+    }
+
+    /// Applies the map-mode events queued by a script at the real canvas
+    /// rectangle, in order.
+    pub fn run_pending_plugin_events(&mut self, rect: egui::Rect) {
+        let pending = std::mem::take(&mut self.pending_plugin_events);
+        for event in pending {
+            let screen = match event.position {
+                Some((lat, lon)) => {
+                    let pos = self.map.screen_pos(rect, lat, lon);
+                    (pos.x, pos.y)
+                }
+                None => (rect.center().x, rect.center().y),
+            };
+            self.dispatch_plugin_map_mode_event(
+                event.kind,
+                Some(screen),
+                rect,
+                event.buttons,
+                event.modifiers,
+            );
+        }
+    }
+
     /// Applies one plain select click through the repeated-click cycle: a
     /// click at the same spot advances to the next overlapping primitive and
     /// wraps at the end. A selection changed elsewhere ends the cycle first.
@@ -6863,6 +6916,144 @@ mod tests {
         app.editor.undo();
         assert!(app.editor.data.way(way.id).is_none());
         assert!(nodes.iter().all(|id| app.editor.data.node(*id).is_none()));
+    }
+
+    #[test]
+    fn a_plugin_map_mode_reports_hover_and_previews_every_stage() {
+        use rosm_core::plugin::{HoverTarget, MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.fit_bounds(rect, 52.895, 8.395, 52.915, 8.415);
+
+        // The host hit test under the pointer: an existing node first, then a
+        // way segment with the pointer projected onto it.
+        let node_pos = app.map.screen_pos(rect, 52.90, 8.40);
+        assert_eq!(
+            app.plugin_hover(rect, node_pos),
+            Some(HoverTarget::Node {
+                id: 1,
+                lat: 52.90,
+                lon: 8.40
+            })
+        );
+        let a = app.map.screen_pos(rect, 52.90, 8.40);
+        let b = app.map.screen_pos(rect, 52.91, 8.41);
+        let on_way = a + (b - a) * 0.5;
+        let hover = app.plugin_hover(rect, on_way).expect("the way under the pointer");
+        let HoverTarget::Way {
+            id,
+            segment,
+            lat,
+            lon,
+        } = hover
+        else {
+            panic!("expected a way, got {hover:?}");
+        };
+        assert_eq!((id, segment), (10, 0));
+        assert!(
+            app.map.screen_pos(rect, lat, lon).distance(on_way) < 2.0,
+            "the reported point is on the segment"
+        );
+
+        let wall_end = node_pos + egui::vec2(120.0, 0.0);
+        let depth = wall_end + egui::vec2(0.0, -140.0);
+        let mut dispatch = |app: &mut RosmApp, kind, pos: egui::Pos2| {
+            let buttons = if kind == MapModeEventKind::Press { 1 } else { 0 };
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some((pos.x, pos.y)),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        };
+
+        // Click 1: the corner; the wall preview follows the pointer.
+        dispatch(&mut app, MapModeEventKind::Press, node_pos);
+        assert!(app.plugin_preview.is_some(), "wall preview after corner 1");
+        dispatch(&mut app, MapModeEventKind::Move, wall_end);
+        assert!(app.shell.status.starts_with("Wall "), "{}", app.shell.status);
+        assert!(app.shell.status.ends_with("- click to set"), "{}", app.shell.status);
+        // Click 2: the wall; the rectangle preview follows the pointer.
+        dispatch(&mut app, MapModeEventKind::Press, wall_end);
+        dispatch(&mut app, MapModeEventKind::Move, depth);
+        let preview = app.plugin_preview.as_ref().expect("the rectangle preview");
+        assert_eq!(preview.nodes.len(), 4, "all four corners are drawn");
+        assert_eq!(preview.polylines[0].len(), 5, "the preview ring is closed");
+        // Click 3: the building; the preview is gone and one undo step exists.
+        let undo_before = app.editor.undo_len();
+        dispatch(&mut app, MapModeEventKind::Press, depth);
+        assert!(app.plugin_preview.is_none(), "the last click clears the preview");
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| way.tags.get("building") == Some("yes"))
+            .expect("the building")
+            .clone();
+        assert_eq!(way.nodes[0], 1, "the clicked node was reused");
+        assert_eq!(way.nodes[4], 1, "the ring closes on the same node");
+        assert!(
+            app.shell
+                .selection
+                .items()
+                .contains(&PrimitiveRef::Way(way.id)),
+            "auto-select returns the building"
+        );
+        app.editor.undo();
+        assert!(app.editor.data.way(way.id).is_none());
+        assert_eq!(app.editor.data.way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn starting_a_building_on_a_way_inserts_a_node_and_undo_removes_both() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.fit_bounds(rect, 52.895, 8.395, 52.915, 8.415);
+        let a = app.map.screen_pos(rect, 52.90, 8.40);
+        let b = app.map.screen_pos(rect, 52.91, 8.41);
+        let on_way = a + (b - a) * 0.5;
+        let wall_end = on_way + egui::vec2(-120.0, 60.0);
+        let depth = wall_end + egui::vec2(0.0, -140.0);
+        for (kind, position, buttons) in [
+            (MapModeEventKind::Press, on_way, 1),
+            (MapModeEventKind::Press, wall_end, 1),
+            (MapModeEventKind::Press, depth, 1),
+        ] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some((position.x, position.y)),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
+        let nodes = app.editor.data.way(10).unwrap().nodes.clone();
+        assert_eq!(nodes.len(), 3, "the way gained the clicked node");
+        let inserted = nodes[1];
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !way.nodes.is_empty() && way.nodes[0] == inserted && way.id != 10)
+            .expect("the building starts at the inserted node")
+            .clone();
+        assert_eq!(way.nodes[4], inserted, "the ring closes on it");
+
+        assert!(app.editor.undo());
+        assert_eq!(app.editor.data.way(10).unwrap().nodes, vec![1, 2]);
+        assert!(app.editor.data.node(inserted).is_none());
+        assert!(app.editor.data.way(way.id).is_none());
     }
 
     #[test]

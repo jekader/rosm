@@ -1,0 +1,8 @@
+# Mid-wall stretch for docs/plugin-buildings-tools-wall.png: the first
+# corner sits on an existing node and the pointer stretches the wall east.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5000 13.3975
+plugin-event move 52.5000 13.3980

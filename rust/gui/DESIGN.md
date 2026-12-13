@@ -1150,22 +1150,35 @@ one JSON event per pointer action:
 additive and ignored by older guests) carries the coordinates of the selected
 primitives so a guest can align to a selected way; it is capped at 5000 node
 entries across selected nodes and the nodes of selected ways, with
-`"truncated":true` when something did not fit. Escape gives the guest one
+`"truncated":true` when something did not fit. ABI v2.2 adds `hover`, the
+host's own hit test under the pointer with the select tool's priority:
+`null`, `{"kind":"node","id":7,"lat":..,"lon":..}` or
+`{"kind":"way","id":9,"segment":2,"lat":..,"lon":..}` with the pointer
+projected onto that segment. Escape gives the guest one
 event and then leaves the mode. The mode owns primary pointer events while
 active; the right button still pans and the wheel still zooms. An active mode
 keeps one guest instance between events so a half-drawn gesture survives;
 entering or leaving the mode drops it, and fuel is replenished per event.
 
-The answer is `{"ops":[...],"status":"...","consumed":true}`. Every op is
+The answer is `{"ops":[...],"status":"...","consumed":true,"preview":{...}}`.
+Every op is
 validated first and the whole list is applied as ONE undoable `Editor` command
 on the active data layer, so undo/redo, the dirty flag, marker bits and the
 active layer behave exactly as a user edit. A bad op rolls the list back: no
-partial edit, no undo entry.
+partial edit, no undo entry. The optional `preview` (ABI v2.2) is paint-only
+state: `{"polylines":[[[lat,lon],...],...],"nodes":[[lat,lon],...],
+"circle":{"center":[lat,lon],"radius_m":12.5}}`, capped at 64 polylines,
+4096 polyline coordinates and 256 nodes. The host draws it in the mode's accent
+colour as dashed lines and hollow corner nodes above the map data and below
+the cursor; it is never an edit, never in the undo history, and an absent or
+empty preview clears it. A malformed preview is a semantic refusal like a bad
+op (status message, preview cleared), not a guest kill.
 
 ```json
 {"ops":[
   {"op":"add_node","lat":52.5,"lon":13.4,"tags":{"amenity":"bench"}},
-  {"op":"add_way","nodes":[1,{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41},{"lat":52.5,"lon":13.4}],"tags":{"building":"yes"}},
+  {"op":"insert_node","way":9,"lat":52.5001,"lon":13.4001,"as":"p1"},
+  {"op":"add_way","nodes":[{"ref":"p1"},{"lat":52.51,"lon":13.41},{"ref":"p1"}],"tags":{"building":"yes"}},
   {"op":"set_tags","type":"way","id":2,"tags":{"building":"garage"}},
   {"op":"select","type":"node","id":7},
   {"op":"clear_selection"},
@@ -1205,7 +1218,9 @@ calling plugin's own table.
 | One setting | 128-byte key, 4 KiB value, 64 entries / 64 KiB per plugin |
 | Commands | 32 per plugin, 64-byte id, 160-byte title, 32 host actions per run |
 | Map modes | 32 per plugin, 64-byte id, 160-character name, 1024-character status per event |
-| Map-mode ops | 4,096 per event, 2,000 nodes per `add_way`, 255 tags per op |
+| Map-mode ops | 4,096 per event, 2,000 nodes per `add_way`, 255 tags per op, 32 `insert_node` refs |
+| Map-mode preview | 64 polylines, 4,096 polyline coordinates, 256 nodes |
+| `insert_node` distance | 5 m from the way segment |
 | One guest tag | 255-byte key and value, non-empty key, no control characters |
 | Guest coordinates | finite WGS84 values: lat ±90, lon ±180 |
 | One text overlay | 160 characters; coordinates must be finite WGS84 values |

@@ -708,11 +708,19 @@ line, arrow or text label). The `i64` return packs an output buffer as
 `[{"id":"buildings","name":"Buildings","icon":"buildings","shortcut":"B","cursor":"crosshair"}]`.
 While one is active the guest receives press/drag/release/move/double-click/
 escape events and answers `{"ops":[...],"status":"...","consumed":true}`. The
-ops are `add_node`, `add_way` (existing ids and/or coordinates), `set_tags`,
+event also carries `hover`, the host's own hit test under the pointer (a node
+or a way segment with the pointer projected onto it), and the answer may carry
+a `preview` (`polylines`, corner `nodes`, optional `circle`) the host paints as
+a temporary dashed overlay in the mode's accent colour - never an edit and
+never in the undo history. The
+ops are `add_node`, `add_way` (existing ids, coordinates and/or `insert_node`
+refs), `insert_node` (inserts a node into a way segment and names it for a
+later `{"ref":"p1"}` entry), `set_tags`,
 `select`, `clear_selection` and `message`; the host validates all of them and
 applies the list as ONE undoable edit on the active layer, so undo/redo and the
 dirty flag behave as if you drew it. A bad op refuses the whole event with a
-status message and no partial edit. An unknown mode icon or a shortcut that
+status message and no partial edit; a bad preview is refused the same way but
+never disables the guest. An unknown mode icon or a shortcut that
 collides with a built-in command is reported as a plugin problem, never a
 panic.
 
@@ -773,25 +781,32 @@ leaves the mode. Its options are in the same **Settings → Plugins** tab under
 (default `building=yes`), width, length step, "Select newly drawn building"
 and "The selection replaces the existing one".
 
-Rectangle mode draws a building in one of three ways:
+Rectangle mode works like the Add tool, in three clicks:
 
-- **Drag a wall**: press at corner A, drag along one wall to B, release, then
-  click C on the opposite side. The depth is C's perpendicular distance from
-  the wall, on C's side.
-- **Two clicks**: press and release at A, then click the opposite corner C.
-  With a way selected the rectangle is aligned to its first segment (angle
-  snapping); otherwise to screen axes.
-- **Fixed width**: with a width set, the first click is a corner and the
-  moving pointer sets direction and length; the second click places the
-  building. A negative width flips it to the other side of the wall.
+1. **First corner**: the click snaps to an existing node, inserts a node when
+   it lands on a way, or creates one in empty space. Moving then stretches the
+   first wall, with its length in the status hint (`Wall 12.4 m - click to set`).
+2. **Second corner**: the click sets the wall end. Moving now stretches the
+   rectangle perpendicular to the wall, on the pointer's side, all four
+   corners previewed.
+3. **Depth**: the third click places the building as one closed tagged way.
 
-Every edit is one undoable command. The status bar names the step ("Drag a
-wall, then click the opposite side", "Click the opposite side", ...), and a
-length step snaps the traced wall to its multiples.
+A short press-drag-release still sets the first corner and the wall end at
+once, as an alternative. With a way selected the wall follows its direction
+(angle snapping); a length step snaps the wall length; a fixed width sets the
+depth and the pointer only chooses the side (a negative width flips it).
+**Esc** at any stage clears the preview and cancels without an edit, and
+switching tools, disabling the plugin, changing the layer or panning abandons
+the gesture.
+
+Every edit is one undoable command. The status bar names the step, and
+auto-select selects the finished building when enabled.
 
 ![Settings → Plugins with Buildings tools enabled](docs/plugin-buildings-tools-settings.png)
 ![The Buildings map mode active with its status hint](docs/plugin-buildings-tools-mode.png)
-![A drawn building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-draw.png)
+![Mid-wall stretch with the wall length hint](docs/plugin-buildings-tools-wall.png)
+![Mid-depth stretch showing the rectangle preview](docs/plugin-buildings-tools-depth.png)
+![A drawn building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-finished.png)
 
 The guest's source is `plugins/buildings_tools/` (its own workspace); its
 README has the command that rebuilds the committed
@@ -927,6 +942,10 @@ XDG_CONFIG_HOME=/tmp/rosm-config \
   cargo run -- --screenshot docs/plugin-map-mode.png \
   --script fixtures/plugin-map-mode.script fixtures/plugins.osm
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
+# The bundled Buildings tools: mid-wall, mid-depth and a finished building.
+cargo run -- --screenshot docs/plugin-buildings-tools-wall.png --size 800x600 --script fixtures/buildings-tools-wall.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-depth.png --size 800x600 --script fixtures/buildings-tools-depth.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-buildings-tools-finished.png --size 800x600 --script fixtures/buildings-tools-finished.script fixtures/plugins.osm
 # selection-info.wat is trusted through a throwaway ROSM_SETTINGS_FILE, then
 # the script enables it and selects node 1.
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins ROSM_SETTINGS_FILE=/path/to/trust.toml \

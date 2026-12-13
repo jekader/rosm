@@ -1,0 +1,9 @@
+# Mid-depth stretch for docs/plugin-buildings-tools-depth.png: the wall is set
+# and the pointer stretches the rectangle north of it.
+view 52.5001 13.3978 20
+plugin-enable buildings-tools
+plugin-apply
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5000 13.3975
+plugin-event press 52.5000 13.3980
+plugin-event move 52.5002 13.3980

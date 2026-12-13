@@ -3854,6 +3854,38 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_preview_is_refused_without_disabling_the_guest() {
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+
+        // A good preview reaches the host.
+        let good = plugin(&v2_guest(
+            V2_MODES,
+            r#"{"ops":[],"preview":{"nodes":[[52.5,13.4]]}}"#,
+        ));
+        let result = good.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert_eq!(result.preview.unwrap().nodes, vec![(52.5, 13.4)]);
+        assert!(good.disabled_reason().is_none());
+
+        // A malformed one is a semantic refusal: status, no preview, no kill.
+        let bad = plugin(&v2_guest(
+            V2_MODES,
+            r#"{"ops":[],"preview":{"circle":{"center":[1,2],"radius_m":-1}}}"#,
+        ));
+        let result = bad.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert!(result.preview.is_none());
+        assert!(
+            result
+                .status
+                .as_deref()
+                .is_some_and(|status| status.contains("preview")),
+            "{:?}",
+            result.status
+        );
+        assert!(bad.disabled_reason().is_none(), "the guest stays loaded");
+    }
+
+    #[test]
     fn a_looping_map_mode_guest_is_disabled_and_the_host_keeps_running() {
         let source = format!(
             r#"

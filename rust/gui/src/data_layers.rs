@@ -376,6 +376,8 @@ impl RosmApp {
             };
             (editor, layer.source.clone(), layer.dirty)
         };
+        // A half-drawn plugin gesture belongs to the layer it started on.
+        self.abandon_plugin_gesture();
         self.data_layers.active = index;
         self.editor = editor;
         self.source = source;

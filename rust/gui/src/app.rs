@@ -169,6 +169,9 @@ pub struct RosmApp {
     pub plugin_mode_errors: Vec<String>,
     /// The plugin map mode owning the canvas, when one is toggled on.
     pub plugin_mode: Option<ActivePluginMode>,
+    /// The temporary overlay the active map mode's last event returned
+    /// (ABI v2.2); painted above the data and cleared by an empty answer.
+    pub plugin_preview: Option<rosm_core::plugin::MapModePreview>,
     /// Plugin ids already reported as disabled, so the status line is set once.
     reported_disabled_plugins: std::collections::BTreeSet<String>,
     /// The object history browser and reverter.
@@ -286,6 +289,7 @@ impl RosmApp {
             plugin_map_modes: Vec::new(),
             plugin_mode_errors: Vec::new(),
             plugin_mode: None,
+            plugin_preview: None,
             reported_disabled_plugins: std::collections::BTreeSet::new(),
             history: HistoryBrowser::default(),
             media: Media::default(),
@@ -2237,6 +2241,7 @@ impl RosmApp {
             })
         {
             self.plugin_mode = None;
+            self.plugin_preview = None;
             self.plugins.reset_map_modes();
             self.shell
                 .set_status(self.shell.t("Plugin map mode closed"));
@@ -2284,6 +2289,7 @@ impl RosmApp {
         ));
         // Every entry starts a fresh gesture, never a half-drawn one from an
         // earlier activation.
+        self.plugin_preview = None;
         self.plugins.reset_map_modes();
         self.plugin_mode = Some(ActivePluginMode {
             plugin_id,
@@ -2306,10 +2312,26 @@ impl RosmApp {
 
     /// Leaves the active plugin map mode without sending an event.
     pub fn deactivate_plugin_map_mode(&mut self) {
+        self.plugin_preview = None;
         if let Some(active) = self.plugin_mode.take() {
             self.plugins.reset_map_modes();
             self.shell
                 .set_status(format!("{} map mode closed", active.mode.name));
+        }
+    }
+
+    /// Drops a half-drawn plugin gesture and its preview but keeps the mode
+    /// active. Used when the map view or the document under the gesture
+    /// changes (pan, layer switch, tool switch), so a guest never continues
+    /// from a stale corner.
+    pub fn abandon_plugin_gesture(&mut self) {
+        if self.plugin_mode.is_none() {
+            return;
+        }
+        self.plugin_preview = None;
+        self.plugins.reset_map_modes();
+        if let Some(active) = &mut self.plugin_mode {
+            active.last_screen = None;
         }
     }
 
@@ -2348,6 +2370,47 @@ impl RosmApp {
             .map(|(plugin_id, mode)| (plugin_id.clone(), mode.id.clone()))
     }
 
+    /// The host's own hit test under the pointer, carried by a map-mode event
+    /// (ABI v2.2).
+    ///
+    /// It uses the select tool's picking priority, so a guest sees exactly the
+    /// node or way segment a select click would take, with the pointer
+    /// projected onto the segment for a way.
+    pub fn plugin_hover(
+        &self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+    ) -> Option<rosm_core::plugin::HoverTarget> {
+        use crate::tools::SelectCandidate;
+        match SelectCandidate::pick(&self.map, rect, pos, &self.editor.data)? {
+            SelectCandidate::Node(id) => {
+                let node = self.editor.data.node(id)?;
+                Some(rosm_core::plugin::HoverTarget::Node {
+                    id,
+                    lat: node.lat,
+                    lon: node.lon,
+                })
+            }
+            SelectCandidate::Way(id, segment) => {
+                let way = self.editor.data.way(id)?;
+                let a = self.editor.data.node(*way.nodes.get(segment)?)?;
+                let b = self.editor.data.node(*way.nodes.get(segment + 1)?)?;
+                let (lat, lon) = crate::map::closest_point_on_segment_in(
+                    self.map.projection,
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    self.map.lat_lon_at(rect, pos),
+                );
+                Some(rosm_core::plugin::HoverTarget::Way {
+                    id,
+                    segment,
+                    lat,
+                    lon,
+                })
+            }
+        }
+    }
+
     /// Delivers one pointer event to the active map mode and applies its ops.
     pub fn dispatch_plugin_map_mode_event(
         &mut self,
@@ -2373,11 +2436,13 @@ impl RosmApp {
             active.last_screen = screen;
         }
         let position = screen.map(|(x, y)| self.map.lat_lon_at(rect, egui::pos2(x, y)));
+        let hover = screen.and_then(|(x, y)| self.plugin_hover(rect, egui::pos2(x, y)));
         let event = rosm_core::plugin::MapModeEvent {
             mode: active.mode.id.clone(),
             kind,
             screen: screen.unwrap_or((0.0, 0.0)),
             position,
+            hover,
             buttons,
             modifiers,
             size: (rect.width(), rect.height()),
@@ -2395,6 +2460,7 @@ impl RosmApp {
             Some(result) => self.apply_plugin_map_mode_result(result),
             None => {
                 self.plugin_mode = None;
+                self.plugin_preview = None;
                 self.shell
                     .set_status(self.shell.t("Plugin map mode is no longer available"));
             }
@@ -2406,6 +2472,7 @@ impl RosmApp {
             .and_then(|plugin| plugin.disabled_reason())
         {
             self.plugin_mode = None;
+            self.plugin_preview = None;
             self.shell.set_status(format!(
                 "Plugin {} was disabled: {reason}",
                 active.plugin_id
@@ -2416,11 +2483,15 @@ impl RosmApp {
     /// Applies the ops and status of one map-mode answer through the editor
     /// command path, then mirrors its selection and messages into the UI.
     fn apply_plugin_map_mode_result(&mut self, result: rosm_core::plugin::MapModeResult) {
+        // The preview is paint-only state: an absent or empty answer clears
+        // whatever the previous event drew, and it never touches the document.
+        self.plugin_preview = result.preview;
         if !result.ops.is_empty() {
             match self.editor.apply_map_mode_ops(&result.ops) {
                 Ok(report) => {
                     if !(report.nodes_added.is_empty()
                         && report.ways_added.is_empty()
+                        && report.ways_changed.is_empty()
                         && report.tags_changed.is_empty())
                     {
                         self.dirty = true;
@@ -2578,6 +2649,40 @@ impl RosmApp {
                     painter.galley(plate.min + egui::vec2(0.0, 0.0), galley, color);
                 }
             }
+        }
+    }
+
+    /// Draws the temporary preview the active map mode returned (ABI v2.2).
+    ///
+    /// This is paint-only state: dashed polylines, hollow corner nodes and an
+    /// optional circle in the one accent colour, above the map data and below
+    /// the cursor. It is never an edit and never enters the undo history.
+    pub fn paint_plugin_preview(&self, painter: &egui::Painter, rect: egui::Rect) {
+        if rect.width() < 1.0 || rect.height() < 1.0 {
+            return;
+        }
+        let Some(preview) = &self.plugin_preview else {
+            return;
+        };
+        let stroke = egui::Stroke::new(1.5, crate::ui::theme::ACCENT);
+        for line in &preview.polylines {
+            let points: Vec<egui::Pos2> = line
+                .iter()
+                .map(|(lat, lon)| self.map.screen_pos(rect, *lat, *lon))
+                .collect();
+            dashed_polyline(painter, &points, stroke, 6.0, 4.0);
+        }
+        for (lat, lon) in &preview.nodes {
+            painter.circle_stroke(self.map.screen_pos(rect, *lat, *lon), 3.5, stroke);
+        }
+        if let Some(circle) = &preview.circle {
+            let center = self.map.screen_pos(rect, circle.center.0, circle.center.1);
+            let edge = self.map.screen_pos(
+                rect,
+                circle.center.0 + circle.radius_m / 111_320.0,
+                circle.center.1,
+            );
+            painter.circle_stroke(center, center.distance(edge), stroke);
         }
     }
 
@@ -5499,6 +5604,11 @@ impl RosmApp {
 
     /// Selects a map tool from the strip, the toolbar or a script.
     pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
+        // A plugin map mode owns the canvas; picking a tool leaves it cleanly
+        // instead of keeping a half-drawn gesture alive under another tool.
+        if self.plugin_mode.is_some() {
+            self.deactivate_plugin_map_mode();
+        }
         self.click_cycle.reset();
         self.shell.tool = tool;
         self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label(self.shell.language)]));
@@ -6272,6 +6382,41 @@ fn preset_kind_accepts(
             is_closed_way(data, primitive)
         }
         PresetKind::Relation => matches!(primitive, PrimitiveRef::Relation(_)),
+    }
+}
+
+/// Adds a dashed polyline to `painter`, walking it in screen space so the dash
+/// pattern stays even across segment boundaries.
+fn dashed_polyline(
+    painter: &egui::Painter,
+    points: &[egui::Pos2],
+    stroke: egui::Stroke,
+    dash: f32,
+    gap: f32,
+) {
+    if points.len() < 2 {
+        return;
+    }
+    let mut drawing = true;
+    let mut left = dash;
+    for pair in points.windows(2) {
+        let (mut start, end) = (pair[0], pair[1]);
+        let mut remaining = start.distance(end);
+        while remaining > 1e-4 {
+            let direction = (end - start).normalized();
+            let step = left.min(remaining);
+            let next = start + direction * step;
+            if drawing {
+                painter.line_segment([start, next], stroke);
+            }
+            start = next;
+            remaining -= step;
+            left -= step;
+            if left <= 1e-4 {
+                drawing = !drawing;
+                left = if drawing { dash } else { gap };
+            }
+        }
     }
 }
 

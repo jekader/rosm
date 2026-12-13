@@ -215,9 +215,12 @@ pub enum MapModeSelectionOp {
 /// What applying a plugin map-mode event's ops changed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MapModeEditReport {
-    /// Nodes created by `add_node` and by new coordinates in `add_way`.
+    /// Nodes created by `add_node`, `insert_node` and by new coordinates in
+    /// `add_way`.
     pub nodes_added: Vec<i64>,
     pub ways_added: Vec<i64>,
+    /// Existing ways changed by an `insert_node` op.
+    pub ways_changed: Vec<i64>,
     /// Primitives whose tags were changed.
     pub tags_changed: Vec<Primitive>,
     /// Selection changes in the order the guest asked for them.
@@ -660,7 +663,8 @@ impl Editor {
         ops: &[MapModeOp],
     ) -> Result<MapModeEditReport, EditError> {
         use crate::plugin::{
-            MAX_MAP_MODE_OPS, MAX_MAP_MODE_WAY_NODES, MapModeWayNode, valid_wgs84,
+            MAP_MODE_INSERT_TOLERANCE_METERS, MAX_MAP_MODE_OPS, MAX_MAP_MODE_REFS,
+            MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_WAY_NODES, MapModeWayNode, valid_wgs84,
             validate_guest_tags,
         };
         if ops.len() > MAX_MAP_MODE_OPS {
@@ -672,11 +676,17 @@ impl Editor {
         let edits = ops.iter().any(|op| {
             matches!(
                 op,
-                MapModeOp::AddNode { .. } | MapModeOp::AddWay { .. } | MapModeOp::SetTags { .. }
+                MapModeOp::AddNode { .. }
+                    | MapModeOp::AddWay { .. }
+                    | MapModeOp::InsertNode { .. }
+                    | MapModeOp::SetTags { .. }
             )
         });
         let apply_all =
             |data: &mut DataSet, ids: &mut IdGenerator, report: &mut MapModeEditReport| {
+                // Nodes an `insert_node` op named with `as`, for later ops of
+                // this same event (ABI v2.2).
+                let mut refs: BTreeMap<String, i64> = BTreeMap::new();
                 for op in ops {
                     match op {
                         MapModeOp::AddNode { lat, lon, tags } => {
@@ -741,6 +751,14 @@ impl Editor {
                                             id
                                         }
                                     }
+                                    MapModeWayNode::Ref(name) => match refs.get(name) {
+                                        Some(id) => *id,
+                                        None => {
+                                            return err(format!(
+                                                "add_way uses unknown ref `{name}`"
+                                            ));
+                                        }
+                                    },
                                 };
                                 references.push(id);
                             }
@@ -755,6 +773,85 @@ impl Editor {
                                 report
                                     .selection
                                     .push(MapModeSelectionOp::Select(Primitive::Way(id)));
+                            }
+                        }
+                        MapModeOp::InsertNode {
+                            way,
+                            lat,
+                            lon,
+                            as_ref,
+                        } => {
+                            if !valid_wgs84(*lat, *lon) {
+                                return err(format!("invalid insert_node coordinate {lat},{lon}"));
+                            }
+                            // Validate the ref name before touching the data, so
+                            // a bad name never leaves a half-applied event.
+                            if let Some(name) = as_ref {
+                                if name.is_empty()
+                                    || name.len() > MAX_MAP_MODE_REF_BYTES
+                                    || name.chars().any(char::is_control)
+                                {
+                                    return err(format!("invalid insert_node ref `{name}`"));
+                                }
+                                if refs.contains_key(name) {
+                                    return err(format!(
+                                        "insert_node ref `{name}` is declared twice"
+                                    ));
+                                }
+                                if refs.len() >= MAX_MAP_MODE_REFS {
+                                    return err(format!(
+                                        "more than {MAX_MAP_MODE_REFS} insert_node refs"
+                                    ));
+                                }
+                            }
+                            let nodes = match data.way(*way).filter(|target| !target.deleted) {
+                                Some(target) => target.nodes.clone(),
+                                None => {
+                                    return err(format!(
+                                        "insert_node names way {way}, which does not exist"
+                                    ));
+                                }
+                            };
+                            if nodes.len() < 2 {
+                                return err(format!("way {way} has no segment to insert into"));
+                            }
+                            let mut best: Option<(f64, usize, (f64, f64))> = None;
+                            for (segment, pair) in nodes.windows(2).enumerate() {
+                                let (Some(a), Some(b)) =
+                                    (data.node(pair[0]), data.node(pair[1]))
+                                else {
+                                    continue;
+                                };
+                                let (point, distance) = closest_on_segment_m(
+                                    (a.lat, a.lon),
+                                    (b.lat, b.lon),
+                                    (*lat, *lon),
+                                );
+                                if best.is_none_or(|(best, _, _)| distance < best) {
+                                    best = Some((distance, segment, point));
+                                }
+                            }
+                            let Some((distance, segment, (snap_lat, snap_lon))) = best else {
+                                return err(format!("way {way} has no usable segment"));
+                            };
+                            if distance > MAP_MODE_INSERT_TOLERANCE_METERS {
+                                return err(format!(
+                                    "insert_node is {distance:.1} m from way {way}, over the \
+                                     {MAP_MODE_INSERT_TOLERANCE_METERS} m tolerance"
+                                ));
+                            }
+                            let id = ids.new_node();
+                            let mut node = Node::new(id, snap_lat, snap_lon);
+                            node.modified = true;
+                            data.insert_node(node);
+                            if let Some(target) = data.way_mut(*way) {
+                                target.nodes.insert(segment + 1, id);
+                                target.modified = true;
+                            }
+                            report.nodes_added.push(id);
+                            report.ways_changed.push(*way);
+                            if let Some(name) = as_ref {
+                                refs.insert(name.clone(), id);
                             }
                         }
                         MapModeOp::SetTags { primitive, tags } => {
@@ -3680,6 +3777,28 @@ fn point_segment_distance_m(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 
     } else {
         dxt.abs() * EARTH_RADIUS_M
     }
+}
+
+/// The closest point to `p` on the segment `a`-`b`, and its distance in
+/// metres. A local equirectangular plane around `a` is accurate for the few
+/// metres an `insert_node` may be from the way.
+fn closest_on_segment_m(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> ((f64, f64), f64) {
+    let cos_lat = a.0.to_radians().cos().abs().max(1e-6);
+    let to_plane = |lat: f64, lon: f64| ((lon - a.1) * cos_lat, lat - a.0);
+    let (bx, by) = to_plane(b.0, b.1);
+    let (px, py) = to_plane(p.0, p.1);
+    let len_sq = bx * bx + by * by;
+    let t = if len_sq <= f64::EPSILON {
+        0.0
+    } else {
+        ((px * bx + py * by) / len_sq).clamp(0.0, 1.0)
+    };
+    let (x, y) = (bx * t, by * t);
+    let metres_per_degree = EARTH_RADIUS_M.to_radians();
+    (
+        (a.0 + y, a.1 + x / cos_lat),
+        ((px - x).powi(2) + (py - y).powi(2)).sqrt() * metres_per_degree,
+    )
 }
 
 /// One way's simplified node list (JOSM `SimplifyWayAction.createSimplifyCommand`).
@@ -7887,5 +8006,145 @@ mod tests {
         assert!(editor.apply_map_mode_ops(&missing_node).is_err());
         assert!(editor.data.nodes.is_empty() && editor.data.ways.is_empty());
         assert_eq!(editor.undo_len(), 0);
+    }
+
+    #[test]
+    fn insert_node_changes_the_way_and_a_ref_reuses_that_node_in_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let undo_len = editor.undo_len();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::InsertNode {
+                    way,
+                    lat: 0.0,
+                    lon: 1.5,
+                    as_ref: Some("p1".to_owned()),
+                },
+                MapModeOp::AddWay {
+                    nodes: vec![
+                        MapModeWayNode::Ref("p1".to_owned()),
+                        MapModeWayNode::New {
+                            lat: 0.1,
+                            lon: 1.6,
+                        },
+                        MapModeWayNode::Ref("p1".to_owned()),
+                    ],
+                    tags: plugin_tags(&[("building", "yes")]),
+                    select: true,
+                },
+            ])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_len + 1, "one undo step");
+
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes.len(), 4, "the node joined the way");
+        let inserted = report.nodes_added[0];
+        assert_eq!(nodes[2], inserted);
+        let node = editor.data.node(inserted).unwrap();
+        assert!((node.lon - 1.5).abs() < 1e-12, "snapped onto the segment");
+        assert!(node.modified);
+
+        let added = report.ways_added[0];
+        let ring = editor.data.way(added).unwrap().nodes.clone();
+        assert_eq!(ring[0], inserted, "the ref resolved to the inserted node");
+        assert_eq!(ring[2], inserted);
+        assert_eq!(report.ways_changed, vec![way]);
+        assert_eq!(
+            report.selection,
+            vec![MapModeSelectionOp::Select(Primitive::Way(added))]
+        );
+
+        // One undo removes the building and the inserted node together.
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+        assert!(editor.data.node(inserted).is_none());
+        assert!(editor.data.way(added).is_none());
+    }
+
+    #[test]
+    fn insert_node_refusals_leave_no_partial_edit() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let undo_len = editor.undo_len();
+        let revision = editor.revision();
+        let first = MapModeOp::AddNode {
+            lat: 1.0,
+            lon: 2.0,
+            tags: Tags::new(),
+        };
+
+        // An unknown ref in a later op rolls the earlier node back.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[
+                    first.clone(),
+                    MapModeOp::AddWay {
+                        nodes: vec![MapModeWayNode::Ref("missing".to_owned())],
+                        tags: Tags::new(),
+                        select: false,
+                    },
+                ])
+                .is_err()
+        );
+        assert_eq!(editor.data.nodes.len(), 3);
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(editor.revision(), revision);
+
+        // Far from the way: over the insert tolerance.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::InsertNode {
+                    way,
+                    lat: 0.001,
+                    lon: 1.5,
+                    as_ref: None,
+                }])
+                .is_err()
+        );
+        // A missing way.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::InsertNode {
+                    way: 999,
+                    lat: 0.0,
+                    lon: 1.5,
+                    as_ref: None,
+                }])
+                .is_err()
+        );
+        // The same ref declared twice.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[
+                    MapModeOp::InsertNode {
+                        way,
+                        lat: 0.0,
+                        lon: 0.5,
+                        as_ref: Some("p1".to_owned()),
+                    },
+                    MapModeOp::InsertNode {
+                        way,
+                        lat: 0.0,
+                        lon: 1.5,
+                        as_ref: Some("p1".to_owned()),
+                    },
+                ])
+                .is_err()
+        );
+        // An empty ref name.
+        assert!(
+            editor
+                .apply_map_mode_ops(&[MapModeOp::InsertNode {
+                    way,
+                    lat: 0.0,
+                    lon: 0.5,
+                    as_ref: Some(String::new()),
+                }])
+                .is_err()
+        );
+        assert_eq!(editor.data.nodes.len(), 3);
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+        assert_eq!(editor.undo_len(), undo_len);
     }
 }

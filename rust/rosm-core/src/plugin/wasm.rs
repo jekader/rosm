@@ -76,12 +76,13 @@ use wasmi::{
 use crate::model::{DataSet, Tags};
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{
-    ActiveLayer, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_MAP_MODE_MESSAGE_CHARS,
-    MAX_MAP_MODE_OPS, MAX_MAP_MODE_SELECTION_NODES, MAX_MAP_MODE_STATUS_CHARS,
-    MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES,
-    MAX_PLUGIN_TAG_BYTES, MAX_PLUGIN_TAGS, MapMode, MapModeEvent, MapModeOp, MapModeResult,
-    MapModeWayNode, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
-    TEXT_OVERLAY_MAX_CHARS, valid_wgs84,
+    ActiveLayer, HoverTarget, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_MAP_MODE_MESSAGE_CHARS,
+    MAX_MAP_MODE_OPS, MAX_MAP_MODE_REF_BYTES, MAX_MAP_MODE_SELECTION_NODES,
+    MAX_MAP_MODE_STATUS_CHARS, MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES, MAX_PLUGIN_TAG_BYTES,
+    MAX_PLUGIN_TAGS, MAX_PREVIEW_COORDINATES, MAX_PREVIEW_NODES, MAX_PREVIEW_POLYLINES, MapMode,
+    MapModeEvent, MapModeOp, MapModePreview, MapModeResult, MapModeWayNode, MapOverlay, Plugin,
+    PluginAction, PluginCommand, PluginContext, PluginLogLine, PreviewCircle, TEXT_OVERLAY_MAX_CHARS,
+    valid_wgs84,
 };
 use crate::validation::{Primitive, Severity, ValidationError};
 
@@ -1050,6 +1051,7 @@ impl Plugin for WasmPlugin {
                     ops: Vec::new(),
                     status: Some(format!("Plugin map mode refused the event: {error}")),
                     consumed: true,
+                    preview: None,
                 }
             }
         }
@@ -1642,6 +1644,10 @@ struct GuestMapModeResult {
     status: Option<String>,
     #[serde(default)]
     consumed: bool,
+    /// Kept as raw JSON so a malformed preview is a semantic refusal of this
+    /// event (ABI v2.2), not a fatal parse error that disables the guest.
+    #[serde(default)]
+    preview: Option<serde_json::Value>,
 }
 
 /// One edit op. An unknown `op` fails to deserialize, so a garbage answer is
@@ -1662,6 +1668,14 @@ enum GuestMapModeOp {
         /// ABI v2.1: select the way the host creates (its id is unknown here).
         #[serde(default)]
         select: bool,
+    },
+    /// ABI v2.2: insert a node into a way segment and optionally name it.
+    InsertNode {
+        way: i64,
+        lat: f64,
+        lon: f64,
+        #[serde(default, rename = "as")]
+        as_ref: Option<String>,
     },
     SetTags {
         #[serde(rename = "type")]
@@ -1687,6 +1701,8 @@ enum GuestMapModeOp {
 enum GuestWayNode {
     Id(i64),
     New { lat: f64, lon: f64 },
+    /// ABI v2.2: the node an earlier `insert_node` named with `as`.
+    Ref { #[serde(rename = "ref")] reference: String },
 }
 
 #[derive(serde::Deserialize)]
@@ -1873,6 +1889,24 @@ fn map_mode_event_json(
         Some((lat, lon)) => (number(lat), number(lon)),
         None => ("null".to_owned(), "null".to_owned()),
     };
+    let hover = match event.hover {
+        None => "null".to_owned(),
+        Some(HoverTarget::Node { id, lat, lon }) => format!(
+            "{{\"kind\":\"node\",\"id\":{id},\"lat\":{},\"lon\":{}}}",
+            number(lat),
+            number(lon)
+        ),
+        Some(HoverTarget::Way {
+            id,
+            segment,
+            lat,
+            lon,
+        }) => format!(
+            "{{\"kind\":\"way\",\"id\":{id},\"segment\":{segment},\"lat\":{},\"lon\":{}}}",
+            number(lat),
+            number(lon)
+        ),
+    };
     let screen_x = number(event.screen.0 as f64);
     let screen_y = number(event.screen.1 as f64);
     let size_w = number(event.size.0.max(0.0) as f64);
@@ -1891,7 +1925,7 @@ fn map_mode_event_json(
     let geometry = selection_geometry_json(context);
     let json = format!(
         "{{\"kind\":\"{kind}\",\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
-         \"lat\":{lat},\"lon\":{lon},\"buttons\":{buttons},\
+         \"lat\":{lat},\"lon\":{lon},\"hover\":{hover},\"buttons\":{buttons},\
          \"modifiers\":{{\"shift\":{shift},\"ctrl\":{ctrl},\"alt\":{alt}}},\
          \"size\":[{size_w},{size_h}],\
          \"data\":{{\"nodes\":{nodes_count},\"ways\":{ways_count},\"relations\":{relations_count}}},\
@@ -1966,12 +2000,48 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                             }
                             MapModeWayNode::New { lat, lon }
                         }
+                        GuestWayNode::Ref { reference } => {
+                            if reference.is_empty()
+                                || reference.len() > MAX_MAP_MODE_REF_BYTES
+                                || reference.chars().any(char::is_control)
+                            {
+                                return Err(WasmError::new(
+                                    "add_way has an invalid node ref".to_owned(),
+                                ));
+                            }
+                            MapModeWayNode::Ref(reference)
+                        }
                     });
                 }
                 MapModeOp::AddWay {
                     nodes: converted,
                     tags: guest_tags(tags)?,
                     select,
+                }
+            }
+            GuestMapModeOp::InsertNode {
+                way,
+                lat,
+                lon,
+                as_ref,
+            } => {
+                if !valid_wgs84(lat, lon) {
+                    return Err(WasmError::new(format!(
+                        "insert_node has an invalid coordinate {lat},{lon}"
+                    )));
+                }
+                if let Some(name) = &as_ref
+                    && (name.is_empty()
+                        || name.len() > MAX_MAP_MODE_REF_BYTES
+                        || name.chars().any(char::is_control))
+                {
+                    return Err(WasmError::new("insert_node has an invalid ref".to_owned()));
+                }
+                MapModeOp::InsertNode {
+                    way,
+                    lat,
+                    lon,
+                    as_ref,
                 }
             }
             GuestMapModeOp::SetTags { kind, id, tags } => MapModeOp::SetTags {
@@ -1995,11 +2065,110 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
         .status
         .map(|text| plugin_text(&text, MAX_MAP_MODE_STATUS_CHARS))
         .filter(|text| !text.is_empty());
+    let preview = parse_preview(guest.preview)?;
     Ok(MapModeResult {
         ops,
         status,
         consumed: guest.consumed,
+        preview,
     })
+}
+
+/// One preview circle in the guest JSON.
+#[derive(serde::Deserialize)]
+struct GuestPreviewCircle {
+    center: [f64; 2],
+    radius_m: f64,
+}
+
+/// The v2.2 `preview` object.
+#[derive(serde::Deserialize)]
+struct GuestPreview {
+    #[serde(default)]
+    polylines: Vec<Vec<[f64; 2]>>,
+    #[serde(default)]
+    nodes: Vec<[f64; 2]>,
+    #[serde(default)]
+    circle: Option<GuestPreviewCircle>,
+}
+
+/// Parses the optional preview of a map-mode answer.
+///
+/// An over-limit or malformed preview is a semantic refusal of the event
+/// (the caller turns the error into a status line and the guest stays alive),
+/// never a fatal guest error. An empty preview normalises to `None`, which
+/// clears whatever the previous event drew.
+fn parse_preview(value: Option<serde_json::Value>) -> Result<Option<MapModePreview>, WasmError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let guest: GuestPreview = serde_json::from_value(value)
+        .map_err(|error| WasmError::new(format!("preview is not valid: {error}")))?;
+    if guest.polylines.len() > MAX_PREVIEW_POLYLINES {
+        return Err(WasmError::new(format!(
+            "preview has {} polylines, over the {MAX_PREVIEW_POLYLINES} limit",
+            guest.polylines.len()
+        )));
+    }
+    let coordinates: usize = guest.polylines.iter().map(Vec::len).sum();
+    if coordinates > MAX_PREVIEW_COORDINATES {
+        return Err(WasmError::new(format!(
+            "preview has {coordinates} polyline coordinates, over the \
+             {MAX_PREVIEW_COORDINATES} limit"
+        )));
+    }
+    if guest.nodes.len() > MAX_PREVIEW_NODES {
+        return Err(WasmError::new(format!(
+            "preview has {} nodes, over the {MAX_PREVIEW_NODES} limit",
+            guest.nodes.len()
+        )));
+    }
+    let point = |coordinate: [f64; 2]| -> Result<(f64, f64), WasmError> {
+        if !valid_wgs84(coordinate[0], coordinate[1]) {
+            return Err(WasmError::new(format!(
+                "preview has an invalid coordinate {},{}",
+                coordinate[0], coordinate[1]
+            )));
+        }
+        Ok((coordinate[0], coordinate[1]))
+    };
+    let mut polylines = Vec::with_capacity(guest.polylines.len());
+    for line in guest.polylines {
+        let mut converted = Vec::with_capacity(line.len());
+        for coordinate in line {
+            converted.push(point(coordinate)?);
+        }
+        polylines.push(converted);
+    }
+    let mut nodes = Vec::with_capacity(guest.nodes.len());
+    for node in guest.nodes {
+        nodes.push(point(node)?);
+    }
+    let circle = match guest.circle {
+        Some(circle) => {
+            let center = point(circle.center)?;
+            if !circle.radius_m.is_finite() || circle.radius_m <= 0.0 {
+                return Err(WasmError::new(format!(
+                    "preview circle has an invalid radius {}",
+                    circle.radius_m
+                )));
+            }
+            Some(PreviewCircle {
+                center,
+                radius_m: circle.radius_m,
+            })
+        }
+        None => None,
+    };
+    let preview = MapModePreview {
+        polylines,
+        nodes,
+        circle,
+    };
+    Ok((!preview.is_empty()).then_some(preview))
 }
 
 /// Validates and converts a guest tag map.
@@ -3228,6 +3397,7 @@ mod tests {
             kind,
             screen: (10.0, 20.0),
             position: Some((52.5, 13.4)),
+            hover: None,
             buttons: 1,
             modifiers: Modifiers::new(true, false, true),
             size: (800.0, 600.0),
@@ -3550,6 +3720,110 @@ mod tests {
     }
 
     #[test]
+    fn insert_node_and_ref_reuse_parse_into_the_abi_types() {
+        let result = parse_map_mode_result(
+            br#"{"ops":[
+                {"op":"insert_node","way":9,"lat":52.5,"lon":13.4,"as":"p1"},
+                {"op":"add_way","nodes":[{"ref":"p1"},{"lat":52.5001,"lon":13.4001},{"ref":"p1"}],
+                 "tags":{"building":"yes"}}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            result.ops[0],
+            MapModeOp::InsertNode {
+                way: 9,
+                lat: 52.5,
+                lon: 13.4,
+                as_ref: Some("p1".to_owned()),
+            }
+        );
+        let MapModeOp::AddWay { nodes, .. } = &result.ops[1] else {
+            panic!("an add_way op");
+        };
+        assert_eq!(nodes[0], MapModeWayNode::Ref("p1".to_owned()));
+        assert_eq!(nodes[2], MapModeWayNode::Ref("p1".to_owned()));
+
+        // A ref name that could never be a valid key is refused, not applied.
+        let bad_ref = br#"{"ops":[{"op":"add_way","nodes":[{"ref":"\u0000"}]}]}"#;
+        let error = parse_map_mode_result(bad_ref).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("invalid node ref"), "{error}");
+
+        let bad_insert = br#"{"ops":[{"op":"insert_node","way":9,"lat":91,"lon":0}]}"#;
+        let error = parse_map_mode_result(bad_insert).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("invalid coordinate"), "{error}");
+    }
+
+    #[test]
+    fn map_mode_preview_is_parsed_with_its_limits() {
+        let result = parse_map_mode_result(
+            br#"{"ops":[],"preview":{
+                "polylines":[[[52.5,13.4],[52.51,13.41]]],
+                "nodes":[[52.5,13.4]],
+                "circle":{"center":[52.5,13.4],"radius_m":12.5}}}"#,
+        )
+        .unwrap();
+        let preview = result.preview.expect("a preview");
+        assert_eq!(
+            preview.polylines,
+            vec![vec![(52.5, 13.4), (52.51, 13.41)]]
+        );
+        assert_eq!(preview.nodes, vec![(52.5, 13.4)]);
+        assert_eq!(
+            preview.circle,
+            Some(PreviewCircle {
+                center: (52.5, 13.4),
+                radius_m: 12.5
+            })
+        );
+
+        // Absent and empty both clear the previous overlay.
+        assert!(
+            parse_map_mode_result(br#"{"ops":[]}"#)
+                .unwrap()
+                .preview
+                .is_none()
+        );
+        assert!(
+            parse_map_mode_result(br#"{"ops":[],"preview":{"polylines":[],"nodes":[]}}"#)
+                .unwrap()
+                .preview
+                .is_none()
+        );
+
+        // A malformed preview is a semantic refusal: the guest stays alive.
+        let too_many = format!(
+            r#"{{"ops":[],"preview":{{"polylines":[{}]}}}}"#,
+            (0..=MAX_PREVIEW_POLYLINES)
+                .map(|_| "[[0,0]]")
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let error = parse_map_mode_result(too_many.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("polylines"), "{error}");
+
+        let bad_coordinate =
+            br#"{"ops":[],"preview":{"nodes":[[91,0]]}}"#;
+        let error = parse_map_mode_result(bad_coordinate).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("invalid coordinate"), "{error}");
+
+        let bad_shape = br#"{"ops":[],"preview":"nope"}"#;
+        let error = parse_map_mode_result(bad_shape).unwrap_err();
+        assert!(!error.is_fatal(), "never disables the guest");
+        assert!(error.message().contains("preview"), "{error}");
+
+        let bad_radius =
+            br#"{"ops":[],"preview":{"circle":{"center":[1,2],"radius_m":0}}}"#;
+        let error = parse_map_mode_result(bad_radius).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("radius"), "{error}");
+    }
+
+    #[test]
     fn invalid_map_mode_json_disables_the_guest_for_the_session() {
         let plugin = plugin(&v2_guest(V2_MODES, "not json"));
         let data = DataSet::default();
@@ -3765,5 +4039,47 @@ mod tests {
 
         // A tiny limit refuses instead of returning a cut JSON document.
         assert!(map_mode_event_json(&escape, &context, 4).is_none());
+    }
+
+    #[test]
+    fn a_map_mode_event_carries_the_host_hover_target() {
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        let mut event = mode_event(MapModeEventKind::Move);
+        assert!(
+            serde_json::from_slice::<serde_json::Value>(
+                &map_mode_event_json(&event, &context, MAX_INPUT_BYTES).unwrap()
+            )
+            .unwrap()["hover"]
+                .is_null(),
+            "no target is null, not an absent field"
+        );
+
+        event.hover = Some(HoverTarget::Node {
+            id: 7,
+            lat: 52.5,
+            lon: 13.4,
+        });
+        let value: serde_json::Value =
+            serde_json::from_slice(&map_mode_event_json(&event, &context, MAX_INPUT_BYTES).unwrap())
+                .unwrap();
+        assert_eq!(
+            value["hover"],
+            serde_json::json!({"kind":"node","id":7,"lat":52.5,"lon":13.4})
+        );
+
+        event.hover = Some(HoverTarget::Way {
+            id: 9,
+            segment: 2,
+            lat: 52.5001,
+            lon: 13.4001,
+        });
+        let value: serde_json::Value =
+            serde_json::from_slice(&map_mode_event_json(&event, &context, MAX_INPUT_BYTES).unwrap())
+                .unwrap();
+        assert_eq!(
+            value["hover"],
+            serde_json::json!({"kind":"way","id":9,"segment":2,"lat":52.5001,"lon":13.4001})
+        );
     }
 }

@@ -112,6 +112,19 @@ pub enum PluginAction {
 pub const MAX_MAP_MODE_OPS: usize = 4096;
 /// Most node entries one `add_way` op may carry.
 pub const MAX_MAP_MODE_WAY_NODES: usize = 2000;
+/// Most `insert_node` refs one map-mode event may declare (ABI v2.2).
+pub const MAX_MAP_MODE_REFS: usize = 32;
+/// Longest `insert_node` ref name, in bytes.
+pub const MAX_MAP_MODE_REF_BYTES: usize = 64;
+/// How far an `insert_node` point may be from the way segment it names, in
+/// metres. The host inserts the node at the closest point on that segment.
+pub const MAP_MODE_INSERT_TOLERANCE_METERS: f64 = 5.0;
+/// Most polylines one map-mode preview may carry (ABI v2.2).
+pub const MAX_PREVIEW_POLYLINES: usize = 64;
+/// Most coordinates across all polylines of one preview.
+pub const MAX_PREVIEW_COORDINATES: usize = 4096;
+/// Most corner nodes one preview may draw.
+pub const MAX_PREVIEW_NODES: usize = 256;
 /// Longest tag key or value a guest edit op may set, in bytes.
 pub const MAX_PLUGIN_TAG_BYTES: usize = 255;
 /// Most tags one guest edit op may set.
@@ -195,11 +208,32 @@ impl MapModeEventKind {
     }
 }
 
+/// What the host's own hit test found under the pointer (ABI v2.2).
+///
+/// The host computes this with the same picking priority as the select tool,
+/// so a guest never has to guess whether a click landed on a node or a way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HoverTarget {
+    Node {
+        id: i64,
+        lat: f64,
+        lon: f64,
+    },
+    Way {
+        id: i64,
+        /// Lower index of the way segment under the pointer.
+        segment: usize,
+        /// The pointer projected onto that segment.
+        lat: f64,
+        lon: f64,
+    },
+}
+
 /// One pointer event handed to an active map mode.
 ///
 /// The host adds the document counts and the selection ids to the guest JSON;
 /// `position` is the geographic point under the pointer, when the event has
-/// one (an Escape has none).
+/// one (an Escape has none). `hover` is the host's hit test at that point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapModeEvent {
     pub mode: String,
@@ -208,6 +242,8 @@ pub struct MapModeEvent {
     pub screen: (f32, f32),
     /// Geographic position under the pointer: `(lat, lon)`.
     pub position: Option<(f64, f64)>,
+    /// The node or way segment under the pointer, if any.
+    pub hover: Option<HoverTarget>,
     /// Pointer button bitmask: 1 primary, 2 secondary, 4 middle.
     pub buttons: u8,
     pub modifiers: Modifiers,
@@ -215,11 +251,40 @@ pub struct MapModeEvent {
     pub size: (f32, f32),
 }
 
-/// One node entry of an `add_way` op: an existing id or a new position.
+/// A circle a map-mode preview may draw (ABI v2.2).
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PreviewCircle {
+    pub center: (f64, f64),
+    pub radius_m: f64,
+}
+
+/// A temporary drawing a map mode shows while a gesture is in progress.
+///
+/// The host paints it in the mode's accent colour as a dashed overlay above
+/// the map data and below the cursor. It is never an edit and never enters the
+/// undo history; an absent or empty preview clears it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapModePreview {
+    pub polylines: Vec<Vec<(f64, f64)>>,
+    pub nodes: Vec<(f64, f64)>,
+    pub circle: Option<PreviewCircle>,
+}
+
+impl MapModePreview {
+    /// Whether the preview draws nothing.
+    pub fn is_empty(&self) -> bool {
+        self.polylines.iter().all(Vec::is_empty) && self.nodes.is_empty() && self.circle.is_none()
+    }
+}
+
+/// One node entry of an `add_way` op: an existing id, a new position or a
+/// node an earlier `insert_node` op of the same event created.
+#[derive(Clone, Debug, PartialEq)]
 pub enum MapModeWayNode {
     Id(i64),
     New { lat: f64, lon: f64 },
+    /// Resolves to the node an `insert_node` op named with `as` (ABI v2.2).
+    Ref(String),
 }
 
 /// One edit a map mode asked the host to perform.
@@ -239,6 +304,15 @@ pub enum MapModeOp {
         /// Select the created way (ABI v2.1), so a guest can auto-select a
         /// building whose host-assigned id it cannot know in advance.
         select: bool,
+    },
+    /// Inserts a node into a way's segment and optionally names it for later
+    /// ops of the same event (ABI v2.2).
+    InsertNode {
+        way: i64,
+        lat: f64,
+        lon: f64,
+        /// The ref name, used by a later `MapModeWayNode::Ref`.
+        as_ref: Option<String>,
     },
     SetTags {
         primitive: Primitive,
@@ -261,6 +335,8 @@ pub struct MapModeResult {
     pub status: Option<String>,
     /// Whether the mode handled the event and the normal tool must not see it.
     pub consumed: bool,
+    /// Temporary overlay to paint, or `None` to clear the previous one.
+    pub preview: Option<MapModePreview>,
 }
 
 /// Whether `lat`/`lon` are finite WGS84 coordinates.

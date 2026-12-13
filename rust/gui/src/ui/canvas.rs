@@ -314,6 +314,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if plugin_mode_active {
             // The right button keeps meaning "pan" in a plugin map mode.
             if response.dragged_by(egui::PointerButton::Secondary) {
+                // Moving the map abandons a half-drawn gesture: its corners
+                // were set against the old view.
+                app.abandon_plugin_gesture();
                 app.remember_pan_zoom();
                 app.map.pan(response.drag_delta());
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -363,6 +366,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_select_hover(app, &painter, rect, hover_pos);
         app.paint_grid(&painter, rect);
         app.paint_plugin_overlays(&painter, rect);
+        app.paint_plugin_preview(&painter, rect);
         paint_extrude_hover(app, &painter, rect, extrude_hover);
         // GPX and notes share the foreground pass and paint in dock order,
         // bottom row first, so a note can sit under or over a track.

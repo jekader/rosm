@@ -1715,22 +1715,27 @@ pub fn percent_decode(value: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
-        match bytes[index] {
-            b'%' if index + 2 < bytes.len() => {
-                let hex = &value[index + 1..index + 3];
-                if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                    out.push(byte);
-                    index += 3;
-                    continue;
-                }
-                out.push(b'%');
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2])) {
+                out.push(high << 4 | low);
+                index += 3;
+                continue;
             }
-            b'+' => out.push(b' '),
-            byte => out.push(byte),
         }
+        out.push(if bytes[index] == b'+' { b' ' } else { bytes[index] });
         index += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The value of one ASCII hex digit, `None` for anything else.
+pub(crate) fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// Parses the first line of the redirect request:
@@ -2414,5 +2419,46 @@ mod tests {
         let result = result.expect("the listener answers").unwrap();
         assert_eq!(result.code.as_deref(), Some("the-code"));
         assert_eq!(result.state.as_deref(), Some("the-state"));
+    }
+
+    #[test]
+    fn percent_decoding_never_slices_inside_a_character() {
+        // A `%` in front of a multi-byte character used to slice the string at
+        // a non-boundary byte and panic.
+        assert_eq!(percent_decode("%€"), "%€");
+        assert_eq!(percent_decode("%aé"), "%aé");
+        assert_eq!(percent_decode("%é€"), "%é€");
+        // The ordinary cases still decode.
+        assert_eq!(percent_decode("%7Bz%7D"), "{z}");
+        assert_eq!(percent_decode("a%2"), "a%2");
+    }
+
+    #[test]
+    fn corrupt_audio_and_plugin_sections_keep_their_defaults() {
+        let text = "[audio]\n\
+                    player = \"/no/such/player\"\n\
+                    sync_offset = NaN\n\
+                    playhead_color = 12\n\
+                    [plugins]\n\
+                    \"päth/guest\" = maybe\n\
+                    \"enabled-one\" = true\n\
+                    [plugins.settings.\"päth/guest\"]\n\
+                    greeting = \"héllo\"\n";
+        let parsed = SavedSettings::parse(text).unwrap();
+        // A non-finite offset is ignored, an unknown player path is kept as a
+        // preference (it falls back at playback), a non-bool plugin choice and
+        // a non-string colour are dropped.
+        assert_eq!(parsed.audio_sync_offset, 0.0);
+        assert_eq!(parsed.audio_player, "/no/such/player");
+        assert_eq!(parsed.playhead_color, "");
+        assert!(!parsed.plugins.contains_key("päth/guest"));
+        assert!(parsed.plugins["enabled-one"]);
+        assert_eq!(parsed.plugin_settings["päth/guest"]["greeting"], "héllo");
+
+        // The surviving values write back and parse again.
+        let again = SavedSettings::parse(&parsed.to_text()).unwrap();
+        assert_eq!(again.audio_sync_offset, 0.0);
+        assert_eq!(again.plugin_settings["päth/guest"]["greeting"], "héllo");
+        assert!(again.plugins["enabled-one"]);
     }
 }

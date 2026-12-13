@@ -387,22 +387,9 @@ fn percent_encode(value: &str) -> String {
 }
 
 fn percent_decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = &value[index + 1..index + 3];
-            if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                out.push(byte);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    // Same byte-wise decoder as the session/OAuth query parser: never slice
+    // the string at a byte that may be inside a multi-byte character.
+    crate::settings::percent_decode(value)
 }
 
 /// One imagery service from the built-in list or an imagery XML file.
@@ -794,5 +781,12 @@ mod tests {
         let (presets, warnings) = parse_imagery_xml("<maps><map name='x' url='y'");
         assert!(presets.is_empty());
         assert!(warnings[0].contains("unterminated"));
+    }
+
+    #[test]
+    fn percent_decoding_never_slices_inside_a_character() {
+        assert_eq!(percent_decode("%€"), "%€");
+        assert_eq!(percent_decode("%aé"), "%aé");
+        assert_eq!(percent_decode("%7Bz%7D"), "{z}");
     }
 }

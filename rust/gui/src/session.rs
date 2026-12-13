@@ -959,4 +959,59 @@ mod tests {
         assert!(leftovers.is_empty(), "{leftovers:?}");
         let _ = std::fs::remove_file(path);
     }
+
+    #[test]
+    fn a_saved_dock_order_with_unknown_missing_and_repeated_keys_is_repaired() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-dock-hostile-{}.rosmsession",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "rosm-session 1\n\
+             zoom 700\n\
+             dock-order data:0\n\
+             dock-order data:0\n\
+             dock-order data:7\n\
+             dock-order bogus:3\n\
+             dock-order notes\n\
+             dock-order not-a-key\n",
+        )
+        .unwrap();
+        let mut app = fixture();
+        app.load_session(&path).unwrap();
+        // One data layer, no extra layers and no notes: the stack is exactly
+        // one valid row, and no unknown key created a phantom layer.
+        assert_eq!(
+            crate::layer_dock::order(&app),
+            vec![crate::layer_dock::LayerRef::Data(0)]
+        );
+        assert_eq!(crate::layer_dock::rows(&app).len(), 1);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_session_with_extreme_view_numbers_is_clamped_or_ignored() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-extreme-{}.rosmsession",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "rosm-session 1\ncenter NaN inf\nzoom inf\ntheme no-such-theme\n\
+             audio-offset NaN\nimagery-offset 1e999 -1e999\n",
+        )
+        .unwrap();
+        let mut app = fixture();
+        let (lat, lon) = (app.map.center_lat, app.map.center_lon);
+        app.load_session(&path).unwrap();
+        assert_eq!((app.map.center_lat, app.map.center_lon), (lat, lon));
+        assert!(app.map.zoom.is_finite());
+        assert!(
+            (crate::map::MapView::MIN_ZOOM..=crate::map::MapView::MAX_ZOOM)
+                .contains(&app.map.zoom)
+        );
+        assert!(app.media.entries.is_empty(), "a NaN audio offset is ignored");
+        let _ = std::fs::remove_file(path);
+    }
 }

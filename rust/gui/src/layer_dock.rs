@@ -1206,4 +1206,116 @@ mod tests {
             assert!(rect.contains(app.map.screen_pos(rect, lat, lon)));
         }
     }
+
+    #[test]
+    fn a_stale_stack_resolves_to_one_row_per_layer() {
+        let mut order = LayerOrder::default();
+        order.set(vec![
+            LayerRef::Data(1),
+            LayerRef::Data(1),
+            LayerRef::Extra(5),
+            LayerRef::Notes,
+            LayerRef::Data(0),
+        ]);
+        // Two data layers, one extra layer, no notes: the duplicate, the
+        // out-of-range extra and the absent notes are dropped, and the
+        // missing extra layer is added on top.
+        assert_eq!(
+            order.resolved(2, 1, false),
+            vec![LayerRef::Extra(0), LayerRef::Data(1), LayerRef::Data(0)]
+        );
+        // With notes present its saved place is kept.
+        assert_eq!(
+            order.resolved(2, 1, true),
+            vec![
+                LayerRef::Extra(0),
+                LayerRef::Data(1),
+                LayerRef::Notes,
+                LayerRef::Data(0)
+            ]
+        );
+        // An empty stack falls back to every layer, newest kind on top.
+        assert_eq!(
+            LayerOrder::default().resolved(1, 1, true),
+            vec![LayerRef::Notes, LayerRef::Extra(0), LayerRef::Data(0)]
+        );
+    }
+
+    #[test]
+    fn inserting_and_removing_shift_the_indexes_of_later_layers() {
+        let mut order = LayerOrder::default();
+        order.set(vec![LayerRef::Data(0), LayerRef::Extra(0), LayerRef::Notes]);
+        // A new data layer at index 0 shifts the old one to 1 and joins on top.
+        order.insert(LayerRef::Data(0));
+        assert_eq!(
+            order.resolved(2, 1, true),
+            vec![
+                LayerRef::Data(0),
+                LayerRef::Data(1),
+                LayerRef::Extra(0),
+                LayerRef::Notes
+            ]
+        );
+        // Removing it shifts the old layer back down.
+        order.remove(LayerRef::Data(0));
+        assert_eq!(
+            order.resolved(1, 1, true),
+            vec![LayerRef::Data(0), LayerRef::Extra(0), LayerRef::Notes]
+        );
+    }
+
+    #[test]
+    fn moving_next_to_adjoining_rows_and_onto_itself_is_defined() {
+        let (a, b, c) = (LayerRef::Data(0), LayerRef::Data(1), LayerRef::Data(2));
+        let mut order = LayerOrder::default();
+        order.set(vec![a, b, c]);
+        // Move the top row below its neighbour, then above it again.
+        assert!(order.move_next_to(a, b, false));
+        assert_eq!(order.items, vec![b, a, c]);
+        assert!(order.move_next_to(a, b, true));
+        assert_eq!(order.items, vec![a, b, c]);
+        // Moving the bottom row above the middle one.
+        assert!(order.move_next_to(c, b, true));
+        assert_eq!(order.items, vec![a, c, b]);
+        // A row cannot move next to itself, and a missing row is refused.
+        assert!(!order.move_next_to(a, a, true));
+        assert!(!order.move_next_to(LayerRef::Data(9), a, true));
+        // Moving one step past the end changes nothing.
+        assert!(!order.move_by(a, -1));
+        assert!(!order.move_by(b, 1));
+    }
+
+    #[test]
+    fn drop_target_out_of_bounds_is_defined() {
+        let rects = vec![
+            (
+                LayerRef::Data(0),
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(100.0, 20.0)),
+            ),
+            (
+                LayerRef::Data(1),
+                egui::Rect::from_min_size(egui::pos2(0.0, 20.0), egui::vec2(100.0, 20.0)),
+            ),
+        ];
+        // Above the list: no target.
+        assert_eq!(drop_target(&rects, egui::pos2(50.0, -5.0), LayerRef::Data(1)), None);
+        // Far below the list: the last row, below it.
+        assert_eq!(
+            drop_target(&rects, egui::pos2(50.0, 10_000.0), LayerRef::Data(0)),
+            Some(LayerDrop {
+                layer: LayerRef::Data(1),
+                above: false
+            })
+        );
+        // Far to the right of a row still counts by its vertical band.
+        assert_eq!(
+            drop_target(&rects, egui::pos2(10_000.0, 5.0), LayerRef::Data(1)),
+            Some(LayerDrop {
+                layer: LayerRef::Data(0),
+                above: true
+            })
+        );
+        // An empty list has no target.
+        assert_eq!(drop_target(&[], egui::pos2(0.0, 0.0), LayerRef::Data(0)), None);
+    }
 }

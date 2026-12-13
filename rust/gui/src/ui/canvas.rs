@@ -1610,4 +1610,56 @@ mod tests {
         assert_eq!(drag_intent(true, false), DragIntent::Tool);
         assert_eq!(drag_intent(false, false), DragIntent::None);
     }
+
+    #[test]
+    fn the_preview_circle_stays_finite_at_the_zoom_extremes() {
+        let mut app = select_app();
+        let rect = select_rect();
+        app.map.center_lat = 10.0;
+        app.map.center_lon = 20.0;
+        let circle = rosm_core::plugin::PreviewCircle {
+            center: (10.0, 20.0),
+            radius_m: 1.0e7,
+        };
+        for zoom in [
+            crate::map::MapView::MIN_ZOOM,
+            crate::map::MapView::MAX_ZOOM,
+        ] {
+            app.map.zoom = zoom;
+            let (center, radius) = app.plugin_circle_screen(rect, &circle);
+            assert!(
+                center.x.is_finite() && center.y.is_finite(),
+                "{center:?} at zoom {zoom}"
+            );
+            assert!(radius.is_finite() && radius >= 0.0, "{radius} at zoom {zoom}");
+        }
+    }
+
+    #[test]
+    fn a_press_on_a_node_that_is_deleted_before_release_moves_nothing() {
+        use rosm_core::editor::Primitive;
+        let mut app = select_app();
+        let rect = select_rect();
+        app.map.fit_bounds(rect, 9.999, 19.999, 10.002, 20.002);
+        let pos = app.map.screen_pos(rect, 10.0, 20.0);
+        let candidate = SelectCandidate::pick(&app.map, rect, pos, app.data())
+            .expect("the node is picked");
+        assert_eq!(candidate.primitive(), crate::osm::PrimitiveRef::Node(1));
+        let press = SelectPress {
+            start: pos,
+            candidate: Some(candidate),
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        // The node vanishes between press and release.
+        app.editor.delete_detaching(&[Primitive::Node(1)], false).unwrap();
+        begin_select_move(&mut app, rect, candidate, press);
+        if let Some(drag) = app.drag.as_mut() {
+            drag.update(pos + egui::vec2(40.0, 0.0));
+        }
+        let undo = app.editor.undo_len();
+        app.commit_drag(rect);
+        assert_eq!(app.editor.undo_len(), undo, "a vanished node is not moved");
+    }
 }

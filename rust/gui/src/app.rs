@@ -11220,4 +11220,159 @@ mod tests {
         let inside = clip_segment(egui::pos2(10.0, 10.0), egui::pos2(20.0, 20.0), rect).unwrap();
         assert_eq!(inside, (egui::pos2(10.0, 10.0), egui::pos2(20.0, 20.0)));
     }
+
+    #[test]
+    fn hostile_plugin_gesture_sequences_stay_consistent() {
+        use rosm_core::plugin::{MapModeEventKind as Kind, Modifiers};
+
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        app.last_map_rect = Some(rect);
+        let (undo, ways, nodes) = (
+            app.editor.undo_len(),
+            app.editor.data.ways.len(),
+            app.editor.data.nodes.len(),
+        );
+        let send = |app: &mut RosmApp, kind, x: f32, y: f32, buttons: u8| {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some((x, y)),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        };
+
+        // Release and drag without a press.
+        send(&mut app, Kind::Release, 100.0, 100.0, 0);
+        send(&mut app, Kind::Drag, 110.0, 110.0, 1);
+        // Two presses without a move in between.
+        send(&mut app, Kind::Press, 200.0, 200.0, 1);
+        send(&mut app, Kind::Press, 200.0, 200.0, 1);
+        // A double click at this stage cancels without editing.
+        send(&mut app, Kind::DoubleClick, 200.0, 200.0, 1);
+        assert_eq!(app.editor.undo_len(), undo);
+        assert_eq!(app.editor.data.ways.len(), ways);
+        assert!(app.plugin_mode.is_some(), "the mode stays active");
+
+        // A press far outside the viewport is followed by an escape; nothing
+        // is committed.
+        send(&mut app, Kind::Press, -1.0e6, 1.0e6, 1);
+        app.escape_plugin_map_mode();
+        assert!(app.plugin_mode.is_none());
+        assert_eq!(app.editor.undo_len(), undo);
+        assert_eq!(app.editor.data.ways.len(), ways);
+        assert_eq!(app.editor.data.nodes.len(), nodes);
+
+        // A resize between the press and the release is just a new rect.
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let resized = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 300.0));
+        app.dispatch_plugin_map_mode_event(
+            Kind::Press,
+            Some((100.0, 100.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            Kind::Release,
+            Some((180.0, 100.0)),
+            resized,
+            0,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            Kind::Escape,
+            None,
+            resized,
+            0,
+            Modifiers::default(),
+        );
+        assert_eq!(app.editor.undo_len(), undo);
+        app.deactivate_plugin_map_mode();
+    }
+
+    #[test]
+    fn a_hidden_layer_and_a_disabled_mode_mid_gesture_do_not_edit() {
+        use rosm_core::plugin::{MapModeEventKind as Kind, Modifiers};
+
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        app.last_map_rect = Some(rect);
+        let undo = app.editor.undo_len();
+
+        // Press with the layer hidden: no panic, the mode keeps its state.
+        app.set_data_layer_visible(0, false);
+        app.dispatch_plugin_map_mode_event(
+            Kind::Press,
+            Some((400.0, 300.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            Kind::Release,
+            Some((480.0, 300.0)),
+            rect,
+            0,
+            Modifiers::default(),
+        );
+
+        // Disabling the plugin closes the mode; later events are no-ops.
+        assert!(app.plugins.set_preference("buildings-tools", false));
+        app.plugins.apply_preferences();
+        app.refresh_plugin_modes();
+        assert!(app.plugin_mode.is_none(), "the mode closed with its plugin");
+        for kind in [Kind::Press, Kind::Drag, Kind::Release, Kind::Escape] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some((400.0, 300.0)),
+                rect,
+                1,
+                Modifiers::default(),
+            );
+        }
+        assert_eq!(app.editor.undo_len(), undo, "nothing was committed");
+    }
+
+    #[test]
+    fn switching_modes_mid_gesture_starts_the_new_mode_fresh() {
+        use rosm_core::plugin::{MapModeEventKind as Kind, Modifiers};
+
+        let modes = r#"[{"id":"one","name":"One","icon":"buildings"},{"id":"two","name":"Two","icon":"buildings"}]"#;
+        let answer = r#"{"ops":[],"status":"seen","consumed":true}"#;
+        let (mut app, _) = app_with_guest(&v2_guest(modes, answer));
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.toggle_plugin_map_mode("probe", "one");
+        app.dispatch_plugin_map_mode_event(
+            Kind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.toggle_plugin_map_mode("probe", "two");
+        assert_eq!(
+            app.plugin_mode.as_ref().map(|active| active.mode.id.as_str()),
+            Some("two")
+        );
+        app.dispatch_plugin_map_mode_event(
+            Kind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            Kind::Release,
+            Some((10.0, 10.0)),
+            rect,
+            0,
+            Modifiers::default(),
+        );
+        assert_eq!(app.shell.status, "seen");
+    }
 }

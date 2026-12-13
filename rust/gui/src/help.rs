@@ -30,6 +30,9 @@ undoable command** and Ctrl+Z is always exact.
 - File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.
 - File -> Download from OSM… fetches the current view from the API.
 - Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.
+- View -> Follow the pointer pans toward the pointer while it stays near an
+  edge of the map; View -> Downloaded data boundaries shows or hides the hatch
+  outside the downloaded areas. Both are saved in the config file.
 - Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.
 
 The status bar shows the current action and the cursor position. Press Esc to
@@ -98,6 +101,10 @@ the union of their keys; a value shown in grey is shared.
 
 Key and value fields complete from the data set and the recently used tags.
 Presets with fields open a small form before they are applied.
+
+With an object history open (Ctrl+H), tick tag rows in the history window and
+press Restore selected tags in the inspector to copy exactly those tags onto
+the object as one undoable step.
 ",
     },
     HelpTopic {

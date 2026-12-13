@@ -255,19 +255,20 @@ narrow, **low** is marginal or covered by another path.
 | `relation/DuplicateRelationAction` | ported | low | Relations list → Duplicate copies the tags and members into a new relation and opens it; unlike JOSM there is no confirmation dialog, which is marked low value. |
 | `relation/RecentRelationsAction` | ported | low | The Relations list shows the last ten opened/created relations as Recent chips; session-only. JOSM's Shift+Esc popup shortcut is not bound because the list is the natural entry point. |
 | `relation/ExportRelationToGpxAction` | missing | low | Export only; outside the editing core. |
-| `RestorePropertyAction` | missing | low | The tags inspector has no per-row "restore selected tags" from object history. |
+| `RestorePropertyAction` | ported | low | Tags inspector → Restore selected tags copies the rows ticked in the object history window's selected version onto the primitive as one undoable command. The button is disabled with a tooltip until a history is loaded for that primitive and at least one row is ticked; unticked keys and the geometry are left alone. |
 | `UpdateSelectionAction`, `UpdateModifiedAction`, `DownloadReferrersAction` | ported | medium | File → Update selection (`Ctrl+Alt+U`), Update modified (`Ctrl+Alt+M`) and Download parent ways/relations… (`Ctrl+Alt+D`): each fetches the saved targets one by one, merges the whole response as one undoable download step and reports added/updated/local edits kept. Update modified covers every locally modified saved primitive; referrers uses `GET /{type}/{id}/referrers`. |
 | `GpxExportAction` | missing | low | Export only; outside the editing core. |
-| `RenameLayerAction`, `DeleteLayerAction`, `ReorderImageryLayersAction` | partial | low | Layers can be added, merged, removed and renamed; the dock row order is changed by dragging a row (with a drop line) or by Move up/Move down (Ctrl+Shift+Up/Down while the dock has focus), and it is saved in the session. The order is the draw order inside each paint pass: data layers paint in dock order (top row on top, clicks pick the topmost data layer), imagery composites in dock order, and GPX/notes share the foreground pass in dock order. Remaining gap: the dock is not one interleaved stack across the imagery, data and foreground passes (imagery stays below data and the foreground above it), so moving a row across those passes only changes the order within its pass. Deleting a modified non-empty data layer still asks first. |
-| `DrawBoundariesOfDownloadedDataAction`, `DialogsToggleAction`, `ExpertToggleAction`, `ViewportFollowToggleAction`, `WireframeToggleAction`, `TiledRenderToggleAction` | missing | low | View/shell preferences, not editing actions. |
+| `RenameLayerAction`, `DeleteLayerAction`, `ReorderImageryLayersAction` | partial | low | Layers can be added, merged, removed and renamed; the dock row order is changed by dragging a row (with a drop line), by the row's Move up/Move down menu, or by Ctrl+Shift+Up/Down while the pointer is over the layer list and a row has focus, and the stack is saved in the session. The stack is one list across data, imagery, GPX and notes rows, but painting still runs in three passes: imagery in the background, data above it, and GPX/notes in the foreground. Inside a pass the stack decides the order (the top row draws on top, and a click picks the topmost data layer); moving a row across passes only changes its order within its own pass. Deleting a modified non-empty data layer still asks first. |
+| `DrawBoundariesOfDownloadedDataAction`, `ViewportFollowToggleAction` | ported | low | View → Downloaded data boundaries (on by default) shows or hides the hatch painted outside every visible layer's downloaded extent; the download dialog's extent mask is independent of it. View → Follow the pointer (off by default) pans toward a pointer held in the map's 24 px edge margin, one smooth step per frame with the speed proportional to the depth in the margin; any drag (drawing, moving or a manual pan) pauses it. Both are view preferences saved in the config file and add no undo entries. |
+| `DialogsToggleAction`, `ExpertToggleAction`, `WireframeToggleAction`, `TiledRenderToggleAction` | missing | low | View/shell preferences, not editing actions. |
 | `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
 
 The remaining gap in this audit is now low-value only. Non-branching way
 sequences, shared child objects, updating an existing multipolygon,
 select-by-internal-point double-click, the download-refresh actions and
 relation-list management are ported; the rows still missing are the separate
-select-in-list command (a duplicate of clicking a row), the GPX export, the
-per-row tag-restore helper and the shell/preferences toggles listed below.
+select-in-list command (a duplicate of clicking a row), the GPX export and the
+shell/preferences toggles listed below.
 
 ## Commands added to the core for the GUI
 

@@ -26,8 +26,8 @@ use crate::tools::{
 };
 use crate::ui::shortcuts::{self, Command, KeyBinding};
 use crate::ui::{
-    Shell, ThemeMode, canvas, cheatsheet, docks, drop_target, menu, preferences, presets,
-    relations, remote, restart, services, status, theme, tool_strip, toolbar,
+    Shell, ThemeMode, canvas, cheatsheet, docks, drop_target, gpx_export, menu, preferences,
+    presets, relations, remote, restart, services, status, theme, tool_strip, toolbar,
 };
 
 /// What a close request does: close immediately or wait for the user's answer
@@ -51,6 +51,8 @@ pub enum FileDialogTarget {
     SaveLayer(usize),
     SaveDataLayer(usize),
     SaveGpxLayer(usize),
+    ExportGpx,
+    ExportRelationGpx(i64),
     ExportSearch,
 }
 
@@ -205,6 +207,8 @@ pub struct RosmApp {
     pub playhead: crate::media::PlayHeadDrag,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
+    /// File → Export GPX…: source, path and the last error.
+    pub gpx_export: crate::gpx_export::GpxExportState,
     /// The JOSM-XML preset catalog (the full vendored catalogue once loaded,
     /// the builtin document before that, plus installed files).
     pub presets: rosm_core::preset::PresetCatalog,
@@ -321,6 +325,7 @@ impl RosmApp {
             media: Media::default(),
             playhead: crate::media::PlayHeadDrag::default(),
             layers: Layers::default(),
+            gpx_export: crate::gpx_export::GpxExportState::default(),
             presets: rosm_core::preset::PresetCatalog::parse(
                 rosm_core::preset::xml::BUILTIN_PRESETS_XML,
             ),
@@ -641,7 +646,7 @@ impl RosmApp {
         self.file_dialog.save_file();
     }
 
-    fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
+    pub(crate) fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
         self.apply_file_dialog_labels();
         self.file_dialog_target = Some(target);
         let layer_dir = match target {
@@ -715,6 +720,16 @@ impl RosmApp {
                     _ => "track.gpx".to_owned(),
                 })
                 .unwrap_or_else(|| "track.gpx".to_owned()),
+            FileDialogTarget::ExportGpx => self
+                .gpx_export
+                .path
+                .trim()
+                .rsplit('/')
+                .next()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| "export.gpx".to_owned()),
+            FileDialogTarget::ExportRelationGpx(id) => format!("relation-{id}.gpx"),
             FileDialogTarget::ExportSearch => "search-results.tsv".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
@@ -849,6 +864,15 @@ impl RosmApp {
                         .shell
                         .set_status(self.shell.tf("Saved {0}", &[&path.display()])),
                     Err(error) => self.shell.set_status(error),
+                }
+            }
+            Some(FileDialogTarget::ExportGpx) => {
+                self.gpx_export.path = path.display().to_string();
+                self.gpx_export.error = None;
+            }
+            Some(FileDialogTarget::ExportRelationGpx(id)) => {
+                if let Err(error) = self.export_relation_gpx(id, &path) {
+                    self.shell.set_status(error);
                 }
             }
             Some(FileDialogTarget::ExportSearch) => {
@@ -6625,6 +6649,7 @@ impl RosmApp {
     pub fn modal_open(&self) -> bool {
         self.shell.confirm_close
             || self.shell.restart_dialog
+            || self.gpx_export.open
             || self.preset_form.is_some()
             || self.history.open
             || self.shell.relation_editor.is_open()
@@ -6669,6 +6694,10 @@ impl RosmApp {
         }
         if self.shell.restart_dialog {
             self.cancel_restart();
+            return true;
+        }
+        if self.gpx_export.open {
+            self.gpx_export.open = false;
             return true;
         }
         if self.preset_form.take().is_some() {
@@ -6810,6 +6839,7 @@ impl RosmApp {
         crate::ui::validator::windows(self, ui);
         relations::windows(self, ui);
         restart::windows(self, ui);
+        gpx_export::windows(self, ui);
         presets::windows(self, ui);
         crate::ui::history::windows(self, ui);
         crate::ui::media::windows(self, ui);

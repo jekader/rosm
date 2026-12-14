@@ -221,6 +221,14 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.session.error = None;
             ui.close();
         }
+        if ui
+            .button(tr.t("Export GPX…"))
+            .on_hover_text(tr.t("Write the active data layer or a GPX layer as GPX"))
+            .clicked()
+        {
+            app.open_gpx_export();
+            ui.close();
+        }
         ui.separator();
         if ui
             .button(tr.t("Restart"))

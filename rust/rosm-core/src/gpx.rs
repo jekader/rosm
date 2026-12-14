@@ -25,6 +25,10 @@ pub struct GpxPoint {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GpxTrack {
     pub name: Option<String>,
+    /// The track's `<desc>`, if any.
+    pub desc: Option<String>,
+    /// Extra tag pairs from `<extensions><rosm:tag …/></extensions>`.
+    pub tags: Vec<(String, String)>,
     pub segments: Vec<Vec<GpxPoint>>,
 }
 
@@ -136,6 +140,14 @@ impl GpxTrack {
         if self.name.is_none() {
             self.name = other.name;
         }
+        if self.desc.is_none() {
+            self.desc = other.desc;
+        }
+        for tag in other.tags {
+            if !self.tags.contains(&tag) {
+                self.tags.push(tag);
+            }
+        }
     }
 
     /// Splits the track at one point: this track keeps the points up to and
@@ -154,6 +166,8 @@ impl GpxTrack {
         head.truncate(point + 1);
         let mut tail = GpxTrack {
             name: self.name.as_ref().map(|name| format!("{name} (2)")),
+            desc: self.desc.clone(),
+            tags: self.tags.clone(),
             segments: Vec::new(),
         };
         tail.segments.push(tail_points);
@@ -229,6 +243,9 @@ impl GpxTrack {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GpxRoute {
     pub name: Option<String>,
+    pub desc: Option<String>,
+    /// Extra tag pairs from `<extensions><rosm:tag …/></extensions>`.
+    pub tags: Vec<(String, String)>,
     pub points: Vec<GpxPoint>,
 }
 
@@ -238,6 +255,11 @@ pub struct GpxWaypoint {
     pub lat: f64,
     pub lon: f64,
     pub name: Option<String>,
+    pub desc: Option<String>,
+    /// Seconds since the Unix epoch, from the waypoint's `<time>`.
+    pub time: Option<i64>,
+    /// Extra tag pairs from `<extensions><rosm:tag …/></extensions>`.
+    pub tags: Vec<(String, String)>,
 }
 
 /// Everything imported from one GPX document.
@@ -299,13 +321,25 @@ pub fn write_file(path: &Path, gpx: &Gpx) -> io::Result<()> {
     crate::formats::write_file(path, write_string(gpx).as_bytes())
 }
 
-/// The GPX 1.1 XML for `gpx`: tracks with their segments, routes and
-/// waypoints, including elevation and time.
+/// The GPX 1.1 XML for `gpx`: metadata bounds, tracks with their segments,
+/// routes and waypoints, including elevation, time, description and the tag
+/// extensions. Every element carries its name and every point its position.
 pub fn write_string(gpx: &Gpx) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
     out.push_str("<?xml version='1.0' encoding='UTF-8'?>\n");
-    out.push_str("<gpx version='1.1' creator='ROSM' xmlns='http://www.topografix.com/GPX/1/1'>\n");
+    out.push_str(
+        "<gpx version='1.1' creator='ROSM' xmlns='http://www.topografix.com/GPX/1/1' \
+         xmlns:rosm='https://rosm.dev/gpx/1'>\n",
+    );
+    if let Some((min_lat, min_lon, max_lat, max_lon)) = gpx_bounds(gpx) {
+        out.push_str("  <metadata>\n");
+        let _ = writeln!(
+            out,
+            "    <bounds minlat='{min_lat:.7}' minlon='{min_lon:.7}' maxlat='{max_lat:.7}' maxlon='{max_lon:.7}' />"
+        );
+        out.push_str("  </metadata>\n");
+    }
     let write_point = |out: &mut String, element: &str, point: &GpxPoint| {
         let _ = write!(out, "    <{element} lat='{:.7}' lon='{:.7}'", point.lat, point.lon);
         if point.elevation.is_none() && point.time.is_none() {
@@ -327,18 +361,36 @@ pub fn write_string(gpx: &Gpx) -> String {
             "  <wpt lat='{:.7}' lon='{:.7}'",
             waypoint.lat, waypoint.lon
         );
-        match &waypoint.name {
-            Some(name) => {
-                let _ = writeln!(out, ">\n    <name>{}</name>\n  </wpt>", xml::escape(name));
-            }
-            None => out.push_str(" />\n"),
+        if waypoint.name.is_none()
+            && waypoint.desc.is_none()
+            && waypoint.time.is_none()
+            && waypoint.tags.is_empty()
+        {
+            out.push_str(" />\n");
+            continue;
         }
+        out.push_str(">\n");
+        if let Some(name) = &waypoint.name {
+            let _ = writeln!(out, "    <name>{}</name>", xml::escape(name));
+        }
+        if let Some(desc) = &waypoint.desc {
+            let _ = writeln!(out, "    <desc>{}</desc>", xml::escape(desc));
+        }
+        if let Some(time) = waypoint.time {
+            let _ = writeln!(out, "    <time>{}</time>", format_time(time));
+        }
+        write_extensions(&mut out, &waypoint.tags);
+        out.push_str("  </wpt>\n");
     }
     for track in &gpx.tracks {
         out.push_str("  <trk>\n");
         if let Some(name) = &track.name {
             let _ = writeln!(out, "    <name>{}</name>", xml::escape(name));
         }
+        if let Some(desc) = &track.desc {
+            let _ = writeln!(out, "    <desc>{}</desc>", xml::escape(desc));
+        }
+        write_extensions(&mut out, &track.tags);
         for segment in &track.segments {
             out.push_str("    <trkseg>\n");
             for point in segment {
@@ -353,6 +405,10 @@ pub fn write_string(gpx: &Gpx) -> String {
         if let Some(name) = &route.name {
             let _ = writeln!(out, "    <name>{}</name>", xml::escape(name));
         }
+        if let Some(desc) = &route.desc {
+            let _ = writeln!(out, "    <desc>{}</desc>", xml::escape(desc));
+        }
+        write_extensions(&mut out, &route.tags);
         for point in &route.points {
             write_point(&mut out, "rtept", point);
         }
@@ -360,6 +416,57 @@ pub fn write_string(gpx: &Gpx) -> String {
     }
     out.push_str("</gpx>\n");
     out
+}
+
+/// The `<metadata><bounds>` rectangle over every point, when there is one.
+fn gpx_bounds(gpx: &Gpx) -> Option<(f64, f64, f64, f64)> {
+    let mut bounds: Option<(f64, f64, f64, f64)> = None;
+    let mut add = |lat: f64, lon: f64| {
+        if !lat.is_finite() || !lon.is_finite() {
+            return;
+        }
+        bounds = Some(match bounds {
+            Some((min_lat, min_lon, max_lat, max_lon)) => (
+                min_lat.min(lat),
+                min_lon.min(lon),
+                max_lat.max(lat),
+                max_lon.max(lon),
+            ),
+            None => (lat, lon, lat, lon),
+        });
+    };
+    for track in &gpx.tracks {
+        for point in track.segments.iter().flatten() {
+            add(point.lat, point.lon);
+        }
+    }
+    for route in &gpx.routes {
+        for point in &route.points {
+            add(point.lat, point.lon);
+        }
+    }
+    for waypoint in &gpx.waypoints {
+        add(waypoint.lat, waypoint.lon);
+    }
+    bounds
+}
+
+/// One `<extensions>` block with a `rosm:tag` element per tag pair.
+fn write_extensions(out: &mut String, tags: &[(String, String)]) {
+    use std::fmt::Write as _;
+    if tags.is_empty() {
+        return;
+    }
+    out.push_str("    <extensions>\n");
+    for (key, value) in tags {
+        let _ = writeln!(
+            out,
+            "      <rosm:tag k='{}' v='{}' />",
+            xml::escape(key),
+            xml::escape(value)
+        );
+    }
+    out.push_str("    </extensions>\n");
 }
 
 /// An ISO 8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) for seconds since the
@@ -455,6 +562,9 @@ pub fn parse(text: &str) -> Gpx {
                         lat: point.lat,
                         lon: point.lon,
                         name: None,
+                        desc: None,
+                        time: None,
+                        tags: Vec::new(),
                     });
                     current_waypoint = Some(gpx.waypoints.len() - 1);
                 }
@@ -504,7 +614,73 @@ pub fn parse(text: &str) -> Gpx {
                             point.time = time;
                         }
                     }
+                    Some("wpt") => {
+                        if let Some(waypoint) = current_waypoint
+                            && let Some(wpt) = gpx.waypoints.get_mut(waypoint)
+                        {
+                            wpt.time = time;
+                        }
+                    }
                     _ => {}
+                }
+            }
+            "desc" if !element.self_closing => {
+                let desc = xml::unescape(scanner.text()).trim().to_owned();
+                if desc.is_empty() {
+                    continue;
+                }
+                match parent {
+                    Some("trk") => {
+                        if let Some(track) = current_track
+                            && let Some(trk) = gpx.tracks.get_mut(track)
+                        {
+                            trk.desc = Some(desc);
+                        }
+                    }
+                    Some("rte") => {
+                        if let Some(route) = current_route
+                            && let Some(rte) = gpx.routes.get_mut(route)
+                        {
+                            rte.desc = Some(desc);
+                        }
+                    }
+                    Some("wpt") => {
+                        if let Some(waypoint) = current_waypoint
+                            && let Some(wpt) = gpx.waypoints.get_mut(waypoint)
+                        {
+                            wpt.desc = Some(desc);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            // Our own extension: one tag pair per `<rosm:tag k=… v=… />`.
+            // The prefix is kept in the element name, so accept both the
+            // namespaced form and a plain `tag` inside `<extensions>`.
+            "rosm:tag" | "tag" if parent == Some("extensions") => {
+                let (Some(key), Some(value)) = (element.attr("k"), element.attr("v")) else {
+                    continue;
+                };
+                let key = xml::unescape(key);
+                let value = xml::unescape(value);
+                let pair = (key, value);
+                if stack.contains(&"trkpt") || stack.contains(&"rtept") {
+                    // Points have no tag fields; their properties come from
+                    // the coordinates and the standard GPX elements.
+                    continue;
+                }
+                if let Some(waypoint) = current_waypoint
+                    && let Some(wpt) = gpx.waypoints.get_mut(waypoint)
+                {
+                    wpt.tags.push(pair);
+                } else if let Some(track) = current_track
+                    && let Some(trk) = gpx.tracks.get_mut(track)
+                {
+                    trk.tags.push(pair);
+                } else if let Some(route) = current_route
+                    && let Some(rte) = gpx.routes.get_mut(route)
+                {
+                    rte.tags.push(pair);
                 }
             }
             "name" if !element.self_closing => {
@@ -538,6 +714,16 @@ pub fn parse(text: &str) -> Gpx {
                 }
             }
             _ => {}
+        }
+        // A self-closing container has no closing element to reset it, so a
+        // later tag would be attached to it by mistake.
+        if element.self_closing {
+            match element.name {
+                "trk" => current_track = None,
+                "rte" => current_route = None,
+                "wpt" => current_waypoint = None,
+                _ => {}
+            }
         }
         if !element.self_closing {
             stack.push(element.name);
@@ -813,6 +999,8 @@ mod tests {
         // 0.001 degrees of longitude on the equator is about 111.2 m.
         let track = GpxTrack {
             name: None,
+            desc: None,
+            tags: Vec::new(),
             segments: vec![vec![
                 point(0.0, 0.0, Some(10.0), Some(0)),
                 point(0.0, 0.001, Some(20.0), Some(10)),
@@ -837,6 +1025,8 @@ mod tests {
     fn standing_still_is_not_moving_time() {
         let track = GpxTrack {
             name: None,
+            desc: None,
+            tags: Vec::new(),
             segments: vec![vec![
                 point(0.0, 0.0, None, Some(0)),
                 point(0.0, 0.000001, None, Some(100)),
@@ -853,6 +1043,8 @@ mod tests {
     fn a_track_splits_at_a_point_into_two_tracks() {
         let mut track = GpxTrack {
             name: Some("run".to_owned()),
+            desc: None,
+            tags: Vec::new(),
             segments: vec![
                 vec![point(0.0, 0.0, None, None), point(0.0, 0.001, None, None), point(0.0, 0.002, None, None)],
                 vec![point(0.0, 0.003, None, None)],
@@ -874,10 +1066,14 @@ mod tests {
     fn tracks_merge_reverse_and_delete_points() {
         let mut first = GpxTrack {
             name: Some("a".to_owned()),
+            desc: None,
+            tags: Vec::new(),
             segments: vec![vec![point(0.0, 0.0, None, None), point(0.0, 0.001, None, None)]],
         };
         let second = GpxTrack {
             name: Some("b".to_owned()),
+            desc: None,
+            tags: Vec::new(),
             segments: vec![vec![point(0.0, 0.002, None, None)]],
         };
         first.merge(second);
@@ -902,6 +1098,8 @@ mod tests {
         // About 111 m between neighbouring points.
         let mut track = GpxTrack {
             name: None,
+            desc: None,
+            tags: Vec::new(),
             segments: vec![vec![
                 point(0.0, 0.0, None, None),
                 point(0.0, 0.001, None, None),
@@ -956,6 +1154,35 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(error.to_string().contains("not a GPX file"), "{error}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn descriptions_and_tag_extensions_round_trip_with_the_bounds() {
+        let gpx = Gpx {
+            tracks: vec![GpxTrack {
+                name: Some("Route 1".to_owned()),
+                desc: Some("a route".to_owned()),
+                tags: vec![("type".to_owned(), "route".to_owned())],
+                segments: vec![vec![point(1.0, 2.0, Some(4.0), Some(0))]],
+            }],
+            routes: Vec::new(),
+            waypoints: vec![GpxWaypoint {
+                lat: 1.0,
+                lon: 2.0,
+                name: Some("stop".to_owned()),
+                desc: Some("first".to_owned()),
+                time: Some(0),
+                tags: vec![("amenity".to_owned(), "bench".to_owned())],
+            }],
+        };
+        let text = write_string(&gpx);
+        assert!(text.contains("creator='ROSM'"), "{text}");
+        assert!(
+            text.contains("<bounds minlat='1.0000000' minlon='2.0000000'"),
+            "{text}"
+        );
+        assert!(text.contains("<rosm:tag k='amenity' v='bench' />"), "{text}");
+        assert_eq!(parse(&text), gpx);
     }
 
     #[test]

@@ -563,6 +563,8 @@ mod tests {
     fn track(points: Vec<GpxPoint>) -> GpxTrack {
         GpxTrack {
             name: Some("track".to_owned()),
+            desc: None,
+            tags: Vec::new(),
             segments: vec![points],
         }
     }

@@ -23,6 +23,7 @@ mod history;
 mod i18n;
 mod imagery;
 mod gpx;
+mod gpx_export;
 mod layer_dock;
 mod layers;
 mod links;

@@ -153,6 +153,12 @@ The Layers panel lists the OSM data, imagery and GPX layers. Add imagery with
 File -> Add imagery layer… (or the built-in service list in the same dialog)
 and import GPX tracks from File -> Import GPX….
 
+File -> Export GPX… writes the active data layer (every node as a waypoint,
+every way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,
+creator ROSM and the tags kept in extensions; the relation editor's Export
+GPX… writes one relation's member ways as a single track. The GPX layer's
+Save to file uses the same writer.
+
 File -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo
 positions come from EXIF; a file without a position can be placed on a GPX
 track by time with Correlate with GPX. Photo markers show a thumbnail and open

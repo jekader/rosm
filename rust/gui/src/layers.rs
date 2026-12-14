@@ -2067,6 +2067,8 @@ mod tests {
         Gpx {
             tracks: vec![GpxTrack {
                 name: Some("Morning ride".to_owned()),
+                desc: None,
+                tags: Vec::new(),
                 segments: vec![vec![
                     GpxPoint { lat: 1.0, lon: 2.0, elevation: None, time: None },
                     GpxPoint { lat: 1.1, lon: 2.1, elevation: None, time: None },
@@ -2074,6 +2076,8 @@ mod tests {
             }],
             routes: vec![GpxRoute {
                 name: None,
+                desc: None,
+                tags: Vec::new(),
                 points: vec![
                     GpxPoint { lat: 3.0, lon: 4.0, elevation: None, time: None },
                     GpxPoint { lat: 3.1, lon: 4.1, elevation: None, time: None },
@@ -2083,6 +2087,9 @@ mod tests {
                 lat: 5.0,
                 lon: 6.0,
                 name: Some("Spring".to_owned()),
+                desc: None,
+                time: None,
+                tags: Vec::new(),
             }],
         }
     }

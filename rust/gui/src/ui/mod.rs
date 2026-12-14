@@ -11,6 +11,7 @@ pub mod docks;
 pub mod drop_target;
 pub mod filters;
 pub mod gpx;
+pub mod gpx_export;
 pub mod help;
 pub mod history;
 pub mod icons;

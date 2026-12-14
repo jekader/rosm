@@ -798,6 +798,46 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 While a text field has focus only `Ctrl+Q` is handled, so typing a path or a tag
 value never triggers the other commands.
 
+### Map cursor
+
+The map pointer is JOSM's own cursor artwork (`src/cursor.rs`): a 32 px base
+(`normal.svg` arrow or `crosshair.svg`) plus a 16 px southeast modifier, painted
+as the last map layer at the hover position. The system pointer is hidden only
+while that sprite actually painted; a failed artwork lookup keeps the ordinary
+tool icon, so the pointer can never disappear. Preferences → Display → Map
+cursor chooses Custom or System (persisted as `[display] map_cursor`), and
+`ROSM_MAP_CURSOR=custom|system` or `--map-cursor` overrides it for one run.
+
+**XWayland.** The GUI links eframe with the `x11` feature only, so on a Wayland
+session winit runs through XWayland. There, hiding the cursor goes through
+winit's X11 backend: `CursorIcon::None` calls `set_cursor_visible(false)`, which
+defines a 1x1 transparent pixmap cursor on the X11 window. The Wayland
+compositor draws that window's cursor, so the request is normally honored, but
+a blank pointer over X11/XWayland surfaces has been reported upstream
+(XWayland's transparent default cursor). Item 113's owner saw no pointer at all
+over the map on Plasma 6.7/Wayland (100% scale) while the menus and dock were
+fine: the sprite was requested, so the system pointer was hidden, and nothing
+visible replaced it. This development machine is X11-only (no Wayland
+compositor is installed), so the combination cannot be reproduced here; the
+`WINIT_UNIX_BACKEND=x11` comparison is a no-op because the build has only the
+X11 backend. Instead, the default under XWayland is System until the sprite
+path is verified there, and an explicit Custom choice or `ROSM_MAP_CURSOR=custom`
+still forces the sprite.
+
+`ROSM_CURSOR_DEBUG=1` (or `--cursor-debug`) prints one stable key=value line per
+second while the pointer is in the window, and immediately on a state change:
+the session environment, window inner size and scale factor,
+`ctx.pixels_per_point()`, pointer and hover positions, the map rect,
+`response.hovered()`, the chosen sprite and its hot spot, whether it painted,
+the requested cursor icon and whether the pointer is over the map. The owner's
+output of that line is what distinguishes a failed paint from a sprite that
+paints off-screen.
+
+Adding eframe's `wayland` feature would let winit talk to the compositor
+directly and take the compositor's per-output scale (fractional scaling) and
+cursor surface instead of XWayland's; it is a follow-up, not part of this
+round.
+
 ### Imagery sources
 
 `ImagerySource` (`src/imagery.rs`) is what a layer fetches; the Add imagery

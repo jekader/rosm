@@ -675,6 +675,8 @@ pub struct Layers {
     pub imagery_name: String,
     /// The built-in and installed imagery services.
     pub imagery_presets: Vec<crate::imagery::ImageryPreset>,
+    /// JOSM's imagery provider catalogue, its cache and the picker state.
+    pub imagery_catalogue: crate::imagery_catalogue::CatalogueState,
     /// Problems met while reading installed imagery XML files.
     pub imagery_warnings: Vec<String>,
     /// Providers hidden from the Add imagery dialog, by preset name.
@@ -708,6 +710,7 @@ impl Default for Layers {
             imagery_wms_transparent: true,
             imagery_name: String::new(),
             imagery_presets: crate::imagery::builtin_presets(),
+            imagery_catalogue: crate::imagery_catalogue::CatalogueState::default(),
             imagery_warnings: Vec::new(),
             disabled_imagery: std::collections::BTreeSet::new(),
             default_imagery: None,

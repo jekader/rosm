@@ -381,6 +381,22 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
 /// Like [`http_get_bytes`] but refuses a body larger than `limit` bytes.
 /// Remote control uses this for `/import`, whose URL comes from a web page.
 pub fn http_get_bytes_limited(url: &str, limit: usize) -> Result<Vec<u8>, String> {
+    http_get_with_validators(url, limit).map(|fetched| fetched.body)
+}
+
+/// One fetched body plus the cache validators the server sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpGet {
+    pub body: Vec<u8>,
+    /// The `ETag` header, when the server sent one.
+    pub etag: Option<String>,
+    /// The `Last-Modified` header, when the server sent one.
+    pub last_modified: Option<String>,
+}
+
+/// Like [`http_get_bytes_limited`], but keeps `ETag` and `Last-Modified` so a
+/// caller that caches the document can record what it fetched.
+pub fn http_get_with_validators(url: &str, limit: usize) -> Result<HttpGet, String> {
     use std::io::Read;
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(5))
@@ -394,6 +410,8 @@ pub fn http_get_bytes_limited(url: &str, limit: usize) -> Result<Vec<u8>, String
         ))
         .build();
     let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    let etag = response.header("ETag").map(str::to_owned);
+    let last_modified = response.header("Last-Modified").map(str::to_owned);
     if let Some(length) = response
         .header("Content-Length")
         .and_then(|value| value.trim().parse::<usize>().ok())
@@ -410,7 +428,11 @@ pub fn http_get_bytes_limited(url: &str, limit: usize) -> Result<Vec<u8>, String
     if bytes.len() > limit {
         return Err(format!("the response is larger than the {limit}-byte limit"));
     }
-    Ok(bytes)
+    Ok(HttpGet {
+        body: bytes,
+        etag,
+        last_modified,
+    })
 }
 
 /// Everything that can go wrong talking to the OSM API.
@@ -4037,6 +4059,36 @@ mod tests {
                 .any(|line| line.to_ascii_lowercase().starts_with("user-agent: rosm/")),
             "{request}"
         );
+    }
+
+    #[test]
+    fn http_get_keeps_the_cache_validators() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                      ETag: \"v1\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\
+                      Content-Length: 4\r\nConnection: close\r\n\r\nmaps",
+                )
+                .unwrap();
+        });
+        let fetched =
+            http_get_with_validators(&format!("http://127.0.0.1:{port}/maps"), 1024).unwrap();
+        assert_eq!(fetched.body, b"maps");
+        assert_eq!(fetched.etag.as_deref(), Some("\"v1\""));
+        assert_eq!(
+            fetched.last_modified.as_deref(),
+            Some("Wed, 21 Oct 2015 07:28:00 GMT")
+        );
+        server.join().unwrap();
     }
 
     /// Builds a valid OSM XML map body larger than the 10 MiB `into_string`

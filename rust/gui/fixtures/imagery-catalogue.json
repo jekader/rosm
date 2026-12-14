@@ -1,0 +1,84 @@
+[
+  {
+    "id": "osm-standard",
+    "name": "OpenStreetMap Standard",
+    "type": "tms",
+    "url": "https://tile.openstreetmap.org/{zoom}/{x}/{y}.png",
+    "attribution": "© OpenStreetMap contributors",
+    "categories": ["map"],
+    "default": true
+  },
+  {
+    "id": "cyclosm",
+    "name": "CyclOSM",
+    "type": "tms",
+    "url": "https://tile-cyclosm.openstreetmap.fr/cyclosm/{zoom}/{x}/{y}.png",
+    "attribution": "© OpenStreetMap contributors, CyclOSM",
+    "categories": ["map"]
+  },
+  {
+    "id": "bayern-dop20",
+    "name": "Bavaria DOP20",
+    "type": "wms",
+    "url": "https://geodaten.bayern.de/ogc/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=dop20&FORMAT=image/jpeg&WIDTH={width}&HEIGHT={height}&SRS={proj}&BBOX={bbox}",
+    "attribution": "Bayerische Vermessungsverwaltung",
+    "attribution-url": "https://geodaten.bayern.de",
+    "permission-ref": "https://example.test/permission",
+    "country-code": ["DE"],
+    "categories": ["photo"],
+    "icon": "https://geodaten.bayern.de/favicon.ico"
+  },
+  {
+    "id": "austria-cadastre",
+    "name": "Austria cadastre",
+    "type": "tms",
+    "url": "https://kataster.test/{zoom}/{x}/{y}.png",
+    "country-code": ["AT"],
+    "categories": ["cadastre"]
+  },
+  {
+    "id": "swisstopo-topo",
+    "name": "Swisstopo Topo",
+    "type": "tms",
+    "url": "https://topo.test/{zoom}/{x}/{y}.png",
+    "country-code": ["CH"],
+    "categories": ["topo"]
+  },
+  {
+    "id": "italy-photo",
+    "name": "Italy orthophoto",
+    "type": "tms",
+    "url": "https://ortho.test/{zoom}/{x}/{y}.jpg",
+    "country-code": ["IT"],
+    "categories": ["photo"]
+  },
+  {
+    "id": "world-satellite",
+    "name": "World satellite",
+    "type": "tms",
+    "url": "https://{switch:a,b,c}.tiles.test/{zoom}/{x}/{y}.png",
+    "attribution": "Satellite imagery",
+    "categories": ["photo"],
+    "best": true
+  },
+  {
+    "id": "bing-aerial",
+    "name": "Bing aerial imagery",
+    "type": "bing",
+    "url": "https://www.bing.com/maps/",
+    "permission-ref": "https://wiki.openstreetmap.org/wiki/Bing_Maps",
+    "categories": ["photo"],
+    "default": true
+  },
+  {
+    "id": "no-url",
+    "name": "No URL",
+    "type": "tms"
+  },
+  {
+    "id": "bad-url",
+    "name": "Bad URL",
+    "type": "tms",
+    "url": 42
+  }
+]

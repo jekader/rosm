@@ -6807,6 +6807,15 @@ impl RosmApp {
         self.poll_autosave();
         self.poll_remote_control();
         self.poll_oauth_redirect();
+        // A catalogue fetch runs on its own thread; pick up a finished one
+        // and keep repainting while it is still running.
+        if self.layers.imagery_catalogue.poll() {
+            ui.ctx().request_repaint();
+        }
+        if self.layers.imagery_catalogue.fetching {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
         self.collect_plugin_log();
         menu::show(self, ui);
         toolbar::show(self, ui);

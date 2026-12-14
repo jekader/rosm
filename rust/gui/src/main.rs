@@ -22,6 +22,7 @@ mod help;
 mod history;
 mod i18n;
 mod imagery;
+mod imagery_catalogue;
 mod gpx;
 mod gpx_export;
 mod layer_dock;

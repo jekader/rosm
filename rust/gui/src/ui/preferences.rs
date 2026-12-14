@@ -942,6 +942,30 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
     ui.separator();
+    let mut area_fill_percent = app.map.area_fill_opacity * 100.0;
+    if ui
+        .add(
+            egui::Slider::new(&mut area_fill_percent, 0.0..=100.0)
+                .suffix("%")
+                .text(tr.t("Area fill opacity")),
+        )
+        .on_hover_text(tr.t(
+            "Alpha of polygon fills only; casings, outlines, labels and selections keep full strength",
+        ))
+        .changed()
+    {
+        app.map.area_fill_opacity = (area_fill_percent / 100.0).clamp(0.0, 1.0);
+        app.remember_ui_settings();
+    }
+    ui.label(
+        RichText::new(tr.t(
+            "Polygon fills fade so imagery shows through; lines, labels, nodes and \
+             selection highlights stay opaque.",
+        ))
+        .weak()
+        .size(11.5),
+    );
+    ui.separator();
     ui.horizontal(|ui| {
         if ui.button(tr.t("Load a stylesheet…")).clicked() {
             app.shell.style_dialog = true;

@@ -1,0 +1,3 @@
+# The Layers dock toolbar without the + Imagery button (+ Data and + GPX stay).
+dock on
+dock-section layers on

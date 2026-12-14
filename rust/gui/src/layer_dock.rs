@@ -207,14 +207,6 @@ impl LayerOrder {
         self.items.iter().position(|entry| *entry == layer)
     }
 
-    pub fn len(&self) -> usize {
-        self.items.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
-
     /// Moves a layer one row up (toward the top) or down; returns whether the
     /// order changed.
     pub fn move_by(&mut self, layer: LayerRef, delta: isize) -> bool {
@@ -923,12 +915,12 @@ pub fn place_new_layer(app: &mut RosmApp, layer: LayerRef) {
                                 )
                         )
                 })
-                .unwrap_or(app.layer_order.len()),
+                .unwrap_or(usize::MAX),
             Some(Layer::Gpx(_)) => app
                 .layer_order
                 .last_position_matching(|entry| matches!(entry, LayerRef::Data(_)))
                 .map(|position| position + 1)
-                .unwrap_or(app.layer_order.len()),
+                .unwrap_or(usize::MAX),
             None => return,
         },
         LayerRef::Notes => 0,

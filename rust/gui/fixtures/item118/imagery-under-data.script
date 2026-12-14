@@ -1,0 +1,4 @@
+# A newly added imagery layer joins under the data row.
+imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png
+dock on
+dock-section layers on

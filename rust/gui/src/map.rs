@@ -4504,9 +4504,11 @@ mod tests {
 
     #[test]
     fn the_area_fill_opacity_scales_fills_but_not_overlays() {
-        let mut style = crate::mappaint::Style::default();
-        style.fill_opacity = 0.5;
-        style.opacity = 0.8;
+        let style = crate::mappaint::Style {
+            fill_opacity: 0.5,
+            opacity: 0.8,
+            ..crate::mappaint::Style::default()
+        };
         // 1.0 is the identity: the pre-setting alpha.
         assert!((area_fill_alpha(&style, 1.0, false) - 0.4).abs() < 1e-6);
         assert!((area_fill_alpha(&style, 0.6, false) - 0.24).abs() < 1e-6);

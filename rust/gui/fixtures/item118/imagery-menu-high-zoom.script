@@ -1,0 +1,6 @@
+# The Imagery menu at a high zoom: providers outside their zoom range are
+# hidden and counted.
+imagery-catalogue fixtures/imagery-catalogue.json
+layer-extent -85 -180 85 180
+view 52.52 13.405 1000000
+imagery-menu

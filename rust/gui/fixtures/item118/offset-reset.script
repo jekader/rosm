@@ -1,0 +1,8 @@
+# After Reset offset in the same window: back at zero.
+imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png
+imagery-offset 5 -3
+imagery-adjust begin
+imagery-drag 40 -25
+imagery-reset
+dock on
+dock-section layers on

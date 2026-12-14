@@ -672,6 +672,41 @@ mod tests {
     }
 
     #[test]
+    fn area_fill_opacity_shows_the_imagery_through() {
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/building-hole.osm");
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.set_view(52.5030, 13.4008, 17.0);
+        app.layers
+            .add_imagery_with(
+                &server.url("/{z}/{x}/{y}.png"),
+                std::rc::Rc::new(crate::layers::HttpTileFetcher),
+            )
+            .unwrap();
+        crate::layer_dock::place_new_layer(&mut app, crate::layer_dock::LayerRef::Extra(0));
+        assert_eq!(app.map.area_fill_opacity, 0.6, "the new default");
+
+        let default_image = render_and_check(&mut app, "area-fill-default.png");
+        app.map.area_fill_opacity = 1.0;
+        let opaque_image = render_and_check(&mut app, "area-fill-opaque.png");
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let point = app.map.screen_pos(rect, 52.5030, 13.4008);
+        let pixel = |image: &image::RgbaImage| image.get_pixel(point.x as u32, point.y as u32).0;
+        let (default, opaque) = (pixel(&default_image), pixel(&opaque_image));
+        assert_ne!(default, opaque, "the setting changes the pixels");
+        // The building fill is #cb9999; over the magenta imagery the 60% fill
+        // keeps more blue and less green than the opaque one.
+        assert!(
+            default[2] > opaque[2] && default[1] < opaque[1],
+            "the imagery shows through at 0.6: default {default:?}, opaque {opaque:?}"
+        );
+    }
+
+    #[test]
     fn a_diagonal_area_edge_fills_smoothly() {
         // A filled triangle with a shallow diagonal edge: the scanline fill
         // must follow the edge inside every band instead of drawing a stair of

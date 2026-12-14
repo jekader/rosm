@@ -48,7 +48,7 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.menu_button(category_label(category), |ui| {
                 for &index in indices {
                     let entry = &entries[index];
-                    if entry.zoom_availability(zoom).is_err() {
+                    if !listable(entry, zoom) {
                         continue;
                     }
                     let available = entry.availability();
@@ -146,8 +146,9 @@ fn entry_hover(entry: &Entry) -> String {
     text
 }
 
-/// The names and reasons of the providers in `groups` that the current zoom
-/// hides, for the "N hidden at this zoom" line.
+/// The names and reasons of the providers in `groups` that are hidden at the
+/// current zoom: outside their zoom range or not usable at all (an unsupported
+/// type, a missing key). The picker's override can reveal them greyed.
 fn hidden_at_zoom(entries: &[Entry], groups: &[(String, Vec<usize>)], zoom: u32) -> Vec<String> {
     groups
         .iter()
@@ -157,9 +158,16 @@ fn hidden_at_zoom(entries: &[Entry], groups: &[(String, Vec<usize>)], zoom: u32)
             entry
                 .zoom_availability(zoom)
                 .err()
+                .or_else(|| entry.availability().err())
                 .map(|reason| format!("{}: {reason}", entry.name))
         })
         .collect()
+}
+
+/// Whether a provider is listed at all: inside its zoom range and usable
+/// (unless the picker's override is on, which lists it greyed).
+fn listable(entry: &Entry, zoom: u32) -> bool {
+    entry.available_at_zoom(zoom) && entry.availability().is_ok()
 }
 
 /// Whether an entry matches the picker's search text.
@@ -218,7 +226,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let categories: Vec<String> = groups.iter().map(|(category, _)| category.clone()).collect();
     let available_count = entries
         .iter()
-        .filter(|entry| entry.available_for(&extent, show_all) && entry.available_at_zoom(zoom))
+        .filter(|entry| entry.available_for(&extent, show_all) && listable(entry, zoom))
         .count();
     let no_extent = extent.is_empty();
     let local_match = imagery_catalogue::has_country_match(&entries, country.as_deref());
@@ -405,9 +413,10 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .iter()
                     .copied()
                     .filter(|index| matches_query(&entries[*index], &query))
-                    // Outside its zoom range a provider is hidden from the
-                    // list; the override still shows it, greyed with the reason.
-                    .filter(|index| show_all || entries[*index].available_at_zoom(zoom))
+                    // An unusable provider or one outside its zoom range is
+                    // hidden; the override still shows it, greyed with the
+                    // reason.
+                    .filter(|index| show_all || listable(&entries[*index], zoom))
                     .collect();
                 if matching.is_empty() {
                     continue;
@@ -1057,9 +1066,35 @@ mod tests {
     }
 
     #[test]
+    fn the_imagery_menu_counts_providers_hidden_at_this_zoom() {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(ZOOM_FIXTURE, 1_700_000_000)
+            .unwrap();
+        // tile_zoom(728) is 10; Too High stops at 8.
+        app.map.zoom = 728.0;
+        app.shell.open_imagery_menu = true;
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            let mut output = ctx.run_ui(input, |ui| app.show(ui));
+            output.textures_delta.clear();
+            texts.clear();
+            collect_texts(&output.shapes, &mut texts);
+        }
+        assert!(has_text(&texts, "1 hidden at this zoom"), "{texts:?}");
+        assert!(has_text(&texts, "Add imagery…"), "{texts:?}");
+    }
+
+    #[test]
     fn the_picker_keeps_its_action_row_visible_at_desktop_sizes() {
         // Bremen-sized downloaded area: only worldwide providers cover it in
-        // the fixture, so 3 of 13 remain.
+        // the fixture, and the unsupported Bing type is hidden, so 2 of 13
+        // remain.
         let extent = [52.8, 8.3, 53.0, 8.5];
         let cases = [
             (1280.0_f32, 800.0_f32, false, Some(extent)),
@@ -1103,7 +1138,7 @@ mod tests {
                 );
             } else {
                 assert!(
-                    has_text(&texts, "3 of 13 providers available for this area"),
+                    has_text(&texts, "2 of 13 providers available for this area"),
                     "the filtered count line at {width}x{height}"
                 );
             }

@@ -752,6 +752,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
             _ => app.toggle_imagery_adjust(None),
         },
+        "imagery-reset" => app.reset_imagery_offset(None),
+        "imagery-offset-dialog" => {
+            app.layers.imagery_offset_dialog = true;
+        }
         "imagery-drag" => {
             // imagery-drag DX DY: a screen drag in the offset mode.
             let values: Vec<f32> = rest

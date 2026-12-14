@@ -554,6 +554,18 @@ Only `http(s)` URLs are accepted, and a template needs `{bbox}` or all four
 corner placeholders. Old saved URLs keep working: `{z}/{x}/{y}` becomes Slippy
 and any other coordinate template becomes Template.
 
+The imagery and layer controls added for the owner request list:
+
+![A filled area over imagery at the 0.6 default](docs/item118-area-fill-60.png)
+![The same area at Area fill opacity 1.0](docs/item118-area-fill-100.png)
+![The Imagery menu at a high zoom with the hidden count](docs/item118-imagery-menu-high-zoom.png)
+![The Layers dock without the + Imagery button](docs/item118-layers-dock.png)
+![A newly added imagery row under the data row](docs/item118-imagery-under-data.png)
+![The offset drag mode mid-gesture](docs/item118-offset-drag.png)
+![Reset offset after the drag](docs/item118-offset-reset.png)
+![The row menu's opacity slider at 50%](docs/item118-layer-opacity.png)
+![Preferences -> Map style with the Area fill opacity slider](docs/item118-area-fill-preferences.png)
+
 ## Remote control
 
 View → Remote control… (or Preferences → Remote control) starts a small HTTP

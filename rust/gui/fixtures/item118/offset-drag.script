@@ -1,0 +1,7 @@
+# Mid-gesture: the offset mode moved the imagery and the window shows it.
+imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png
+imagery-offset 5 -3
+imagery-adjust begin
+imagery-drag 40 -25
+dock on
+dock-section layers on

@@ -1,0 +1,5 @@
+# The row's ... menu with the per-layer opacity slider at 50%.
+layer-opacity data:0 50
+layer-menu data:0
+dock on
+dock-section layers on

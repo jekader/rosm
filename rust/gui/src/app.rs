@@ -6843,6 +6843,7 @@ impl RosmApp {
         crate::ui::users::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
+        crate::ui::imagery::windows(self, ui);
         crate::ui::session::windows(self, ui);
         crate::ui::recovery::windows(self, ui);
         crate::ui::validator::windows(self, ui);

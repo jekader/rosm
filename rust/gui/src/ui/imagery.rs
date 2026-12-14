@@ -1,0 +1,468 @@
+//! The Imagery menu and the provider picker.
+//!
+//! The menu is the front door: "Add imagery…" opens the picker, every
+//! catalogue category is a submenu that adds a provider directly,
+//! "Imagery preferences" goes to Preferences → Imagery and the two list
+//! actions refresh the cached JOSM index or show where it came from. The Add
+//! imagery dialog in the Layers dock stays as the custom-URL editor.
+
+use egui::{Button, RichText};
+
+use crate::app::RosmApp;
+use crate::imagery_catalogue::{
+    self, Entry, Catalogue, age_text, category_ids, category_label, format_unix_utc,
+    group_by_category,
+};
+
+/// The top-level Imagery menu, drawn before Plugins.
+pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+    let groups = group_by_category(&entries);
+    let response = ui.menu_button(tr.t("Imagery"), |ui| {
+        if ui.button(tr.t("Add imagery…")).clicked() {
+            app.open_imagery_picker();
+            ui.close();
+        }
+        if !groups.is_empty() {
+            ui.separator();
+        }
+        for (category, indices) in &groups {
+            ui.menu_button(category_label(category), |ui| {
+                for &index in indices {
+                    let entry = &entries[index];
+                    let available = entry.availability();
+                    let mut button = ui.add_enabled(
+                        available.is_ok(),
+                        Button::new(&entry.name).min_size(egui::vec2(220.0, 0.0)),
+                    );
+                    button = match &available {
+                        Ok(()) => button.on_hover_text(entry_hover(entry)),
+                        Err(reason) => button.on_hover_text(reason),
+                    };
+                    if button.clicked() {
+                        app.add_imagery_catalogue_entry(index);
+                        ui.close();
+                    }
+                }
+            });
+        }
+        ui.separator();
+        if ui.button(tr.t("Imagery preferences")).clicked() {
+            app.open_imagery_preferences();
+            ui.close();
+        }
+        if ui
+            .button(app.layers.imagery_catalogue.update_label())
+            .on_hover_text(tr.t("Download JOSM's imagery index again"))
+            .clicked()
+        {
+            app.update_imagery_catalogue();
+            ui.close();
+        }
+        if ui.button(tr.t("Show imagery list source")).clicked() {
+            app.layers.imagery_catalogue.source_dialog = true;
+            ui.close();
+        }
+    });
+    // Screenshot hook: the first pass opens the menu, the second paints it.
+    if std::mem::take(&mut app.shell.open_imagery_menu) {
+        let popup = egui::Popup::menu(&response.response);
+        egui::Popup::open_id(ui.ctx(), popup.get_id());
+    }
+}
+
+/// A provider's tooltip: attribution, country scope and URL.
+fn entry_hover(entry: &Entry) -> String {
+    let mut text = entry.name.clone();
+    if let Some(attribution) = &entry.attribution {
+        text.push_str("\n");
+        text.push_str(attribution);
+    }
+    if !entry.country_codes.is_empty() {
+        text.push_str(&format!("\nCountry: {}", entry.country_codes.join(", ")));
+    }
+    text.push_str(&format!("\n{}", entry.rosm_url()));
+    text
+}
+
+/// Whether an entry matches the picker's search text.
+fn matches_query(entry: &Entry, query: &str) -> bool {
+    let query = query.trim().to_ascii_lowercase();
+    if query.is_empty() {
+        return true;
+    }
+    entry.name.to_ascii_lowercase().contains(&query)
+        || entry.id.to_ascii_lowercase().contains(&query)
+        || entry.kind.to_ascii_lowercase().contains(&query)
+        || entry
+            .categories
+            .iter()
+            .any(|category| category.to_ascii_lowercase().contains(&query))
+        || entry
+            .country_codes
+            .iter()
+            .any(|code| code.to_ascii_lowercase().contains(&query))
+        || entry
+            .attribution
+            .as_deref()
+            .is_some_and(|attribution| attribution.to_ascii_lowercase().contains(&query))
+}
+
+/// The picker and source windows, drawn after the panels.
+pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    picker_window(app, ui);
+    source_window(app, ui);
+}
+
+fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.layers.imagery_catalogue.picker_open {
+        return;
+    }
+    let tr = app.shell.language;
+    let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+    let catalogue = app.layers.imagery_catalogue.catalogue.clone();
+    let categories = category_ids(&entries);
+    let groups = group_by_category(&entries);
+    let mut open = true;
+    let mut chosen: Option<usize> = None;
+    let mut open_custom = false;
+    let mut update = false;
+    let mut preferences = false;
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "imagery_picker",
+        tr.t("Add imagery"),
+        egui::vec2(620.0, 540.0),
+    )
+    .resizable(true)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Find"));
+            ui.add(
+                egui::TextEdit::singleline(&mut app.layers.imagery_catalogue.picker_query)
+                    .desired_width(260.0)
+                    .hint_text(tr.t("provider, country or category")),
+            );
+            if !app.layers.imagery_catalogue.picker_query.is_empty()
+                && ui.button(tr.t("Clear")).clicked()
+            {
+                app.layers.imagery_catalogue.picker_query.clear();
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let mut filter = app.layers.imagery_catalogue.picker_category.clone();
+            if ui.selectable_label(filter.is_none(), tr.t("All")).clicked() {
+                filter = None;
+            }
+            for category in &categories {
+                if ui
+                    .selectable_label(filter.as_deref() == Some(category.as_str()), category_label(category))
+                    .clicked()
+                {
+                    filter = Some(category.clone());
+                }
+            }
+            app.layers.imagery_catalogue.picker_category = filter;
+        });
+        if catalogue.fallback {
+            ui.label(
+                RichText::new(tr.t(
+                    "No cached imagery list: showing the built-in providers. Update the list when online.",
+                ))
+                .weak()
+                .size(11.5),
+            );
+        }
+        ui.separator();
+        let query = app.layers.imagery_catalogue.picker_query.clone();
+        let filter = app.layers.imagery_catalogue.picker_category.clone();
+        egui::ScrollArea::vertical()
+            .id_salt("imagery_picker_list")
+            .max_height(340.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let mut shown = 0;
+                for (category, indices) in &groups {
+                    if filter.as_deref().is_some_and(|filter| filter != category) {
+                        continue;
+                    }
+                    let matching: Vec<usize> = indices
+                        .iter()
+                        .copied()
+                        .filter(|index| matches_query(&entries[*index], &query))
+                        .collect();
+                    if matching.is_empty() {
+                        continue;
+                    }
+                    egui::CollapsingHeader::new(category_label(category))
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            for index in matching {
+                                let entry = &entries[index];
+                                let available = entry.availability();
+                                let mut button = ui.add_enabled(
+                                    available.is_ok(),
+                                    Button::new(&entry.name)
+                                        .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
+                                );
+                                button = match &available {
+                                    Ok(()) => button.on_hover_text(entry_hover(entry)),
+                                    Err(reason) => button.on_hover_text(reason),
+                                };
+                                if button.clicked() {
+                                    chosen = Some(index);
+                                }
+                                let meta = match &available {
+                                    Ok(()) => entry.short_meta(),
+                                    Err(reason) => format!("{} · {reason}", entry.short_meta()),
+                                };
+                                ui.label(RichText::new(meta).weak().size(10.5));
+                                shown += 1;
+                            }
+                        });
+                }
+                if shown == 0 {
+                    ui.label(RichText::new(tr.t("No provider matches")).weak());
+                }
+            });
+        if catalogue.malformed > 0 {
+            ui.label(
+                RichText::new(format!(
+                    "{} malformed entr{} skipped",
+                    catalogue.malformed,
+                    if catalogue.malformed == 1 { "y" } else { "ies" }
+                ))
+                .weak()
+                .size(11.0),
+            );
+        }
+        if let Some(error) = &app.layers.imagery_catalogue.error {
+            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button(tr.t("Custom URL…")).clicked() {
+                open_custom = true;
+            }
+            if ui.button(tr.t("Update imagery list")).clicked() {
+                update = true;
+            }
+            if ui.button(tr.t("Imagery preferences")).clicked() {
+                preferences = true;
+            }
+            ui.label(
+                RichText::new(format!(
+                    "{} provider(s), cached {}",
+                    catalogue.entries.len(),
+                    catalogue.age_label(imagery_catalogue::unix_now())
+                ))
+                .weak(),
+            );
+        });
+    });
+    if !open {
+        app.layers.imagery_catalogue.picker_open = false;
+    }
+    if let Some(index) = chosen {
+        app.add_imagery_catalogue_entry(index);
+        app.layers.imagery_catalogue.picker_open = false;
+    }
+    if open_custom {
+        app.layers.imagery_catalogue.picker_open = false;
+        app.layers.imagery_dialog = true;
+        app.layers.error = None;
+    }
+    if update {
+        app.update_imagery_catalogue();
+    }
+    if preferences {
+        app.open_imagery_preferences();
+    }
+}
+
+fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.layers.imagery_catalogue.source_dialog {
+        return;
+    }
+    let tr = app.shell.language;
+    let catalogue = app.layers.imagery_catalogue.catalogue.clone();
+    let cache_path = app.layers.imagery_catalogue.cache_path.clone();
+    let mut open = true;
+    let mut update = false;
+    let mut picker = false;
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "imagery_list_source",
+        tr.t("Imagery list source"),
+        egui::vec2(560.0, 320.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        source_rows(ui, &catalogue, cache_path.as_deref(), tr);
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button(tr.t("Update now")).clicked() {
+                update = true;
+            }
+            if ui.button(tr.t("Add imagery…")).clicked() {
+                picker = true;
+            }
+            if ui.button(tr.t("Close")).clicked() {
+                app.layers.imagery_catalogue.source_dialog = false;
+            }
+        });
+    });
+    if !open {
+        app.layers.imagery_catalogue.source_dialog = false;
+    }
+    if update {
+        app.update_imagery_catalogue();
+    }
+    if picker {
+        app.layers.imagery_catalogue.source_dialog = false;
+        app.open_imagery_picker();
+    }
+}
+
+fn source_rows(
+    ui: &mut egui::Ui,
+    catalogue: &Catalogue,
+    cache_path: Option<&std::path::Path>,
+    tr: crate::i18n::Language,
+) {    let now = imagery_catalogue::unix_now();
+    egui::Grid::new("imagery_source_rows")
+        .num_columns(2)
+        .spacing([12.0, 5.0])
+        .show(ui, |ui| {
+            ui.label(tr.t("Source"));
+            ui.label(if catalogue.fallback {
+                tr.t("Built-in service list (no cached JOSM catalogue)")
+            } else {
+                tr.t("JOSM imagery index (cached)")
+            });
+            ui.end_row();
+
+            ui.label(tr.t("Cache file"));
+            match cache_path {
+                Some(path) => ui.label(path.display().to_string()),
+                None => ui.label(RichText::new(tr.t("none (no config directory)")).weak()),
+            };
+            ui.end_row();
+
+            ui.label(tr.t("Fetched"));
+            match catalogue.fetched_at {
+                Some(fetched) => ui.label(format!(
+                    "{} ({})",
+                    format_unix_utc(fetched),
+                    age_text(now.saturating_sub(fetched))
+                )),
+                None => ui.label(RichText::new(tr.t("never")).weak()),
+            };
+            ui.end_row();
+
+            ui.label(tr.t("ETag"));
+            ui.label(catalogue.etag.as_deref().unwrap_or("-"));
+            ui.end_row();
+
+            ui.label(tr.t("Last-Modified"));
+            ui.label(catalogue.last_modified.as_deref().unwrap_or("-"));
+            ui.end_row();
+
+            ui.label(tr.t("Providers"));
+            ui.label(format!(
+                "{} ({} usable)",
+                catalogue.entries.len(),
+                catalogue.usable_count()
+            ));
+            ui.end_row();
+
+            ui.label(tr.t("Categories"));
+            ui.label(category_ids(&catalogue.entries).join(", "));
+            ui.end_row();
+
+            ui.label(tr.t("Skipped entries"));
+            ui.label(catalogue.malformed.to_string());
+            ui.end_row();
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = include_str!("../../fixtures/imagery-catalogue.json");
+
+    fn entries() -> Vec<Entry> {
+        Catalogue::from_body(FIXTURE, Some(1_700_000_000), None, None)
+            .unwrap()
+            .entries
+    }
+
+    #[test]
+    fn the_picker_search_matches_names_countries_and_categories() {
+        let entries = entries();
+        let osm = entries.iter().find(|entry| entry.id == "osm-standard").unwrap();
+        assert!(matches_query(osm, "openstreetmap"));
+        assert!(matches_query(osm, "map"));
+        assert!(!matches_query(osm, "cadastre"));
+        let bayern = entries.iter().find(|entry| entry.id == "bayern-dop20").unwrap();
+        assert!(matches_query(bayern, "de"));
+        assert!(matches_query(bayern, "photo"));
+        assert!(matches_query(bayern, "vermessung"));
+        assert!(matches_query(bayern, ""));
+    }
+
+    #[test]
+    fn adding_a_catalogue_provider_opens_an_imagery_layer() {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(FIXTURE, 1_700_000_000)
+            .unwrap();
+        let index = app
+            .layers
+            .imagery_catalogue
+            .catalogue
+            .entries
+            .iter()
+            .position(|entry| entry.id == "osm-standard")
+            .unwrap();
+        app.add_imagery_catalogue_entry(index);
+        assert!(
+            app.layers
+                .items
+                .iter()
+                .any(|layer| matches!(layer, crate::layers::Layer::Imagery(imagery) if imagery.name == "OpenStreetMap Standard"))
+        );
+    }
+
+    #[test]
+    fn an_unsupported_provider_is_refused_with_its_reason() {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(FIXTURE, 1_700_000_000)
+            .unwrap();
+        let index = app
+            .layers
+            .imagery_catalogue
+            .catalogue
+            .entries
+            .iter()
+            .position(|entry| entry.id == "bing-aerial")
+            .unwrap();
+        app.add_imagery_catalogue_entry(index);
+        assert!(app.layers.error.as_deref().unwrap().contains("bing"));
+        assert!(
+            !app.layers
+                .items
+                .iter()
+                .any(|layer| matches!(layer, crate::layers::Layer::Imagery(_)))
+        );
+    }
+}

@@ -9,7 +9,7 @@ use super::theme;
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 
-/// Draws File / Edit / View / Plugins / Help.
+/// Draws File / Edit / View / Imagery / Plugins / Help.
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     egui::Panel::top("menu_bar")
@@ -23,6 +23,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 file_menu(app, ui);
                 edit_menu(app, ui);
                 view_menu(app, ui);
+                super::imagery::menu(app, ui);
                 plugins_menu(app, ui);
                 help_menu(app, ui);
             });

@@ -1023,6 +1023,67 @@ impl RosmApp {
         self.shell.set_status(self.shell.tf("Added imagery layer {0}", &[&name]));
     }
 
+    /// Imagery menu → Add imagery…: the catalogue picker.
+    pub fn open_imagery_picker(&mut self) {
+        self.layers.imagery_catalogue.picker_open = true;
+        self.layers.imagery_catalogue.picker_center = None;
+        self.shell.set_status(self.shell.t("Choose an imagery provider"));
+    }
+
+    /// Imagery menu → Imagery preferences: Preferences on its Imagery tab.
+    pub fn open_imagery_preferences(&mut self) {
+        self.open_preferences();
+        self.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Imagery;
+    }
+
+    /// Imagery menu → Update imagery list: fetch the JOSM index in the
+    /// background. Scripted and headless runs never touch the network.
+    pub fn update_imagery_catalogue(&mut self) {
+        if self.headless || !self.persist_ui_settings {
+            self.layers.imagery_catalogue.message =
+                Some("The imagery list is not fetched in headless runs".to_owned());
+            return;
+        }
+        if self.layers.imagery_catalogue.cache_path.is_none() {
+            self.layers.imagery_catalogue.cache_path = crate::imagery_catalogue::default_cache_path();
+        }
+        if self.layers.imagery_catalogue.start_fetch() {
+            self.shell.set_status(self.shell.t("Updating the imagery list…"));
+        } else {
+            self.shell.set_status(self.shell.t("The imagery list is already updating"));
+        }
+    }
+
+    /// Adds one provider from the catalogue or picker as an imagery layer.
+    pub fn add_imagery_catalogue_entry(&mut self, index: usize) {
+        let Some(entry) = self
+            .layers
+            .imagery_catalogue
+            .catalogue
+            .entries
+            .get(index)
+            .cloned()
+        else {
+            return;
+        };
+        if let Err(reason) = entry.availability() {
+            self.layers.error = Some(reason.clone());
+            self.shell.set_status(reason);
+            return;
+        }
+        match self.layers.add_imagery_named(&entry.name, &entry.rosm_url()) {
+            Ok(_) => {
+                self.layers.error = None;
+                self.shell
+                    .set_status(self.shell.tf("Added imagery layer {0}", &[&entry.name]));
+            }
+            Err(error) => {
+                self.shell.set_status(error.clone());
+                self.layers.error = Some(error);
+            }
+        }
+    }
+
     /// Opens MergeGpxLayerDialog for one GPX layer.
     pub fn open_gpx_merge_dialog(&mut self, index: usize) {
         if !matches!(self.layers.items.get(index), Some(Layer::Gpx(_))) {

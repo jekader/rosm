@@ -1615,3 +1615,36 @@ Write the active data layer or a GPX layer as GPX	Write the active data layer or
 Write the relation's member ways as GPX tracks	Write the relation's member ways as GPX tracks
 {0} node(s) as waypoints, {1} way(s) as tracks	{0} node(s) as waypoints, {1} way(s) as tracks
 {0} track(s), {1} waypoint(s), written unchanged	{0} track(s), {1} waypoint(s), written unchanged
+Imagery	Imagery
+Add imagery…	Add imagery…
+Imagery preferences	Imagery preferences
+Download JOSM's imagery index again	Download JOSM's imagery index again
+Show imagery list source	Show imagery list source
+Add imagery	Add imagery
+Find	Find
+provider, country or category	provider, country or category
+Clear	Clear
+All	All
+No cached imagery list: showing the built-in providers. Update the list when online.	No cached imagery list: showing the built-in providers. Update the list when online.
+No provider matches	No provider matches
+Custom URL…	Custom URL…
+Update imagery list	Update imagery list
+Imagery list source	Imagery list source
+Update now	Update now
+Close	Close
+Source	Source
+Built-in service list (no cached JOSM catalogue)	Built-in service list (no cached JOSM catalogue)
+JOSM imagery index (cached)	JOSM imagery index (cached)
+Cache file	Cache file
+none (no config directory)	none (no config directory)
+Fetched	Fetched
+never	never
+ETag	ETag
+Last-Modified	Last-Modified
+Providers	Providers
+Categories	Categories
+Skipped entries	Skipped entries
+Choose an imagery provider	Choose an imagery provider
+The imagery list is not fetched in headless runs	The imagery list is not fetched in headless runs
+Updating the imagery list…	Updating the imagery list…
+The imagery list is already updating	The imagery list is already updating

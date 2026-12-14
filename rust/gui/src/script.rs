@@ -913,6 +913,44 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_dialog = true;
             app.layers.error = None;
         }
+        "imagery-menu" => {
+            // Screenshot hook: opens the Imagery menu on the rendered frame.
+            app.shell.open_imagery_menu = true;
+        }
+        "imagery-picker" => app.open_imagery_picker(),
+        "imagery-list-source" => {
+            app.layers.imagery_catalogue.source_dialog = true;
+        }
+        "imagery-catalogue" => {
+            // Load a catalogue body from a file instead of the network
+            // (screenshots and tests).
+            let path = rest.trim();
+            if path.is_empty() {
+                return Err("imagery-catalogue needs a file path".to_owned());
+            }
+            let body = std::fs::read_to_string(path)
+                .map_err(|error| format!("cannot read {path}: {error}"))?;
+            app.layers
+                .imagery_catalogue
+                .install_body(&body, crate::imagery_catalogue::unix_now())?;
+            app.layers.imagery_catalogue.picker_center = None;
+        }
+        "imagery-cache" => {
+            // Load a cache file (JSON body plus timestamp) for the source
+            // dialog, again without the network.
+            let path = rest.trim();
+            if path.is_empty() {
+                return Err("imagery-cache needs a file path".to_owned());
+            }
+            if !app
+                .layers
+                .imagery_catalogue
+                .load_cache(std::path::Path::new(path))
+            {
+                return Err(format!("{path} is not a usable imagery cache"));
+            }
+        }
+        "imagery-offline" => app.layers.imagery_catalogue.use_fallback(),
         "grid" => {
             let visible = !matches!(rest.trim(), "off" | "false" | "0");
             app.set_grid_visible(visible);

@@ -1346,6 +1346,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_system_map_cursor_keeps_the_tool_icon_and_paints_no_sprite() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.shell.tool = crate::ui::Tool::Select;
+        app.map_cursor.preference = Some(crate::cursor::MapCursorMode::System);
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(320.0, 240.0)));
+        let (system, icon) = render_cursor_frame(&mut app);
+        assert_eq!(
+            icon,
+            egui::CursorIcon::Grab,
+            "System keeps the ordinary tool cursor and never hides it"
+        );
+        // The same pointer with the custom sprite hides the pointer and paints
+        // the JOSM artwork instead: the two frames differ around the pointer.
+        app.map_cursor.preference = Some(crate::cursor::MapCursorMode::Custom);
+        let (custom, icon) = render_cursor_frame(&mut app);
+        assert_eq!(icon, egui::CursorIcon::None);
+        let changed = system
+            .pixels()
+            .zip(custom.pixels())
+            .filter(|(before, after)| {
+                (0..4)
+                    .map(|channel| before.0[channel].abs_diff(after.0[channel]))
+                    .max()
+                    .unwrap_or(0)
+                    > 8
+            })
+            .count();
+        assert!(changed > 20, "the custom sprite changed only {changed} pixels");
+    }
+
     // ---- interleaved layer stack -------------------------------------------------
 
     const INTERLEAVE_LAT: f64 = 52.9000;

@@ -248,6 +248,8 @@ pub struct RosmApp {
     /// Modifiers forced by a script for the same reason; `None` reads them
     /// from the real input.
     pub forced_modifiers: Option<(bool, bool, bool)>,
+    /// The map-cursor preference plus this run's environment/CLI overrides.
+    pub map_cursor: crate::cursor::MapCursorSettings,
     /// True while running without a window (`--screenshot`, benches): the map
     /// cursor is only painted when a script placed the pointer.
     pub headless: bool,
@@ -346,6 +348,7 @@ impl RosmApp {
             last_map_rect: None,
             forced_pointer: None,
             forced_modifiers: None,
+            map_cursor: crate::cursor::MapCursorSettings::default(),
             headless: false,
             dirty: false,
             needs_fit: true,
@@ -8738,6 +8741,31 @@ mod tests {
         let saved = std::fs::read_to_string(&path).expect("config written");
         assert!(!saved.contains("frame_hud"), "{saved}");
         assert!(!saved.contains("adaptive_"), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_map_cursor_preference_round_trips_through_the_config() {
+        let dir = std::env::temp_dir().join("rosm-map-cursor-settings-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[display]\nmap_cursor = \"system\"\n").expect("initial config");
+
+        let mut app = app();
+        app.load_settings_from(&path).expect("settings load");
+        assert_eq!(
+            app.map_cursor.preference,
+            Some(crate::cursor::MapCursorMode::System)
+        );
+        app.map_cursor.preference = Some(crate::cursor::MapCursorMode::Custom);
+        app.remember_ui_settings();
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(saved.contains("map_cursor = \"custom\""), "{saved}");
+
+        // An unknown spelling is ignored and leaves the default in place.
+        std::fs::write(&path, "[display]\nmap_cursor = \"sideways\"\n").expect("bad config");
+        app.load_settings_from(&path).expect("bad value still loads");
+        assert_eq!(app.map_cursor.preference, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

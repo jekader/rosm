@@ -3487,6 +3487,8 @@ impl RosmApp {
         }
         self.shell.ui_scale = saved.ui_scale.clamp(0.7, 2.0);
         self.shell.font_size = saved.font_size.clamp(9.0, 24.0);
+        self.map_cursor.preference =
+            crate::cursor::MapCursorMode::from_key(&saved.map_cursor);
         self.shell.preferences.language = saved.language.clone();
         self.shell.language = crate::i18n::Language::from_setting(&saved.language);
         self.shell.preferences.ui_scale = format!("{}", self.shell.ui_scale);
@@ -3678,6 +3680,11 @@ impl RosmApp {
         saved.grid_rotation = self.shell.grid.rotation_deg;
         saved.ui_scale = self.shell.ui_scale;
         saved.font_size = self.shell.font_size;
+        saved.map_cursor = self
+            .map_cursor
+            .preference
+            .map(|mode| mode.key().to_owned())
+            .unwrap_or_default();
         saved.language = self.shell.preferences.language.clone();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self

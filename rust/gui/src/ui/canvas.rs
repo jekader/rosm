@@ -6,7 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::shortcuts::Command;
 use super::{Tool, context_menu, menu, theme};
 use crate::app::RosmApp;
-use crate::cursor::{Base, MapCursor, Overlay};
+use crate::cursor::{Base, MapCursor, MapCursorMode, Overlay};
 use crate::osm::PrimitiveRef;
 use crate::tools::{
     AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, SelectCandidate, SelectCommit, SelectPress,
@@ -386,7 +386,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.layers.imagery_drag && response.dragged_by(egui::PointerButton::Primary);
         let primary_down = ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
         let plugin_cursor = plugin_map_cursor(app);
-        let map_cursor = if drawing_notes {
+        // System means the old tool cursors: no sprite is built (or hidden).
+        let custom_cursor = app.map_cursor.mode() == MapCursorMode::Custom;
+        let map_cursor = if !custom_cursor || drawing_notes {
             None
         } else if app.plugin_mode.is_some() {
             // Only a rotated plugin cursor is painted; at 0 degrees the

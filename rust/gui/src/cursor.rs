@@ -202,6 +202,114 @@ pub enum ForcedPointer {
     Primitive(crate::osm::PrimitiveRef),
 }
 
+/// How the map pointer is drawn: JOSM's painted sprite or the platform icon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MapCursorMode {
+    /// The composed JOSM sprite, with the system pointer hidden while it paints.
+    #[default]
+    Custom,
+    /// The ordinary tool cursor; no sprite is painted and nothing is hidden.
+    System,
+}
+
+impl MapCursorMode {
+    /// The persisted/CLI spelling.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Custom => "custom",
+            Self::System => "system",
+        }
+    }
+
+    /// The Preferences label (a translation message id).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Custom => "Custom",
+            Self::System => "System",
+        }
+    }
+
+    /// Parses `custom`/`system`, ignoring case and surrounding space.
+    pub fn from_key(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "custom" => Some(Self::Custom),
+            "system" => Some(Self::System),
+            _ => None,
+        }
+    }
+
+    /// `ROSM_MAP_CURSOR`, when it names a mode; invalid values are ignored so
+    /// a typo never changes the cursor by accident.
+    pub fn from_env() -> Option<Self> {
+        std::env::var("ROSM_MAP_CURSOR")
+            .ok()
+            .and_then(|value| Self::from_key(&value))
+    }
+}
+
+/// Where the effective map-cursor choice comes from, highest priority first:
+/// `--map-cursor`, `ROSM_MAP_CURSOR`, the saved preference, then the default.
+///
+/// The default is Custom, except under XWayland where the platform's own
+/// cursor is used until the painted sprite is verified there (item 113: the
+/// owner's pointer vanished over the map on Plasma/Wayland through XWayland).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapCursorSettings {
+    /// The persisted Preferences choice; `None` means "use the default".
+    pub preference: Option<MapCursorMode>,
+    /// `ROSM_MAP_CURSOR` for this run.
+    pub env_override: Option<MapCursorMode>,
+    /// `--map-cursor` for this run.
+    pub cli_override: Option<MapCursorMode>,
+    /// Whether the X11 connection is XWayland.
+    pub xwayland: bool,
+}
+
+impl MapCursorSettings {
+    /// The mode this run uses.
+    pub fn mode(self) -> MapCursorMode {
+        self.cli_override
+            .or(self.env_override)
+            .or(self.preference)
+            .unwrap_or(if self.xwayland {
+                MapCursorMode::System
+            } else {
+                MapCursorMode::Custom
+            })
+    }
+
+    /// Whether a command-line or environment choice overrides the preference.
+    pub fn overridden(self) -> bool {
+        self.cli_override.is_some() || self.env_override.is_some()
+    }
+}
+
+/// Whether this process reaches X11 through XWayland: a Wayland session with
+/// an X display. The GUI is built with eframe's `x11` feature only, so on a
+/// Wayland session winit always talks to XWayland.
+pub fn runs_under_xwayland() -> bool {
+    let session = std::env::var("XDG_SESSION_TYPE").ok();
+    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+    let display = std::env::var("DISPLAY").ok();
+    is_xwayland(session.as_deref(), wayland.as_deref(), display.as_deref())
+}
+
+/// The pure part of [`runs_under_xwayland`], for tests.
+pub fn is_xwayland(
+    session_type: Option<&str>,
+    wayland_display: Option<&str>,
+    display: Option<&str>,
+) -> bool {
+    // The session type is authoritative when set; WAYLAND_DISPLAY covers
+    // stripped environments. Either way there must be an X display to reach.
+    let wayland_session = match session_type.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => value.eq_ignore_ascii_case("wayland"),
+        None => wayland_display.is_some_and(|value| !value.trim().is_empty()),
+    };
+    let x11_display = display.is_some_and(|value| !value.trim().is_empty());
+    wayland_session && x11_display
+}
+
 impl ForcedPointer {
     /// The screen position on `rect`, or `None` when the primitive is gone.
     /// A way resolves to the midpoint of its first segment, so the pointer
@@ -443,6 +551,72 @@ mod tests {
         assert_eq!(crosshair.hotspot_pos(), pointer);
         assert_eq!(crosshair.base.min, Pos2::new(90.0, 40.0));
         assert!(crosshair.overlay.is_none());
+    }
+
+    #[test]
+    fn map_cursor_mode_parses_keys_and_env_spelling() {
+        assert_eq!(MapCursorMode::default(), MapCursorMode::Custom);
+        assert_eq!(MapCursorMode::from_key("system"), Some(MapCursorMode::System));
+        assert_eq!(MapCursorMode::from_key(" Custom "), Some(MapCursorMode::Custom));
+        assert_eq!(MapCursorMode::from_key("bogus"), None);
+        assert_eq!(MapCursorMode::System.key(), "system");
+        assert_eq!(MapCursorMode::Custom.key(), "custom");
+    }
+
+    #[test]
+    fn env_and_cli_overrides_win_over_the_preference() {
+        let mut settings = MapCursorSettings {
+            preference: Some(MapCursorMode::Custom),
+            ..MapCursorSettings::default()
+        };
+        assert_eq!(settings.mode(), MapCursorMode::Custom);
+        settings.env_override = Some(MapCursorMode::System);
+        assert_eq!(settings.mode(), MapCursorMode::System);
+        assert!(settings.overridden());
+        settings.cli_override = Some(MapCursorMode::Custom);
+        assert_eq!(settings.mode(), MapCursorMode::Custom);
+        // The preference alone is not an override.
+        let preference_only = MapCursorSettings {
+            preference: Some(MapCursorMode::System),
+            ..MapCursorSettings::default()
+        };
+        assert!(!preference_only.overridden());
+    }
+
+    #[test]
+    fn xwayland_defaults_to_the_system_cursor_but_an_explicit_choice_wins() {
+        let xwayland = MapCursorSettings {
+            xwayland: true,
+            ..MapCursorSettings::default()
+        };
+        assert_eq!(xwayland.mode(), MapCursorMode::System);
+        let x11 = MapCursorSettings::default();
+        assert_eq!(x11.mode(), MapCursorMode::Custom);
+        // An explicit preference is honored even under XWayland.
+        let chosen = MapCursorSettings {
+            preference: Some(MapCursorMode::Custom),
+            xwayland: true,
+            ..MapCursorSettings::default()
+        };
+        assert_eq!(chosen.mode(), MapCursorMode::Custom);
+        // And the environment override wins over everything.
+        let env = MapCursorSettings {
+            preference: Some(MapCursorMode::System),
+            env_override: Some(MapCursorMode::Custom),
+            xwayland: true,
+            ..MapCursorSettings::default()
+        };
+        assert_eq!(env.mode(), MapCursorMode::Custom);
+    }
+
+    #[test]
+    fn xwayland_is_a_wayland_session_with_an_x_display() {
+        assert!(is_xwayland(Some("wayland"), Some("wayland-0"), Some(":1")));
+        assert!(is_xwayland(None, Some("wayland-0"), Some(":1")));
+        assert!(is_xwayland(Some("wayland"), None, Some(":1")));
+        assert!(!is_xwayland(Some("x11"), Some("wayland-0"), Some(":0")));
+        assert!(!is_xwayland(Some("wayland"), Some("wayland-0"), None));
+        assert!(!is_xwayland(None, None, Some(":0")));
     }
 
     #[test]

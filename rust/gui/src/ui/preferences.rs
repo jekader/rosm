@@ -17,8 +17,9 @@ use super::ThemeMode;
 use super::shortcuts::Command;
 use super::styles::select_style;
 use super::{DockSection, services};
-use crate::i18n::{self, Language};
 use crate::app::RosmApp;
+use crate::cursor::MapCursorMode;
+use crate::i18n::{self, Language};
 
 /// One page of the Preferences dialog.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -393,6 +394,44 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if dirty {
         app.remember_ui_settings();
+    }
+
+    ui.separator();
+    ui.label(RichText::new(tr.t("Map cursor")).strong());
+    let effective = app.map_cursor.mode();
+    let mut chosen = effective;
+    ui.horizontal(|ui| {
+        for mode in [MapCursorMode::Custom, MapCursorMode::System] {
+            let hint = match mode {
+                MapCursorMode::Custom => {
+                    "Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows"
+                }
+                MapCursorMode::System => "Keep the ordinary tool pointer; no sprites are painted",
+            };
+            ui.selectable_value(&mut chosen, mode, tr.t(mode.label()))
+                .on_hover_text(tr.t(hint));
+        }
+    });
+    if chosen != effective {
+        app.map_cursor.preference = Some(chosen);
+        app.remember_ui_settings();
+    }
+    if app.map_cursor.overridden() {
+        ui.label(
+            RichText::new(tr.t(
+                "ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.",
+            ))
+            .weak()
+            .size(11.0),
+        );
+    } else if app.map_cursor.xwayland && app.map_cursor.preference.is_none() {
+        ui.label(
+            RichText::new(tr.t(
+                "XWayland: the system cursor is the default until the painted sprite is verified there.",
+            ))
+            .weak()
+            .size(11.0),
+        );
     }
 
     ui.separator();

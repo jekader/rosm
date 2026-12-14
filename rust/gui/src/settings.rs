@@ -157,6 +157,9 @@ pub struct SavedSettings {
     pub ui_scale: f32,
     /// Base body font size in points.
     pub font_size: f32,
+    /// Map pointer: `custom` (JOSM sprite) or `system`; empty means the
+    /// default (Custom, or System under XWayland).
+    pub map_cursor: String,
     /// Interface language setting: `system`, or a shipped catalog code.
     pub language: String,
     /// Upload strategy key (`single`, `chunked`, `individual`).
@@ -264,6 +267,7 @@ impl Default for SavedSettings {
             grid_rotation: 0.0,
             ui_scale: 1.0,
             font_size: 14.5,
+            map_cursor: String::new(),
             language: crate::i18n::SYSTEM_SETTING.to_owned(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
@@ -679,6 +683,7 @@ impl SavedSettings {
             || self.grid_rotation != 0.0
             || self.ui_scale != 1.0
             || self.font_size != 14.5
+            || !self.map_cursor.is_empty()
             || self.language != crate::i18n::SYSTEM_SETTING
             || self.frame_hud
             || !self.adaptive_detail
@@ -725,6 +730,12 @@ impl SavedSettings {
             }
             out.push_str(&format!("ui_scale = {}\n", self.ui_scale));
             out.push_str(&format!("font_size = {}\n", self.font_size));
+            if !self.map_cursor.is_empty() {
+                out.push_str(&format!(
+                    "map_cursor = \"{}\"\n",
+                    toml_escape(&self.map_cursor)
+                ));
+            }
             out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
             if self.frame_hud {
                 out.push_str("frame_hud = true\n");
@@ -1376,6 +1387,11 @@ impl SavedSettings {
                     "font_size" => {
                         if let Some(value) = value.trim().parse::<f32>().ok() {
                             settings.font_size = value;
+                        }
+                    }
+                    "map_cursor" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.map_cursor = value;
                         }
                     }
                     "language" => {
@@ -2062,6 +2078,7 @@ mod tests {
             grid_rotation: 12.5,
             ui_scale: 1.25,
             font_size: 16.0,
+            map_cursor: "system".to_owned(),
             language: "de".to_owned(),
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
@@ -2117,6 +2134,7 @@ mod tests {
         assert!(text.contains("grid_spacing_m = 25"), "{text}");
         assert!(text.contains("grid_rotation = 12.5"), "{text}");
         assert!(text.contains("font_size = 16"), "{text}");
+        assert!(text.contains("map_cursor = \"system\""), "{text}");
         assert!(text.contains("frame_hud = true"), "{text}");
         assert!(text.contains("adaptive_detail = false"), "{text}");
         assert!(text.contains("adaptive_drop_ms = 40"), "{text}");
@@ -2140,6 +2158,7 @@ mod tests {
         let text = SavedSettings::default().to_text();
         assert!(!text.contains("frame_hud"), "{text}");
         assert!(!text.contains("adaptive_"), "{text}");
+        assert!(!text.contains("map_cursor"), "{text}");
         let parsed = SavedSettings::parse(
             "[display]\nframe_hud = maybe\nadaptive_detail = false\n\
              adaptive_drop_ms = wide\nadaptive_drop_frames = -3\n",
@@ -2149,6 +2168,18 @@ mod tests {
         assert!(!parsed.adaptive_detail);
         assert_eq!(parsed.adaptive_drop_ms, 33.0);
         assert_eq!(parsed.adaptive_drop_frames, 30);
+    }
+
+    #[test]
+    fn the_map_cursor_preference_round_trips() {
+        let mut settings = SavedSettings::default();
+        settings.map_cursor = "system".to_owned();
+        let text = settings.to_text();
+        assert!(text.contains("[display]"), "{text}");
+        assert!(text.contains("map_cursor = \"system\""), "{text}");
+        assert_eq!(SavedSettings::parse(&text).unwrap().map_cursor, "system");
+        // An empty value means the default and is not written at all.
+        assert!(!SavedSettings::default().to_text().contains("map_cursor"));
     }
 
     #[test]

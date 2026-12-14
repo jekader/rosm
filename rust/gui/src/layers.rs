@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use egui::{Color32, Painter, Pos2, Rect, TextureHandle, TextureOptions};
 
@@ -23,6 +24,12 @@ pub use crate::imagery::tile_bounds;
 /// return a canned image.
 pub trait TileFetcher {
     fn fetch(&self, url: &str) -> Result<Vec<u8>, String>;
+
+    /// Fetches one numbered tile. A caching fetcher keys its files by the
+    /// coordinates; the plain HTTP fetcher ignores them.
+    fn fetch_tile(&self, url: &str, _z: u32, _x: u32, _y: u32) -> Result<Vec<u8>, String> {
+        self.fetch(url)
+    }
 }
 
 /// The largest tile body accepted from a tile server. A 256x256 image is a
@@ -338,7 +345,7 @@ impl ImageryLayer {
                         ));
                         None
                     } else {
-                        match fetcher.fetch(&url) {
+                        match fetcher.fetch_tile(&url, z, x, y) {
                         Ok(bytes) => match decode_tile(&bytes) {
                             Some((rgba, size)) => {
                                 self.last_error = None;
@@ -727,6 +734,17 @@ pub struct Layers {
     pub tile_info_visible: bool,
     /// Draw the tile boundaries of the visible imagery.
     pub tile_bounds_visible: bool,
+    /// The on-disk tile cache shared by every imagery layer; `None` in tests
+    /// and scripted runs that never configured one.
+    pub tile_cache: Option<Arc<crate::tile_cache::TileCache>>,
+    /// The last statistics walk of the cache, for the dialog.
+    pub tile_cache_stats: crate::tile_cache::TileCacheStats,
+    /// Whether the Imagery cache dialog is open.
+    pub imagery_cache_dialog: bool,
+    /// Whether the dialog is asking before deleting the cache.
+    pub imagery_cache_confirm_clear: bool,
+    /// The cache dialog's last result line.
+    pub imagery_cache_message: Option<String>,
     /// True while a Ctrl+drag moves the imagery instead of the map or a tool.
     pub imagery_drag: bool,
     /// The explicit "Adjust imagery offset" drag mode, if one is running.
@@ -767,6 +785,11 @@ impl Default for Layers {
             imagery_cache_tiles: 1024,
             tile_info_visible: false,
             tile_bounds_visible: false,
+            tile_cache: None,
+            tile_cache_stats: crate::tile_cache::TileCacheStats::default(),
+            imagery_cache_dialog: false,
+            imagery_cache_confirm_clear: false,
+            imagery_cache_message: None,
             imagery_drag: false,
             imagery_adjust: None,
             imagery_bookmarks: std::collections::BTreeMap::new(),
@@ -991,6 +1014,65 @@ impl Layers {
             .sum()
     }
 
+    /// Installs the on-disk tile cache and reads its statistics.
+    pub fn init_tile_cache(&mut self, root: PathBuf) {
+        self.tile_cache = Some(Arc::new(crate::tile_cache::TileCache::new(root)));
+        self.refresh_tile_cache_stats();
+    }
+
+    /// The fetcher new imagery layers use: the cached one when a cache is
+    /// installed, the plain HTTP fetcher otherwise.
+    pub fn tile_fetcher(&self) -> Rc<dyn TileFetcher> {
+        match &self.tile_cache {
+            Some(cache) => Rc::new(crate::tile_cache::CachedTileFetcher::new(cache.clone())),
+            None => Rc::new(HttpTileFetcher),
+        }
+    }
+
+    /// Re-reads the cache directory's tile count and size.
+    pub fn refresh_tile_cache_stats(&mut self) {
+        self.tile_cache_stats = self
+            .tile_cache
+            .as_ref()
+            .map(|cache| cache.stats())
+            .unwrap_or_default();
+    }
+
+    /// Deletes every cached tile file (never config or plugins), updates the
+    /// statistics and drops the in-memory textures so the next frame fetches.
+    pub fn clear_tile_cache(&mut self) {
+        let Some(cache) = self.tile_cache.clone() else {
+            return;
+        };
+        match cache.clear() {
+            Ok(removed) => {
+                self.imagery_cache_message =
+                    Some(format!("Cleared {}", removed.summary()));
+            }
+            Err(error) => self.imagery_cache_message = Some(error),
+        }
+        self.refresh_tile_cache_stats();
+        self.clear_imagery_caches();
+    }
+
+    /// Deletes the cached tiles of the current view at `z` and returns the
+    /// count, or an error line for the dialog.
+    pub fn clear_tile_cache_view(&mut self, z: u32, x0: u32, y0: u32, x1: u32, y1: u32) {
+        let Some(cache) = self.tile_cache.clone() else {
+            return;
+        };
+        match cache.clear_view(z, x0, y0, x1, y1) {
+            Ok(removed) => {
+                self.imagery_cache_message = Some(format!(
+                    "Cleared {removed} tile(s) in view"
+                ));
+            }
+            Err(error) => self.imagery_cache_message = Some(error),
+        }
+        self.refresh_tile_cache_stats();
+        self.clear_imagery_caches();
+    }
+
     /// Whether a Ctrl+drag has an imagery layer to move.
     pub fn has_visible_imagery(&self) -> bool {
         self.items
@@ -1062,7 +1144,8 @@ impl Layers {
     /// Adds an imagery layer using the real HTTP fetcher. The URL is parsed
     /// into a slippy, WMS or generic source first; an unusable one is an error.
     pub fn add_imagery(&mut self, url: &str) -> Result<usize, String> {
-        self.add_imagery_with(url, Rc::new(HttpTileFetcher))
+        let fetcher = self.tile_fetcher();
+        self.add_imagery_with(url, fetcher)
     }
 
     /// Adds an imagery layer with a preset name and the real HTTP fetcher.
@@ -1074,7 +1157,8 @@ impl Layers {
             .find(|preset| preset.name == name && preset.url == url)
             .and_then(|preset| preset.attribution.clone())
             .unwrap_or_default();
-        let index = self.add_imagery_source(name, source, Rc::new(HttpTileFetcher));
+        let fetcher = self.tile_fetcher();
+        let index = self.add_imagery_source(name, source, fetcher);
         if let Some(Layer::Imagery(layer)) = self.items.get_mut(index) {
             layer.attribution = attribution;
         }
@@ -1168,8 +1252,8 @@ impl RosmApp {
         } else {
             preset_name
         };
-        self.layers
-            .add_imagery_source(&name, source, Rc::new(HttpTileFetcher));
+        let fetcher = self.layers.tile_fetcher();
+        self.layers.add_imagery_source(&name, source, fetcher);
         if let Some(crate::layers::Layer::Imagery(_)) = self.layers.items.last() {
             crate::layer_dock::place_new_layer(
                 self,
@@ -2673,8 +2757,64 @@ mod tests {
     }
 
     #[test]
-    fn providers_can_be_hidden_and_a_default_layer_added() {
+    fn the_disk_cache_is_installed_counted_and_cleared_through_the_layers() {
+        let dir = std::env::temp_dir().join("rosm-layers-tile-cache-mgmt-test");
+        let _ = std::fs::remove_dir_all(&dir);
         let mut layers = Layers::default();
+        assert!(layers.tile_cache.is_none(), "no cache until one is configured");
+        assert!(!layers.imagery_cache_dialog);
+        assert!(!layers.imagery_cache_confirm_clear);
+
+        layers.init_tile_cache(dir.join("cache"));
+        let cache = layers.tile_cache.clone().expect("the cache is installed");
+        cache
+            .put(1, 2, 3, "https://a.test/{z}/{x}/{y}.png", &[1, 2, 3])
+            .unwrap();
+        layers.refresh_tile_cache_stats();
+        assert_eq!(layers.tile_cache_stats.files, 1);
+        assert_eq!(layers.tile_cache_stats.bytes, 3);
+
+        layers.clear_tile_cache();
+        assert_eq!(layers.tile_cache_stats, crate::tile_cache::TileCacheStats::default());
+        assert!(
+            layers
+                .imagery_cache_message
+                .as_deref()
+                .unwrap()
+                .contains("Cleared")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_installed_tile_cache_serves_repeated_layer_fetches_from_disk() {
+        let dir = std::env::temp_dir().join("rosm-layers-tile-cache-fetch-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let server = super::test_support::MockTileServer::start(
+            super::test_support::solid_png(2, [10, 20, 30, 255]),
+        );
+        let mut layers = Layers::default();
+        layers.init_tile_cache(dir.join("cache"));
+        let fetcher = layers.tile_fetcher();
+        let url = server.url("/3/4/5.png");
+        let first = fetcher.fetch_tile(&url, 3, 4, 5).expect("the mock server answers");
+        assert!(!first.is_empty());
+        let requests = server.request_headers().len();
+        assert_eq!(requests, 1);
+        assert_eq!(layers.tile_cache.as_ref().unwrap().stats().files, 1);
+
+        let second = fetcher.fetch_tile(&url, 3, 4, 5).expect("the cache answers");
+        assert_eq!(first, second);
+        assert_eq!(server.request_headers().len(), requests, "no second request");
+
+        layers.tile_cache.as_ref().unwrap().clear().unwrap();
+        fetcher.fetch_tile(&url, 3, 4, 5).expect("it refetches");
+        assert_eq!(server.request_headers().len(), requests + 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn providers_can_be_hidden_and_a_default_layer_added() {        let mut layers = Layers::default();
         let preset = layers.imagery_presets[0].clone();
         layers.set_imagery_enabled(&preset.name, false);
         assert!(

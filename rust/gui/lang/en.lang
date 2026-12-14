@@ -170,6 +170,7 @@ By elevation	By elevation
 By speed	By speed
 By time gap	By time gap
 CRS	CRS
+Cache directory	Cache directory
 Cache file	Cache file
 Cached tiles	Cached tiles
 Cancel	Cancel
@@ -199,12 +200,14 @@ Chunked	Chunked
 Clear	Clear
 Clear	Clear
 Clear all	Clear all
+Clear cache	Clear cache
 Clear proxy	Clear proxy
 Clear recent	Clear recent
 Clear the ignore list	Clear the ignore list
 Clear the search to list every topic again.	Clear the search to list every topic again.
 Clear the selection (Esc)	Clear the selection (Esc)
 Clear tile cache	Clear tile cache
+Clear tiles in current view	Clear tiles in current view
 Cleared the recent tags	Cleared the recent tags
 Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.
 Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.
@@ -327,6 +330,7 @@ Credentials are kept in the owner-only config file, one account for this install
 Ctrl+I reopens this window for the current selection.	Ctrl+I reopens this window for the current selection.
 Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J reopens this dialog; the current zoom is kept.
 Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag the map to move this imagery only; Shift nudges 10 m
+Current view	Current view
 Current zoom	Current zoom
 Custom	Custom
 Custom URL…	Custom URL…
@@ -345,6 +349,7 @@ Default:	Default:
 Delete	Delete
 Delete anyway	Delete anyway
 Delete cancelled	Delete cancelled
+Delete every cached tile file? The config and plugins are not touched.	Delete every cached tile file? The config and plugins are not touched.
 Delete from relations	Delete from relations
 Delete layer	Delete layer
 Delete points	Delete points
@@ -589,6 +594,8 @@ Ignored errors stay out of every validation run until they are removed here.	Ign
 Ignored: {0}	Ignored: {0}
 Imagery	Imagery
 Imagery	Imagery
+Imagery cache	Imagery cache
+Imagery cache…	Imagery cache…
 Imagery file warnings	Imagery file warnings
 Imagery layer	Imagery layer
 Imagery list source	Imagery list source
@@ -1011,6 +1018,7 @@ Redo	Redo
 Redo GPX edit	Redo GPX edit
 Redo the last undone edit	Redo the last undone edit
 Reference	Reference
+Refresh	Refresh
 Refresh token	Refresh token
 Refuse this request	Refuse this request
 Relation	Relation
@@ -1051,6 +1059,7 @@ Remove from relations only	Remove from relations only
 Remove from the selection	Remove from the selection
 Remove selection from relation	Remove selection from relation
 Remove selection from relation…	Remove selection from relation…
+Remove the cached tiles of what the map shows now	Remove the cached tiles of what the map shows now
 Remove these memberships	Remove these memberships
 Remove this filter	Remove this filter
 Remove this layer	Remove this layer
@@ -1360,6 +1369,7 @@ The multipolygon is already up to date	The multipolygon is already up to date
 The nodes are in no way or in more than one: select the way	The nodes are in no way or in more than one: select the way
 The notes API returns at most 10,000	The notes API returns at most 10,000
 The notes window: download and create notes	The notes window: download and create notes
+The on-disk tile cache: size, Clear and the current view	The on-disk tile cache: size, Clear and the current view
 The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.
 The photo could not be decoded.	The photo could not be decoded.
 The port and this choice are saved in the config file	The port and this choice are saved in the config file
@@ -1615,6 +1625,7 @@ none	none
 none (no config directory)	none (no config directory)
 not configured	not configured
 not downloaded	not downloaded
+not known yet	not known yet
 note {0} ({1}, {2} comment(s)): {3}	note {0} ({1}, {2} comment(s)): {3}
 note(s)	note(s)
 note(s) in the current view	note(s) in the current view

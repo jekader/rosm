@@ -1391,6 +1391,15 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.layers.clear_imagery_caches();
             app.shell.preferences.message = Some(tr.t("Imagery tile caches cleared").to_owned());
         }
+        if ui
+            .button(tr.t("Imagery cache…"))
+            .on_hover_text(tr.t("The on-disk tile cache: size, Clear and the current view"))
+            .clicked()
+        {
+            app.layers.refresh_tile_cache_stats();
+            app.layers.imagery_cache_dialog = true;
+            app.layers.imagery_cache_message = None;
+        }
     });
     ui.label(
         RichText::new(

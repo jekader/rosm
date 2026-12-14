@@ -50,6 +50,7 @@ mod tag_checker;
 mod tag_index;
 mod tags;
 mod territories;
+mod tile_cache;
 mod tile_info;
 mod tools;
 mod ui;

@@ -129,6 +129,12 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_imagery_preferences();
             ui.close();
         }
+        if ui.button(tr.t("Imagery cache…")).clicked() {
+            app.layers.refresh_tile_cache_stats();
+            app.layers.imagery_cache_dialog = true;
+            app.layers.imagery_cache_message = None;
+            ui.close();
+        }
         if ui
             .button(app.layers.imagery_catalogue.update_label())
             .on_hover_text(tr.t("Download JOSM's imagery index again"))
@@ -218,6 +224,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     picker_window(app, ui);
     source_window(app, ui);
     imagery_offset_window(app, ui);
+    imagery_cache_window(app, ui);
 }
 
 fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -675,8 +682,146 @@ fn imagery_offset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {
-    if !app.layers.imagery_catalogue.source_dialog {
+/// The on-disk imagery cache: path, tile count and size, Refresh, Clear and
+/// the tiles in the current view.
+fn imagery_cache_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.layers.imagery_cache_dialog {
+        return;
+    }
+    let tr = app.shell.language;
+    let cache_path = app
+        .layers
+        .tile_cache
+        .as_ref()
+        .map(|cache| cache.root().display().to_string());
+    let stats = app.layers.tile_cache_stats;
+    let confirming = app.layers.imagery_cache_confirm_clear;
+    let message = app.layers.imagery_cache_message.clone();
+    let view = app.last_map_rect.and_then(|rect| {
+        let z = crate::layers::tile_zoom(app.map.zoom);
+        crate::tile_info::visible_tile_range(&app.map, rect, z)
+    });
+    let mut open = true;
+    let mut refresh = false;
+    let mut ask_clear = false;
+    let mut clear = false;
+    let mut cancel = false;
+    let mut clear_view = false;
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "imagery_cache",
+        tr.t("Imagery cache"),
+        egui::vec2(560.0, 330.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        egui::Grid::new("imagery_cache_rows")
+            .num_columns(2)
+            .spacing([12.0, 5.0])
+            .show(ui, |ui| {
+                ui.label(tr.t("Cache directory"));
+                match &cache_path {
+                    Some(path) => truncated_value(ui, path.clone()),
+                    None => {
+                        ui.label(
+                            RichText::new(tr.t("none (no config directory)")).weak(),
+                        );
+                    }
+                }
+                ui.end_row();
+
+                ui.label(tr.t("Cached tiles"));
+                ui.label(format!(
+                    "{} ({})",
+                    stats.files,
+                    crate::tile_cache::byte_text(stats.bytes)
+                ));
+                ui.end_row();
+
+                ui.label(tr.t("Current view"));
+                match view {
+                    Some(range) => ui.label(format!(
+                        "z{} · {} × {} tiles",
+                        range.z,
+                        range.x1 - range.x0 + 1,
+                        range.y1 - range.y0 + 1
+                    )),
+                    None => ui.label(RichText::new(tr.t("not known yet")).weak()),
+                };
+                ui.end_row();
+            });
+        ui.separator();
+        if confirming {
+            ui.label(
+                RichText::new(tr.t(
+                    "Delete every cached tile file? The config and plugins are not touched.",
+                ))
+                .strong(),
+            );
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Clear cache")).clicked() {
+                    clear = true;
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        } else {
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Refresh")).clicked() {
+                    refresh = true;
+                }
+                if ui
+                    .add_enabled(cache_path.is_some(), egui::Button::new(tr.t("Clear cache")))
+                    .clicked()
+                {
+                    ask_clear = true;
+                }
+                let can_view = cache_path.is_some() && view.is_some();
+                if ui
+                    .add_enabled(
+                        can_view,
+                        egui::Button::new(tr.t("Clear tiles in current view")),
+                    )
+                    .on_hover_text(tr.t("Remove the cached tiles of what the map shows now"))
+                    .clicked()
+                {
+                    clear_view = true;
+                }
+            });
+        }
+        if let Some(message) = &message {
+            ui.label(RichText::new(message).weak());
+        }
+    });
+    if refresh {
+        app.layers.refresh_tile_cache_stats();
+    }
+    if ask_clear {
+        app.layers.imagery_cache_confirm_clear = true;
+    }
+    if clear {
+        app.layers.imagery_cache_confirm_clear = false;
+        app.layers.clear_tile_cache();
+    }
+    if cancel {
+        app.layers.imagery_cache_confirm_clear = false;
+    }
+    if clear_view
+        && let Some(range) = view
+    {
+        app.layers
+            .clear_tile_cache_view(range.z, range.x0, range.y0, range.x1, range.y1);
+    }
+    if !open {
+        app.layers.imagery_cache_dialog = false;
+        app.layers.imagery_cache_confirm_clear = false;
+    }
+}
+
+fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {    if !app.layers.imagery_catalogue.source_dialog {
         return;
     }
     let tr = app.shell.language;

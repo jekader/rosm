@@ -3576,6 +3576,14 @@ impl RosmApp {
         for path in crate::mappaint::discover_styles() {
             self.map.style.add_file_entry(path);
         }
+        // The on-disk tile cache is a user cache: only an interactive run
+        // installs it, so tests and screenshots never write to it.
+        if self.persist_ui_settings
+            && self.layers.tile_cache.is_none()
+            && let Some(dir) = crate::tile_cache::TileCache::default_dir()
+        {
+            self.layers.init_tile_cache(dir);
+        }
         // The imagery catalogue is a cache: read it in the background when
         // present, otherwise fetch it in the background (interactive runs
         // only, never a screenshot or a test).

@@ -83,6 +83,9 @@ pub struct SavedSettings {
     pub style: String,
     /// The viewport projection id (`mercator` or `wgs84`).
     pub projection: String,
+    /// Alpha multiplier for polygon fills in the map paint (View → Style →
+    /// Area fill opacity); 0.6 lets imagery show through by default.
+    pub area_fill_opacity: f32,
     /// Enabled map styles in paint order, bottom first. Empty means only
     /// `style` is enabled (the pre-stacking format).
     pub enabled_styles: Vec<String>,
@@ -235,6 +238,7 @@ impl Default for SavedSettings {
             proxy_noproxy: String::new(),
             style: String::new(),
             projection: "mercator".to_owned(),
+            area_fill_opacity: 0.6,
             enabled_styles: Vec::new(),
             style_settings: BTreeMap::new(),
             filters: Vec::new(),
@@ -539,7 +543,7 @@ impl SavedSettings {
             }
         }
 
-        if !self.style.is_empty() || self.projection != "mercator" {
+        if !self.style.is_empty() || self.projection != "mercator" || self.area_fill_opacity != 0.6 {
             out.push_str("\n[map]\n");
             if !self.style.is_empty() {
                 out.push_str(&format!("style = \"{}\"\n", toml_escape(&self.style)));
@@ -549,6 +553,9 @@ impl SavedSettings {
                     "projection = \"{}\"\n",
                     toml_escape(&self.projection)
                 ));
+            }
+            if self.area_fill_opacity != 0.6 {
+                out.push_str(&format!("area_fill_opacity = {}\n", self.area_fill_opacity));
             }
         }
         if !self.enabled_styles.is_empty() {
@@ -1116,6 +1123,13 @@ impl SavedSettings {
                             && crate::map::Projection::from_id(&value).is_some()
                         {
                             settings.projection = value.to_ascii_lowercase();
+                        }
+                    }
+                    "area_fill_opacity" => {
+                        if let Ok(value) = value.trim().parse::<f32>()
+                            && value.is_finite()
+                        {
+                            settings.area_fill_opacity = value.clamp(0.0, 1.0);
                         }
                     }
                     _ => {}
@@ -2006,6 +2020,7 @@ mod tests {
             proxy_noproxy: "localhost".to_owned(),
             style: "builtin:Minimal".to_owned(),
             projection: "wgs84".to_owned(),
+            area_fill_opacity: 0.35,
             enabled_styles: vec![
                 "builtin:JOSM default".to_owned(),
                 "builtin:Minimal".to_owned(),
@@ -2112,6 +2127,7 @@ mod tests {
         assert!(text.contains("overpass_url = \"https://overpass.example/api/interpreter\""), "{text}");
         assert!(text.contains("proxy_port = 8080"), "{text}");
         assert!(text.contains("projection = \"wgs84\""), "{text}");
+        assert!(text.contains("area_fill_opacity = 0.35"), "{text}");
         assert!(text.contains("[map.styles]"), "{text}");
         assert!(text.contains("\"1\" = \"builtin:Minimal\""), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");

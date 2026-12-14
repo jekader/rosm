@@ -30,6 +30,8 @@ undoable command** and Ctrl+Z is always exact.
 - File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.
 - File -> Download from OSM… fetches the current view from the API.
 - Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.
+- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so
+  imagery shows through; lines, labels and selections stay fully opaque.
 - View -> Follow the pointer pans toward the pointer while it stays near an
   edge of the map; View -> Downloaded data boundaries shows or hides the hatch
   outside the downloaded areas. Both are saved in the config file.

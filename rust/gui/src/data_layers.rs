@@ -1036,6 +1036,71 @@ mod tests {
         assert_eq!(faded.opacity(), 0.0);
     }
 
+    /// Paints the interleaved stack once and returns the shapes' colours in
+    /// paint order.
+    fn painted_stack(app: &mut RosmApp, rect: egui::Rect) -> Vec<(bool, egui::Color32)> {
+        let ctx = egui::Context::default();
+        let mut colors = Vec::new();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let painter = ui.painter();
+            app.paint_map_layers(ui.ctx(), painter, rect, None, None);
+        });
+        output.textures_delta.clear();
+        for clipped in &output.shapes {
+            painted_colors(&clipped.shape, &mut colors);
+        }
+        colors
+    }
+
+    #[test]
+    fn the_area_fill_opacity_lets_imagery_show_through() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.89' lon='8.39'/>
+               <node id='2' lat='52.89' lon='8.41'/>
+               <node id='3' lat='52.91' lon='8.41'/>
+               <node id='4' lat='52.91' lon='8.39'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/>
+                 <nd ref='1'/><tag k='building' v='yes'/></way>
+             </osm>",
+        ));
+        app.map.center_lat = 52.9;
+        app.map.center_lon = 8.4;
+        app.map.zoom = 4000.0;
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(FixedFetcher(tile_png())),
+            )
+            .unwrap();
+        crate::layer_dock::place_new_layer(&mut app, crate::layer_dock::LayerRef::Extra(0));
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 480.0));
+        // The first untextured mesh after the imagery is the building fill.
+        let fill_alpha = |app: &mut RosmApp| -> u8 {
+            let colors = painted_stack(app, rect);
+            let tile = colors.iter().position(|(textured, _)| *textured).unwrap();
+            colors
+                .iter()
+                .skip(tile + 1)
+                .find(|(textured, _)| !textured)
+                .map(|(_, color)| color.a())
+                .expect("the building fill paints over the imagery")
+        };
+        app.map.area_fill_opacity = 1.0;
+        let opaque = fill_alpha(&mut app);
+        app.map.area_fill_opacity = 0.6;
+        let faded = fill_alpha(&mut app);
+        assert!(opaque > faded, "the default lets imagery show through");
+        let expected = f32::from(opaque) * 0.6;
+        assert!(
+            (f32::from(faded) - expected).abs() <= 1.5,
+            "fill alpha {faded} is not 0.6 x {opaque}"
+        );
+        // 0 hides the fill entirely while the layer stays paintable.
+        app.map.area_fill_opacity = 0.0;
+        assert_eq!(fill_alpha(&mut app), 0);
+    }
+
     #[test]
     fn a_new_layer_starts_empty_and_active() {
         let mut app = fixture_app();        assert_eq!(app.data_layer_count(), 1);

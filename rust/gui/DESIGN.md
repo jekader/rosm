@@ -405,7 +405,10 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   relation fills and way fills first, then way lines sorted by
   `z-index`/`major-z-index`, then `repeat-image` tiles, then labels, then nodes
   (symbol, icon, label). Selection and hover highlights stay on top and keep
-  their fixed accent colours.
+  their fixed accent colours. View → Style → Area fill opacity (default 0.6,
+  saved as `[map] area_fill_opacity`) multiplies the alpha of polygon fills and
+  repeat-image patterns only: casings, outlines, labels, nodes and
+  selection/draft overlays keep full strength, so imagery shows through areas.
 - **Areas.** `src/area.rs` turns closed rings into a triangle mesh with the
   even-odd rule (or non-zero for SVG), so multipolygon inner rings punch holes
   in the outer fill. Relation rings are assembled end to end from the member

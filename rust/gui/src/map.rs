@@ -624,6 +624,8 @@ struct BudgetedPainter<'p, 'a> {
     layer: Layer,
     /// Selection and hover overlays bypass the category pools.
     overlay: bool,
+    /// The global Area fill opacity multiplier.
+    area_fill_opacity: f32,
     /// The recorded group the next shape belongs to.
     group: usize,
 }
@@ -635,6 +637,7 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
             charge,
             layer,
             overlay: false,
+            area_fill_opacity: 1.0,
             group: usize::MAX,
         }
     }
@@ -645,6 +648,16 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
 
     fn set_overlay(&mut self, overlay: bool) {
         self.overlay = overlay;
+    }
+
+    /// The alpha multiplier for polygon fills: the Area fill opacity setting,
+    /// except for selection/hover overlays, which stay at full strength.
+    fn fill_opacity(&self) -> f32 {
+        if self.overlay {
+            1.0
+        } else {
+            self.area_fill_opacity.clamp(0.0, 1.0)
+        }
     }
 
     /// Starts a recorded group; returns its index (unused in live mode).
@@ -1163,6 +1176,14 @@ fn use_partial_fill(rings: &[(&[Pos2], bool)], style: &crate::mappaint::Style, b
     !building && should_use_partial_fill(rings, style.fill_extent, style.fill_extent_threshold)
 }
 
+/// The alpha factor of a polygon fill: the MapCSS fill and overall opacity
+/// multiplied by the global Area fill opacity. Selection and draft overlays
+/// keep full strength.
+fn area_fill_alpha(style: &crate::mappaint::Style, global: f32, overlay: bool) -> f32 {
+    let global = if overlay { 1.0 } else { global.clamp(0.0, 1.0) };
+    style.fill_opacity * style.opacity * global
+}
+
 /// Draws an area fill, either the whole even-odd area or, when the MapCSS
 /// `fill-extent` band is small enough, only a band along the edges.
 fn paint_area_fill(
@@ -1264,7 +1285,7 @@ fn paint_repeat_image(
             pos + normal * shift,
             width,
             height,
-            style.opacity,
+            style.opacity * painter.fill_opacity(),
         ) {
             return;
         }
@@ -1285,7 +1306,10 @@ fn paint_way(
     if way.closed
         && let Some(fill) = way.style.fill_color
     {
-        let colour = with_opacity(fill, way.style.fill_opacity * way.style.opacity);
+        let colour = with_opacity(
+            fill,
+            area_fill_alpha(&way.style, paint.area_fill_opacity, paint.overlay),
+        );
         paint_area_fill(paint, &[(points, true)], &way.style, colour, way.building);
     }
     paint.set_layer(Layer::WayLine);
@@ -1815,6 +1839,10 @@ pub struct MapView {
     pub playhead_color: Color32,
     /// The active MapCSS map paint style.
     pub style: MapStyle,
+    /// Alpha multiplier for polygon fills only (View → Style → Area fill
+    /// opacity): casings, outlines, labels, nodes and selection overlays keep
+    /// their full strength. Default 0.6 so imagery shows through.
+    pub area_fill_opacity: f32,
     /// Filter-dialog primitives removed from the map.
     pub hidden: HashSet<PrimitiveRef>,
     /// Filter-dialog primitives drawn greyed out and unpickable.
@@ -1850,6 +1878,7 @@ impl Default for MapView {
             selection_color: SELECTION_COLOR,
             playhead_color: PLAYHEAD_COLOR,
             style: MapStyle::default(),
+            area_fill_opacity: 0.6,
             hidden: HashSet::new(),
             disabled: HashSet::new(),
             cache: RefCell::new(MapCache::default()),
@@ -2896,6 +2925,7 @@ impl MapView {
         (data as *const DataSet as usize).hash(&mut hasher);
         self.cache.borrow().revision().hash(&mut hasher);
         self.style.fingerprint().hash(&mut hasher);
+        self.area_fill_opacity.to_bits().hash(&mut hasher);
         self.show_nodes.hash(&mut hasher);
         self.show_ways.hash(&mut hasher);
         for primitive in selection.items() {
@@ -3452,6 +3482,7 @@ impl MapView {
         plan.apply_adaptive(level);
         let mut charge = Charge::new(&plan, budget);
         let mut paint = BudgetedPainter::new(target, &mut charge, Layer::WayFill);
+        paint.area_fill_opacity = self.area_fill_opacity;
         stats.scene_vertices = scene.total();
         stats.plan_vertices = plan.allowance_total();
 
@@ -3480,7 +3511,10 @@ impl MapView {
             });
             paint.set_layer(Layer::AreaFill);
             if let Some(fill) = area.style.fill_color {
-                let colour = with_opacity(fill, area.style.fill_opacity * area.style.opacity);
+                let colour = with_opacity(
+                    fill,
+                    area_fill_alpha(&area.style, paint.area_fill_opacity, paint.overlay),
+                );
                 let views: Vec<(&[Pos2], bool)> = area
                     .rings
                     .iter()
@@ -4466,6 +4500,21 @@ mod tests {
         };
         vertices.sort_by_key(key);
         vertices
+    }
+
+    #[test]
+    fn the_area_fill_opacity_scales_fills_but_not_overlays() {
+        let mut style = crate::mappaint::Style::default();
+        style.fill_opacity = 0.5;
+        style.opacity = 0.8;
+        // 1.0 is the identity: the pre-setting alpha.
+        assert!((area_fill_alpha(&style, 1.0, false) - 0.4).abs() < 1e-6);
+        assert!((area_fill_alpha(&style, 0.6, false) - 0.24).abs() < 1e-6);
+        assert!(
+            (area_fill_alpha(&style, 0.6, true) - 0.4).abs() < 1e-6,
+            "selection overlays keep full strength"
+        );
+        assert!(area_fill_alpha(&style, 0.0, false).abs() < 1e-6);
     }
 
     #[test]

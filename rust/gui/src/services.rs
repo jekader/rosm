@@ -3394,6 +3394,7 @@ impl RosmApp {
             crate::map::Projection::from_id(&saved.projection)
                 .unwrap_or(crate::map::Projection::Mercator),
         );
+        self.map.area_fill_opacity = saved.area_fill_opacity.clamp(0.0, 1.0);
         self.filters.restore(&saved.filters);
         self.filters.open = false;
         self.shell.recent_files = saved
@@ -3622,6 +3623,7 @@ impl RosmApp {
         saved.style = self.map.style.source_id.clone();
         saved.enabled_styles = self.map.style.enabled_ids();
         saved.projection = self.map.projection.id().to_owned();
+        saved.area_fill_opacity = self.map.area_fill_opacity;
         saved.set_style_setting_map(self.map.style.setting_overrides());
         saved.filters = self.filters.encoded();
         saved.recent_files = self

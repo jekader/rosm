@@ -735,6 +735,20 @@ fn view_style_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.shell.style_settings_error = None;
         ui.close();
     }
+    ui.separator();
+    let mut area_fill_opacity = app.map.area_fill_opacity;
+    let response = ui.add(
+        egui::Slider::new(&mut area_fill_opacity, 0.0..=1.0)
+            .text(tr.t("Area fill opacity"))
+            .fixed_decimals(2),
+    );
+    if response.changed() {
+        app.map.area_fill_opacity = area_fill_opacity;
+        app.remember_ui_settings();
+    }
+    response.on_hover_text(tr.t(
+        "Alpha of polygon fills only; casings, outlines, labels and selections keep full strength",
+    ));
 }
 
 /// View → Navigate.

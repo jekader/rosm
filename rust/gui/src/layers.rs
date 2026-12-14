@@ -1027,18 +1027,26 @@ impl RosmApp {
     pub fn open_imagery_picker(&mut self) {
         self.layers.imagery_catalogue.picker_open = true;
         self.layers.imagery_catalogue.picker_center = None;
+        self.layers.imagery_catalogue.picker_show_all = false;
+        self.layers.imagery_catalogue.picker_scroll_end = false;
         self.refresh_imagery_suggestions();
         self.shell.set_status(self.shell.t("Choose an imagery provider"));
     }
 
     /// Recomputes the picker's "Suggested for this location" list when the
-    /// view centre moved (the picker may stay open while the map pans).
+    /// view centre or the downloaded extent moved (the picker may stay open
+    /// while the map pans or downloads).
     pub fn refresh_imagery_suggestions(&mut self) {
         let center = (self.map.center_lat, self.map.center_lon);
-        if self.layers.imagery_catalogue.picker_center == Some(center) {
+        let extent = self.downloaded_extent_rects();
+        if self.layers.imagery_catalogue.picker_center == Some(center)
+            && self.layers.imagery_catalogue.picker_extent == extent
+        {
             return;
         }
         self.layers.imagery_catalogue.picker_center = Some(center);
+        self.layers.imagery_catalogue.picker_extent = extent.clone();
+        let show_all = self.layers.imagery_catalogue.picker_show_all;
         let codes = crate::territories::country_codes_at(center.0, center.1);
         self.layers.imagery_catalogue.picker_country =
             crate::territories::primary_country(&codes).map(str::to_owned);
@@ -1046,8 +1054,34 @@ impl RosmApp {
             &self.layers.imagery_catalogue.catalogue.entries,
             self.layers.imagery_catalogue.picker_country.as_deref(),
             Some(center),
+            &extent,
+            show_all,
         );
     }
+
+    /// The active data layer's downloaded areas as lon/lat rectangles, for
+    /// the imagery coverage filter. Empty when the layer has no known extent.
+    pub fn downloaded_extent_rects(&self) -> Vec<crate::imagery_catalogue::GeoRect> {
+        self.data_layers
+            .active_layer()
+            .map(|layer| {
+                layer
+                    .extent
+                    .areas()
+                    .iter()
+                    .map(|bounds| {
+                        crate::imagery_catalogue::GeoRect::new(
+                            bounds.min_lon,
+                            bounds.min_lat,
+                            bounds.max_lon,
+                            bounds.max_lat,
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
 
     /// Imagery menu → Imagery preferences: Preferences on its Imagery tab.
     pub fn open_imagery_preferences(&mut self) {

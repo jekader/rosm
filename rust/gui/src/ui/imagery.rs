@@ -11,14 +11,15 @@ use egui::{Button, RichText};
 use crate::app::RosmApp;
 use crate::imagery_catalogue::{
     self, Entry, Catalogue, age_text, category_ids, category_label, format_unix_utc,
-    group_by_category,
 };
 
 /// The top-level Imagery menu, drawn before Plugins.
 pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
-    let groups = group_by_category(&entries);
+    let extent = app.downloaded_extent_rects();
+    // The menu has no override toggle: it follows the downloaded area.
+    let groups = imagery_catalogue::available_groups(&entries, &extent, false);
     let response = ui.menu_button(tr.t("Imagery"), |ui| {
         if ui.button(tr.t("Add imagery…")).clicked() {
             app.open_imagery_picker();
@@ -26,6 +27,12 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if !groups.is_empty() {
             ui.separator();
+        } else {
+            ui.label(
+                RichText::new(tr.t("No provider is available for the downloaded area"))
+                    .weak()
+                    .size(11.0),
+            );
         }
         for (category, indices) in &groups {
             ui.menu_button(category_label(category), |ui| {
@@ -125,9 +132,16 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let catalogue = app.layers.imagery_catalogue.catalogue.clone();
     let suggested = app.layers.imagery_catalogue.picker_suggested.clone();
     let country = app.layers.imagery_catalogue.picker_country.clone();
+    let extent = app.layers.imagery_catalogue.picker_extent.clone();
+    let show_all = app.layers.imagery_catalogue.picker_show_all;
+    let groups = imagery_catalogue::available_groups(&entries, &extent, show_all);
+    let categories: Vec<String> = groups.iter().map(|(category, _)| category.clone()).collect();
+    let available_count = entries
+        .iter()
+        .filter(|entry| entry.available_for(&extent, show_all))
+        .count();
+    let no_extent = extent.is_empty();
     let local_match = imagery_catalogue::has_country_match(&entries, country.as_deref());
-    let categories = category_ids(&entries);
-    let groups = group_by_category(&entries);
     let mut open = true;
     let mut chosen: Option<usize> = None;
     let mut open_custom = false;
@@ -216,6 +230,34 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             app.layers.imagery_catalogue.picker_category = filter;
         });
+        if no_extent {
+            if show_all {
+                ui.label(
+                    RichText::new(tr.t(
+                        "Showing all providers, including ones with no downloaded area",
+                    ))
+                    .strong(),
+                );
+            } else {
+                ui.label(
+                    RichText::new(tr.t(
+                        "No downloaded area - showing worldwide coverage only",
+                    ))
+                    .strong(),
+                );
+                ui.label(RichText::new(tr.t("Download an area to see local providers")).weak());
+            }
+            if ui
+                .checkbox(
+                    &mut app.layers.imagery_catalogue.picker_show_all,
+                    tr.t("Show all providers anyway"),
+                )
+                .changed()
+            {
+                // The suggestion list was filtered with the old override.
+                app.layers.imagery_catalogue.picker_center = None;
+            }
+        }
         if catalogue.fallback {
             ui.label(
                 RichText::new(tr.t(
@@ -233,50 +275,50 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .max_height(340.0)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                let mut shown = 0;
-                for (category, indices) in &groups {
-                    if filter.as_deref().is_some_and(|filter| filter != category) {
-                        continue;
-                    }
-                    let matching: Vec<usize> = indices
-                        .iter()
-                        .copied()
-                        .filter(|index| matches_query(&entries[*index], &query))
-                        .collect();
-                    if matching.is_empty() {
-                        continue;
-                    }
-                    egui::CollapsingHeader::new(category_label(category))
-                        .default_open(true)
-                        .show(ui, |ui| {
-                            for index in matching {
-                                let entry = &entries[index];
-                                let available = entry.availability();
-                                let mut button = ui.add_enabled(
-                                    available.is_ok(),
-                                    Button::new(&entry.name)
-                                        .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
-                                );
-                                button = match &available {
-                                    Ok(()) => button.on_hover_text(entry_hover(entry)),
-                                    Err(reason) => button.on_hover_text(reason),
-                                };
-                                if button.clicked() {
-                                    chosen = Some(index);
-                                }
-                                let meta = match &available {
-                                    Ok(()) => entry.short_meta(),
-                                    Err(reason) => format!("{} · {reason}", entry.short_meta()),
-                                };
-                                ui.label(RichText::new(meta).weak().size(10.5));
-                                shown += 1;
+            let mut shown = 0;
+            for (category, indices) in &groups {
+                if filter.as_deref().is_some_and(|filter| filter != category) {
+                    continue;
+                }
+                let matching: Vec<usize> = indices
+                    .iter()
+                    .copied()
+                    .filter(|index| matches_query(&entries[*index], &query))
+                    .collect();
+                if matching.is_empty() {
+                    continue;
+                }
+                egui::CollapsingHeader::new(category_label(category))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for index in matching {
+                            let entry = &entries[index];
+                            let available = entry.availability();
+                            let mut button = ui.add_enabled(
+                                available.is_ok(),
+                                Button::new(&entry.name)
+                                    .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
+                            );
+                            button = match &available {
+                                Ok(()) => button.on_hover_text(entry_hover(entry)),
+                                Err(reason) => button.on_hover_text(reason),
+                            };
+                            if button.clicked() {
+                                chosen = Some(index);
                             }
-                        });
-                }
-                if shown == 0 {
-                    ui.label(RichText::new(tr.t("No provider matches")).weak());
-                }
-            });
+                            let meta = match &available {
+                                Ok(()) => entry.short_meta(),
+                                Err(reason) => format!("{} · {reason}", entry.short_meta()),
+                            };
+                            ui.label(RichText::new(meta).weak().size(10.5));
+                            shown += 1;
+                        }
+                    });
+            }
+            if shown == 0 {
+                ui.label(RichText::new(tr.t("No provider matches")).weak());
+            }
+        });
         if catalogue.malformed > 0 {
             ui.label(
                 RichText::new(format!(
@@ -303,14 +345,19 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 preferences = true;
             }
         });
-        ui.label(
-            RichText::new(format!(
+        let count = if show_all {
+            format!(
                 "{} provider(s), cached {}",
                 catalogue.entries.len(),
                 catalogue.age_label(imagery_catalogue::unix_now())
-            ))
-            .weak(),
-        );
+            )
+        } else {
+            tr.tf(
+                "{0} of {1} providers available for this area",
+                &[&available_count, &catalogue.entries.len()],
+            )
+        };
+        ui.label(RichText::new(count).weak());
     });
     if !open {
         app.layers.imagery_catalogue.picker_open = false;
@@ -544,12 +591,14 @@ mod tests {
     }
 
     #[test]
-    fn suggestions_follow_the_view_centre() {
-        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+    fn suggestions_follow_the_view_centre() {        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
         app.layers
             .imagery_catalogue
             .install_body(FIXTURE, 1_700_000_000)
             .unwrap();
+        // The country/suggestion ordering is what this test checks; the
+        // coverage filter has its own tests in imagery_catalogue.
+        app.layers.imagery_catalogue.picker_show_all = true;
         let first_suggestion = |app: &crate::app::RosmApp| {
             let state = &app.layers.imagery_catalogue;
             let index = *state.picker_suggested.first().unwrap();
@@ -574,4 +623,5 @@ mod tests {
         app.refresh_imagery_suggestions();
         assert_eq!(app.layers.imagery_catalogue.picker_center, cached);
     }
+
 }

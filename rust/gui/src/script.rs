@@ -918,6 +918,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.open_imagery_menu = true;
         }
         "imagery-picker" => app.open_imagery_picker(),
+        "imagery-picker-show-all" => {
+            // Screenshot hook: the coverage override in the picker.
+            app.layers.imagery_catalogue.picker_show_all = true;
+            app.layers.imagery_catalogue.picker_center = None;
+            app.refresh_imagery_suggestions();
+        }
         "imagery-list-source" => {
             app.layers.imagery_catalogue.source_dialog = true;
         }

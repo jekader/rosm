@@ -1627,6 +1627,12 @@ Clear	Clear
 All	All
 No cached imagery list: showing the built-in providers. Update the list when online.	No cached imagery list: showing the built-in providers. Update the list when online.
 No provider matches	No provider matches
+No downloaded area - showing worldwide coverage only	No downloaded area - showing worldwide coverage only
+Download an area to see local providers	Download an area to see local providers
+Show all providers anyway	Show all providers anyway
+Showing all providers, including ones with no downloaded area	Showing all providers, including ones with no downloaded area
+No provider is available for the downloaded area	No provider is available for the downloaded area
+{0} of {1} providers available for this area	{0} of {1} providers available for this area
 Custom URL…	Custom URL…
 Update imagery list	Update imagery list
 Imagery list source	Imagery list source

@@ -49,6 +49,9 @@ pub struct Entry {
     /// The provider's own geographic bounds from the GeoJSON geometry, when
     /// it has one. Used to narrow worldwide entries to the current view.
     pub bounds: Option<Bbox>,
+    /// The coverage polygons from the GeoJSON geometry. Empty means the
+    /// provider covers the whole world.
+    pub coverage: Coverage,
     /// Subdomains of a JOSM `{switch:...}` placeholder; ROSM's `{s}` picks
     /// from them.
     pub subdomains: Vec<String>,
@@ -95,7 +98,234 @@ impl Bbox {
             && lat >= self.min_lat
             && lat <= self.max_lat
     }
+
+    /// Whether the box shares any point with `rect` (touching counts).
+    pub fn intersects(&self, rect: GeoRect) -> bool {
+        self.min_lon <= rect.max_lon
+            && self.max_lon >= rect.min_lon
+            && self.min_lat <= rect.max_lat
+            && self.max_lat >= rect.min_lat
+    }
 }
+
+/// A longitude/latitude rectangle: one downloaded area, or a map view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GeoRect {
+    pub min_lon: f64,
+    pub min_lat: f64,
+    pub max_lon: f64,
+    pub max_lat: f64,
+}
+
+impl GeoRect {
+    /// A rectangle from its corners, normalised so min <= max on both axes.
+    pub fn new(min_lon: f64, min_lat: f64, max_lon: f64, max_lat: f64) -> Self {
+        Self {
+            min_lon: min_lon.min(max_lon),
+            min_lat: min_lat.min(max_lat),
+            max_lon: min_lon.max(max_lon),
+            max_lat: min_lat.max(max_lat),
+        }
+    }
+
+    pub fn contains(&self, lon: f64, lat: f64) -> bool {
+        lon >= self.min_lon
+            && lon <= self.max_lon
+            && lat >= self.min_lat
+            && lat <= self.max_lat
+    }
+
+    fn corners(self) -> [(f64, f64); 4] {
+        [
+            (self.min_lon, self.min_lat),
+            (self.max_lon, self.min_lat),
+            (self.max_lon, self.max_lat),
+            (self.min_lon, self.max_lat),
+        ]
+    }
+
+    fn edges(self) -> [((f64, f64), (f64, f64)); 4] {
+        let corners = self.corners();
+        [
+            (corners[0], corners[1]),
+            (corners[1], corners[2]),
+            (corners[2], corners[3]),
+            (corners[3], corners[0]),
+        ]
+    }
+}
+
+/// One ring of a GeoJSON polygon: (longitude, latitude) vertices, outer ring
+/// first and then the holes.
+pub type Ring = Vec<(f64, f64)>;
+
+/// One GeoJSON polygon: the outer ring followed by its holes.
+pub type Polygon = Vec<Ring>;
+
+/// A provider's coverage: every polygon of a GeoJSON Polygon or MultiPolygon.
+/// Empty means worldwide coverage (the feature had no geometry).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Coverage {
+    pub polygons: Vec<Polygon>,
+}
+
+impl Coverage {
+    pub fn is_empty(&self) -> bool {
+        self.polygons.is_empty()
+    }
+
+    /// The bounding box of every ring, for display and a cheap prefilter.
+    pub fn bounds(&self) -> Option<Bbox> {
+        let mut bbox = Bbox::empty();
+        for polygon in &self.polygons {
+            for ring in polygon {
+                for &(lon, lat) in ring {
+                    bbox.extend(lon, lat);
+                }
+            }
+        }
+        bbox.finish()
+    }
+
+    /// Whether the coverage shares any point with `rect`. A provider whose
+    /// country polygon merely shares a bounding box with the rectangle is not
+    /// a match: after the bbox prefilter the rings are tested exactly (a
+    /// rectangle corner inside the polygon, a ring vertex inside the
+    /// rectangle, or a ring edge crossing a rectangle edge).
+    pub fn intersects_rect(&self, rect: GeoRect) -> bool {
+        self.polygons
+            .iter()
+            .any(|polygon| polygon_intersects_rect(polygon, rect))
+    }
+}
+
+fn polygon_intersects_rect(rings: &[Ring], rect: GeoRect) -> bool {
+    let mut bbox = Bbox::empty();
+    for ring in rings {
+        for &(lon, lat) in ring {
+            bbox.extend(lon, lat);
+        }
+    }
+    let Some(bbox) = bbox.finish() else {
+        return false;
+    };
+    if !bbox.intersects(rect) {
+        return false;
+    }
+    // A ring vertex inside the rectangle (or on its edge).
+    if rings
+        .iter()
+        .any(|ring| ring.iter().any(|&(lon, lat)| rect.contains(lon, lat)))
+    {
+        return true;
+    }
+    // A rectangle corner inside the polygon (this also covers a polygon that
+    // contains the whole rectangle, holes included).
+    if rect
+        .corners()
+        .into_iter()
+        .any(|(lon, lat)| point_in_polygon(rings, lon, lat))
+    {
+        return true;
+    }
+    // Edges crossing: the only remaining way two shapes overlap when neither
+    // contains a vertex of the other.
+    rings.iter().any(|ring| {
+        ring_edges(ring).any(|(a, b)| {
+            rect.edges()
+                .into_iter()
+                .any(|(c, d)| segments_intersect(a, b, c, d))
+        })
+    })
+}
+
+/// The edges of a ring, including the closing edge from the last vertex to the
+/// first (GeoJSON repeats the first vertex, but not every source does).
+fn ring_edges(ring: &Ring) -> impl Iterator<Item = ((f64, f64), (f64, f64))> + '_ {
+    let closing = ring
+        .first()
+        .zip(ring.last())
+        .filter(|(first, last)| first != last)
+        .map(|(first, last)| (*first, *last));
+    ring.windows(2)
+        .map(|pair| (pair[0], pair[1]))
+        .chain(closing)
+}
+
+/// Even-odd point-in-polygon over all rings: inside the outer ring and outside
+/// every hole.
+fn point_in_polygon(rings: &[Ring], lon: f64, lat: f64) -> bool {
+    rings
+        .iter()
+        .filter(|ring| point_in_ring(ring, lon, lat))
+        .count()
+        % 2
+        == 1
+}
+
+fn point_in_ring(ring: &Ring, x: f64, y: f64) -> bool {
+    let mut inside = false;
+    let Some(&last) = ring.last() else {
+        return false;
+    };
+    let mut previous = last;
+    for &current in ring {
+        let (x1, y1) = previous;
+        let (x2, y2) = current;
+        if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+            inside = !inside;
+        }
+        previous = current;
+    }
+    inside
+}
+
+fn segments_intersect(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+    let orient = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let on_segment = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        r.0 >= p.0.min(q.0)
+            && r.0 <= p.0.max(q.0)
+            && r.1 >= p.1.min(q.1)
+            && r.1 <= p.1.max(q.1)
+    };
+    let o1 = orient(a, b, c);
+    let o2 = orient(a, b, d);
+    let o3 = orient(c, d, a);
+    let o4 = orient(c, d, b);
+    let opposite = |x: f64, y: f64| (x > 0.0 && y < 0.0) || (x < 0.0 && y > 0.0);
+    if opposite(o1, o2) && opposite(o3, o4) {
+        return true;
+    }
+    (o1 == 0.0 && on_segment(a, b, c))
+        || (o2 == 0.0 && on_segment(a, b, d))
+        || (o3 == 0.0 && on_segment(c, d, a))
+        || (o4 == 0.0 && on_segment(c, d, b))
+}
+
+impl Entry {
+    /// Whether this provider is relevant for the downloaded areas in
+    /// `extent`: a provider without geometry covers the whole world and is
+    /// always relevant, otherwise one of its polygons must intersect one of
+    /// the areas. With no downloaded area only worldwide providers remain,
+    /// unless `show_all` overrides the filter.
+    pub fn available_for(&self, extent: &[GeoRect], show_all: bool) -> bool {
+        if show_all {
+            return true;
+        }
+        if self.coverage.is_empty() {
+            return true;
+        }
+        if extent.is_empty() {
+            return false;
+        }
+        extent
+            .iter()
+            .any(|rect| self.coverage.intersects_rect(*rect))
+    }
+}
+
 
 impl Entry {
     /// The URL in the placeholders ROSM understands: JOSM writes `{zoom}`
@@ -287,17 +517,40 @@ pub fn group_by_category(entries: &[Entry]) -> Vec<(String, Vec<usize>)> {
     groups
 }
 
+/// [`group_by_category`] keeping only providers relevant for the downloaded
+/// `extent`; a category with no provider left is dropped.
+pub fn available_groups(
+    entries: &[Entry],
+    extent: &[GeoRect],
+    show_all: bool,
+) -> Vec<(String, Vec<usize>)> {
+    group_by_category(entries)
+        .into_iter()
+        .filter_map(|(category, indices)| {
+            let kept: Vec<usize> = indices
+                .into_iter()
+                .filter(|index| entries[*index].available_for(extent, show_all))
+                .collect();
+            (!kept.is_empty()).then_some((category, kept))
+        })
+        .collect()
+}
+
+
 /// Suggested provider indices for a location: country matches first, then
-/// worldwide/default/best entries, each alphabetically.
+/// worldwide/default/best entries, each alphabetically, keeping only the
+/// providers relevant for the downloaded `extent`.
 pub fn suggestions(
     entries: &[Entry],
     country: Option<&str>,
     center: Option<(f64, f64)>,
+    extent: &[GeoRect],
+    show_all: bool,
 ) -> Vec<usize> {
     let mut local: Vec<usize> = Vec::new();
     let mut global: Vec<usize> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        if entry.availability().is_err() {
+        if entry.availability().is_err() || !entry.available_for(extent, show_all) {
             continue;
         }
         if country.is_some_and(|code| entry.matches_country(code)) {
@@ -477,6 +730,7 @@ fn entry_from_preset(preset: &ImageryPreset) -> Entry {
         categories: vec!["map".to_owned()],
         icon: None,
         bounds: None,
+        coverage: Coverage::default(),
         subdomains: Vec::new(),
         default: false,
         best: false,
@@ -549,6 +803,14 @@ fn parse_entry(value: &serde_json::Value) -> Option<Entry> {
     if categories.is_empty() {
         categories = string_list(properties.get("category"));
     }
+    let coverage = match object.get("geometry").map(geometry_coverage) {
+        None | Some(Ok(None)) => Coverage::default(),
+        Some(Ok(Some(coverage))) => coverage,
+        // A broken geometry skips the provider (counted as malformed) instead
+        // of dropping the whole catalogue.
+        Some(Err(_)) => return None,
+    };
+    let bounds = coverage.bounds();
     Some(Entry {
         id,
         name,
@@ -573,38 +835,86 @@ fn parse_entry(value: &serde_json::Value) -> Option<Entry> {
         lang: text("lang"),
         categories,
         icon: text("icon"),
-        bounds: object
-            .get("geometry")
-            .and_then(geometry_bbox),
+        bounds,
+        coverage,
         subdomains: josm_subdomains(&url),
         default: flag(properties.get("default")),
         best: flag(properties.get("best")),
     })
 }
 
-/// The bounding box of a GeoJSON geometry, whatever its nesting depth.
-fn geometry_bbox(geometry: &serde_json::Value) -> Option<Bbox> {
-    let mut bbox = Bbox::empty();
-    collect_coordinates(geometry.get("coordinates")?, &mut bbox);
-    bbox.finish()
+/// The coverage of a GeoJSON geometry: `None` when the feature has no geometry
+/// (worldwide), an error when it is present but not a usable Polygon or
+/// MultiPolygon.
+fn geometry_coverage(geometry: &serde_json::Value) -> Result<Option<Coverage>, String> {
+    if geometry.is_null() {
+        return Ok(None);
+    }
+    let kind = geometry
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "the geometry has no type".to_owned())?;
+    let coordinates = geometry
+        .get("coordinates")
+        .ok_or_else(|| "the geometry has no coordinates".to_owned())?;
+    let polygons = match kind {
+        "Polygon" => vec![parse_polygon(coordinates)?],
+        "MultiPolygon" => {
+            let items = coordinates
+                .as_array()
+                .ok_or_else(|| "the MultiPolygon coordinates are not an array".to_owned())?;
+            let mut polygons = Vec::with_capacity(items.len());
+            for item in items {
+                polygons.push(parse_polygon(item)?);
+            }
+            if polygons.is_empty() {
+                return Ok(None);
+            }
+            polygons
+        }
+        other => return Err(format!("the geometry type {other:?} is not a polygon")),
+    };
+    Ok(Some(Coverage { polygons }))
 }
 
-fn collect_coordinates(value: &serde_json::Value, bbox: &mut Bbox) {
-    match value {
-        serde_json::Value::Array(items) => {
-            if items.len() >= 2
-                && let (Some(lon), Some(lat)) = (items[0].as_f64(), items[1].as_f64())
-            {
-                bbox.extend(lon, lat);
-                return;
+fn parse_polygon(value: &serde_json::Value) -> Result<Polygon, String> {
+    let rings = value
+        .as_array()
+        .ok_or_else(|| "the Polygon coordinates are not an array".to_owned())?;
+    let mut polygon = Vec::with_capacity(rings.len());
+    for ring in rings {
+        let positions = ring
+            .as_array()
+            .ok_or_else(|| "a polygon ring is not an array".to_owned())?;
+        let mut parsed = Vec::with_capacity(positions.len());
+        for position in positions {
+            let pair = position
+                .as_array()
+                .ok_or_else(|| "a position is not an array".to_owned())?;
+            let lon = pair
+                .first()
+                .and_then(serde_json::Value::as_f64)
+                .ok_or_else(|| "a position has no longitude".to_owned())?;
+            let lat = pair
+                .get(1)
+                .and_then(serde_json::Value::as_f64)
+                .ok_or_else(|| "a position has no latitude".to_owned())?;
+            if !lon.is_finite() || !lat.is_finite() {
+                return Err("a position is not finite".to_owned());
             }
-            for item in items {
-                collect_coordinates(item, bbox);
-            }
+            parsed.push((lon, lat));
         }
-        _ => {}
+        if parsed.len() < 3 {
+            return Err("a polygon ring has fewer than 3 positions".to_owned());
+        }
+        polygon.push(parsed);
     }
+    if polygon.is_empty() {
+        return Err("a polygon has no rings".to_owned());
+    }
+    Ok(polygon)
 }
+
 
 /// A JSON array of strings, or one string (JOSM writes both shapes).
 fn string_list(value: Option<&serde_json::Value>) -> Vec<String> {
@@ -807,9 +1117,17 @@ pub struct CatalogueState {
     pub picker_category: Option<String>,
     /// The view centre the suggestions were computed for.
     pub picker_center: Option<(f64, f64)>,
+    /// The downloaded extent the suggestions were computed for.
+    pub picker_extent: Vec<GeoRect>,
     pub picker_suggested: Vec<usize>,
     /// The country code (and its display name) at the picker centre.
     pub picker_country: Option<String>,
+    /// "Show all providers anyway": the picker's coverage override. Not
+    /// persisted: it is off again on the next open.
+    pub picker_show_all: bool,
+    /// Scroll the provider list to its end on the next frame (screenshot
+    /// hook for the "every provider, at the end" layout case).
+    pub picker_scroll_end: bool,
     receiver: Option<(
         CatalogueJob,
         Receiver<Result<Option<CatalogueUpdate>, String>>,
@@ -873,8 +1191,11 @@ impl Default for CatalogueState {
             picker_query: String::new(),
             picker_category: None,
             picker_center: None,
+            picker_extent: Vec::new(),
             picker_suggested: Vec::new(),
             picker_country: None,
+            picker_show_all: false,
+            picker_scroll_end: false,
             receiver: None,
         }
     }
@@ -1263,7 +1584,7 @@ mod tests {
         let catalogue = fixture_catalogue();
         let berlin = (52.52, 13.405);
         let names = |country: Option<&str>, center: Option<(f64, f64)>| -> Vec<String> {
-            suggestions(&catalogue.entries, country, center)
+            suggestions(&catalogue.entries, country, center, &[], true)
                 .into_iter()
                 .map(|index| catalogue.entries[index].name.clone())
                 .collect()
@@ -1504,5 +1825,132 @@ mod tests {
         assert_eq!(format_unix_utc(1_700_000_000), "2023-11-14 22:13:20 UTC");
         assert_eq!(format_unix_utc(951_782_400), "2000-02-29 00:00:00 UTC");
     }
+
+    /// A local polygon, a worldwide provider, a MultiPolygon and a triangle
+    /// whose bbox overlaps a rectangle its area does not.
+    const COVERAGE_FIXTURE: &str = r#"{"type":"FeatureCollection","features":[
+      {"type":"Feature","properties":{"id":"local","name":"Local","type":"tms","url":"https://local.test/{z}/{x}/{y}.png","country_code":"DE","category":"photo"},
+       "geometry":{"type":"Polygon","coordinates":[[[10.0,40.0],[20.0,40.0],[20.0,50.0],[10.0,50.0],[10.0,40.0]]]}},
+      {"type":"Feature","properties":{"id":"global","name":"Global","type":"tms","url":"https://global.test/{z}/{x}/{y}.png","category":"map"},
+       "geometry":null},
+      {"type":"Feature","properties":{"id":"multi","name":"Multi","type":"tms","url":"https://multi.test/{z}/{x}/{y}.png","category":"photo"},
+       "geometry":{"type":"MultiPolygon","coordinates":[
+         [[[0.0,0.0],[1.0,0.0],[1.0,1.0],[0.0,1.0],[0.0,0.0]]],
+         [[[30.0,30.0],[31.0,30.0],[31.0,31.0],[30.0,31.0],[30.0,30.0]]]]}},
+      {"type":"Feature","properties":{"id":"triangle","name":"Triangle","type":"tms","url":"https://triangle.test/{z}/{x}/{y}.png","category":"other"},
+       "geometry":{"type":"Polygon","coordinates":[[[10.0,40.0],[20.0,40.0],[10.0,50.0],[10.0,40.0]]]}}
+    ]}"#;
+
+    fn coverage_entry<'a>(catalogue: &'a Catalogue, id: &str) -> &'a Entry {
+        catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("{id} is in the fixture"))
+    }
+
+    #[test]
+    fn coverage_filters_providers_to_the_downloaded_area() {
+        let catalogue = Catalogue::from_body(COVERAGE_FIXTURE, None, None, None).unwrap();
+        let local = coverage_entry(&catalogue, "local");
+        let global = coverage_entry(&catalogue, "global");
+
+        let inside = [GeoRect::new(12.0, 42.0, 14.0, 44.0)];
+        assert!(local.available_for(&inside, false));
+        assert!(global.available_for(&inside, false));
+
+        let outside = [GeoRect::new(0.0, 0.0, 5.0, 5.0)];
+        assert!(!local.available_for(&outside, false));
+        assert!(global.available_for(&outside, false));
+
+        // Touching the polygon's edge still makes the provider relevant.
+        let touching = [GeoRect::new(20.0, 45.0, 25.0, 48.0)];
+        assert!(local.available_for(&touching, false));
+
+        let overlapping = [GeoRect::new(15.0, 45.0, 25.0, 55.0)];
+        assert!(local.available_for(&overlapping, false));
+
+        // No downloaded area: only worldwide coverage.
+        assert!(!local.available_for(&[], false));
+        assert!(global.available_for(&[], false));
+
+        // The override shows everything, and does not change the filter
+        // itself.
+        assert!(local.available_for(&[], true));
+        assert!(!local.available_for(&outside, false));
+        assert!(local.available_for(&outside, true));
+    }
+
+    #[test]
+    fn a_shared_bounding_box_is_not_an_intersection() {
+        let catalogue = Catalogue::from_body(COVERAGE_FIXTURE, None, None, None).unwrap();
+        let triangle = coverage_entry(&catalogue, "triangle");
+        // Inside the triangle's bbox but beyond its hypotenuse x + y = 60.
+        let corner = [GeoRect::new(17.0, 47.0, 19.0, 49.0)];
+        assert!(triangle.bounds.unwrap().intersects(corner[0]));
+        assert!(!triangle.available_for(&corner, false));
+        // A rectangle over the triangle's edge does intersect.
+        assert!(triangle.available_for(&[GeoRect::new(14.0, 44.0, 16.0, 46.0)], false));
+    }
+
+    #[test]
+    fn multipolygon_coverage_intersects_any_of_its_polygons() {
+        let catalogue = Catalogue::from_body(COVERAGE_FIXTURE, None, None, None).unwrap();
+        let multi = coverage_entry(&catalogue, "multi");
+        assert!(multi.available_for(&[GeoRect::new(30.2, 30.2, 30.8, 30.8)], false));
+        assert!(multi.available_for(&[GeoRect::new(0.2, 0.2, 0.8, 0.8)], false));
+        assert!(!multi.available_for(&[GeoRect::new(10.0, 10.0, 11.0, 11.0)], false));
+    }
+
+    #[test]
+    fn a_polygon_hole_is_not_covered() {
+        let body = r#"{"type":"FeatureCollection","features":[
+          {"type":"Feature","properties":{"id":"donut","name":"Donut","type":"tms","url":"https://d.test/{z}/{x}/{y}.png"},
+           "geometry":{"type":"Polygon","coordinates":[
+             [[0.0,0.0],[10.0,0.0],[10.0,10.0],[0.0,10.0],[0.0,0.0]],
+             [[3.0,3.0],[7.0,3.0],[7.0,7.0],[3.0,7.0],[3.0,3.0]]]}}
+        ]}"#;
+        let catalogue = Catalogue::from_body(body, None, None, None).unwrap();
+        let donut = &catalogue.entries[0];
+        assert!(!donut.available_for(&[GeoRect::new(4.0, 4.0, 6.0, 6.0)], false));
+        assert!(donut.available_for(&[GeoRect::new(1.0, 1.0, 2.0, 2.0)], false));
+    }
+
+    #[test]
+    fn the_menu_groups_count_only_available_providers() {
+        let catalogue = Catalogue::from_body(COVERAGE_FIXTURE, None, None, None).unwrap();
+        let inside = [GeoRect::new(15.0, 46.0, 17.0, 48.0)];
+        let groups = available_groups(&catalogue.entries, &inside, false);
+        let counts: Vec<(&str, usize)> = groups
+            .iter()
+            .map(|(category, indices)| (category.as_str(), indices.len()))
+            .collect();
+        assert_eq!(counts, vec![("map", 1), ("photo", 1)]);
+        assert!(groups.iter().any(|(category, _)| category == "map"));
+        // No downloaded area: only the worldwide provider is left.
+        let groups = available_groups(&catalogue.entries, &[], false);
+        let counts: Vec<(&str, usize)> = groups
+            .iter()
+            .map(|(category, indices)| (category.as_str(), indices.len()))
+            .collect();
+        assert_eq!(counts, vec![("map", 1)]);
+        // The override restores every category.
+        assert_eq!(available_groups(&catalogue.entries, &[], true).len(), 3);
+    }
+
+    #[test]
+    fn a_broken_geometry_skips_the_provider_but_keeps_the_catalogue() {        let body = r#"{"type":"FeatureCollection","features":[
+          {"type":"Feature","properties":{"id":"ok","name":"Ok","type":"tms","url":"https://ok.test/{z}/{x}/{y}.png"}},
+          {"type":"Feature","properties":{"id":"point","name":"Point","type":"tms","url":"https://p.test/{z}/{x}/{y}.png"},
+           "geometry":{"type":"Point","coordinates":[1,2]}},
+          {"type":"Feature","properties":{"id":"short-ring","name":"Short","type":"tms","url":"https://s.test/{z}/{x}/{y}.png"},
+           "geometry":{"type":"Polygon","coordinates":[[[1,2],[3,4]]]}}
+        ]}"#;
+        let catalogue = Catalogue::from_body(body, None, None, None).unwrap();
+        assert_eq!(catalogue.entries.len(), 1);
+        assert_eq!(catalogue.entries[0].id, "ok");
+        assert_eq!(catalogue.malformed, 2);
+    }
+
 }
 

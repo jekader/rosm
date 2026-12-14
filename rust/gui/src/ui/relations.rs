@@ -271,6 +271,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut select_members = false;
     let mut download_members = false;
     let mut edit_tags = false;
+    let mut export_gpx = false;
     let mut zoom_relation = false;
     let mut zoom_member: Option<PrimitiveRef> = None;
     let mut linked_select: Option<PrimitiveRef> = None;
@@ -315,6 +316,15 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     edit_tags = true;
+                }
+                if ui
+                    .small_button(tr.t("Export GPX…"))
+                    .on_hover_text(tr.t(
+                        "Write the relation's member ways as GPX tracks",
+                    ))
+                    .clicked()
+                {
+                    export_gpx = true;
                 }
                 if ui
                     .small_button(tr.t("Download missing members"))
@@ -703,6 +713,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         if app.select_primitive(PrimitiveRef::Relation(id)) {
             app.shell.set_status(app.shell.tf("Editing tags of relation {0}", &[&id]));
         }
+    }
+    if export_gpx {
+        app.pick_relation_gpx_file(id);
     }
     if zoom_relation {
         let refs: Vec<PrimitiveRef> = relation

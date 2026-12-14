@@ -11791,6 +11791,34 @@ mod tests {
         assert_eq!(app.shell.restart_error, None);
     }
 
+    #[test]
+    fn a_relation_exports_to_gpx_from_the_file_selector() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <relation id='30'><member type='way' ref='10' role=''/>
+                <tag k='type' v='route'/><tag k='name' v='Route'/></relation>
+            </osm>"#,
+        ));
+        app.pick_relation_gpx_file(30);
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::ExportRelationGpx(30))
+        );
+        let path = std::env::temp_dir().join(format!(
+            "rosm-relation-export-{}.gpx",
+            std::process::id()
+        ));
+        app.export_relation_gpx(30, &path).unwrap();
+        let gpx = rosm_core::gpx::read_file(&path).unwrap();
+        assert_eq!(gpx.tracks.len(), 1);
+        assert_eq!(gpx.tracks[0].name.as_deref(), Some("Route"));
+        assert_eq!(gpx.tracks[0].segments[0].len(), 2);
+        let _ = std::fs::remove_file(path);
+    }
+
     fn tab_event() -> egui::Event {
         egui::Event::Key {
             key: egui::Key::Tab,

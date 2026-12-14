@@ -1,0 +1,5 @@
+# The imagery list source dialog with the real cached JOSM catalogue
+# (docs/imagery-list-source.png). Needs the same XDG_CONFIG_HOME cache as
+# imagery-live-picker.script.
+imagery-cache
+imagery-list-source

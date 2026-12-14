@@ -430,6 +430,15 @@ fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
 }
 
+/// A painter that fades everything it draws by `opacity`, for a layer's
+/// transparency. egui applies the factor to every shape added through it, so
+/// meshes, lines, text and icons fade together and blend with the layers below.
+pub fn faded_painter(painter: &Painter, opacity: f32) -> Painter {
+    let mut faded = painter.clone();
+    faded.multiply_opacity(opacity.clamp(0.0, 1.0));
+    faded
+}
+
 /// The screen bounds of a polyline, for the pan cache's viewport test.
 fn points_bounds(points: &[Pos2]) -> Rect {
     points

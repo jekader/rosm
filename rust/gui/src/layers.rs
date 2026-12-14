@@ -433,6 +433,8 @@ pub struct GpxLayer {
     pub path: Option<PathBuf>,
     pub gpx: rosm_core::gpx::Gpx,
     pub visible: bool,
+    /// Layer transparency, `0.0..=1.0`; applied to every painted line.
+    pub opacity: f32,
     /// How the lines are coloured (single colour or a gradient).
     pub color_mode: crate::gpx::GpxColorMode,
     /// The track shown in the profile and edited by the panel buttons.
@@ -467,6 +469,7 @@ impl GpxLayer {
             path: None,
             gpx,
             visible: true,
+            opacity: 1.0,
             color_mode: crate::gpx::GpxColorMode::default(),
             selected_track: 0,
             profile_open: false,
@@ -627,6 +630,22 @@ impl Layer {
         match self {
             Self::Imagery(layer) => layer.visible = visible,
             Self::Gpx(layer) => layer.visible = visible,
+        }
+    }
+
+    /// The layer's transparency, `0.0..=1.0`.
+    pub fn opacity(&self) -> f32 {
+        match self {
+            Self::Imagery(layer) => layer.opacity,
+            Self::Gpx(layer) => layer.opacity,
+        }
+    }
+
+    pub fn set_opacity(&mut self, opacity: f32) {
+        let opacity = opacity.clamp(0.0, 1.0);
+        match self {
+            Self::Imagery(layer) => layer.opacity = opacity,
+            Self::Gpx(layer) => layer.opacity = opacity,
         }
     }
 }

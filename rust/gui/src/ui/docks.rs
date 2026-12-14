@@ -672,7 +672,7 @@ fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let screen = ui.ctx().content_rect();
     let pos = egui::pos2(
         pos.x.min(screen.max.x - 200.0).max(screen.min.x),
-        pos.y.min(screen.max.y - 220.0).max(screen.min.y),
+        pos.y.min(screen.max.y - 280.0).max(screen.min.y),
     );
     let tr = app.shell.language;
     let Some(row) = layer_dock::rows(app)
@@ -700,6 +700,21 @@ fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                     {
                         chosen = Some(action);
                     }
+                }
+                if let Some(opacity) = layer_dock::layer_opacity(app, menu.layer) {
+                    ui.separator();
+                    let mut percent = opacity * 100.0;
+                    let slider = ui.add(
+                        egui::Slider::new(&mut percent, 0.0..=100.0)
+                            .suffix("%")
+                            .text(tr.t("Opacity")),
+                    );
+                    if slider.changed() {
+                        layer_dock::set_layer_opacity(app, menu.layer, percent / 100.0);
+                    }
+                    slider.on_hover_text(tr.t(
+                        "Layer transparency: 0% hides the painting without hiding the layer",
+                    ));
                 }
             });
         });

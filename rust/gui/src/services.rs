@@ -1069,6 +1069,8 @@ pub struct NotesState {
     pub detail_open: bool,
     /// Whether note markers are drawn on the map.
     pub visible: bool,
+    /// Layer transparency, `0.0..=1.0`; applied to the note markers.
+    pub opacity: f32,
     pub notes: Vec<Note>,
     pub selected: Option<i64>,
     /// Text of a new note to create.
@@ -1103,6 +1105,7 @@ impl Default for NotesState {
             open: false,
             detail_open: false,
             visible: false,
+            opacity: 1.0,
             notes: Vec::new(),
             selected: None,
             new_text: String::new(),

@@ -126,6 +126,8 @@ pub struct OsmDataLayer {
     pub name: String,
     pub source: Option<PathBuf>,
     pub visible: bool,
+    /// Layer transparency, `0.0..=1.0`; applied to every shape when painted.
+    pub opacity: f32,
     pub dirty: bool,
     /// The downloaded areas (file bounds or download boxes), hatched outside
     /// on the canvas. Empty when the layer's extent is unknown.
@@ -146,6 +148,7 @@ impl OsmDataLayer {
             name,
             source,
             visible: true,
+            opacity: 1.0,
             dirty: false,
             extent: DownloadExtent::default(),
             editor,
@@ -705,6 +708,8 @@ impl RosmApp {
         if !layer.visible {
             return;
         }
+        let faded = crate::map::faded_painter(painter, layer.opacity);
+        let painter = &faded;
         if index == active {
             map.sync_revision(editor.revision());
             map.paint_data_with_budget(
@@ -765,7 +770,8 @@ impl RosmApp {
                 if let Some(crate::layers::Layer::Gpx(gpx)) = self.layers.items.get(index)
                     && gpx.visible
                 {
-                    self.map.paint_gpx(painter, rect, gpx);
+                    let faded = crate::map::faded_painter(painter, gpx.opacity);
+                    self.map.paint_gpx(&faded, rect, gpx);
                 }
             }
         }
@@ -783,8 +789,9 @@ impl RosmApp {
             .into_iter()
             .cloned()
             .collect();
+        let faded = crate::map::faded_painter(painter, self.services.notes.opacity);
         self.map
-            .paint_notes(painter, rect, &notes, self.services.notes.selected);
+            .paint_notes(&faded, rect, &notes, self.services.notes.selected);
     }
 
     /// The data under a screen position in the topmost visible data layer of
@@ -886,10 +893,152 @@ mod tests {
         RosmApp::new(fixture_data())
     }
 
+    /// A 2x2 opaque PNG for the imagery fetcher.
+    fn tile_png() -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([240, 240, 240, 255]));
+        let mut bytes = Vec::new();
+        image
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .unwrap();
+        bytes
+    }
+
+    struct FixedFetcher(Vec<u8>);
+
+    impl crate::layers::TileFetcher for FixedFetcher {
+        fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+            Ok(self.0.clone())
+        }
+    }
+
+    /// Every painted colour, in paint order, with whether the shape is a
+    /// textured image (an imagery tile).
+    fn painted_colors(shape: &egui::Shape, out: &mut Vec<(bool, egui::Color32)>) {
+        match shape {
+            egui::Shape::Circle(circle) => out.push((false, circle.fill)),
+            egui::Shape::Rect(rect) => out.push((false, rect.fill)),
+            egui::Shape::Text(text) => out.push((false, text.fallback_color)),
+            egui::Shape::Mesh(mesh) => {
+                let textured = mesh.texture_id != egui::TextureId::default();
+                let color = mesh
+                    .vertices
+                    .first()
+                    .map(|vertex| vertex.color)
+                    .unwrap_or(egui::Color32::WHITE);
+                out.push((textured, color));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    painted_colors(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn a_half_opaque_data_layer_blends_over_imagery() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.89' lon='8.39'/>
+               <node id='2' lat='52.89' lon='8.41'/>
+               <node id='3' lat='52.91' lon='8.41'/>
+               <node id='4' lat='52.91' lon='8.39'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/>
+                 <nd ref='1'/><tag k='building' v='yes'/></way>
+             </osm>",
+        ));
+        app.map.center_lat = 52.9;
+        app.map.center_lon = 8.4;
+        app.map.zoom = 4000.0;
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(FixedFetcher(tile_png())),
+            )
+            .unwrap();
+        crate::layer_dock::place_new_layer(&mut app, crate::layer_dock::LayerRef::Extra(0));
+        crate::layer_dock::set_layer_opacity(&mut app, crate::layer_dock::LayerRef::Data(0), 0.5);
+        assert!(app.data_layers.items[0].visible, "opacity is not visibility");
+
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let ctx = egui::Context::default();
+        let mut colors = Vec::new();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let painter = ui.painter();
+            app.paint_map_layers(ui.ctx(), painter, rect, None, None);
+        });
+        output.textures_delta.clear();
+        for clipped in &output.shapes {
+            painted_colors(&clipped.shape, &mut colors);
+        }
+        let tile = colors
+            .iter()
+            .position(|(textured, _)| *textured)
+            .expect("the imagery tile painted");
+        // The data layer's node circle is faded to half alpha and painted
+        // after the imagery, so the rasteriser blends it over the tile.
+        let faded = colors
+            .iter()
+            .enumerate()
+            .skip(tile + 1)
+            .find(|(_, (textured, color))| !textured && color.a() == 128)
+            .map(|(index, _)| index)
+            .unwrap_or_else(|| panic!("a half-transparent data shape paints over the imagery: {colors:?}"));
+        assert!(faded > tile);
+
+        // 100% reproduces today's paint: the faded painter is the identity and
+        // the data shapes are fully opaque again.
+        let painter = egui::Painter::new(
+            egui::Context::default(),
+            egui::LayerId::background(),
+            rect,
+        );
+        assert_eq!(crate::map::faded_painter(&painter, 1.0).opacity(), 1.0);
+        crate::layer_dock::set_layer_opacity(&mut app, crate::layer_dock::LayerRef::Data(0), 1.0);
+        let mut colors = Vec::new();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let painter = ui.painter();
+            app.paint_map_layers(ui.ctx(), painter, rect, None, None);
+        });
+        output.textures_delta.clear();
+        for clipped in &output.shapes {
+            painted_colors(&clipped.shape, &mut colors);
+        }
+        assert!(
+            colors
+                .iter()
+                .skip(tile)
+                .any(|(textured, color)| !textured && color.a() == 255),
+            "an opaque layer paints full-alpha shapes"
+        );
+    }
+
+    #[test]
+    fn zero_opacity_hides_the_paint_but_not_the_layer() {
+        let mut app = fixture_app();
+        crate::layer_dock::set_layer_opacity(&mut app, crate::layer_dock::LayerRef::Data(0), 0.0);
+        assert_eq!(app.data_layers.items[0].opacity, 0.0);
+        assert!(app.data_layers.items[0].visible);
+        let row = crate::layer_dock::rows(&app)
+            .into_iter()
+            .find(|row| row.layer == crate::layer_dock::LayerRef::Data(0))
+            .unwrap();
+        assert!(row.visible);
+        assert_eq!(row.opacity, 0.0);
+
+        let painter = egui::Painter::new(
+            egui::Context::default(),
+            egui::LayerId::background(),
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0)),
+        );
+        let faded = crate::map::faded_painter(&painter, 0.0);
+        assert_eq!(faded.opacity(), 0.0);
+    }
+
     #[test]
     fn a_new_layer_starts_empty_and_active() {
-        let mut app = fixture_app();
-        assert_eq!(app.data_layer_count(), 1);
+        let mut app = fixture_app();        assert_eq!(app.data_layer_count(), 1);
         let index = app.add_data_layer();
         assert_eq!(index, 1);
         assert_eq!(app.data_layers.active, 1);

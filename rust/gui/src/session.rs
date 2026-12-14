@@ -36,10 +36,14 @@ pub struct Session {
     pub gpx: Vec<String>,
     /// GPX layer names, parallel to `gpx`.
     pub gpx_names: Vec<String>,
+    /// GPX layer transparencies, parallel to `gpx`.
+    pub gpx_opacities: Vec<f32>,
     /// Imagery tile URL templates, in layer order.
     pub imagery: Vec<String>,
     /// Imagery layer names, parallel to `imagery`.
     pub imagery_names: Vec<String>,
+    /// Imagery layer transparencies, parallel to `imagery`.
+    pub imagery_opacities: Vec<f32>,
     /// Alignment offsets (east/north metres) of the imagery layers, in the
     /// same order as `imagery`. Shorter than `imagery` in older sessions.
     pub imagery_offsets: Vec<(f64, f64)>,
@@ -48,6 +52,8 @@ pub struct Session {
     pub data_layers: Vec<String>,
     /// OSM data layer names, parallel to `data_layers`.
     pub data_layer_names: Vec<String>,
+    /// OSM data layer transparencies, parallel to `data_layers`.
+    pub data_layer_opacities: Vec<f32>,
     /// Downloaded areas of each data layer, parallel to `data_layers`: one
     /// `(min_lat, min_lon, max_lat, max_lon)` tuple per downloaded rectangle.
     pub data_layer_extents: Vec<Vec<(f64, f64, f64, f64)>>,
@@ -61,6 +67,8 @@ pub struct Session {
     /// Sync offsets (seconds) of the audio recordings, parallel to `audio`.
     /// Shorter than `audio` in older sessions.
     pub audio_offsets: Vec<f64>,
+    /// Transparency of the notes overlay.
+    pub notes_opacity: f32,
 }
 
 impl Default for Session {
@@ -75,16 +83,20 @@ impl Default for Session {
             show_ways: true,
             gpx: Vec::new(),
             gpx_names: Vec::new(),
+            gpx_opacities: Vec::new(),
             imagery: Vec::new(),
             imagery_names: Vec::new(),
+            imagery_opacities: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_names: Vec::new(),
+            data_layer_opacities: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
             dock_order: Vec::new(),
             audio: Vec::new(),
             audio_offsets: Vec::new(),
+            notes_opacity: 1.0,
         }
     }
 }
@@ -102,16 +114,20 @@ impl Session {
             show_ways: app.map.show_ways,
             gpx: Vec::new(),
             gpx_names: Vec::new(),
+            gpx_opacities: Vec::new(),
             imagery: Vec::new(),
             imagery_names: Vec::new(),
+            imagery_opacities: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_names: Vec::new(),
+            data_layer_opacities: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
             dock_order: Vec::new(),
             audio: Vec::new(),
             audio_offsets: Vec::new(),
+            notes_opacity: 1.0,
         };
         // Where each live layer lands in the saved per-kind lists, so the dock
         // stack can be written as stable keys even when a layer has no source
@@ -140,6 +156,7 @@ impl Session {
                 data_saved[index] = Some(session.data_layers.len());
                 session.data_layers.push(path.display().to_string());
                 session.data_layer_names.push(layer.name.clone());
+                session.data_layer_opacities.push(layer.opacity);
                 session.data_layer_extents.push(layer.extent.to_pairs());
             }
         }
@@ -153,12 +170,14 @@ impl Session {
                         gpx_saved[index] = Some(session.gpx.len());
                         session.gpx.push(path.display().to_string());
                         session.gpx_names.push(gpx.name.clone());
+                        session.gpx_opacities.push(gpx.opacity);
                     }
                 }
                 Layer::Imagery(imagery) => {
                     imagery_saved[index] = Some(session.imagery.len());
                     session.imagery.push(imagery.url_template());
                     session.imagery_names.push(imagery.name.clone());
+                    session.imagery_opacities.push(imagery.opacity);
                     session
                         .imagery_offsets
                         .push((imagery.offset.east, imagery.offset.north));
@@ -186,6 +205,7 @@ impl Session {
                 crate::layer_dock::LayerRef::Notes => Some("notes".to_owned()),
             })
             .collect();
+        session.notes_opacity = app.services.notes.opacity;
         session
     }
 
@@ -204,11 +224,17 @@ impl Session {
             if let Some(name) = self.gpx_names.get(index) {
                 out.push_str(&format!("gpx-name {name}\n"));
             }
+            if let Some(opacity) = self.gpx_opacities.get(index) {
+                out.push_str(&format!("gpx-opacity {opacity}\n"));
+            }
         }
         for (index, imagery) in self.imagery.iter().enumerate() {
             out.push_str(&format!("imagery {imagery}\n"));
             if let Some((east, north)) = self.imagery_offsets.get(index) {
                 out.push_str(&format!("imagery-offset {east} {north}\n"));
+            }
+            if let Some(opacity) = self.imagery_opacities.get(index) {
+                out.push_str(&format!("imagery-opacity {opacity}\n"));
             }
             if let Some(name) = self.imagery_names.get(index) {
                 out.push_str(&format!("imagery-name {name}\n"));
@@ -218,6 +244,9 @@ impl Session {
             out.push_str(&format!("layer {layer}\n"));
             if let Some(name) = self.data_layer_names.get(index) {
                 out.push_str(&format!("layer-name {name}\n"));
+            }
+            if let Some(opacity) = self.data_layer_opacities.get(index) {
+                out.push_str(&format!("layer-opacity {opacity}\n"));
             }
             match self.data_layer_extents.get(index) {
                 Some(areas) if !areas.is_empty() => {
@@ -242,6 +271,9 @@ impl Session {
             if let Some(offset) = self.audio_offsets.get(index) {
                 out.push_str(&format!("audio-offset {offset}\n"));
             }
+        }
+        if self.notes_opacity != 1.0 {
+            out.push_str(&format!("notes-opacity {}\n", self.notes_opacity));
         }
         out
     }
@@ -310,8 +342,11 @@ impl Session {
                 "ways" => session.show_ways = rest != "false",
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
                 "gpx-name" => session.gpx_names.push(rest.to_owned()),
+                "gpx-opacity" => session.gpx_opacities.push(parse_opacity(rest)),
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
                 "imagery-name" => session.imagery_names.push(rest.to_owned()),
+                "imagery-opacity" => session.imagery_opacities.push(parse_opacity(rest)),
+                "notes-opacity" => session.notes_opacity = parse_opacity(rest),
                 "imagery-offset" => match rest.split_once(char::is_whitespace) {
                     Some((east, north)) => match (east.parse::<f64>(), north.trim().parse::<f64>()) {
                         (Ok(east), Ok(north)) if east.is_finite() && north.is_finite() => {
@@ -328,6 +363,7 @@ impl Session {
                     session.data_layer_extents.push(Vec::new());
                 }
                 "layer-name" => session.data_layer_names.push(rest.to_owned()),
+                "layer-opacity" => session.data_layer_opacities.push(parse_opacity(rest)),
                 "extent" => {
                     let Some(areas) = session.data_layer_extents.last_mut() else {
                         continue;
@@ -360,6 +396,17 @@ impl Session {
         }
         Ok(session)
     }
+}
+
+/// Parses a saved layer opacity, clamped to `0..=1`; a malformed or
+/// non-finite value falls back to fully opaque.
+fn parse_opacity(text: &str) -> f32 {
+    text.trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 1.0))
+        .unwrap_or(1.0)
 }
 
 /// The session dialog state.
@@ -427,6 +474,11 @@ impl RosmApp {
                         layer.name = name.clone();
                     }
                 }
+                for (index, opacity) in session.data_layer_opacities.iter().enumerate() {
+                    if let Some(layer) = self.data_layers.items.get_mut(index) {
+                        layer.opacity = opacity.clamp(0.0, 1.0);
+                    }
+                }
             }
         }
         if session.center_lat.is_finite()
@@ -456,6 +508,11 @@ impl RosmApp {
                 layer.name = name.clone();
             }
         }
+        for (index, opacity) in session.gpx_opacities.iter().enumerate() {
+            if let Some(Layer::Gpx(layer)) = self.layers.items.get_mut(index) {
+                layer.opacity = opacity.clamp(0.0, 1.0);
+            }
+        }
         for (index, imagery) in session.imagery.iter().enumerate() {
             match self.layers.add_imagery(imagery) {
                 Ok(layer_index) => {
@@ -464,6 +521,12 @@ impl RosmApp {
                             self.layers.items.get_mut(layer_index)
                     {
                         layer.set_offset(*east, *north);
+                    }
+                    if let Some(opacity) = session.imagery_opacities.get(index)
+                        && let Some(Layer::Imagery(layer)) =
+                            self.layers.items.get_mut(layer_index)
+                    {
+                        layer.opacity = opacity.clamp(0.0, 1.0);
                     }
                     if let Some(name) = session.imagery_names.get(index)
                         && let Some(Layer::Imagery(layer)) =
@@ -499,6 +562,7 @@ impl RosmApp {
         }
         // Restore the dock stack. Keys name the saved per-kind lists, so the
         // order survives the gpx-before-imagery import order.
+        self.services.notes.opacity = session.notes_opacity.clamp(0.0, 1.0);
         let gpx_indices: Vec<usize> = self
             .layers
             .items
@@ -613,11 +677,14 @@ mod tests {
             show_ways: true,
             gpx: vec!["/data/track.gpx".to_owned()],
             gpx_names: vec!["Track".to_owned()],
+            gpx_opacities: vec![0.75],
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
             imagery_names: vec!["Tiles".to_owned()],
+            imagery_opacities: vec![0.5],
             imagery_offsets: vec![(12.5, -3.25)],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
             data_layer_names: vec!["One".to_owned(), "Two".to_owned()],
+            data_layer_opacities: vec![1.0, 0.25],
             data_layer_extents: vec![
                 Vec::new(),
                 vec![
@@ -633,6 +700,7 @@ mod tests {
             ],
             audio: vec!["/data/rec_20261207_143000.wav".to_owned()],
             audio_offsets: vec![1.5],
+            notes_opacity: 0.5,
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
         assert_eq!(parsed, session);
@@ -884,6 +952,81 @@ mod tests {
         assert_eq!(loaded.media.entries[0].kind, crate::media::MediaKind::Audio);
         assert_eq!(loaded.media.entries[0].sync_offset, 2.5);
         assert!(loaded.media.visible);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn layer_opacities_round_trip_through_the_session() {
+        let base = std::env::temp_dir();
+        let osm = base.join(format!("rosm-gui-opacity-{}.osm", std::process::id()));
+        let gpx_path = base.join(format!("rosm-gui-opacity-{}.gpx", std::process::id()));
+        std::fs::write(
+            &osm,
+            "<osm version='0.6'><node id='7' lat='1' lon='2'/></osm>",
+        )
+        .unwrap();
+        std::fs::write(
+            &gpx_path,
+            "<gpx><trk><trkseg><trkpt lat='1' lon='2'/><trkpt lat='3' lon='4'/></trkseg></trk></gpx>",
+        )
+        .unwrap();
+        let mut app = fixture();
+        app.open_data_layer(&osm).unwrap();
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
+        app.layers.import_gpx(&gpx_path).unwrap();
+        app.data_layers.items[app.data_layers.active].opacity = 0.5;
+        app.layers.topmost_imagery_mut().unwrap().opacity = 0.25;
+        let gpx = app
+            .layers
+            .items
+            .iter_mut()
+            .find_map(|layer| match layer {
+                Layer::Gpx(gpx) => Some(gpx),
+                _ => None,
+            })
+            .unwrap();
+        gpx.opacity = 0.75;
+        app.services.notes.opacity = 0.4;
+
+        let path = base.join(format!("rosm-gui-opacity-{}.rosmsession", std::process::id()));
+        app.save_session(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("layer-opacity 0.5"), "{text}");
+        assert!(text.contains("imagery-opacity 0.25"), "{text}");
+        assert!(text.contains("gpx-opacity 0.75"), "{text}");
+        assert!(text.contains("notes-opacity 0.4"), "{text}");
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        assert_eq!(loaded.data_layers.items[0].opacity, 0.5);
+        assert_eq!(loaded.layers.items[0].opacity(), 0.75, "GPX is imported first");
+        assert_eq!(loaded.layers.items[1].opacity(), 0.25, "then imagery");
+        assert_eq!(loaded.services.notes.opacity, 0.4);
+        let _ = std::fs::remove_file(osm);
+        let _ = std::fs::remove_file(gpx_path);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn an_old_session_without_opacities_loads_them_as_full() {
+        let mut app = fixture();
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-old-opacity-{}.rosmsession",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "rosm-session 1\nimagery https://tiles.test/{z}/{x}/{y}.png\n",
+        )
+        .unwrap();
+        app.load_session(&path).unwrap();
+        assert_eq!(app.layers.topmost_imagery_mut().unwrap().opacity, 1.0);
+        assert_eq!(app.services.notes.opacity, 1.0);
         let _ = std::fs::remove_file(path);
     }
 

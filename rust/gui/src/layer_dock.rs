@@ -303,6 +303,8 @@ pub struct LayerRow {
     /// The tooltip detail: the source path/URL or a short per-type summary.
     pub detail: String,
     pub visible: bool,
+    /// Layer transparency, `0.0..=1.0`.
+    pub opacity: f32,
     pub active: bool,
     pub dirty: bool,
     /// Whether "Zoom to layer data" has anything to frame.
@@ -491,6 +493,7 @@ fn data_row(app: &RosmApp, index: usize) -> LayerRow {
         name: layer.name.clone(),
         detail,
         visible: layer.visible,
+        opacity: layer.opacity.clamp(0.0, 1.0),
         active: index == app.data_layers.active,
         dirty: if index == app.data_layers.active {
             app.dirty
@@ -515,6 +518,7 @@ fn extra_row(app: &RosmApp, index: usize) -> LayerRow {
         name: layer.name().to_owned(),
         detail: layer.detail(),
         visible: layer.visible(),
+        opacity: layer.opacity().clamp(0.0, 1.0),
         active: false,
         dirty: false,
         has_bounds: layer_has_data(app, LayerRef::Extra(index)),
@@ -534,6 +538,7 @@ fn notes_row(app: &RosmApp) -> LayerRow {
             app.shell.t("note(s)")
         ),
         visible: app.services.notes.visible,
+        opacity: app.services.notes.opacity.clamp(0.0, 1.0),
         active: false,
         dirty: false,
         has_bounds: layer_has_data(app, LayerRef::Notes),
@@ -710,9 +715,36 @@ pub fn begin_rename(app: &mut RosmApp, layer: LayerRef) {
     app.layer_dock.rename = Some(RenameState { layer, text });
 }
 
-/// Shows or hides a layer (the row checkbox and the menu entry share this).
-pub fn set_visibility(app: &mut RosmApp, layer: LayerRef, visible: bool) {
+/// A layer's transparency, `0.0..=1.0`, for the row menu's slider.
+pub fn layer_opacity(app: &RosmApp, layer: LayerRef) -> Option<f32> {
     match layer {
+        LayerRef::Data(index) => app.data_layers.items.get(index).map(|entry| entry.opacity),
+        LayerRef::Extra(index) => app.layers.items.get(index).map(|entry| entry.opacity()),
+        LayerRef::Notes => Some(app.services.notes.opacity),
+    }
+}
+
+/// Sets a layer's transparency. `0.0` hides its painting without changing its
+/// visibility state (the row checkbox stays on).
+pub fn set_layer_opacity(app: &mut RosmApp, layer: LayerRef, opacity: f32) {
+    let opacity = opacity.clamp(0.0, 1.0);
+    match layer {
+        LayerRef::Data(index) => {
+            if let Some(entry) = app.data_layers.items.get_mut(index) {
+                entry.opacity = opacity;
+            }
+        }
+        LayerRef::Extra(index) => {
+            if let Some(entry) = app.layers.items.get_mut(index) {
+                entry.set_opacity(opacity);
+            }
+        }
+        LayerRef::Notes => app.services.notes.opacity = opacity,
+    }
+}
+
+/// Shows or hides a layer (the row checkbox and the menu entry share this).
+pub fn set_visibility(app: &mut RosmApp, layer: LayerRef, visible: bool) {    match layer {
         LayerRef::Data(index) => app.set_data_layer_visible(index, visible),
         LayerRef::Extra(index) => {
             if let Some(entry) = app.layers.items.get_mut(index) {
@@ -992,6 +1024,7 @@ mod tests {
             name: "layer".to_owned(),
             detail: String::new(),
             visible: true,
+            opacity: 1.0,
             active: false,
             dirty: false,
             has_bounds,

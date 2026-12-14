@@ -730,8 +730,13 @@ session-restore and Backup-tab screenshots are headless renders.
   Every visible layer is painted in dock order, bottom row first, as one
   interleaved stack: an inactive data layer from its own cached geometry, the
   active one with the selection, the drag preview and the hovered node at its
-  own place in the stack. One vertex budget covers the whole frame, spent in
-  paint order, and the shared viewport is like JOSM's. An imagery layer's
+  own place in the stack. Each row's ... menu carries an Opacity slider; the
+  paint pass hands each layer a painter faded by it (`map::faded_painter`, which
+  egui applies to every shape and text colour), so a data, GPX or notes layer
+  blends with the layers below and 0% hides the painting without changing the
+  layer's visibility state. Imagery uses its own opacity as the tile tint. One
+  vertex budget covers the whole frame, spent in paint order, and the shared
+  viewport is like JOSM's. An imagery layer's
   source is an `ImagerySource` (slippy tiles, WMS or a generic template; see
   below), filled per tile by `src/imagery.rs`, which also holds the service
   presets and the JOSM imagery XML reader: tiles are chosen at the zoom where

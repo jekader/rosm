@@ -228,6 +228,9 @@ pub struct Catalogue {
     pub entries: Vec<Entry>,
     /// Entries skipped because a required field was missing or the wrong type.
     pub malformed: usize,
+    /// The server body this was parsed from, when it came from JSON; the
+    /// cache write keeps it verbatim. `None` for the built-in fallback.
+    pub body: Option<String>,
     /// When the cached copy was fetched, in Unix seconds.
     pub fetched_at: Option<u64>,
     pub etag: Option<String>,
@@ -246,6 +249,7 @@ impl Catalogue {
         Self {
             entries,
             malformed: 0,
+            body: None,
             fetched_at: None,
             etag: None,
             last_modified: None,
@@ -284,6 +288,7 @@ impl Catalogue {
         Ok(Self {
             entries,
             malformed,
+            body: Some(body.to_owned()),
             fetched_at,
             etag,
             last_modified,
@@ -730,6 +735,35 @@ impl CatalogueState {
         self.error = None;
     }
 
+    /// Writes the loaded catalogue to the cache as if it had been fetched
+    /// `age` seconds ago (a screenshot hook: no network, and the caller
+    /// points the config directory at a scratch place).
+    pub fn write_cache_with_age(&mut self, age: u64) -> Result<(), String> {
+        let path = self
+            .cache_path
+            .clone()
+            .or_else(default_cache_path)
+            .ok_or_else(|| "No cache path: set the config directory first".to_owned())?;
+        let body = self
+            .catalogue
+            .body
+            .clone()
+            .ok_or_else(|| "No catalogue body: load the JOSM index first".to_owned())?;
+        let fetched_at = unix_now().saturating_sub(age);
+        let cache = CatalogueCache {
+            fetched_at,
+            etag: Some("\"demo-catalogue\"".to_owned()),
+            last_modified: None,
+            body,
+        };
+        save_cache(&path, &cache)?;
+        self.cache_path = Some(path);
+        self.catalogue.fetched_at = Some(fetched_at);
+        self.catalogue.etag = cache.etag;
+        self.message = Some("Imagery cache written".to_owned());
+        Ok(())
+    }
+
     /// A label for "Update imagery list": the cache age rides along.
     pub fn update_label(&self) -> String {
         let age = self.catalogue.age_label(unix_now());
@@ -935,6 +969,23 @@ mod tests {
             Catalogue::builtin_fallback().age_label(1_700_000_060),
             "never fetched"
         );
+    }
+
+    #[test]
+    fn a_catalogue_can_be_written_to_the_cache_with_an_age() {
+        let dir = std::env::temp_dir().join(format!("rosm-imagery-cache-age-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(CACHE_FILE_NAME);
+        let mut state = CatalogueState::default();
+        state.cache_path = Some(path.clone());
+        state.install_body(FIXTURE, 1_700_000_000).unwrap();
+        state.write_cache_with_age(2 * 86_400).unwrap();
+        let cache = load_cache(&path).unwrap().unwrap();
+        assert_eq!(cache.body, FIXTURE);
+        assert!(unix_now().saturating_sub(cache.fetched_at) >= 2 * 86_400);
+        assert_eq!(cache.etag.as_deref(), Some("\"demo-catalogue\""));
+        assert_eq!(state.catalogue.fetched_at, Some(cache.fetched_at));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -1324,6 +1324,11 @@ Known gaps found by the scenario:
 - `src/settings.rs` – the persisted config file (owner-only) and the
   local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
+- `src/imagery_catalogue.rs` – JOSM's imagery provider index: JSON parsing,
+  the cached copy with its fetch time and validators, and the picker state.
+- `src/territories.rs` and `resources/boundaries.osm` – the country at a map
+  point from JOSM's boundary data (OSM data, ODbL; see
+  `resources/README.md`).
 - `src/media.rs` – photo/audio entries: JPEG EXIF and WAV readers, file-name
   timestamps, GPX time correlation, marker hit-testing, photo thumbnails and
   the viewer image.

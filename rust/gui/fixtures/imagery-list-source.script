@@ -1,0 +1,6 @@
+# The imagery list source dialog with a cached copy three days old
+# (docs/imagery-list-source.png). Run with XDG_CONFIG_HOME pointing at a
+# scratch directory: imagery-cache-write writes the cache there.
+imagery-catalogue fixtures/imagery-catalogue.json
+imagery-cache-write 3
+imagery-list-source

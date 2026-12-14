@@ -951,6 +951,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "imagery-offline" => app.layers.imagery_catalogue.use_fallback(),
+        "imagery-cache-write" => {
+            // Screenshot hook: write the loaded catalogue to the cache with an
+            // age in days, so the source dialog can show a real cache without
+            // the network. The caller points XDG_CONFIG_HOME at a scratch dir.
+            let days: u64 = match rest.trim() {
+                "" => 3,
+                text => text
+                    .parse()
+                    .map_err(|_| "imagery-cache-write takes an age in days".to_owned())?,
+            };
+            app.layers
+                .imagery_catalogue
+                .write_cache_with_age(days * 86_400)?;
+        }
         "grid" => {
             let visible = !matches!(rest.trim(), "off" | "false" | "0");
             app.set_grid_visible(visible);

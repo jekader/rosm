@@ -1,0 +1,5 @@
+# Offline: no cached catalogue, so the picker shows the built-in providers
+# with a note (docs/imagery-offline.png).
+imagery-offline
+view 52.52 13.405 12
+imagery-picker

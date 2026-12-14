@@ -149,9 +149,13 @@ selected areas into their union.
         body: "\
 # Imagery, GPX and photos
 
-The Layers panel lists the OSM data, imagery and GPX layers. Add imagery with
-File -> Add imagery layer… (or the built-in service list in the same dialog)
-and import GPX tracks from File -> Import GPX….
+The Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu
+is the front door: Add imagery… opens the provider picker with the providers
+suggested for the current location first, each category is a submenu, Imagery
+preferences manages the providers and Update imagery list refreshes JOSM's
+cached catalogue (Show imagery list source shows the cache). The Layers dock's
+Add imagery dialog still takes a custom URL. Import GPX tracks from
+File -> Import GPX….
 
 File -> Export GPX… writes the active data layer (every node as a waypoint,
 every way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,

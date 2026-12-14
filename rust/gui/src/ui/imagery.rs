@@ -302,15 +302,15 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             if ui.button(tr.t("Imagery preferences")).clicked() {
                 preferences = true;
             }
-            ui.label(
-                RichText::new(format!(
-                    "{} provider(s), cached {}",
-                    catalogue.entries.len(),
-                    catalogue.age_label(imagery_catalogue::unix_now())
-                ))
-                .weak(),
-            );
         });
+        ui.label(
+            RichText::new(format!(
+                "{} provider(s), cached {}",
+                catalogue.entries.len(),
+                catalogue.age_label(imagery_catalogue::unix_now())
+            ))
+            .weak(),
+        );
     });
     if !open {
         app.layers.imagery_catalogue.picker_open = false;
@@ -398,28 +398,42 @@ fn source_rows(
 
             ui.label(tr.t("Cache file"));
             match cache_path {
-                Some(path) => ui.label(path.display().to_string()),
-                None => ui.label(RichText::new(tr.t("none (no config directory)")).weak()),
-            };
+                Some(path) => {
+                    truncated_value(ui, path.display().to_string());
+                }
+                None => {
+                    ui.label(RichText::new(tr.t("none (no config directory)")).weak());
+                }
+            }
             ui.end_row();
 
             ui.label(tr.t("Fetched"));
             match catalogue.fetched_at {
-                Some(fetched) => ui.label(format!(
-                    "{} ({})",
-                    format_unix_utc(fetched),
-                    age_text(now.saturating_sub(fetched))
-                )),
-                None => ui.label(RichText::new(tr.t("never")).weak()),
-            };
+                Some(fetched) => {
+                    truncated_value(
+                        ui,
+                        format!(
+                            "{} ({})",
+                            format_unix_utc(fetched),
+                            age_text(now.saturating_sub(fetched))
+                        ),
+                    );
+                }
+                None => {
+                    ui.label(RichText::new(tr.t("never")).weak());
+                }
+            }
             ui.end_row();
 
             ui.label(tr.t("ETag"));
-            ui.label(catalogue.etag.as_deref().unwrap_or("-"));
+            truncated_value(ui, catalogue.etag.clone().unwrap_or_else(|| "-".to_owned()));
             ui.end_row();
 
             ui.label(tr.t("Last-Modified"));
-            ui.label(catalogue.last_modified.as_deref().unwrap_or("-"));
+            truncated_value(
+                ui,
+                catalogue.last_modified.clone().unwrap_or_else(|| "-".to_owned()),
+            );
             ui.end_row();
 
             ui.label(tr.t("Providers"));
@@ -438,6 +452,13 @@ fn source_rows(
             ui.label(catalogue.malformed.to_string());
             ui.end_row();
         });
+}
+
+/// A value that may be longer than the row: truncate it and keep the full
+/// text in the tooltip.
+fn truncated_value(ui: &mut egui::Ui, text: String) {
+    ui.add(egui::Label::new(text.clone()).truncate())
+        .on_hover_text(text);
 }
 
 #[cfg(test)]

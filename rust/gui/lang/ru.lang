@@ -1,0 +1,1719 @@
+# ROSM language catalog: ru
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 1715 of 1715 English msgids translated (100%); the rest fall back to English.
+  (closed)	  (закрыто)
+ (moved onto it)	 (перемещено на него)
+ (not downloaded yet)	 (ещё не загружено)
+ (uid {0})	 (uid {0})
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# Рисование и правка\n\n- **Добавить** - это один режим: клик по пустому месту добавляет точку, клик по линии\n  вставляет точку в ближайшем месте и ответвляет от неё новую линию, а\n  клик по точке продолжает заканчивающуюся там линию (или начинает новую линию).\n  Нажмите первую точку, чтобы замкнуть линию.\n- Enter или двойной клик завершает линию; Esc заканчивает её и сохраняет нарисованное.\n- Нажмите сегмент инструментом «Вставить», чтобы добавить там точку.\n- **P** разрезает линию по выбранным точкам, **C** объединяет линии, **R** разворачивает\n  их, **M** объединяет точки, а **Q** выпрямляет форму под прямые углы.\n- Shift-клик инструментом «Удалить» удаляет только сегмент.\n- Ctrl+Delete удаляет выбранный объект и всё, что на него ссылается.\n\nНаведите на кнопку панели инструментов, чтобы увидеть её имя и сочетание клавиш. Полный список - в\nСправка -> Сочетания клавиш.
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# Начало работы\n\n1. Откройте файл через Ctrl+O или скачайте область через Файл -> Скачать с OSM…\n2. Сдвигайте карту перетаскиванием, масштабируйте колесом и нажмите **F**, чтобы вписать\n   данные, или **3**, чтобы обрамить выделение.\n3. В режиме выбора/перемещения нажмите линию или точку. Shift-клик добавляет в\n   выделение, перетаскивание объекта перемещает его, перетаскивание по пустому месту выделяет\n   всё полностью внутри рамки, правая кнопка сдвигает карту, средняя показывает\n   свойства. Повторный клик по тому же месту перебирает перекрывающиеся там объекты (после последнего начинается сначала); движение указателя, сдвиг, масштабирование, Esc, изменение выделения в другом месте или изменение видимости слоя либо фильтра начинают перебор заново. S/A/W/T переключают четыре режима правки.\n   Указатель - собственный курсор JOSM: штриховая рамка над пустым местом, маркер\n   точки или линии над объектом (Shift показывает вариант добавления; Ctrl добавляет\n   невыбранный объект и убирает выбранный), рука перемещения при перетаскивании\n   и верёвка при лассо. В режиме добавления к перекрестию добавляется значок соединения\n   над точкой или линией.\n4. Правьте теги на панели тегов справа. F3 ищет заготовки тегов.\n5. Нажмите Ctrl+S для сохранения или Файл -> Отправить изменения…, чтобы отправить пакет правок.\n\nНовый объект не отправляется, пока его не выберут и не отправят; до этого у новых объектов\nотрицательные id.
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# Подложка, GPX и фото\n\nПанель слоёв перечисляет слои данных OSM, подложки и GPX. Меню подложки -\nглавная дверь: Добавить подложку… открывает выбор провайдеров, сначала предложенных\nдля текущего места, каждая категория - подменю, Настройки подложки\nуправляют провайдерами, а Обновить список подложек обновляет\nкэшированный каталог JOSM (Показать источник списка подложек показывает кэш).\nДиалог добавления подложки в доке «Слои» по-прежнему принимает свой URL. Импортируйте треки GPX через\nФайл -> Импорт GPX…. Новый слой встаёт в стек на обычное место:\nслои данных сверху, подложка над существующей подложкой (то есть под данными) и\nGPX под самой нижней строкой данных; перетащите строку, чтобы изменить порядок стека. Меню ...\nу строки есть ползунок непрозрачности для каждого вида слоя (0% скрывает\nотрисовку, строка остаётся видимой). Провайдеры вне их диапазона масштаба (или\nвообще непригодные) скрываются при текущем масштабе, со строкой счётчика,\nсколько их; Показать всех провайдеров всё равно показывает их серыми с причиной. Подложка -> Настроить\nсмещение подложки двигает только активный слой подложки: Enter применяет, Esc возвращает\nстарое смещение, а окно смещения сбрасывает его или сохраняет, применяет и\nудаляет закладки для отдельных провайдеров.\n\nПодложка -> Показать информацию о тайлах (сохраняется как `[imagery] tile_info`) показывает тайл\nпод указателем в углу: масштаб и x/y, размер тайла в пикселях,\nшаблон URL с подставленными числами и строку атрибуции. Он\nрисуется только пока указатель над картой и слой подложки\nвидим. Показать границы тайлов (сохраняется как `[imagery] tile_bounds`, по умолчанию\nвыключено) штрихует края видимых тайлов при текущем масштабе и добавляет\nчисло видимых тайлов в тот же оверлей; обходится только диапазон тайлов на экране,\nпоэтому это остаётся дешёвым. Подложка -> Кэш подложки… (также в Настройки ->\nПодложка) сообщает о кэше на диске: его каталог, число кэшированных тайлов и\nобщий размер, с Обновить, Очистить кэш (с подтверждением, и он удаляет только\nкэшированные файлы тайлов, никогда конфигурацию или плагины) и Очистить тайлы в текущем\nвиде (раскладка `<z>/<x>/<y>-<hash>.tile` делает из этого столбцы одного уровня\nмасштаба). Тайл, очищенный во время загрузки, просто загрузится снова при\nследующем запросе.\n\nФайл -> Экспорт GPX… записывает активный слой данных (каждую точку как путевую,\nкаждую линию как трек) или выбранный слой GPX как файл GPX 1.1 с границами,\nсоздателем ROSM и тегами, сохранёнными в расширениях; Экспорт\nGPX… редактора связей записывает линии-участники одной связи как один трек. Сохранить в файл\nслоя GPX использует тот же писатель.\n\nФайл -> Фото/аудио… импортирует геотегированные JPEG-фото и аудиозаписи. Позиции\nфото берутся из EXIF; файл без позиции можно поставить на трек GPX\nпо времени через Сопоставить с GPX. Маркеры фото показывают миниатюру и открывают\nфото по клику. Аудиофайлы воспроизводятся системным проигрывателем (paplay для\nWAV, FLAC и OGG; aplay только для WAV) из окна аудио, у которого также есть\nсмещение синхронизации и позиция воспроизведения, следующая за треком GPX. MP3 и другие форматы,\nкоторые внешние проигрыватели не могут декодировать, отклоняются с сообщением; отображения\nволновой формы и записи нет.
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# Сочетания клавиш\n\nПолная таблица - в Справка -> Сочетания клавиш. Основные:\n\n- `Ctrl+O` / `Ctrl+S` открывают и сохраняют; `Ctrl+Q` выходит.\n- `Ctrl+Z` / `Ctrl+Y` отменяют и повторяют; `Ctrl+F` ищет.\n- `F` вписывает данные, `3` обрамляет выделение, `F11` переключает полный экран.\n- `Ctrl+I` показывает подробную информацию; `Ctrl+H` открывает историю объектов.\n- `Ctrl+Shift+I` и `Ctrl+Shift+H` открывают выбранный объект в браузере.\n- `F1` открывает эту справку; `Ctrl+Alt+F` ищет команды меню.\n\nЛюбую команду можно переназначить в Настройки -> Сочетания клавиш.
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# Заготовки и теги\n\nНажмите **F3** (Правка -> Заготовки…), чтобы искать встроенные и установленные\nзаготовки тегов по имени, группе, тегу или значению поля. Применение заготовки\nназначает теги каждому выбранному объекту одним шагом отмены.\n\nПанель тегов - это таблица: нажмите строку, чтобы изменить значение, нажмите Enter,\nчтобы применить, и очистите значение, чтобы удалить тег. Несколько выбранных объектов показывают\nобъединение их ключей; значение, показанное серым, общее.\n\nПоля ключей и значений дополняются из набора данных и недавно использованных тегов.\nЗаготовки с полями сначала открывают небольшую форму.\n\nПри открытой истории объекта (Ctrl+H) отметьте строки тегов в окне истории и\nнажмите Восстановить выбранные теги в инспекторе, чтобы скопировать ровно эти теги\nна объект одним отменяемым шагом.
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# Обзор ROSM\n\nROSM - редактор OpenStreetMap на чистом Rust. Холст карты, инспектор тегов\nи каждое окно управляют одним и тем же `rosm_core::Editor`, поэтому **каждое изменение - одна\nотменяемая команда**, а Ctrl+Z всегда точен.\n\n- Файл -> Открыть открывает файлы OSM XML или PBF; Файл -> Сохранить записывает OSM XML.\n- Файл -> Скачать с OSM… загружает текущий вид из API.\n- Правка -> Настройки (F12) меняют тему, стиль карты, сервер и сочетания клавиш.\n- Вид -> Стиль -> Непрозрачность заливки областей масштабирует заливку полигонов (по умолчанию 0.6), чтобы\n  подложка просвечивала; линии, подписи и выделения остаются полностью непрозрачными.\n- Вид -> Следовать за указателем сдвигает карту к указателю, пока он остаётся у\n  края карты; Вид -> Границы скачанных данных показывает или скрывает штриховку\n  за пределами скачанных областей. Оба сохраняются в файле конфигурации.\n- Справка -> Поиск пунктов меню (Ctrl+Alt+F) находит любую команду по имени или сочетанию.\n\nСтрока состояния показывает текущее действие и позицию указателя. Нажмите Esc, чтобы\nотменить черновик, затем ещё раз, чтобы снять выделение.
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# Связи\n\nПравка -> Связи… перечисляет все связи с фильтром, создаёт одну из\nвыделения и открывает редактор.\n\nРедактор может добавить выделение, задать и изменить порядок ролей участников, отфильтровать\nтаблицу участников и скачать недостающих участников одним отменяемым шагом. Дерево\nсвязей показывает вложенные связи; нажмите строку, чтобы выбрать её на карте.\n\nCtrl+B создаёт мультиполигон из выбранных замкнутых линий, а Shift+J объединяет\nвыбранные области в их объединение.
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# Поиск и фильтр\n\nCtrl+F открывает диалог поиска. Условия объединяются пробелами (и) или `or`,\nмогут быть отрицаны через `-` и сгруппированы скобками.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (любое значение), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F редактирует фильтры. Фильтр может скрывать или отключать (делать серыми) подходящие\nобъекты; фильтры «только показать» оставляют остальные. Ctrl+Alt+E и Ctrl+Alt+H с последующим\nномером строки переключают фильтр и его режим скрытия.
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# Отправка и конфликты\n\nФайл -> Отправить изменения… отправляет ожидающие создания, изменения и удаления\nкак один запрос osmChange. Добавьте комментарий и источник пакета правок, затем выберите\nодин запрос, отправку блоками или один запрос на объект.\n\n409 оставляет пакет правок открытым и открывает окно объединения. Каждый конфликтующий\nпримитив хранит три версии: мою, серверную и объединённый результат.\nОбъединённое значение по умолчанию следует правилам JOSM: изменённый мной тег сохраняет моё значение,\nтег, который есть только на сервере, принимается, точки линий и участники связей объединяются,\nа примитив, удалённый сервером, - это конфликт удаления и изменения. Решайте для каждого\nпримитива через «Оставить моё», «Оставить их» или «Использовать объединённое» (или для каждого тега и\nгеометрии), применяйте то же решение к одинаковым случаям, затем повторите отправку\nв том же пакете правок. Второй 409 снова открывает окно со свежим состоянием.\nКаждое решение - одна отменяемая команда.\n\nДля отправки нужен токен OAuth из Настройки -> Сервер или\nпеременная окружения `ROSM_OSM_TOKEN`.
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# Валидация\n\nПравка -> Валидатор… запускает все проверки по данным и перечисляет ошибки и предупреждения\nпо важности и проверке. Нажмите запись, чтобы выбрать объект; записи с исправлением\nпредлагают «Исправить», а «Исправить все» ремонтирует каждую исправимую запись.\n\nНастройки -> Валидатор включает или отключает проверки, меняет их важность и\nуправляет проверкой тегов MapCSS. Правка -> Управление списком валидатора редактирует\nигнорируемые ошибки и те же переключатели проверок.
+(empty)	(пусто)
+(no data layers)	(нет слоёв данных)
+(previous version)	(предыдущая версия)
++ Data	+ Данные
++ GPX	+ GPX
++ Imagery	+ Подложка
+, 	, 
+, {0} conflict(s) kept	, сохранено конфликтов: {0}
+, {0} skipped	, пропущено: {0}
+-1 includes every closed note, 0 only open ones	-1 включает все закрытые заметки, 0 только открытые
+/path/to/editor.rosmsession	/path/to/editor.rosmsession
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos или IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/path/to/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	; {0} больше нет на сервере
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	Ответ 409 открывает окно конфликтов; пакет правок остаётся открытым, пока не разрешены все конфликты.
+A closed way cannot be followed	Замкнутую линию нельзя продолжить
+A directory with the name already exists	Каталог с таким именем уже существует
+A file with the name already exists	Файл с таким именем уже существует
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	Плагин может добавлять проверки валидатора, наложения на карту и режимы карты. Описание трейта, ABI WASM и сборки гостевого модуля см. в DESIGN.md, раздел Plugins.
+A pure-Rust OpenStreetMap editor and validator.	Редактор и валидатор OpenStreetMap на чистом Rust.
+A relation cannot contain itself	Связь не может содержать саму себя
+A token is required to download from OSM.	Для скачивания с OSM требуется токен.
+A way needs at least two nodes (Esc keeps the node)	Линии нужны как минимум две точки (Esc оставляет точку)
+About ROSM	О ROSM
+Action	Действие
+Active data layer	Активный слой данных
+Active layer: {0}	Активный слой: {0}
+Active style	Активный стиль
+Active styles	Активные стили
+Adaptive detail	Адаптивная детализация
+Add	Добавить
+Add a JOSM preset XML file to the catalog	Добавить XML-файл заготовок JOSM в каталог
+Add a filter	Добавить фильтр
+Add a tile background	Добавить тайловую подложку
+Add an empty OSM data layer	Добавить пустой слой данных OSM
+Add another data layer before merging the selection	Добавьте ещё один слой данных перед объединением выделения
+Add by id	Добавить по id
+Add default layer now	Добавить слой по умолчанию сейчас
+Add even when the object is not downloaded	Добавлять, даже если объект не загружен
+Add imagery	Добавить подложку
+Add imagery layer	Добавить слой подложки
+Add imagery…	Добавить подложку…
+Add member	Добавить участника
+Add mode	Режим добавления
+Add selected primitives	Добавить выбранные примитивы
+Add selection to relation…	Добавить выделение к отношению
+Add tag	Добавить тег
+Add the changeset's objects as a new data layer	Добавить объекты пакета правок как новый слой данных
+Add the changeset's primitives to the edited data as one undoable step	Добавить примитивы пакета правок в редактируемые данные одним отменяемым шагом
+Add the key and value above (Enter in the value does the same)	Добавьте ключ и значение выше (Enter в поле значения делает то же)
+Add the selected default provider as a background layer	Добавить выбранный провайдер по умолчанию как фоновый слой
+Add the text as a comment	Добавить текст как комментарий
+Add this error to the ignore list	Добавить эту ошибку в список игнорируемых
+Add this module's SHA-256 to the config allow-list and rescan	Добавить SHA-256 этого модуля в список разрешённых в конфигурации и пересканировать
+Add to all	Добавить во все
+Add to relation	Добавить в связь
+Add to relation…	Добавить в связь…
+Add to selection	Добавить к выделенному
+Added	Добавлено
+Added imagery layer	Добавлен слой подложки
+Added imagery layer {0}	Добавлен слой подложки {0}
+Added node {0}	Добавлена точка {0}
+Added node {0} - Enter finishes, Esc ends and keeps the way	Добавлена точка {0} - Enter завершает, Esc заканчивает и сохраняет линию
+Added the default imagery layer	Добавлен слой подложки по умолчанию
+Added {0}	Добавлено {0}
+Added {0} by internal point	Добавлено {0} по внутренней точке
+Added {0} imagery layer(s) from {1}	Добавлено слоёв подложки: {0} из {1}
+Added {0} member(s) to relation {1}	Добавлено участников в связь {1}: {0}
+Added {0} way(s) to the non-branching sequence	Добавлено линий в неветвящуюся последовательность: {0}
+Added {0} {1} to relation {2}{3}	Добавлено {0} {1} в связь {2}{3}
+Adjust	Настроить
+Adjust imagery offset	Настроить смещение подложки
+Adjust imagery offset…	Настроить смещение снимка
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	Настройка смещения подложки: перетащите карту, Enter применяет, Esc отменяет
+Advanced	Расширенный
+Advanced info	Расширенная информация
+Advanced info (web)	Расширенная информация (на сайте OSM)
+Advanced info for the current selection	Подробная информация о текущем выделении
+Advanced info…	Расширенная информация
+Align grid rotation to selection	Выровнять поворот сетки по выделению
+Align selected nodes in a circle	Расположить выбранные точки по окружности
+Align selected nodes in a line	Выстроить выбранные точки в линию
+Aligned	Выровнено
+All	Все
+All Files	Все файлы
+Allow once	Разрешить один раз
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	Прозрачность только заливки полигонов; контуры, подписи и выделения остаются непрозрачными
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T снова открывает этот список; 3 также приближает к выделению.
+Always allowed features	Всегда разрешённые возможности
+Always for this feature	Всегда для этой возможности
+Always restore	Всегда восстанавливать
+Any	Любой
+Appearance	Внешний вид
+Append the current selection with that role	Добавить текущее выделение с этой ролью
+Append the selection to an existing relation	Добавить выделение в существующую связь
+Applied offset bookmark {0}	Применена закладка смещения {0}
+Applied preset {0} to {1} primitive(s)	Заготовка {0} применена к примитивам: {1}
+Apply	Применить
+Apply and retry upload	Применить и повторить отправку
+Apply colours	Применить цвета
+Apply font size	Применить размер шрифта
+Apply grid	Применить сетку
+Apply scale	Применить масштаб
+Apply text	Применить текст
+Apply to all identical cases	Применить ко всем одинаковым случаям
+Apply to the selection	Применить к выделению
+Area fill opacity	Непрозрачность заливки областей
+Area size:	Размер области:
+Areas around places	Области вокруг мест
+Ask	Спрашивать
+At least one style must stay enabled	Хотя бы один стиль должен оставаться включённым
+Audio	Аудио
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	Аудио воспроизводится системным проигрывателем (paplay поддерживает WAV, FLAC и OGG; aplay только WAV). Для MP3 и других форматов нужен декодер, которого нет у внешнего проигрывателя; преобразуйте их в WAV. Перемотка двигает только позицию и часы воспроизведения, так как внешние проигрыватели не умеют начинать с середины файла. Отображения волновой формы и записи нет.
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	Аудио {0} ({1}); внешний проигрыватель декодирует WAV, FLAC и OGG (aplay только WAV)
+Audio {0} ({1}); use the audio window to play it	Аудио {0} ({1}); для воспроизведения используйте окно аудио
+Authentication	Аутентификация
+Authorization code	Код авторизации
+Authorize URL	URL авторизации
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	Авторизуйтесь в браузере, вставьте код обратно и обменяйте его; полученный токен доступа заменит текущий для этой сессии. Токен обновления продлит его позже.
+Auto	Авто
+Autocomplete tag keys and values	Автодополнение ключей и значений тегов
+Automatic (first installed)	Автоматически (первый установленный)
+Autosave	Автосохранение
+Autosave directory	Каталог автосохранения
+Autosave failed: {0}	Автосохранение не удалось: {0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	Автосохранение хранит один файл OSM XML на каждый изменённый слой плюс манифест. При сбое диалог восстановления предложит их обратно; после обычного сохранения или отказа они удаляются.
+Autosaved	Сохранено автоматически
+Available styles	Доступные стили
+Avg	Сред.
+Background	Фон
+Backup	Резервная копия
+Bare ids are nodes; add a type for ways and relations.	Голые id - это точки; для линий и связей добавьте тип.
+Base URL	Базовый URL
+Bookmarks	Закладки
+Bookmarks / Coordinates	Закладки / Координаты
+Bottom	Снизу
+Bounding box to download (degrees):	Границы для скачивания (градусы):
+Bounds	Границы
+Box…	Прямоугольник…
+Brightness	Яркость
+Browse…	Обзор…
+Built with egui and wgpu.	Собрано на egui и wgpu.
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Встроенные модули Rust и плагины WASM, загруженные из каталога плагинов. Изменения здесь сохраняются сразу; Перезагрузить плагины применяет их без перезапуска ROSM.
+Built-in service list (no cached JOSM catalogue)	Встроенный список сервисов (без кэшированного каталога JOSM)
+By elevation	По высоте
+By speed	По скорости
+By time gap	По разрыву во времени
+CRS	CRS
+Cache directory	Каталог кэша
+Cache file	Файл кэша
+Cached tiles	Кэшированные тайлы
+Cancel	Отмена
+Cancel drawing / clear selection	Отменить рисование / снять выделение
+Categories	Категории
+Centre the map on a latitude/longitude without moving the zoom.	Центрировать карту по широте/долготе, не меняя масштаб.
+Centre the map on the note	Центрировать карту на заметке
+Centred on {0}	Центрировано на {0}
+Changes are saved in the config file; plugin enable choices apply at the next start.	Изменения сохраняются в файле конфигурации; выбор включённых плагинов применяется при следующем запуске.
+Changeset	Пакет правок
+Changeset manager	Менеджер пакетов правок
+Changeset manager: load a changeset by id	Менеджер пакетов правок: загрузить пакет по id
+Changeset manager…	Менеджер пакетов правок
+Changeset tags:	Теги пакета правок:
+Changesets	Пакеты правок
+Changing the projection re-renders the same geographic data; the centre stays put.	Смена проекции перерисовывает те же географические данные; центр остаётся на месте.
+Checked	Проверено
+Choose a .mapcss file	Выберите файл .mapcss
+Choose a GPX layer to convert	Выберите слой GPX для преобразования
+Choose an OSM file to open	Выберите файл OSM для открытия
+Choose an imagery provider	Выберите провайдера подложки
+Choose where to save a copy before restarting	Выберите, где сохранить копию перед перезапуском
+Choose where to save the OSM file	Выберите, где сохранить файл OSM
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	Выберите, какие слои данных записать и куда. Существующий исходный путь подставлен заранее; измените его для «Сохранить как».
+Chunk size	Размер блока
+Chunked	Блоками
+Clear	Очистить
+Clear all	Очистить всё
+Clear cache	Очистить кэш
+Clear proxy	Очистить прокси
+Clear recent	Очистить недавние
+Clear the ignore list	Очистить список игнорируемых
+Clear the search to list every topic again.	Очистите поиск, чтобы снова показать все темы.
+Clear the selection (Esc)	Снять выделение (Esc)
+Clear tile cache	Очистить кэш тайлов
+Clear tiles in current view	Очистить тайлы в текущем виде
+Cleared the recent tags	Недавние теги очищены
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	Нажмите «Переназначить» и введите новую комбинацию. Привязки сохраняются в файле конфигурации, меню и окно сочетаний следуют им.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	Нажмите точку или линию на карте либо выберите примитив в доке «Слои», чтобы посмотреть и изменить его теги.
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	Нажмите заготовку (или Enter), чтобы применить её к выделению. Заготовки с полями сначала открывают форму. Каждый примитив получает теги одной отменяемой командой.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	Нажмите примитив, чтобы удалить его; Shift-клик удаляет сегмент, Ctrl-клик удаляет ссылающиеся объекты
+Click a segment to insert a node	Нажмите сегмент, чтобы вставить точку
+Click a way or a node to split it	Нажмите линию или точку, чтобы разрезать
+Click a way or a node to split the way there	Нажмите линию или точку, чтобы разрезать линию в этом месте
+Click a way or node to split	Нажмите линию или точку для разрезания
+Click a way segment to insert a node	Нажмите сегмент линии, чтобы вставить точку
+Click a way segment to insert a node into it	Нажмите сегмент линии, чтобы вставить в него точку
+Click an entry to select the primitive it is about.	Нажмите запись, чтобы выделить соответствующий примитив.
+Click another node to continue the way	Нажмите другую точку, чтобы продолжить линию
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	Нажмите пустое место, чтобы добавить точку; нажмите линию, чтобы вставить точку и ответвить её; нажмите точку, чтобы продолжить заканчивающуюся там линию; Enter завершает, Esc сохраняет нарисованное
+Click or drag on the GPX track to move the play head; Esc restores	Нажмите или перетащите на треке GPX, чтобы переместить позицию воспроизведения; Esc восстанавливает
+Click or drag on the track to move the play head · Esc restores	Нажмите или перетащите на треке, чтобы переместить позицию воспроизведения · Esc восстанавливает
+Click or drag to select · drag an object to move · right-drag pans	Нажмите или перетащите для выделения · перетащите объект для перемещения · правой кнопкой сдвиньте карту
+Click the map to place a new OSM note there	Нажмите на карту, чтобы поставить там новую заметку OSM
+Click to add a node	Нажмите, чтобы добавить точку
+Click to add a node · click a way or node to continue a way	Нажмите, чтобы добавить точку · нажмите линию или точку, чтобы продолжить линию
+Click to add an OSM note	Нажмите, чтобы добавить заметку OSM
+Click to add way nodes · Enter finishes	Нажмите, чтобы добавить точки линии · Enter завершает
+Click to delete · Shift deletes a segment	Нажмите для удаления · Shift удаляет сегмент
+Click to make this the active layer	Нажмите, чтобы сделать этот слой активным
+Click to select · drag a node to move	Нажмите для выделения · перетащите точку, чтобы переместить
+Click, then press the new key combination	Нажмите, затем введите новую комбинацию клавиш
+Client id	Идентификатор клиента
+Client secret	Секрет клиента
+Clipboard	Буфер обмена
+Close	Закрыть
+Close an open changeset so its changes are visible to everyone.	Закройте открытый пакет правок, чтобы его изменения стали видны всем.
+Close changeset	Закрыть пакет правок
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	Закрыть пакет правок {0} с изменёнными примитивами: {1}? Это нельзя отменить.
+Close changeset {0}? This cannot be undone.	Закрыть пакет правок {0}? Это нельзя отменить.
+Close changeset: load an id or find open changesets	Закрыть пакет правок: загрузить по id или найти открытые пакеты
+Close changeset?	Закрыть пакет правок?
+Close changeset…	Закрыть пакет правок…
+Close note	Закрыть заметку
+Close the note as resolved	Закрыть заметку как решённую
+Close the selected open way	Замкнуть выбранную незамкнутую линию
+Close the selected open way (Shift+C)	Замкнуть выбранную незамкнутую линию (Shift+C)
+Close without saving the edits	Закрыть без сохранения изменений
+Closed	Закрыто
+Closed changeset {0}	Пакет правок {0} закрыт
+Closed days	Закрытые дни
+Closed note {0}	Заметка {0} закрыта
+Closed way {0}	Замкнута линия {0}
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	Для закрытия пакета правок нужен токен: задайте ROSM_OSM_TOKEN или используйте OAuth в Настройки -> Сервер.
+Colour	Цвет
+Combine	Объединить
+Combine selected ways	Объединить выбранные линии
+Combine the selected ways	Объединить выбранные линии
+Combine the selected ways (C)	Объединить выбранные линии (C)
+Combine ways	Объединить линии
+Combined {0} ways into way {1}	Объединено линий: {0} в линию {1}
+Command history	История команд
+Command history - click a command to undo/redo to it	История команд - нажмите команду, чтобы отменить/повторить до неё
+Commands	Команды
+Comment	Комментарий
+Comment on this changeset	Прокомментировать этот пакет правок
+Comment or resolution text	Текст комментария или решения
+Commented by me	С моим комментарием
+Commented on changeset {0}	Прокомментирован пакет правок {0}
+Commented on note {0}	Прокомментирована заметка {0}
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	Для комментирования нужен токен OSM (ROSM_OSM_TOKEN или OAuth в настройках).
+Comments, resolve and reopen	Комментарии, решение и повторное открытие
+Compare with:	Сравнить с:
+Config file	Файл конфигурации
+Configuration saved.	Конфигурация сохранена.
+Configuration text applied.	Текст конфигурации применён.
+Conflicts resolved: nothing left to upload	Конфликты разрешены: нечего отправлять
+Constant east/north lines at a spacing in metres, optionally rotated	Постоянные линии восток/север с шагом в метрах, при желании повёрнутые
+Continue the draft along a selected way	Продолжить черновик по выбранной линии
+Contrast	Контраст
+Convert	Преобразовать
+Convert the GPX layer into OSM data	Преобразовать слой GPX в данные OSM
+Convert this GPX layer into OSM data	Преобразовать этот слой GPX в данные OSM
+Convert to OSM data	Преобразовать в данные OSM
+Converted {0}: {1} node(s), {2} way(s)	Преобразовано {0}: точек {1}, линий {2}
+Copied {0} coordinate(s)	Скопировано координат: {0}
+Copied {0} id(s)	Скопировано id: {0}
+Copied {0} primitive(s)	Скопировано примитивов: {0}
+Copied {0} server URL(s)	Скопировано URL сервера: {0}
+Copy	Копировать
+Copy coordinates	Копировать координаты
+Copy ids	Копировать id
+Copy selection	Копировать выделение
+Copy server URLs	Копировать URL объектов
+Copy the result ids to the clipboard	Скопировать id результата в буфер обмена
+Copy the selected nodes' coordinates	Скопировать координаты выбранных точек
+Copy the selection's server URLs	Скопировать URL сервера выделенных объектов
+Copy the ticked history tags onto this primitive as one undoable command.	Скопировать отмеченные теги из истории на этот примитив одной отменяемой командой.
+Copy the whole report to the clipboard	Скопировать весь отчёт в буфер обмена
+Copy this relation's tags and members	Скопировать теги и участников этой связи
+Correlate with GPX	Сопоставить с GPX
+Correlated {0} photo/audio marker(s) with the GPX track	Сопоставлено маркеров фото/аудио с треком GPX: {0}
+Could not open {0}: {1}	Не удалось открыть {0}: {1}
+Could not write {0}: {1}	Не удалось записать {0}: {1}
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Покрытие - доля английских строк, которые несёт каталог; отсутствующие строки остаются английскими. Изменение применяется сразу.
+Create	Создать
+Create a changeset and send the changes	Создать пакет правок и отправить изменения
+Create a circle through the selection	Построить окружность по выделению
+Create a multipolygon from the selected ways	Создать мультиполигон из выбранных линий
+Create a new OSM data layer for the download instead of merging into the active one	Создать новый слой данных OSM для скачивания вместо объединения с активным
+Create a relation from the selection	Создать связь из выделения
+Create an empty relation, or one from the selection with a role	Создать пустую связь или связь из выделения с ролью
+Create note	Создать заметку
+Create relation from selection	Создать связь из выделения
+Created	Создан
+Created circle way {0} with {1} nodes	Создана кольцевая линия {0} с точками: {1}
+Created empty relation {0}	Создана пустая связь {0}
+Created multipolygon relation {0} with {1} member(s)	Создана связь-мультиполигон {0} с участниками: {1}
+Created note {0}	Создана заметка {0}
+Created parallel way {0} of way {1}	Создана параллельная линия {0} линии {1}
+Created relation {0} ({1}) with {2} member(s)	Создана связь {0} ({1}) с участниками: {2}
+Created way {0} with {1} nodes - set its tags	Создана линия {0} с точками: {1} - задайте её теги
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	Для создания, комментирования, закрытия и повторного открытия нужен токен OSM (ROSM_OSM_TOKEN или ROSM_OSM_TOKEN_FILE).
+Credentials are kept in the owner-only config file, one account for this installation.	Учётные данные хранятся в файле конфигурации, доступном только владельцу; одна учётная запись на эту установку.
+Ctrl+I reopens this window for the current selection.	Ctrl+I снова открывает это окно для текущего выделения.
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J снова открывает этот диалог; текущий масштаб сохраняется.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+перетаскивание карты двигает только эту подложку; Shift сдвигает на 10 м
+Current view	Текущий вид
+Current zoom	Текущий масштаб
+Custom	Настраиваемое
+Custom URL…	Свой URL…
+Customize the toolbar	Настроить панель инструментов
+Customize the toolbar: reorder or hide buttons	Настроить панель инструментов: изменить порядок или скрыть кнопки
+Dark	Тёмная
+Data	Данные
+Data browser	Браузер данных
+Data layer	Слой данных
+Default	По умолчанию
+Default imagery layer	Слой подложки по умолчанию
+Default imagery provider cleared	Провайдер подложки по умолчанию сброшен
+Default imagery provider saved	Провайдер подложки по умолчанию сохранён
+Default sync offset	Смещение синхронизации по умолчанию
+Default:	По умолчанию:
+Delete	Удалить
+Delete anyway	Всё равно удалить
+Delete cancelled	Удаление отменено
+Delete every cached tile file? The config and plugins are not touched.	Удалить все кэшированные тайлы? Конфигурация и плагины не затрагиваются.
+Delete from relations	Удалить из связей
+Delete layer	Удалить слой
+Delete points	Удалить точки
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	Удаление уберёт их все. Нажмите один примитив (или shift-клик, чтобы сузить выделение), чтобы редактировать его теги по одному.
+Delete selection	Удалить выделенное
+Delete selection and its referrers	Удалить выделенное и ссылающиеся объекты
+Delete the objects and remove their members	Удалить объекты и убрать их участников
+Delete the relation and detach it from its parents	Удалить связь и отсоединить её от родителей
+Delete track	Удалить трек
+Deleted offset bookmark {0}	Удалена закладка смещения {0}
+Deleted relation {0} ({1} primitive(s) removed)	Удалена связь {0} (удалено примитивов: {1})
+Deleted {0} primitive(s) starting at {1}	Удалено примитивов: {0}, начиная с {1}
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	Удаление убирает объекты и их участие из этих связей; сами связи остаются.
+Deny	Запретить
+Desktop	Рабочий стол
+Details	Подробности
+Detected players	Обнаруженные проигрыватели
+Devices	Устройства
+Dialogs panel (Tab)	Панель диалогов (Tab)
+Disable all	Отключить все
+Disable this style	Отключить этот стиль
+Disabled in Imagery preferences	Отключено в настройках подложки
+Disabled this session	Отключено в этой сессии
+Discard	Отменить
+Discard all	Отменить всё
+Discarded the autosaved layers	Автосохранённые слои отменены
+Disconnect node from way	Отсоединить точку от линии
+Disconnected {0} node(s) from way {1}	Отсоединено точек от линии {1}: {0}
+Discussion	Обсуждение
+Display	Отображение
+Distance	Расстояние
+Distribute the selected nodes evenly	Равномерно распределить выбранные точки
+Distributed {0} node(s) evenly	Равномерно распределено точек: {0}
+Dock	Док
+Dock sections	Разделы дока
+Documents	Документы
+Done	Готово
+Down	Вниз
+Download	Скачать
+Download JOSM's imagery index again	Скачать индекс подложек JOSM заново
+Download along the selected ways: set the distance around them	Скачать вдоль выбранных линий: задайте расстояние вокруг них
+Download along way	Скачать вдоль линии
+Download along way…	Скачать вдоль линии…
+Download an area to see local providers	Скачайте область, чтобы увидеть местных провайдеров
+Download anyway	Всё равно скачать
+Download failed: {0}	Скачивание не удалось: {0}
+Download from OSM	Скачать с OSM
+Download from OSM: choose the area and download	Скачать с OSM: выберите область и скачайте
+Download from OSM: the box is centred on the map click	Скачать с OSM: рамка центрируется по клику на карте
+Download from OSM…	Скачать с OSM
+Download here	Скачать здесь
+Download into a layer	Скачать в слой
+Download missing members	Скачать недостающих участников
+Download notes in view	Скачать заметки в поле зрения
+Download object	Скачать объект
+Download one object by id:	Скачать один объект по id:
+Download parent ways and relations	Скачать родительские линии и связи
+Download parent ways/relations…	Скачать родительские линии/отношения
+Download primitive: enter a node, way or relation id, or select one first	Скачать примитив: введите id точки, линии или связи либо сначала выделите его
+Download primitive…	Скачать примитив…
+Download the area around the selected ways	Скачать область вокруг выбранных линий
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	Скачать область, покрытую выбранными линиями, с отступом с обеих сторон. Результат объединяется с активным слоем.
+Download the ways and relations that refer to the selection	Скачать линии и связи, которые ссылаются на выделение
+Download to new layer	Скачать в новый слой
+Download, list and comment on OSM notes	Скачивать, перечислять и комментировать заметки OSM
+Downloaded changeset {0} into a new layer ({1} primitive(s))	Пакет правок {0} скачан в новый слой (примитивов: {1})
+Downloaded data boundaries	Границы скачанных данных
+Downloaded relation {0} members: {1} added, {2} updated{3}	Скачаны участники связи {0}: добавлено {1}, обновлено {2}{3}
+Downloaded {0} note(s)	Скачано заметок: {0}
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	Скачано родительских объектов: {0}: добавлено {1}, обновлено {2}, с сохранёнными локальными правками {3}
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	Скачано примитивов вдоль выделения: {0}: добавлено {1}, обновлено {2}
+Downloaded {0} primitive(s) into a new layer	Скачано примитивов в новый слой: {0}
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	Скачано примитивов: {0}: добавлено {1}, обновлено {2}, с сохранёнными локальными правками {3}
+Downloading referrers of {0} failed: {1}	Не удалось скачать ссылающиеся объекты {0}: {1}
+Downloading relation {0} members failed: {1}	Не удалось скачать участников связи {0}: {1}
+Downloads	Скачивания
+Drag a box on the map and download its notes	Нарисуйте рамку на карте и скачайте её заметки
+Drag a box on the map to download its notes	Нарисуйте рамку на карте, чтобы скачать её заметки
+Drag a box to zoom	Нарисуйте рамку для масштабирования
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	Нарисуйте рамку, чтобы приблизиться к ней (в меню «Вид» также есть «Увеличить масштаб» и «Уменьшить масштаб»)
+Drag a node to move the selection	Перетащите точку, чтобы переместить выделение
+Drag a node to place it precisely	Перетащите точку, чтобы точно её разместить
+Drag a segment to extrude	Перетащите сегмент для выдавливания
+Drag a segment to extrude · Ctrl frees the angle	Перетащите сегмент для выдавливания · Ctrl освобождает угол
+Drag a selected object to move it	Перетащите выбранный объект, чтобы переместить его
+Drag a way node to place it precisely	Перетащите точку линии, чтобы точно её разместить
+Drag a way node to place it precisely (snaps to nodes and segments)	Перетащите точку линии, чтобы точно её разместить (привязка к точкам и сегментам)
+Drag a way segment to extrude it	Перетащите сегмент линии, чтобы выдавить его
+Drag a way segment to extrude it into a rectangle	Перетащите сегмент линии, чтобы выдавить из него прямоугольник
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	Перетащите сегмент линии, чтобы выдавить прямоугольник под прямым углом; Ctrl или Shift освобождает угол
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	Перетащите сегмент линии для выдавливания; Ctrl или Shift освобождает угол
+Drag a way segment to extrude it; hold Shift for 90°	Перетащите сегмент линии для выдавливания; Shift задаёт 90°
+Drag a way sideways to copy it	Перетащите линию в сторону, чтобы скопировать её
+Drag a way sideways to create a parallel copy	Перетащите линию в сторону, чтобы создать параллельную копию
+Drag around primitives to select	Обведите примитивы, чтобы выделить
+Drag around primitives to select them	Обведите примитивы, чтобы выделить их
+Drag around primitives to select them (Shift adds)	Обведите примитивы, чтобы выделить их (Shift добавляет)
+Drag around the selection to rotate or scale it	Перетаскивайте вокруг выделения, чтобы повернуть или масштабировать его
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	Перетащите карту, чтобы сдвинуть только активный слой подложки; Enter применяет, Esc отменяет
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	Перетащите карту, чтобы сдвинуть только этот слой подложки. Enter применяет, Esc отменяет.
+Drag to extrude; Ctrl or Shift frees the angle	Перетащите для выдавливания; Ctrl или Shift освобождает угол
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	Перетаскивайте для сдвига (правой кнопкой тоже) и используйте колесо для масштаба. Shift+перетаскивание рисует новую рамку, перетаскивание угла меняет её размер, Alt+перетаскивание внутри рамки перемещает её. Успешное скачивание обрамляет скачанную область.
+Drag to pan · wheel to zoom · F to fit	Перетаскивайте для сдвига · колесо для масштаба · F для вписывания
+Drag to reorder	Перетащите, чтобы изменить порядок
+Draw the imagery tile edges and the visible tile count	Рисовать границы тайлов подложки и число видимых тайлов
+Drawing and editing	Рисование и правка
+Drawing cancelled - nodes already created stay in the data	Рисование отменено - уже созданные точки остаются в данных
+Drawing ended - {0} node(s) kept in the data	Рисование завершено - в данных сохранено точек: {0}
+Drop a level when the smoothed frame time is above	Снижать уровень, когда сглаженное время кадра превышает
+Drop files to open	Перетащите файлы, чтобы открыть
+Drop the memberships but keep the objects	Убрать участие, но сохранить объекты
+Duplicate	Дублировать
+Duplicate selection	Дублировать выделенное.
+Duplicated layer as {0}	Слой продублирован как {0}
+Duplicated relation {0} as {1}	Связь {0} продублирована как {1}
+Duration	Длительность
+ETag	ETag
+Edit	Правка
+Edit relation tags	Изменить теги связи
+Edit relation…	Изменить связь…
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	Редактировать файл конфигурации как текст. «Применить» проверяет файл, записывает его и перезагружает все настройки; отклонённый файл ничего не меняет.
+Edit the ignore list and the enabled validator rules	Изменить список игнорируемых и включённые правила валидатора
+Editing relation {0}	Изменение связи {0}
+Editing tags of relation {0}	Изменение тегов связи {0}
+Elevation profile	Профиль высот
+Enable	Включить
+Enable all	Включить все
+Enable exactly the providers JOSM enables by default	Включить ровно те провайдеры, которые JOSM включает по умолчанию
+Enable it in Imagery preferences first	Сначала включите это в настройках подложки
+Enable the remote-control HTTP endpoint	Включить HTTP-эндпоинт удалённого управления
+Enable/disable a filter by its number	Включить/отключить фильтр по его номеру
+Engineering grid	Инженерная сетка
+Engineering grid (east/north, metres)	Инженерная сетка (восток/север, метры)
+Engineering grid on	Инженерная сетка включена
+Enter a GPX file path	Введите путь к файлу GPX
+Enter runs the highlighted item; up/down move the highlight.	Enter запускает подсвеченный пункт; вверх/вниз перемещают подсветку.
+Enter the coordinates of the first selected node	Введите координаты первой выбранной точки
+Enter the maximum error in meters and simplify	Введите максимальную ошибку в метрах и упростите
+Error	Ошибка
+Every	Каждый
+Every member of the relation is already downloaded	Все участники связи уже скачаны
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	Каждое действие меню с текущей привязкой клавиш; менять привязки в Настройки > Сочетания клавиш.
+Exchange code	Обменять код
+Existing open changeset	Существующий открытый пакет правок
+Export	Экспорт
+Export GPX	Экспорт GPX
+Export GPX…	Экспорт GPX…
+Export the active layer or a GPX layer	Экспортировать активный слой или слой GPX
+Export the result list to a file	Экспортировать список результатов в файл
+Exported GPX to {0}	GPX экспортирован в {0}
+Exported {0} search result(s) to {1}	Экспортировано результатов поиска {0} в {1}
+Export…	Экспорт…
+Extend the selected ways along their unambiguous continuations	Продлить выбранные линии по их однозначным продолжениям
+Extended way {0} with {1} node(s)	Линия {0} продлена на точек: {1}
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	Продление линии {0} - нажимайте точки, Enter завершает, Esc заканчивает и сохраняет линию
+Extending way {0} from its {1}	Продление линии {0} от её {1}
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	Продление линии {0} от её {1} - нажимайте точки, Enter завершает, Esc заканчивает и сохраняет линию
+Extent	Границы
+Extrude	Выдавливание
+Extrude mode	Режим выдавливания
+Extruded segment {0} of way {1} (new nodes {2}, {3})	Выдавлен сегмент {0} линии {1} (новые точки {2}, {3})
+Feature	Объект
+Fetch member objects that are not in the data set	Загрузить объекты участников, которых нет в наборе данных
+Fetch the OSM notes of the visible map	Загрузить заметки OSM видимой карты
+Fetch the buffered area from the OSM API	Загрузить область с отступом из API OSM
+Fetch this note again, including new comments	Загрузить эту заметку заново, включая новые комментарии
+Fetched	Загружено
+File	Файл
+File name	Имя файла
+File or folder:	Файл или папка:
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	Файлы находятся в ROSM_PRESETS_DIR (по умолчанию ~/.config/rosm/presets) при запуске и перезагрузке; F3 ищет в том же каталоге.
+Fill the box from the visible map	Заполнить рамку из видимой карты
+Filter	Фильтр
+Filter action cancelled	Действие фильтра отменено
+Filter by action, key or menu	Фильтровать по действию, ключу или меню
+Filter members	Фильтровать участников
+Filter objects: hide, disable or show only	Фильтровать объекты: скрыть, отключить или показывать только
+Filter, hide or disable objects	Фильтровать, скрывать или отключать объекты
+Filter: {0} hidden, {1} disabled	Фильтр: скрыто {0}, отключено {1}
+Filters are saved in the config file.	Фильтры сохраняются в файле конфигурации.
+Filter…	Фильтр
+Find	Найти
+Find open changesets	Найти открытые пакеты правок
+Finish drawing a way	Закончить рисование линии
+Fit map to data	Вписать карту в данные
+Fit map to data (F)	Вписать карту в данные (F)
+Fit to data	Вписать в данные
+Fix	Исправить
+Fix all	Исправить все
+Fix all of this class	Исправить всё этого класса
+Follow the desktop locale when a shipped language matches	Следовать языку рабочего стола, если он совпадает с поставляемым языком
+Follow the pointer	Следовать за указателем
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	Линия {0} пройдена с точками: {1} - Enter завершает, Esc заканчивает и сохраняет линию
+Font size	Размер шрифта
+Forget the cached tiles and fetch them again	Забыть кэшированные тайлы и скачать их заново
+Format	Формат
+Found {0} changeset(s)	Найдено пакетов правок: {0}
+Found {0} place(s)	Найдено мест: {0}
+Frame HUD	Рамка HUD
+Frame all loaded data (F)	Обрамить все загруженные данные (F)
+Frame every downloaded member	Обрамить каждого скачанного участника
+Frame statistics	Статистика кадра
+Frame this member on the map	Показать этого участника на карте
+Frame this object	Обрамить этот объект
+Frame time, fps, UI build time, drawn vertices and the adaptive level	Время кадра, fps, время сборки UI, нарисованные вершины и адаптивный уровень
+Fullscreen	Полный экран
+Fullscreen off	Полный экран выключен
+Fullscreen on (F11 leaves it)	Полный экран включён (F11 выходит)
+GPX	GPX
+GPX layer	Слой GPX
+Gamma	Гамма
+Geometry	Геометрия
+Getting started	Начало работы
+Go to place	Перейти к месту
+Go to place…	Перейти к месту…
+Go to working directory	Перейти в рабочий каталог
+Grid	Сетка
+Grid off	Сетка выключена
+Grid on	Сетка включена
+Grid rotation aligned to the selection	Поворот сетки выровнен по выделению
+Grid spacing, origin, rotation and colour updated	Шаг, начало, поворот и цвет сетки обновлены
+Hatch the area outside the downloaded extent of each visible layer	Штриховать область за пределами скачанных границ каждого видимого слоя
+Help	Справка
+Hide closed	Скрыть закрытые
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	Скрыть подходящие объекты или отключить их (показаны серыми и недоступны для выбора). Инверсия оставляет подходящие и фильтрует остальные.
+Hide the dock (View -> Panels -> Right dock)	Скрыть док (Вид -> Панели -> Правый док)
+Hide the dock and the tool strip so the map fills the window	Скрыть док и панель инструментов, чтобы карта заполнила окно
+History (web)	История (на сайте OSM)
+History of {0}: {1} version(s)	История {0}: версий {1}
+History: {0} command(s) applied	История: применено команд {0}
+History…	Журнал
+Home	Домашняя папка
+Host	Хост
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	Наведение подсвечивает, перетаскивание перемещает объект, перетаскивание по пустому месту выделяет внутри рамки, правая кнопка сдвигает карту, средняя показывает свойства; Shift добавляет, Ctrl убирает, Shift+перетаскивание поворачивает, Alt+перетаскивание масштабирует выделение
+Hover the profile for distance, elevation and speed	Наведите на профиль, чтобы увидеть расстояние, высоту и скорость
+Identity recorded by the trust allow-list	Идентичность, записанная в списке доверия
+Ignore	Игнорировать
+Ignored errors	Игнорируемые ошибки
+Ignored errors stay out of every validation run until they are removed here.	Игнорируемые ошибки не попадают ни в одну проверку валидатора, пока их не удалят здесь.
+Ignored: {0}	Игнорируется: {0}
+Imagery	Подложка
+Imagery cache	Кэш подложки
+Imagery cache…	Кэш подложки…
+Imagery file warnings	Предупреждения о файлах подложки
+Imagery layer	Слой подложки
+Imagery list source	Источник списка подложек
+Imagery offset	Смещение подложки
+Imagery offset bookmarks…	Закладки смещения подложки…
+Imagery offset committed: E {0} m, N {1} m	Смещение подложки применено: E {0} м, N {1} м
+Imagery offset reset	Смещение подложки сброшено
+Imagery offset restored	Смещение подложки восстановлено
+Imagery preferences	Настройки подложки…
+Imagery provider list reloaded	Список провайдеров подложки перезагружен
+Imagery providers reset to JOSM defaults	Провайдеры подложки сброшены к умолчаниям JOSM
+Imagery tile caches cleared	Кэши тайлов подложки очищены
+Imagery, GPX and photos	Подложка, GPX и фото
+Import	Импорт
+Import GPX	Импорт GPX
+Import a GPX track	Импортировать трек GPX
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Импортировать геотегированные JPEG-фотографии или аудиофайлы WAV/FLAC/OGG. Фото берут позицию из EXIF; каждый файл со временем ставится на трек GPX по времени при сопоставлении.
+Imported {0}	Импортировано {0}
+Imported {0} as a GPX layer	{0} импортирован как слой GPX
+Imported {0} photo/audio file(s)	Импортировано файлов фото/аудио: {0}
+Improve geometry	Улучшить геометрию
+Improve geometry mode	Режим улучшения геометрии
+Individual objects	Отдельные объекты
+Info	Информация
+Insert	Вставить
+Inserted node {0} into way {1}	Точка {0} вставлена в линию {1}
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	Точка {0} вставлена в линию {1} - Enter завершает, Esc заканчивает и сохраняет линию
+Interface scale	Масштаб интерфейса
+Invert selection	Инвертировать выделение
+Inverted selection: {0} primitive(s) selected	Инвертированное выделение: выбрано примитивов: {0}
+JOSM catalogue providers	Провайдеры каталога JOSM
+JOSM default	По умолчанию JOSM
+JOSM imagery index (cached)	Индекс подложек JOSM (кэшированный)
+Join node to nearest way	Присоединить точку к ближайшей линии
+Join node to way	Включить точку в линию
+Join the selected areas into their union	Объединить выбранные области в их объединение
+Joined areas into {0} way(s){1}	Области объединены в линии: {0}{1}
+Joined node {0} to way {1}{2}	Точка {0} присоединена к линии {1}{2}
+Jump	Перейти
+Jump to a latitude/longitude	Перейти к широте/долготе
+Jump to position	Перейти к позиции
+Jump to position…	Перейти к позиции
+Jumped to	Перешли к
+Keep	Оставить
+Keep mine	Оставить моё
+Keep mine for all	Оставить моё для всех
+Keep the objects and drop their memberships	Сохранить объекты и убрать их участие
+Keep the ordinary tool pointer; no sprites are painted	Оставить обычный указатель инструмента; спрайты не рисуются
+Keep theirs	Оставить их
+Keep theirs for all	Оставить их для всех
+Key	Ключ
+Keyboard shortcuts	Горячие клавиши
+Keys	Ключи
+Language	Язык
+Lasso	Лассо
+Lasso cancelled	Лассо отменено
+Lasso selected {0} primitive(s)	Лассо выделило примитивов: {0}
+Last-Modified	Последнее изменение
+Later	Позже
+Latitude	Широта
+Latitude and longitude must be numbers	Широта и долгота должны быть числами
+Latitude and longitude of the first selected node:	Широта и долгота первой выбранной точки:
+Latitude must be -90..90 and longitude -180..180	Широта должна быть -90..90, долгота -180..180
+Latitude/longitude grid on	Сетка широты/долготы включена
+Latitude/longitude grid overlay	Наложение сетки широты/долготы
+Layer	Слой
+Layer actions	Действия со слоями
+Layer info	Информация о слое
+Layer name	Название слоя
+Layer transparency: 0% hides the painting without hiding the layer	Прозрачность слоя: 0% скрывает отрисовку, не скрывая слой
+Layers	Слои
+Leave the tag untouched	Не трогать тег
+Light	Светлая
+Limit	Ограничение
+List every primitive; hidden by default for large data sets	Перечислить все примитивы; по умолчанию скрыто для больших наборов данных
+List relations that contain any selected object as a member	Перечислить связи, содержащие любой выбранный объект как участника
+Listening on the redirect URI for the authorization code…	Ожидание кода авторизации на URI перенаправления…
+Load	Загрузить
+Load URL	Загрузить URL
+Load a stylesheet	Загрузить таблицу стилей
+Load a stylesheet…	Загрузить таблицу стилей…
+Load preset file…	Загрузить файл заготовок…
+Load style settings…	Загрузить настройки стиля…
+Load, search or comment on changesets	Загружать, искать и комментировать пакеты правок
+Loaded map style {0} from {1}	Стиль карты {0} загружен из {1}
+Loaded preset sources	Источники заготовок загружены
+Loaded session {0}	Сессия {0} загружена
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	Загрузка заново открывает файл OSM и восстанавливает центр, масштаб, тему, видимость слоёв, слои GPX и URL подложек.
+Longitude	Долгота
+Look and feel	Оформление
+Make active	Сделать активным
+Manage ignored…	Управлять игнорируемыми…
+Map	Карта
+Map colours	Цвета карты
+Map colours updated	Цвета карты обновлены
+Map cursor	Указатель карты
+Map projection	Картографическая проекция
+Map style	Стиль карты
+Map style disabled	Стиль карты отключён
+Map style enabled	Стиль карты включён
+Map style id	Id стиля карты
+Map style order	Порядок стилей карты
+Map style settings	Настройки стиля карты
+Map style settings…	Настройки стиля карты…
+Map style…	Стиль карты…
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	Таблицы стилей MapCSS, рисуемые на карте, снизу вверх; более поздний стиль накладывается на нижние.
+Max	Макс.
+Max lat	макс. широта
+Max lon	макс. долгота
+Maximum error in meters (larger removes more nodes):	Максимальная ошибка в метрах (больше - удаляется больше точек):
+Member	Участник
+Member {0} is now a {1}	Участник {0} теперь {1}
+Member {0} role is now '{1}'	Роль участника {0} теперь '{1}'
+Memberships	Участие
+Menu path	Путь меню
+Merge	Объединить
+Merge GPX layer	Объединить слой GPX
+Merge into data	Объединить с данными
+Merge into previous	Объединить с предыдущим
+Merge into the active layer	Объединить с активным слоем
+Merge nodes	Объединить точки
+Merge selected nodes	Объединить выбранные точки
+Merge selection	Объединить выделенное
+Merge selection failed: {0}	Не удалось объединить выделение: {0}
+Merge the selection into another data layer	Объединить выделение с другим слоем данных
+Merge the selection into another layer	Объединить выделение с другим слоем
+Merge the two versions with JOSM's rules	Объединить две версии по правилам JOSM
+Merge this layer into the active one	Объединить этот слой с активным
+Merged	Объединено
+Merged changeset contents: {0} added, {1} updated, {2} kept	Содержимое пакета правок объединено: добавлено {0}, обновлено {1}, сохранено {2}
+Merged layer: {0} added, {1} updated{2}	Слой объединён: добавлено {0}, обновлено {1}{2}
+Merged membership	Участие объединено
+Merged {0} nodes into node {1}	Объединено точек: {0} в точку {1}
+Method	Способ
+Min lat	мин. широта
+Min lon	мин. долгота
+Mine	Моя
+Minimal	Минимальный
+Minimap	Миникарта
+Minimize the dock (View -> Panels -> Right dock)	Свернуть док (Вид -> Панели -> Правый док)
+Mirror	Зеркало
+Mirror the selection east-west	Отразить выделение с востока на запад
+Mirror the selection east-west (Shift+M)	Отразить выделение с востока на запад (Shift+M)
+Mirrored {0} node(s)	Отражено точек: {0}
+Mode	Режим
+More information	Дополнительная информация
+Move	Переместить
+Move down	Переместить вниз
+Move imagery east	Сдвинуть подложку на восток
+Move imagery north	Сдвинуть подложку на север
+Move imagery south	Сдвинуть подложку на юг
+Move imagery west	Сдвинуть подложку на запад
+Move node onto nearest way	Переместить точку на ближайшую линию
+Move node onto way	Переместить точку на линию
+Move selection	Переместить выделение
+Move selection to coordinates…	Переместить выделение к координатам…
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	Переместить позицию аудиовоспроизведения: нажмите или перетащите на треке GPX, Esc восстанавливает прежнюю позицию; при воспроизведении она следует за часами
+Move to the bottom	Переместить вниз
+Move to the top	Переместить вверх
+Move up	Переместить вверх
+Moved member {0} to position {1}	Участник {0} перемещён на позицию {1}
+Moved node {0}	Точка {0} перемещена
+Moved {0} in the layer list	{0} перемещён в списке слоёв
+Moved {0} node(s)	Перемещено точек: {0}
+Moved {0} {1}	Перемещено {0} {1}
+Moving	Перемещение
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Мультиклавиша для Ctrl+Alt+E / Ctrl+Alt+H
+Name	Название
+Name of the folder cannot be empty	Имя папки не может быть пустым
+Navigate	Навигация
+Never restore	Никогда не восстанавливать
+New changeset	Новый пакет правок
+New member role	Новая роль участника
+New note at	Новая заметка в
+New note at the map centre	Новая заметка в центре карты
+New note at {0}: type the note and press Create note	Новая заметка в {0}: введите текст и нажмите «Создать заметку»
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	Новые записи начинаются с этого смещения относительно часов GPX; смещение каждой записи по-прежнему можно изменить в окне аудио.
+New relation	Новая связь
+New relation from selection	Новая связь из выделения
+New relation…	Новая связь…
+Next	Следующее
+Next page	Следующая страница
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	Аудиопроигрыватель не найден: установите paplay (PulseAudio) или aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	Нет кэшированного списка подложек: показаны встроенные провайдеры. Обновите список при подключении к сети.
+No changeset loaded	Пакет правок не загружен
+No closed way or multipolygon contains this point	Ни одна замкнутая линия или мультиполигон не содержат эту точку
+No commands yet	Команд пока нет
+No conflict matches the filter.	Ни один конфликт не подходит под фильтр.
+No country under the map centre	Под центром карты нет страны
+No default layer	Нет слоя по умолчанию
+No default provider is configured, or it is already open	Провайдер по умолчанию не настроен или уже открыт
+No dialog is open	Ни один диалог не открыт
+No downloaded area - showing worldwide coverage only	Нет скачанной области - показано только покрытие всего мира
+No filters.	Фильтров нет.
+No local suggestion	Нет локального предложения
+No matching presets.	Нет подходящих заготовок.
+No matching relations in the data.	В данных нет подходящих связей.
+No member matches the filter.	Ни один участник не подходит под фильтр.
+No menu item matches.	Ни один пункт меню не подходит.
+No modified layer to autosave	Нет изменённого слоя для автосохранения
+No next zoom to go forward to	Нет следующего масштаба для перехода вперёд
+No non-branching way to add to the selection	Нет неветвящейся линии для добавления к выделению
+No notes loaded yet.	Заметки ещё не загружены.
+No notes match the filter.	Ни одна заметка не подходит под фильтр.
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	История объектов не загружена. Сначала откройте Правка -> История объектов… (Ctrl+H).
+No parent relation contains this one.	Ни одна родительская связь не содержит эту.
+No plugin commands	Нет команд плагинов
+No preference tab matches	Ни одна вкладка настроек не подходит
+No previous zoom to go back to	Нет предыдущего масштаба для возврата
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	Ни у одного примитива в этом наборе данных нет пользователя; скачанные данные OSM несут последнего редактора.
+No problems found.	Проблемы не обнаружены
+No provider is available for the downloaded area	Для скачанной области нет доступных провайдеров
+No provider is suggested here	Здесь провайдер не предлагается
+No provider matches	Ни один провайдер не подходит
+No proxy for	Нет прокси для
+No saved offsets	Нет сохранённых смещений
+No saved {0} to update	Нет сохранённого {0} для обновления
+No shortcut matches the filter	Ни одно сочетание клавиш не подходит под фильтр
+No tags	Без тегов
+No tags on the selection.	У выделения нет тегов.
+No tags on this primitive.	У этого примитива нет тегов.
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	Нет токена: задайте ROSM_OSM_TOKEN или ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL меняет сервер).
+No topic matches the search.	Ни одна тема не подходит под поиск.
+No tracks left	Треков не осталось
+No user matches the filter.	Ни один пользователь не подходит под фильтр.
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	Версии не загружены. Выберите один примитив и откройте Правка -> История объектов… (Ctrl+H).
+No way segment near the node (select the way to restrict)	Рядом с точкой нет сегмента линии (выберите линию, чтобы ограничить)
+No way segment under the cursor	Под указателем нет сегмента линии
+Node	Точка
+Node {0} is not in the data	Точки {0} нет в данных
+Node {0} is not in the middle of an open way	Точка {0} не в середине незамкнутой линии
+Nodes	Точки
+Nodes · ways · relations in the active layer	Точки · линии · связи в активном слое
+Non-branching way sequences	Неветвящиеся последовательности линий
+Not a member of any relation	Не участник ни одной связи
+Not in the edited data: merge the changeset or download it into a layer first	Нет в редактируемых данных: сначала объедините пакет правок или скачайте его в слой
+Not now	Не сейчас
+Note	Заметка
+Note {0}	Заметка {0}
+Note {0}: {1}	Заметка {0}: {1}
+Notes	Заметки
+Notes layer	Слой заметок
+Notes: download them for the current view	Заметки: скачайте их для текущего вида
+Notes…	Заметки
+Nothing is selected.	Ничего не выделено.
+Nothing selected	Ничего не выбрано
+Nothing selected to copy	Нечего копировать
+Nothing selected to delete	Нечего удалять
+Nothing selected to duplicate	Нечего дублировать
+Nothing selected to paste tags onto	Не на что вставлять теги
+Nothing to cancel	Нечего отменять
+Nothing to purge	Нечего очищать
+Nothing to redo	Нечего повторять
+Nothing to undo	Нечего отменять
+Nothing under the cursor	Под указателем ничего нет
+OAuth2	OAuth2
+OAuth2 keeps the token below; no password is stored.	OAuth2 хранит токен ниже; пароль не сохраняется.
+OK	OK
+OSM API	API OSM
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF открывает слой данных · GPX и XML подложек добавляют слои наложений
+OSM account	Учётная запись OSM
+OSM data	Данные OSM
+Object history	История объектов
+Object history…	История объектов…
+Objects to upload	Объекты для отправки
+Off	Выкл.
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	Офлайн-справка в составе ROSM {0} · полное руководство есть в вики JOSM
+Offset	Смещение
+Offset to the nearest track point	Смещение к ближайшей точке трека
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	Сначала включены только провайдеры, которые JOSM помечает как используемые по умолчанию; остальные остаются в списке, но отключены, пока вы не включите их здесь.
+Only relations with the selection	Только связи с выделением
+Only the memberships are removed; the selected objects stay in the data.	Удаляется только участие; выбранные объекты остаются в данных.
+Only unresolved	Только неразрешённые
+Opacity	Непрозрачность
+Open	Открыть
+Open OSM file	Открыть файл OSM
+Open Preferences	Открыть настройки
+Open a relation first	Сначала откройте связь
+Open an OSM file	Открыть файл OSM
+Open an OSM file (Ctrl+O)	Открыть файл OSM (Ctrl+O)
+Open an imagery layer first	Сначала откройте слой подложки
+Open authorization page	Открыть страницу авторизации
+Open file	Открыть файл
+Open folder	Открыть папку
+Open in browser	Открыть в браузере
+Open notes…	Открыть заметки…
+Open photo	Открыть фото
+Open recent	Недавние файлы
+Open the active style's setting::* toggles	Открыть переключатели setting::* активного стиля
+Open the command history	Открыть историю команд
+Open the download dialog	Открыть диалог скачивания
+Open the help browser	Открыть браузер справки
+Open the member table	Открыть таблицу участников
+Open the note detail	Открыть подробности заметки
+Open the object history of the selection	Открыть историю объектов выделения
+Open the per-plugin log panel	Открыть панель журнала плагинов
+Open the preset directory in the file manager	Открыть каталог заготовок в файловом менеджере
+Open the selection list	Открыть список выбора
+Open the selection's OSM history in the browser	Открыть историю OSM выделения в браузере
+Open the selection's OSM page in the browser	Открыть страницу OSM выделения в браузере
+Open this changeset on osm.org	Открыть этот пакет правок на osm.org
+Open this parent relation	Открыть эту родительскую связь
+Open this recently edited relation	Открыть эту недавно изменённую связь
+Open this relation in the editor	Открыть эту связь в редакторе
+Opened changeset {0} in the browser	Пакет правок {0} открыт в браузере
+Opened the tag inspector	Инспектор тегов открыт
+Opened {0}	Открыто {0}
+Opened {0} {1} page(s) in the browser	В браузере открыто страниц {0} {1}
+Open…	Открыть
+Order	Порядок
+Order the members by type, id and role	Упорядочить участников по типу, id и роли
+Origin	Начало
+Orthogonalized the selection, moved {0} node(s)	Выделение выпрямлено, перемещено точек: {0}
+Other	Другие
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	Показывать сглаженное время кадра, fps, время сборки UI, нарисованные вершины и адаптивный уровень в левом нижнем углу карты
+Overpass queries use this interpreter endpoint.	Запросы Overpass используют этот эндпоинт интерпретатора.
+Overpass server	Сервер Overpass
+Overview map of the data and the current view	Обзорная карта данных и текущего вида
+Overwrite	Перезаписать
+POST /changeset/{id}/close	POST /changeset/{id}/close
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	Рисовать собственный курсор JOSM поверх карты и скрывать системный указатель, пока он виден
+Paint this style earlier (below)	Рисовать этот стиль раньше (ниже)
+Paint this style later (on top)	Рисовать этот стиль позже (сверху)
+Pan toward the pointer while it stays in the edge margin of the map	Сдвигать карту к указателю, пока он остаётся у края карты
+Panels	Панели
+Panned the map	Карта сдвинута
+Parallel	Параллельно
+Parent relations	Родительские связи
+Parent relations of the selection	Родительские связи выделения
+Password	Пароль
+Paste	Вставить
+Paste at source	Вставить в источник
+Paste at the copied objects' source position	Вставить в исходную позицию скопированных объектов
+Paste tags onto the selection	Вставить теги в выделение
+Pasted {0} primitive(s){1}	Вставлено примитивов: {0}{1}
+Pasted {0} tag(s) onto {1} primitive(s)	Вставлено тегов {0} в примитивы: {1}
+Path	Путь
+Path to a GPX file:	Путь к файлу GPX:
+Path to an OSM XML or PBF file:	Путь к файлу OSM XML или PBF:
+Path to save the OSM XML file:	Путь для сохранения файла OSM XML:
+Periodically snapshot modified layers	Периодически сохранять снимки изменённых слоёв
+Photo	Фотография
+Photo {0} ({1})	Фото {0} ({1})
+Photos and audio	Фото и аудио
+Photos without GPS are placed on the track at their EXIF time; files without EXIF time use a timestamp in the file name or the file's modification time.	Фото без GPS ставятся на трек по времени EXIF; файлы без времени EXIF используют отметку времени в имени файла или время изменения файла.
+Photos/audio…	Фото/аудио…
+Pictures	Изображения
+Pin	Закрепить
+Pinned	Закреплено
+Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	Поиск мест использует Nominatim; задайте ROSM_NOMINATIM_URL, чтобы использовать зеркало.
+Place selected: {0}	Выбрано место: {0}
+Placed node {0} on {1}	Точка {0} размещена на {1}
+Placed {0} marker(s) at the map centre (no GPX track)	Размещено маркеров в центре карты: {0} (нет трека GPX)
+Places	Места
+Play head	Позиция воспроизведения
+Play head at {0}	Позиция воспроизведения на {0}
+Play head position restored	Позиция воспроизведения восстановлена
+Play-head colour	Цвет позиции воспроизведения
+Play-head colour updated	Цвет позиции воспроизведения обновлён
+Plugin map mode closed	Режим карты плагина закрыт
+Plugin map mode is no longer available	Режим карты плагина больше недоступен
+Plugin map mode problems	Проблемы режима карты плагина
+Plugins	Плагины
+Plugins outside the user plugin directory	Плагины вне каталога плагинов пользователя
+Policy	Политика
+Polygon fills fade so imagery shows through; lines, labels, nodes and selection highlights stay opaque.	Заливки полигонов становятся прозрачными, чтобы подложка просвечивала; линии, подписи, точки и подсветка выделения остаются непрозрачными.
+Port	Порт
+Position	Расположение
+Preferences	Настройки
+Preferences -> Backup controls whether this is asked, always restored or never restored.	Настройки -> Резервное копирование управляют тем, спрашивать ли это, всегда восстанавливать или никогда не восстанавливать.
+Preferences…	Настройки
+Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Предвыбрано из текущего вида; перетащите за пределами рамки, чтобы нарисовать новую, перетащите рамку для перемещения, её край для изменения размера, Alt+перетаскивание для сдвига.
+Preset	Заготовка
+Preset folder	Каталог заготовок
+Preset roles:	Роли заготовок:
+Presets	Заготовки
+Presets and tags	Заготовки и теги
+Presets…	Заготовки…
+Press Escape to deny.	Нажмите Escape, чтобы запретить.
+Press the new keys for {0} (Esc cancels)	Введите новые клавиши для {0} (Esc отменяет)
+Press the new keys for {0}...	Введите новые клавиши для {0}...
+Press…	Нажмите…
+Previous	Предыдущее
+Previous page	Предыдущая страница
+Projection	Проекция
+Provider	Провайдер
+Providers	Провайдеры
+Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	Провайдеры берутся из встроенного списка плюс ROSM_IMAGERY, ~/.config/rosm/imagery.xml и ~/.josm/imagery.xml.
+Providers outside their zoom range stay greyed with the reason	Провайдеры вне их диапазона масштаба остаются серыми с указанием причины
+Proxy	Прокси-сервер
+Purge	Очистить
+Purge deleted objects	Удалить удалённые объекты
+Purged {0} deleted object(s)	Удалено удалённых объектов: {0}
+Put every selected primitive in a new relation	Поместить каждый выбранный примитив в новую связь
+Put the imagery back at its tile coordinates	Вернуть подложку на её координаты тайлов
+Put the selected primitives in a new relation	Поместить выбранные примитивы в новую связь
+Quit	Выйти
+Quit ROSM	Выйти из ROSM
+ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM закрылся нештатно. Эти изменённые слои были сохранены автоматически; восстановление загрузит их как обычные слои данных.
+ROSM overview	Обзор ROSM
+ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM запомнил эти слои данных и их область просмотра из прошлой сессии. Открыть их снова?
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR или --map-cursor переопределяет это для текущего запуска.
+Raw configuration	Необработанная конфигурация
+Re-download the active layer's area and merge the result, keeping local edits	Повторно скачать область активного слоя и объединить результат, сохранив локальные правки
+Re-download the locally modified saved objects	Повторно скачать локально изменённые сохранённые объекты
+Re-download the selected objects from the server	Повторно скачать выбранные объекты с сервера
+Re-read the preset directory without restarting	Перечитать каталог заготовок без перезапуска
+Ready	Готово
+Rebind	Переназначить
+Recent:	Недавние:
+Recompute the selected multipolygon's roles	Пересчитать роли выбранного мультиполигона
+Recover selected	Восстановить выбранные
+Recover unsaved work	Восстановить несохранённую работу
+Recovered {0} autosaved layer(s)	Восстановлено автосохранённых слоёв: {0}
+Redid {0}	Повторено {0}
+Redirect URI	URI перенаправления
+Redo	Вернуть
+Redo GPX edit	Повторить правку GPX
+Redo the last undone edit	Повторить последнюю отменённую правку
+Reference	Ссылка
+Refresh	Обновить
+Refresh token	Токен обновления
+Refuse this request	Отклонить этот запрос
+Relation	Связь
+Relation {0} is not in the data	Связи {0} нет в данных
+Relation {0}: {1} ({2} members)	Связь {0}: {1} (участников: {2})
+Relations	Связи
+Relations ({0} parent(s), {1} member(s))	Связи (родителей: {0}, участников: {1})
+Relations - edit one or create a relation from the selection	Связи - изменить одну или создать связь из выделения
+Relations…	Связи…
+Reload	Обновить
+Reload from file	Перезагрузить из файла
+Reload installed	Перезагрузить установленные
+Reload plugins	Перезагрузить плагины
+Reload presets	Перезагрузить заготовки
+Reload providers	Перезагрузить провайдеров
+Reloaded note {0}	Заметка {0} перезагружена
+Reloaded plugins: {0} registered, {1} running	Плагины перезагружены: зарегистрировано {0}, работает {1}
+Remember this feature in the config file	Запомнить эту возможность в файле конфигурации
+Remote control	Удалённое управление
+Remote control permission	Разрешение удалённого управления
+Remote control: added imagery {0}	Удалённое управление: добавлена подложка {0}
+Remote control: added node {0} at {1},{2}	Удалённое управление: добавлена точка {0} в {1},{2}
+Remote control: download failed: {0}	Удалённое управление: скачивание не удалось: {0}
+Remote control: downloaded and zoomed to	Удалённое управление: скачано и масштабировано к
+Remote control: downloaded {0} object(s)	Удалённое управление: скачано объектов: {0}
+Remote control: downloaded {0} object(s), {1} failed	Удалённое управление: скачано объектов: {0}, не удалось {1}
+Remote control: import failed: {0}	Удалённое управление: импорт не удался: {0}
+Remote control: imported {0} primitive(s) from {1}	Удалённое управление: импортировано примитивов {0} из {1}
+Remote control: loaded {0} object(s)	Удалённое управление: загружено объектов: {0}
+Remote control: no such object in the data	Удалённое управление: такого объекта нет в данных
+Remote control: the imagery URL needs {z}, {x} and {y}	Удалённое управление: URL подложки должен содержать {z}, {x} и {y}
+Remote control: zoomed to	Удалённое управление: масштаб изменён к
+Remote control: {0}	Удалённое управление: {0}
+Remote control…	Удалённое управление
+Removable Devices	Сменные устройства
+Remove	Удалить
+Remove from relations only	Удалить только из связей
+Remove from the selection	Убрать из выделения
+Remove selection from relation	Удалить выделение из связи
+Remove selection from relation…	Удалить выделение из связи…
+Remove the cached tiles of what the map shows now	Удалить кэшированные тайлы того, что карта показывает сейчас
+Remove these memberships	Удалить это участие
+Remove this filter	Удалить этот фильтр
+Remove this layer	Удалить этот слой
+Remove this layer (its unsaved edits are discarded)	Удалить этот слой (его несохранённые правки будут потеряны)
+Remove this member	Удалить этого участника
+Remove this tag	Удалить этот тег
+Removed	Удалено
+Removed a layer with unsaved changes; active layer: {0}	Удалён слой с несохранёнными изменениями; активный слой: {0}
+Removed the last data layer	Удалён последний слой данных
+Removed {0} member(s) from relation {1}	Удалено участников из связи {1}: {0}
+Removed {0} membership(s) from relation {1}; the objects stay	Удалено участий из связи {1}: {0}; объекты остаются
+Removed {0} relation membership(s); the objects stay	Удалено участий в связях: {0}; объекты остаются
+Removed {0} search result(s) from the selection	Удалено результатов поиска из выделения: {0}
+Removed {0} surrounding area(s) from the selection	Удалено окружающих областей из выделения: {0}
+Rename	Переименовать
+Rename layer	Переименовать слой
+Rename…	Переименовать…
+Rendering	Отрисовка
+Reopen	Переоткрыть
+Reopen note	Переоткрыть заметку
+Reopen the closed note	Снова открыть закрытую заметку
+Reopened note {0}	Заметка {0} открыта заново
+Reordered {0} members of relation {1} ({2})	Упорядочено участников связи {1}: {0} ({2})
+Replace the selection with the results	Заменить выделение результатами
+Rescan the WASM directory and start or stop the plugins enabled here now	Пересканировать каталог WASM и запустить или остановить включённые здесь плагины
+Reset	Сброс
+Reset adjustment	Сбросить настройку
+Reset all	Сбросить всё
+Reset colours	Сбросить цвета
+Reset offset	Сбросить смещение
+Reset to JOSM defaults	Сбросить к умолчаниям JOSM
+Reset to defaults	Сбросить к умолчаниям
+Reset to the default toolbar	Сбросить панель инструментов к умолчанию
+Reset zoom	Сбросить масштаб
+Resolve	Разрешить
+Resolve every conflict first	Сначала разрешите все конфликты
+Resolve upload conflicts	Разрешить конфликты отправки
+Restart	Перезапустить
+Restart ROSM	Перезапустить ROSM
+Restart ROSM with the same arguments	Перезапустить ROSM с теми же аргументами
+Restart and keep the session	Перезапустить и сохранить сессию
+Restart cancelled	Перезапуск отменён
+Restart without losing them?	Перезапустить, не потеряв их?
+Restore	Восстановить
+Restore a level when it stays below	Восстанавливать уровень, когда он остаётся ниже
+Restore every default binding	Восстановить все привязки по умолчанию
+Restore previous session	Восстановить предыдущую сессию
+Restore selected tags	Восстановить выделенные теги
+Retry	Повторить
+Retry tiles	Повторить загрузку тайлов
+Retry upload	Повторить отправку
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	Показывает провайдеров за пределами скачанной области; провайдеры вне их диапазона масштаба остаются серыми с указанием причины
+Reverse	Развернуть
+Reverse selected ways	Развернуть выбранные линии
+Reverse the selected ways	Развернуть выбранные линии
+Reverse the selected ways (R)	Развернуть выбранные линии (R)
+Reverse ways	Изменить направление линии
+Reversed {0} way(s)	Развёрнуто линий: {0}
+Revert to this version	Вернуться к этой версии
+Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	Возврат восстанавливает старые теги и геометрию одной отменяемой командой; примитив остаётся на текущей серверной версии, поэтому изменение отправится как обычная правка.
+Right dock	Правый док
+Right-click for the layer menu	Правая кнопка открывает меню слоя
+Role	Роль
+Rotate the grid so its lines are parallel to a selected way or two nodes	Повернуть сетку так, чтобы её линии были параллельны выбранной линии или двум точкам
+Rotated	Повёрнуто
+Rotation	Поворот
+Routes	Маршруты
+Routes to ways	Маршруты в линии
+Rules	Правила
+Run the data checks and list their findings	Запустить проверки данных и перечислить их находки
+Run this request only	Выполнить только этот запрос
+Run validation	Запустить валидацию
+Save	Сохранить
+Save File	Сохранить файл
+Save OSM file	Сохранить файл OSM
+Save a copy…	Сохранить копию…
+Save bookmark	Сохранить закладку
+Save configuration now	Сохранить конфигурацию сейчас
+Save file	Сохранить файл
+Save layers	Сохранить слои
+Save layers: choose the files to write	Сохранить слои: выберите файлы для записи
+Save layers…	Сохранить слои…
+Save now	Сохранить сейчас
+Save selected	Сохранить выбранное
+Save settings	Сохранить настройки
+Save the OSM file (Ctrl+S)	Сохранить файл OSM (Ctrl+S)
+Save the OSM file, then close	Сохранить файл OSM, затем закрыть
+Save the active layer	Сохранить активный слой
+Save the edits to a file, then restart	Сохранить правки в файл, затем перезапустить
+Save them before closing?	Сохранить их перед закрытием?
+Save this offset under the provider's catalogue id	Сохранить это смещение под id каталога провайдера
+Save to file…	Сохранить в файл…
+Saved offset bookmark {0}: E {1} m, N {2} m	Сохранена закладка смещения {0}: E {1} м, N {2} м
+Saved session {0}	Сохранена сессия {0}
+Saved {0}	Сохранено {0}
+Saved {0} data layer(s)	Сохранено слоёв данных: {0}
+Scaled	Масштабировано
+Scope	Область
+Search	Поиск
+Search a place, pick it in the list, then set how much area around it to download.	Найдите место, выберите его в списке, затем задайте, какую область вокруг него скачать.
+Search a preset and click it to tag the selection	Найдите заготовку и нажмите её, чтобы назначить теги выделению
+Search and filter	Поиск и фильтр
+Search menu items	Поиск пунктов меню
+Search menu items: type to filter, Enter runs the highlighted one	Пункты меню поиска: введите текст для фильтра, Enter запускает подсвеченный
+Search menu items…	Поиск пунктов меню
+Search tagging presets	Поиск заготовок тегов
+Search the changesets of the configured OSM user	Искать пакеты правок настроенного пользователя OSM
+Search the data set	Искать в наборе данных
+Search with JOSM syntax, e.g. highway=residential type:way	Поиск в синтаксисе JOSM, например highway=residential type:way
+Search…	Поиск
+Select	Выбор
+Select Folder	Выбрать папку
+Select Multiple	Выбрать несколько
+Select a node, way or relation to inspect it.	Выберите точку, линию или связь для просмотра.
+Select a validator problem to zoom to	Выберите проблему валидатора, чтобы приблизиться к ней
+Select a way or node to download along first	Сначала выберите линию или точку для скачивания вдоль неё
+Select all	Выделить всё
+Select an audio recording and load a timed GPX track first	Выберите аудиозапись и сначала загрузите трек GPX со временем
+Select and zoom to this object	Выбрать и приблизиться к этому объекту
+Select at least one closed way to create a multipolygon	Выберите хотя бы одну замкнутую линию для создания мультиполигона
+Select at least one node first	Сначала выберите хотя бы одну точку
+Select at least one node to disconnect	Выберите хотя бы одну точку для отсоединения
+Select at least one node to move	Выберите хотя бы одну точку для перемещения
+Select at least one way to reverse	Выберите хотя бы одну линию для разворота
+Select at least one way to simplify	Выберите хотя бы одну линию для упрощения
+Select at least three nodes to align	Выберите хотя бы три точки для выравнивания
+Select at least two nodes to merge	Выберите хотя бы две точки для объединения
+Select at least two ways to combine	Выберите хотя бы две линии для объединения
+Select closed ways or multipolygons to join	Выберите замкнутые линии или мультиполигоны для соединения
+Select every downloaded member	Выбрать каждого скачанного участника
+Select every downloaded member in the map	Выбрать каждого скачанного участника на карте
+Select exactly one node to join to a way	Выберите ровно одну точку для присоединения к линии
+Select exactly one node to unglue	Выберите ровно одну точку, чтобы отделить её
+Select exactly one open way to close	Выберите ровно одну незамкнутую линию, чтобы замкнуть её
+Select exactly one way and the node(s) to split it at	Выберите ровно одну линию и точки, по которым её разрезать
+Select exactly one way to follow	Выберите ровно одну линию, чтобы продолжить её
+Select exactly two or three nodes, or one way with two or three nodes	Выберите ровно две или три точки либо одну линию с двумя или тремя точками
+Select in map	Выбрать на карте
+Select members	Выделить участников
+Select non-branching way sequences	Выбрать неветвящиеся последовательности линий
+Select one primitive to show its history	Выберите один примитив, чтобы показать его историю
+Select one way at most	Выберите не более одной линии
+Select one way with at least two nodes, or two nodes, to align the grid	Выберите одну линию как минимум с двумя точками или две точки, чтобы выровнять сетку
+Select primitives (other than the relation) to add	Выберите примитивы (кроме связи) для добавления
+Select saved objects to download their parent ways and relations	Выберите сохранённые объекты, чтобы скачать их родительские линии и связи
+Select shared child objects	Выбрать общие дочерние объекты
+Select something to zoom to	Выберите что-нибудь для приближения
+Select the node(s) on the way to split at	Выберите точки на линии, по которым разрезать
+Select the nodes and members shared by the whole selection	Выбрать точки и участников, общие для всего выделения
+Select the objects to merge first	Сначала выберите объекты для объединения
+Select the objects to update first	Сначала выберите объекты для обновления
+Select the primitive(s) to tag first	Сначала выберите примитивы для назначения тегов
+Select the primitive(s) to tag with the preset	Выберите примитивы, к которым применить заготовку
+Select the primitives to put in the relation first	Сначала выберите примитивы для помещения в связь
+Select the relation itself so the Tags inspector edits it	Выберите саму связь, чтобы инспектор тегов редактировал её
+Select the ways of one multipolygon relation to update it	Выберите линии одной связи-мультиполигона, чтобы обновить её
+Select this member in the map	Выбрать этого участника на карте
+Select this relation	Выбрать эту связь
+Select three nodes, or one way with at most two of its nodes	Выберите три точки или одну линию не более чем с двумя её точками
+Select/move	Выбор/перемещение
+Select/move mode	Режим выбора/перемещения
+Selected	Выбрано
+Selected all {0} primitive(s)	Выбраны все примитивы: {0}
+Selected directory	Выбранный каталог
+Selected file	Выбранный файл
+Selected items	Выбранные элементы
+Selected nodes · ways · relations	Выбраны точки · линии · связи
+Selected {0}	Выбрано {0}
+Selected {0} by internal point	Выбрано {0} по внутренней точке
+Selected {0} member(s) of relation {1}	Выбрано участников связи {1}: {0}
+Selected {0} node(s) of way {1}	Выбрано точек линии {1}: {0}
+Selected {0} of {1} at this point - click again to cycle	Выбрано {0} из {1} в этой точке - нажмите ещё раз для перебора
+Selected {0} shared child object(s) (from {1} selected)	Выбрано общих дочерних объектов: {0} (из выбранных {1})
+Selection	Выделение
+Selection cleared	Выделение снято
+Selection list: zoom to or remove single objects	Список выбора: приблизиться к отдельным объектам или удалить их
+Selection list…	Список выбора…
+Selection must consist only of ways and nodes.	Выделенными должны быть только линии и точки.
+Send every change in one osmChange diff.	Отправить все изменения одним diff osmChange.
+Send one request per primitive.	Отправлять один запрос на примитив.
+Send only the selected primitives and the members they reference	Отправить только выбранные примитивы и участников, на которых они ссылаются
+Send the changes into the existing changeset	Отправить изменения в существующий пакет правок
+Server	Сервер
+Service presets:	Сервисные заготовки:
+Session	Сессия
+Session file (open file, viewport and layers):	Файл сессии (открытый файл, область просмотра и слои):
+Session restore	Восстановление сессии
+Session…	Сессия…
+Set	Задать
+Set all	Задать все
+Set position on map	Задать позицию на карте
+Set tag	Задать тег
+Set the imagery offset back to zero	Сбросить смещение подложки в ноль
+Set the key and value above on every selected primitive	Задать ключ и значение выше для каждого выбранного примитива
+Settings declared by the {0} style.	Настройки, объявленные стилем {0}.
+Shortcut rebinding cancelled	Переназначение сочетания отменено
+Shortcuts	Сочетания клавиш
+Show	Показать
+Show advanced info for the selection	Показать подробную информацию о выделении
+Show all providers anyway	Всё равно показать всех провайдеров
+Show elevation profile	Показать профиль высот
+Show hidden	Показать скрытые
+Show imagery list source	Показать источник списка подложек
+Show log	Показать журнал
+Show markers on the map	Показать маркеры на карте
+Show nodes	Показать точки
+Show notes on the map	Показать заметки на карте
+Show on map	Показать на карте
+Show or hide	Показать или скрыть
+Show or hide the whole right dock	Показать или скрыть весь правый док
+Show or hide this dock section	Показать или скрыть этот раздел дока
+Show or hide this layer on the map	Показать или скрыть этот слой на карте
+Show system files	Показать системные файлы
+Show tags	Показать теги
+Show the frame HUD	Показать HUD кадра
+Show the grid	Показать сетку
+Show the right dock	Показать правый док
+Show tile bounds	Показать границы тайлов
+Show tile info	Показать информацию о квадрате
+Show ways	Показать линии
+Showing all providers, including ones with no downloaded area	Показаны все провайдеры, включая тех, у кого нет скачанной области
+Simplified {0} way(s), removed {1} node(s)	Упрощено линий: {0}, удалено точек: {1}
+Simplify	Упростить
+Simplify the selected ways	Упростить выбранные линии
+Simplify way	Упростить линию
+Single colour	Один цвет
+Single request	Один запрос
+Skipped WASM plugins	Пропущенные плагины WASM
+Skipped entries	Пропущенные записи
+Slippy map	Скользящая карта
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Шаблон URL скользящих тайлов ({z}, {x} и {y}, необязательный {s}):
+Slippy tiles	Скользящие тайлы
+Snapped to node {0} - Enter finishes, Esc ends and keeps the way	Привязано к точке {0} - Enter завершает, Esc заканчивает и сохраняет линию
+Snapshot the edits and reopen the same layers after the restart	Сохранить снимок правок и открыть те же слои после перезапуска
+Sort by tag	Сортировать по тегу
+Sort by value	Сортировать по значению
+Sort members	Упорядочить участников
+Source	Источник
+Spacing	Шаг
+Split	Разрезать
+Split at	Разрезать в
+Split mode	Режим разрезания
+Split the selected way	Разрезать выбранную линию
+Split the selected way at the selected nodes (P)	Разрезать выбранную линию по выбранным точкам (P)
+Split the upload into chunks of the given size.	Разбить отправку на блоки заданного размера.
+Split way	Разрезать линию
+Split way at selected nodes	Разрезать линию по выбранным точкам
+Split way {0} at node {1}	Разрезать линию {0} в точке {1}
+Split way {0} at segment {1} into {2} ways	Разрезать линию {0} на сегменте {1} на линий: {2}
+Split way {0} into {1} ways	Разрезать линию {0} на линий: {1}
+Split way, download, preferences…	Разрезать линию, скачать, настройки…
+Splitting closed ways is not supported yet	Разрезание замкнутых линий пока не поддерживается
+Square up the selected ways	Выпрямить выбранные линии
+Start drawing before following a line	Начните рисование, прежде чем продолжать линию
+Start it when ROSM starts	Запускать при старте ROSM
+Stop and start on the port above	Остановить и запустить на порту выше
+Style	Стиль
+Style setting	Настройка стиля
+Style setting overrides	Переопределения настроек стиля
+Style settings reset to defaults	Настройки стиля сброшены к умолчаниям
+Style settings…	Настройки стиля
+Styles	Стили
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	Стили также ищутся в ROSM_STYLES_DIR или $XDG_CONFIG_HOME/rosm/styles. @import разрешается относительно загруженного файла.
+Styles directory	Каталог стилей
+Suggest keys and values from the data, the presets and the recently used tags	Подсказывать ключи и значения из данных, заготовок и недавно использованных тегов
+Suggest:	Подсказка:
+Suggested for this location	Предложено для этого места
+Suggestions	Подсказки
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	Отключайте проверки или переопределяйте их важность; это те же настройки, что и в Настройки -> Валидатор.
+Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	Отключённые проверки не попадают ни в один запуск валидации, как и в настройках валидатора JOSM. Столбец важности переопределяет собственный уровень ошибки/предупреждения проверки; «По умолчанию» оставляет его.
+System	Системная
+Tag	Тег
+Tag checker rules	Правила проверки тегов
+Tag editing	Правка тегов
+Tagged {0} primitive(s) with {1}={2}	Теги {1}={2} назначены примитивам: {0}
+Tagging presets	Заготовки тегов
+Tags	Теги
+Tags (all selected)	Теги (все выбранные)
+Tags updated	Теги обновлены
+Tags:	Теги: 
+Template	Шаблон
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Шаблон URL с {bbox} или {minx}/{miny}/{maxx}/{maxy} (также {width}, {height}, {proj} и {srs}):
+The Download button below fetches this box.	Кнопка «Скачать» ниже загружает эту рамку.
+The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Здесь работает синтаксис поиска JOSM из Ctrl+F, включая type:, key=value, key~text, selected, modified и скобки. Ctrl+Alt+E и номер строки переключают фильтр, Ctrl+Alt+H - режим скрытия.
+The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	Таблицы стилей проверки тегов MapCSS из правил валидатора JOSM. Снимите отметку, чтобы исключить её правила из всех запусков.
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	Активная таблица стилей, её переключатели setting::* и загруженные файлы .mapcss - тот же каталог, что и Вид -> Стиль -> Стиль карты…
+The clipboard has no tags to paste	В буфере обмена нет тегов для вставки
+The data set has unsaved changes.	В наборе данных есть несохранённые изменения.
+The draft must end on the first or last node of the way to follow	Черновик должен заканчиваться на первой или последней точке линии, которую нужно продолжить
+The endpoint listens on 127.0.0.1 only and asks before every request.	Эндпоинт слушает только 127.0.0.1 и спрашивает перед каждым запросом.
+The existing changeset stays open and keeps its tags; the diff carries its id.	Существующий пакет правок остаётся открытым и сохраняет свои теги; diff несёт его id.
+The file name cannot be empty	Имя файла не может быть пустым
+The font size must be between 9 and 24 pt	Размер шрифта должен быть от 9 до 24 пт
+The ignore list is empty.	Список игнорируемых пуст.
+The imagery list is already updating	Список подложек уже обновляется
+The imagery list is not fetched in headless runs	В безоконном режиме список подложек не загружается
+The interface scale must be between 0.7 and 2.0	Масштаб интерфейса должен быть от 0.7 до 2.0
+The lasso needs at least three points	Для лассо нужно как минимум три точки
+The layer has no data to zoom to	В слое нет данных для приближения
+The map is not visible yet	Карта ещё не видна
+The map view is not known yet; open a file first	Вид карты ещё неизвестен; сначала откройте файл
+The maximum error must be a positive number	Максимальная ошибка должна быть положительным числом
+The members are already in that order	Участники уже в этом порядке
+The multipolygon is already up to date	Мультиполигон уже актуален
+The nodes are in no way or in more than one: select the way	Точки не входят ни в одну линию или входят в несколько: выберите линию
+The notes API returns at most 10,000	API заметок возвращает не более 10 000
+The notes window: download and create notes	Окно заметок: скачивание и создание заметок
+The on-disk tile cache: size, Clear and the current view	Кэш тайлов на диске: размер, очистка и текущий вид
+The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	Открытые слои данных, их источники и область просмотра запоминаются при выходе. «Всегда восстанавливать» открывает их без вопроса, «Спрашивать» показывает запрос сессии, «Никогда не восстанавливать» оставляет последнюю сессию проигнорированной.
+The photo could not be decoded.	Не удалось декодировать фото.
+The port and this choice are saved in the config file	Порт и этот выбор сохраняются в файле конфигурации
+The preset does not apply to the selected primitive type(s)	Заготовка не применима к выбранным типам примитивов
+The relation has no downloaded members to zoom to	У связи нет скачанных участников для приближения
+The relation has no members.	У связи нет участников.
+The relation is not in the data	Связи нет в данных
+The search found nothing	Поиск ничего не нашёл
+The selection has no primitive saved on the server	В выделении нет примитива, сохранённого на сервере
+The selection is not a member of any relation.	Выделение не является участником ни одной связи.
+The selection is not a member of relation {0}	Выделение не является участником связи {0}
+The selection shares no child objects	У выделения нет общих дочерних объектов
+The server deleted it; keep mine or keep theirs.	Сервер удалил его; оставьте моё или их.
+The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	На сервере более новые версии этих примитивов. Выберите, что оставить для каждого; решение проходит через стек отмены.
+The server no longer has {0}	На сервере больше нет {0}
+The server returned no parent ways or relations	Сервер не вернул родительских линий или связей
+The tile cache needs a number of at least 16	Кэшу тайлов нужно число не меньше 16
+The tile layer still fetches Web-Mercator tiles; the viewport maps their corners into the chosen projection.	Слой тайлов по-прежнему загружает тайлы Web-Mercator; область просмотра отображает их углы в выбранную проекцию.
+The validator problem has no primitive to zoom to	У проблемы валидатора нет примитива для приближения
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	Вид занимает {0} квадратных градусов; API OSM допускает не более {1}. Приблизьтесь или используйте диалог скачивания.
+The way would be left with fewer than two nodes; delete it instead	В линии останется меньше двух точек; вместо этого удалите её
+The {0} tab does not match the search; pick one above.	Вкладка {0} не подходит под поиск; выберите одну выше.
+Theme	Тема
+There are no modified saved objects to update	Нет изменённых сохранённых объектов для обновления
+There is no conflict to zoom to	Нет конфликта для приближения
+There is no downloaded area to zoom to	Нет скачанной области для приближения
+There is no filter with that number	Нет фильтра с таким номером
+There is no layer to zoom to	Нет слоя для приближения
+There is no loaded data to update	Нет загруженных данных для обновления
+Thin	Тонкий
+Thin track	Тонкий трек
+This build has no plugins registered.	В этой сборке нет зарегистрированных плагинов.
+This changeset is already closed.	Этот пакет правок уже закрыт.
+This is not a valid search expression	Это недопустимое поисковое выражение
+This is the active layer	Это активный слой
+This module is outside the user plugin directory	Этот модуль вне каталога плагинов пользователя
+This style does not declare any settings.	Этот стиль не объявляет настроек.
+This tag does not exist in the selected version	Этого тега нет в выбранной версии
+This track has no points	В этом треке нет точек
+Tick tag rows in the object history window first.	Сначала отметьте строки тегов в окне истории объектов.
+Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	Отметьте кнопки, которые показывает панель инструментов, и перемещайте их вверх или вниз. Порядок слева направо здесь - порядок на панели.
+Tick the member rows to remove	Отметьте строки участников для удаления
+Tick to restore this tag from the selected version	Отметьте, чтобы восстановить этот тег из выбранной версии
+Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	Шаблон URL тайлов ({z}, {x} и {y}) или шаблон WMS GetMap ({bbox}, {width}, {height}, необязательный {proj}):
+Tile bounds off	Границы тайлов выключены
+Tile bounds on	Границы тайлов включены
+Tile cache per layer	Кэш тайлов на слой
+Tile cache:	Кэш тайлов:
+Tile failed	Тайл не загружен
+Tile info off	Информация о тайлах выключена
+Tile info on	Информация о тайлах включена
+Tiles are fetched on demand and cached; 4 requests per frame at most.	Тайлы загружаются по требованию и кэшируются; не более 4 запросов на кадр.
+Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	Тайлы загружаются по требованию и хранятся в памяти; самые старые удаляются, когда слой достигает предела.
+Time	Время
+Toggle a filter between hide and disable by its number	Переключать фильтр между скрытием и отключением по его номеру
+Toggle fullscreen	Переключить полный экран
+Toggled {0}	Переключено {0}
+Token URL	URL токена
+Toolbar	Панель инструментов
+Toolbar…	Панель инструментов
+Tools	Инструменты
+Top	Сверху
+Total line length	Общая длина линии
+Track	Трек
+Track position	Позиция трека
+Track segments	Сегменты трека
+Track segments to ways	Сегменты трека в линии
+Tracks	Треки
+Tracks, routes and waypoints are drawn over the OSM data.	Треки, маршруты и путевые точки рисуются поверх данных OSM.
+Transparent	Прозрачный
+Trust this build	Доверять этой сборке
+Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	Доверенное расположение: {0}. Гость в другом месте остаётся отключённым, пока его SHA-256 не попадёт в список разрешённых; он никогда не запускается молча.
+Type	Тип
+Type a filter number to apply the action	Введите номер фильтра, чтобы применить действие
+URL:	URL:
+Undid {0}	Отменено {0}
+Undo	Отмена
+Undo GPX edit	Отменить правку GPX
+Undo the last edit	Отменить последнюю правку
+Unglue node from the ways sharing it	Отсоединить точку от линий, в которых она есть
+Unglued node {0} into {1} node(s)	Точка {0} отсоединена в точек: {1}
+Unknown types	Неизвестные типы
+Unpin	Открепить
+Unsaved OSM data	Несохранённые данные osm
+Unsaved changes	Несохранённые изменения
+Unselect all	Снять выделение
+Up	Вверх
+Update data	Обновить данные
+Update failed for {0}: {1}	Не удалось обновить {0}: {1}
+Update failed: {0}	Обновление не удалось: {0}
+Update imagery list	Обновить список подложек
+Update modified	Обновить изменённое
+Update modified objects from the server	Обновить изменённые объекты с сервера
+Update now	Обновить сейчас
+Update selection	Обновить выделенное
+Update the selection from the server	Обновить выделение с сервера
+Updated changeset {0}	Пакет правок {0} обновлён
+Updated multipolygon relation {0} ({1} member(s))	Связь-мультиполигон {0} обновлена (участников: {1})
+Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	Обновлено {0} {1}(s): добавлено {2}, обновлено {3}, с сохранёнными локальными правками {4}{5}
+Updating the imagery list…	Обновление списка подложек…
+Updating the loaded data from OSM	Обновление загруженных данных из OSM
+Upload	Отправить на сервер
+Upload changes	Отправить изменения на сервер
+Upload changes (no changes yet)	Отправить изменения (изменений пока нет)
+Upload changes…	Отправить изменения на сервер
+Upload conflict: choose keep mine or keep theirs for each primitive	Конфликт отправки: выберите «оставить моё» или «оставить их» для каждого примитива
+Upload conflict: merge or choose a version for each primitive	Конфликт отправки: объедините или выберите версию для каждого примитива
+Upload into	Отправить в
+Upload only the selected primitives and their members	Отправить только выбранные примитивы и их участников
+Upload selection only	Отправить только выделение
+Upload selection: {0} primitive(s) selected	Отправка выделения: выбрано примитивов: {0}
+Upload selection…	Отправить выделенное на сервер
+Upload strategy	Стратегия отправки
+Upload the pending changes	Отправить ожидающие изменения
+Upload the pending changes to OSM	Отправить ожидающие изменения в OSM
+Upload: {0} change(s) to send	Отправка: изменений к отправке: {0}
+Uploaded contents	Отправленное содержимое
+Uploaded {0} primitive(s) in changeset {1}	Отправлено примитивов {0} в пакете правок {1}
+Uploaded {0} primitive(s) in {1} changeset(s); last {2}	Отправлено примитивов {0} в пакетах правок: {1}; последний {2}
+Uploaded {0} primitive(s) into changeset {1}	Отправлено примитивов {0} в пакет правок {1}
+Uploading and conflicts	Отправка и конфликты
+Use #rrggbb colour values	Используйте цвета в формате #rrggbb
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	Задайте положительный шаг, допустимое начало, конечный поворот и цвет #rrggbb для сетки
+Use current view	Использовать текущий вид
+User list	Список пользователей
+User name	Имя пользователя
+Users	Пользователи
+Users and counts come from the last-editor metadata of the data set.	Пользователи и счётчики берутся из метаданных последнего редактора набора данных.
+Users…	Пользователи…
+Validating	Проверка
+Validator	Валидатор
+Validator fix failed: {0}	Исправление валидатора не удалось: {0}
+Validator list management	Управление списком валидатора
+Validator list management…	Управление списком валидатора…
+Validator rules and the ignore list	Правила валидатора и список игнорируемых
+Validator: {0}	Валидатор: {0}
+Validator: {0} error(s), {1} warning(s) in {2} ms	Валидатор: ошибок {0}, предупреждений {1} за {2} мс
+Validator: {0} fix(es) applied{1}	Валидатор: применено исправлений: {0}{1}
+Validator…	Валидатор…
+Value	Значение
+Version	Версия
+Videos	Видео
+View	Вид
+Visible	Видимый
+WMS	WMS
+Warning	Внимание
+Way	Линия
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	Инструмент «Линия»: нажимайте точки · Enter завершает · Esc сохраняет нарисованное
+Way {0} does not use the selected nodes	Линия {0} не использует выбранные точки
+Way {0} is not in the data	Линии {0} нет в данных
+Way {0} needs at least two nodes	Линии {0} нужно как минимум две точки
+Waypoints	Путевые точки
+Waypoints to nodes	Путевые точки в точки
+Ways	Линии
+Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	Линии сохраняют имя трека/маршрута и тег gpx:type; путевые точки сохраняют своё имя. После успешного преобразования слой GPX удаляется.
+What did you change?	Что вы изменили?
+Wheel over the profile to zoom; the marker follows the hovered point on the map	Прокручивайте профиль для масштабирования; маркер следует за наведённой точкой на карте
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	Когда кадры остаются медленными, сначала убирайте подписи, затем точки узлов, затем второстепенные линии и области; восстанавливайте их, когда кадры остаются быстрыми. Бюджет вершин остаётся жёстким пределом.
+While the pointer is over the map, show the imagery tile under it	Пока указатель над картой, показывать тайл подложки под ним
+Write the active data layer or a GPX layer as GPX	Записать активный слой данных или слой GPX как GPX
+Write the relation's member ways as GPX tracks	Записать линии-участники связи как треки GPX
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: системный курсор используется по умолчанию, пока нарисованный спрайт там не проверен.
+YYYY-MM-DD	ГГГГ-ММ-ДД
+Zoom	Масштаб
+Zoom in	Увеличить масштаб
+Zoom level is not a finite number	Уровень масштаба не является конечным числом
+Zoom out	Уменьшить масштаб
+Zoom the map to the search results	Приблизить карту к результатам поиска
+Zoom to layer	Приблизить к слою
+Zoom to layer data	Приблизить к данным слоя
+Zoom to matches	Приблизить к совпадениям
+Zoom to relation	Приблизить к связи
+Zoom to selection	Приблизиться к выделенному
+Zoom to the active layer	Приблизить к активному слою
+Zoom to the downloaded areas	Приблизить к скачанным областям
+Zoom to the first conflict	Приблизить к первому конфликту
+Zoom to the next view	Приблизить к следующему виду
+Zoom to the previous view	Приблизить к предыдущему виду
+Zoom to the selected validator problem	Приблизить к выбранной проблеме валидатора
+Zoom to the selection	Приблизить к выделению
+Zoomed to downloaded area {0} of {1}	Приближено к скачанной области {0} из {1}
+Zoomed to the active layer	Приближено к активному слою
+Zoomed to the next view	Приближено к следующему виду
+Zoomed to the previous view	Приближено к предыдущему виду
+Zoomed to {0}	Приближено к {0}
+Zoomed to {0} selected object(s)	Приближено к выбранным объектам: {0}
+^	^
+a circle	окружность
+a line	линию
+already exists. Do you want to overwrite it?	уже существует. Перезаписать?
+anonymous	анонимный
+audio	аудио
+blocked: untrusted	заблокировано: не доверено
+by	по
+by id	по id
+by role then id	по роли, затем id
+by type, id and role	по типу, id и роли
+changeset	Пакет правок
+changeset URL	URL пакета правок
+city, address or postcode	город, адрес или индекс
+clear	Очистить
+closed	закрыт
+closed only	только закрытые
+collection	коллекция
+command or key	команда или клавиша
+conflict(s)	конфликт(ы)
+coordinates	Координаты
+default	по умолчанию
+degrees	градусы
+disabled	отключено
+empty for the default	пусто для значения по умолчанию
+end	конец
+error(s)	ошибка(и)
+filter	Фильтр
+filter by name or uid	фильтр по имени или uid
+filter notes and comments	фильтровать заметки и комментарии
+for	Для
+frames	кадры
+from	С
+from the selection	из выделения
+has no live objects	не имеет живых объектов
+hidden	скрыто
+highway=track	highway=track
+https://overpass-api.de/api/interpreter	https://overpass-api.de/api/interpreter
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	https://tile.openstreetmap.org/{z}/{x}/{y}.png
+id	Идентификатор
+imagery	подложка
+in view	в поле зрения
+into the active data layer.	в активный слой данных.
+inverse	инверсия
+is no longer in the data set.	больше нет в наборе данных.
+key	Ключ
+kind, id or role	тип, id или роль
+km around the place	км вокруг места
+landuse, building, highway=track, type:node …	landuse, building, highway=track, type:node …
+last edited	последняя правка
+last edited by	последний редактор
+layer	слой
+localhost, 127.0.0.1	localhost, 127.0.0.1
+members	Участники
+metres	метры
+mine	моя
+missing	отсутствует
+n123, w123, r123	n123, w123, r123
+name or id	имя или id
+never	никогда
+no role	без роли
+no time	без времени
+node 123, way 456 or relation 789	точка 123, линия 456 или связь 789
+nodes	Точки
+none	нет
+none (no config directory)	нет (нет каталога конфигурации)
+not configured	не настроено
+not downloaded	не скачано
+not known yet	пока неизвестно
+note {0} ({1}, {2} comment(s)): {3}	заметка {0} ({1}, комментариев: {2}): {3}
+note(s)	заметка(и)
+note(s) in the current view	заметок в текущем виде
+object(s)	объект(ы)
+of	из
+off	выкл.
+on	вкл.
+open	открыт
+open only	только открытые
+outer	внешняя
+page {0} of {1} ({2}-{3} of {4})	страница {0} из {1} ({2}-{3} из {4})
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay декодирует WAV, FLAC и OGG; aplay только WAV. Формат, который выбранный проигрыватель не может декодировать, передаётся другому установленному.
+pending: Reload plugins	ожидает: перезагрузить плагины
+photo	Фотография
+pick one	выберите один
+place, address or postcode	место, адрес или индекс
+plugin map mode	режим карты плагина
+preset name or group	имя или группа заготовки
+primitive(s) changed	примитив(ов) изменено
+primitive(s) changed since the last upload.	примитив(ов) изменено с последней отправки.
+primitive(s) in the changeset	примитив(ов) в пакете правок
+primitives	примитивы
+primitives selected	примитивов выбрано
+provider, country or category	провайдер, страна или категория
+proxy.example.org	proxy.example.org
+requested by	запрошено
+resolved	решено
+reverse order	обратный порядок
+role	роль
+running	выполняется
+search comment text or author	искать текст комментария или автора
+search presets by name, group or tag	искать заготовки по имени, группе или тегу
+selected change(s)	выбранных изменений
+selected object(s); filtered objects are not listed.	выбранные объекты; отфильтрованные объекты не перечислены.
+server	сервер
+shortcut(s)	сочетание(я) клавиш
+start	начало
+state: deleted	состояние: удалён
+state: modified	состояние: изменён
+stays open for the retry.	остаётся открытым для повтора.
+survey, Bing, ... (optional)	survey, Bing, ... (необязательно)
+tab, setting or keyword	вкладка, настройка или ключевое слово
+tags	Теги
+tags: none	теги: нет
+tiles per layer	тайлов на слой
+timestamp	отметка времени
+to	До
+too large	слишком большой
+topic(s)	тема(ы)
+topic, title or words in the text	тема, заголовок или слова в тексте
+topmost	самый верхний
+type	Тип
+type:way role:outer n123	type:way role:outer n123
+uid	uid
+unknown	неизвестно
+unnamed relation	безымянная связь
+unresolved	нерешённые
+user	Пользователь
+user(s)	пользователь(и)
+user(s) in this data set	пользователей в этом наборе данных
+v	v
+value	Значение
+value (empty removes)	значение (пустое удаляет)
+version	версия
+visible: no	видимый: нет
+warning(s)	предупреждение(я)
+way	линия
+{0} ({1} provider(s) outside their zoom range)	{0} ({1} провайдер(ов) вне их диапазона масштаба)
+{0} ({1}):\n	{0} ({1}):\\n
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\\n
+{0} has unsaved changes. Delete it anyway?	{0} имеет несохранённые изменения. Всё равно удалить?
+{0} hidden at this zoom	{0} скрыто при этом масштабе
+{0} is already used by {1}; press another combination	{0} уже используется для {1}; нажмите другую комбинацию
+{0} is back to {1}	{0} снова {1}
+{0} is no longer in the data	{0} больше нет в данных
+{0} is not an OSM XML/PBF, GPX or imagery XML file	{0} не является файлом OSM XML/PBF, GPX или XML подложки
+{0} is now {1}	{0} теперь {1}
+{0} is still in {1} relation(s); confirm the delete	{0} всё ещё в связях: {1}; подтвердите удаление
+{0} members - tick rows to remove, edit roles, reorder with the arrows	участники: {0} - отмечайте строки для удаления, правьте роли, меняйте порядок стрелками
+{0} members: {1}	участников: {0}: {1}
+{0} node(s) as waypoints, {1} way(s) as tracks	точек: {0} как путевые, линий: {1} как треки
+{0} object(s) are still in {1} relation(s); confirm the delete	{0} объект(ов) всё ещё в связях: {1}; подтвердите удаление
+{0} of {1} providers available for this area	{0} из {1} провайдеров доступны для этой области
+{0} on filter {1}	{0} по фильтру {1}
+{0} preset(s) from the built-in catalog and the installed XML files.	{0} заготовок из встроенного каталога и установленных XML-файлов.
+{0} primitives selected	выбрано примитивов: {0}
+{0} repeated	{0} повторено
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	результатов: {0}: точек {1}, линий {2}, связей {3}
+{0} selected object(s) are still members of these relations:	{0} выбранных объектов всё ещё участники этих связей:
+{0} selected object(s) become the members of the new relation.	{0} выбранных объектов станут участниками новой связи.
+{0} selected object(s) will be added.	{0} выбранных объектов будет добавлено.
+{0} tool active	активен инструмент {0}
+{0} track(s), {1} waypoint(s), written unchanged	треков: {0}, путевых точек: {1}, записано без изменений
+{0} ways use node {1} - select the one to split	{0} линий используют точку {1} - выберите одну для разрезания
+{0} {1} node(s) in {2}	{0} {1} точек в {2}
+{0} {1} on {2} primitive(s)	{0} {1} на примитивах: {2}
+{0} {1} search result(s)	{0} {1} результатов поиска
+{0}... [type its number]	{0}... [введите его номер]
+{0}: no earlier filter action	{0}: нет более раннего действия фильтра
+{0}: {1}	{0}: {1}
+{0}: {1} of {2} selected primitives have this key	{0}: {1} из {2} выбранных примитивов имеют этот ключ

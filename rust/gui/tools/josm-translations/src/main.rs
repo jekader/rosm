@@ -650,6 +650,7 @@ fn language_name(code: &str) -> &'static str {
         "nl" => "Nederlands",
         "it" => "Italiano",
         "pt_BR" => "Português (Brasil)",
+        "ru" => "Русский",
         "pl" => "Polski",
         "cs" => "Čeština",
         _ => "translation",

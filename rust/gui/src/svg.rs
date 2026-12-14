@@ -182,17 +182,59 @@ struct SubPath {
     closed: bool,
 }
 
-/// Resolves an `icon-image` name to a file on disk. Absolute paths win, then
-/// `ROSM_STYLE_IMAGES`, then the repository's `resources/images` tree.
-pub fn icon_path(name: &str) -> Option<PathBuf> {
-    let name = name.trim().trim_matches(['"', '\'']);
+// The sorted `(name, bytes)` table build.rs generates from resources/images.
+include!(concat!(env!("OUT_DIR"), "/image_assets.rs"));
+
+/// A style image name with the quotes and surrounding space a MapCSS value or
+/// a JOSM XML attribute may carry.
+fn style_name(name: &str) -> &str {
+    name.trim().trim_matches(['"', '\''])
+}
+
+/// The embedded name for a style reference: the exact relative name, the part
+/// after an `images/` component (a style may write `images/foo.svg` or an
+/// absolute path into the resources tree), or the basename as a last resort.
+fn embedded_name(name: &str) -> Option<&'static str> {
+    let name = style_name(name).replace('\\', "/");
     if name.is_empty() {
         return None;
     }
-    let direct = Path::new(name);
-    if direct.is_absolute() && direct.is_file() {
-        return Some(direct.to_path_buf());
+    if let Some(hit) = embedded_exact(&name) {
+        return Some(hit);
     }
+    if let Some(index) = name.rfind("images/") {
+        if let Some(hit) = embedded_exact(&name[index + "images/".len()..]) {
+            return Some(hit);
+        }
+    }
+    let basename = name.rsplit('/').next().unwrap_or(&name);
+    if basename != name {
+        return embedded_exact(basename);
+    }
+    None
+}
+
+/// The table's canonical key for `name`, found by binary search.
+fn embedded_exact(name: &str) -> Option<&'static str> {
+    EMBEDDED_IMAGES
+        .binary_search_by(|(key, _)| (*key).cmp(name))
+        .ok()
+        .map(|index| EMBEDDED_IMAGES[index].0)
+}
+
+/// The embedded bytes for a style reference, if the table has them.
+pub fn embedded_bytes(name: &str) -> Option<&'static [u8]> {
+    let name = embedded_name(name)?;
+    EMBEDDED_IMAGES
+        .binary_search_by(|(key, _)| (*key).cmp(name))
+        .ok()
+        .map(|index| EMBEDDED_IMAGES[index].1)
+}
+
+/// The external directories searched for a style image, highest priority
+/// first. `ROSM_STYLE_IMAGES` is the documented override; the next entries are
+/// the old working-tree roots.
+fn external_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(dir) = std::env::var("ROSM_STYLE_IMAGES")
         && !dir.trim().is_empty()
@@ -202,7 +244,37 @@ pub fn icon_path(name: &str) -> Option<PathBuf> {
     roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/images"));
     roots.push(PathBuf::from("resources/images"));
     roots.push(PathBuf::from("."));
-    for root in roots {
+    roots
+}
+
+/// The external style-image directory this run can see, for the startup
+/// banner: `ROSM_STYLE_IMAGES` when set, otherwise the working tree's
+/// resources directory when it exists.
+pub fn external_root() -> Option<PathBuf> {
+    if let Some(first) = external_roots().first()
+        && std::env::var("ROSM_STYLE_IMAGES").is_ok_and(|dir| !dir.trim().is_empty())
+    {
+        return Some(first.clone());
+    }
+    external_roots()
+        .into_iter()
+        .find(|root| root.join("cursor/normal.svg").is_file())
+}
+
+/// Resolves an `icon-image` name to a file on disk. Absolute paths win, then
+/// `ROSM_STYLE_IMAGES`, then the old working-tree roots. An embedded copy is
+/// the fallback, so `None` here does not mean the icon is unavailable: see
+/// [`embedded_bytes`].
+pub fn icon_path(name: &str) -> Option<PathBuf> {
+    let name = style_name(name);
+    if name.is_empty() {
+        return None;
+    }
+    let direct = Path::new(name);
+    if direct.is_absolute() && direct.is_file() {
+        return Some(direct.to_path_buf());
+    }
+    for root in external_roots() {
         let candidate = root.join(name);
         if candidate.is_file() {
             return Some(candidate);
@@ -211,26 +283,73 @@ pub fn icon_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Loads and caches an icon by its style path. A failed load is cached too so
-/// a missing icon does not hit the filesystem every frame.
+/// Where a style image resolves, for the startup banner's self-test.
+///
+/// `Ok` names the source (`file:<path>` or `embedded:<name>`); `Err` lists the
+/// places that were tried. Resolution only: nothing is parsed here, so the
+/// banner does not force the lazy SVG parse.
+pub fn describe(name: &str) -> Result<String, String> {
+    if let Some(path) = icon_path(name) {
+        return Ok(format!("file:{}", path.display()));
+    }
+    if let Some(embedded) = embedded_name(name) {
+        return Ok(format!("embedded:{embedded}"));
+    }
+    let mut tried: Vec<String> = external_roots()
+        .iter()
+        .map(|root| root.join(style_name(name)).display().to_string())
+        .collect();
+    tried.push(format!(
+        "embedded table ({EMBEDDED_IMAGE_COUNT} entries)"
+    ));
+    Err(tried.join(", "))
+}
+
+/// Loads and caches an icon by its style reference.
+///
+/// An external file wins when one is present (an absolute style path,
+/// `ROSM_STYLE_IMAGES`, or the old working-tree roots); otherwise the image
+/// embedded at build time is parsed. A failed load is cached too, so a missing
+/// icon is logged once and does not hit the lookup every frame.
 pub fn load(name: &str) -> Option<Rc<IconShape>> {
     thread_local! {
         static CACHE: RefCell<HashMap<String, Option<Rc<IconShape>>>> =
             RefCell::new(HashMap::new());
     }
-    let Some(path) = icon_path(name) else {
+    let name = style_name(name);
+    if name.is_empty() {
         return None;
+    }
+    let external = icon_path(name);
+    let embedded = if external.is_none() {
+        embedded_name(name)
+    } else {
+        None
     };
-    let key = path.to_string_lossy().to_string();
+    let key = match (&external, embedded) {
+        (Some(path), _) => format!("file:{}", path.display()),
+        (None, Some(embedded)) => format!("embedded:{embedded}"),
+        (None, None) => format!("missing:{name}"),
+    };
     CACHE.with(|cache| {
         if let Some(hit) = cache.borrow().get(&key) {
             return hit.clone();
         }
-        let shape = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| parse(&text))
-            .map(Rc::new)
-            .filter(|shape| !shape.is_empty());
+        let shape = match (&external, embedded) {
+            (Some(path), _) => std::fs::read_to_string(path).ok().and_then(|text| parse(&text)),
+            (None, Some(embedded)) => embedded_bytes(embedded)
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .and_then(parse),
+            (None, None) => {
+                // Once: the None result below is cached under the same key.
+                eprintln!(
+                    "svg: no style image for {name:?} (embedded table has {EMBEDDED_IMAGE_COUNT} entries and no external file exists)"
+                );
+                None
+            }
+        }
+        .map(Rc::new)
+        .filter(|shape| !shape.is_empty());
         cache.borrow_mut().insert(key, shape.clone());
         shape
     })
@@ -2240,6 +2359,96 @@ mod tests {
     fn loads_a_bundled_icon_from_the_style_images() {
         let shape = load("presets/misc/contact.svg").expect("contact icon resolves");
         assert!(!shape.is_empty());
+    }
+
+    /// SVGs that parse to no drawable geometry. Empty documents are allowed
+    /// only when named here with the reason, so a newly broken file fails.
+    const INTENTIONALLY_EMPTY_SVGS: &[&str] = &[];
+
+    #[test]
+    fn the_embedded_table_is_sorted_and_counted() {
+        assert_eq!(EMBEDDED_IMAGE_COUNT, EMBEDDED_IMAGES.len());
+        assert!(
+            EMBEDDED_IMAGE_COUNT > 1_000,
+            "the whole resources/images tree is embedded, got {EMBEDDED_IMAGE_COUNT}"
+        );
+        let mut previous = "";
+        for (name, bytes) in EMBEDDED_IMAGES {
+            assert!(!name.is_empty(), "an embedded image has an empty name");
+            assert!(!bytes.is_empty(), "{name} is embedded with no bytes");
+            assert!(previous < *name, "the table is not sorted: {previous:?} then {name:?}");
+            previous = name;
+        }
+        assert!(
+            EMBEDDED_IMAGES.iter().any(|(name, _)| *name == "cursor/normal.svg"),
+            "the map cursor artwork is embedded"
+        );
+    }
+
+    #[test]
+    fn every_embedded_svg_parses_once() {
+        let mut svgs = 0usize;
+        let mut drawable = 0usize;
+        let mut empty = Vec::new();
+        let mut broken = Vec::new();
+        for (name, bytes) in EMBEDDED_IMAGES {
+            if !name.ends_with(".svg") {
+                continue;
+            }
+            svgs += 1;
+            let Ok(text) = std::str::from_utf8(bytes) else {
+                broken.push(*name);
+                continue;
+            };
+            match parse(text) {
+                Some(shape) if !shape.is_empty() => drawable += 1,
+                Some(_) => empty.push(*name),
+                None => broken.push(*name),
+            }
+        }
+        println!(
+            "embedded SVG self-test: {svgs} parsed, {drawable} drawable, {} empty, {} broken",
+            empty.len(),
+            broken.len()
+        );
+        println!("empty embedded SVGs: {empty:?}");
+        assert!(
+            broken.is_empty(),
+            "embedded SVGs that do not parse into a document: {broken:?}"
+        );
+        assert_eq!(
+            empty, INTENTIONALLY_EMPTY_SVGS,
+            "unexpected empty embedded SVGs (add each with a reason)"
+        );
+    }
+
+    #[test]
+    fn embedded_names_resolve_across_style_spellings() {
+        let exact = embedded_bytes("cursor/normal.svg").expect("cursor/normal.svg is embedded");
+        for spelling in [
+            "  \"cursor/normal.svg\"  ",
+            "images/cursor/normal.svg",
+            "/home/someone/josm/resources/images/cursor/normal.svg",
+            "cursor\\normal.svg",
+        ] {
+            assert_eq!(
+                embedded_bytes(spelling),
+                Some(exact),
+                "{spelling:?} should resolve to cursor/normal.svg"
+            );
+        }
+        assert_eq!(embedded_bytes("not/a/real/icon.svg"), None);
+    }
+
+    #[test]
+    fn describe_reports_where_an_icon_resolves_or_what_was_tried() {
+        let report = describe("cursor/normal.svg").expect("the cursor artwork resolves");
+        assert!(
+            report.starts_with("file:") || report.starts_with("embedded:"),
+            "{report}"
+        );
+        let missing = describe("not/a/real/icon.svg").expect_err("unknown icon");
+        assert!(missing.contains("embedded table"), "{missing}");
     }
 
     #[test]

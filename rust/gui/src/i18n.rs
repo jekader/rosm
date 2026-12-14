@@ -66,6 +66,11 @@ static DEFINITIONS: &[Definition] = &[
         name: "Português (Brasil)",
         raw: include_str!("../lang/pt_BR.lang"),
     },
+    Definition {
+        code: "ru",
+        name: "Русский",
+        raw: include_str!("../lang/ru.lang"),
+    },
 ];
 
 /// The setting that means "follow the desktop locale if a catalog matches".
@@ -574,6 +579,10 @@ mod tests {
         );
         assert_eq!(locale_to_language("pt-BR"), Language::from_code("pt_BR"));
         assert_eq!(locale_to_language("fr_FR@euro"), Language::from_code("fr"));
+        assert_eq!(
+            locale_to_language("ru_RU.UTF-8"),
+            Language::from_code("ru")
+        );
         assert_eq!(locale_to_language("en_GB.UTF-8"), Some(Language::english()));
         assert_eq!(locale_to_language("C"), None);
         assert_eq!(locale_to_language("POSIX"), None);

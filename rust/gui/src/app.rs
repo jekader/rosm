@@ -7347,6 +7347,32 @@ mod tests {
     }
 
     #[test]
+    fn the_language_picker_lists_russian_and_switches_to_it() {
+        let mut app = app();
+        // The Preferences picker iterates Language::all(), so the Russian
+        // entry is present with its own display name and its coverage.
+        let ru = crate::i18n::Language::all()
+            .find(|language| language.code() == "ru")
+            .expect("the language picker lists Russian");
+        assert_eq!(ru.name(), "Русский");
+        assert!(
+            ru.label().starts_with("Русский (ru, 100%)"),
+            "{}",
+            ru.label()
+        );
+        // Selecting it switches the UI strings immediately.
+        app.set_language("ru");
+        assert_eq!(app.shell.language.code(), "ru");
+        assert_eq!(app.shell.language.t("Preferences"), "Настройки");
+        assert_eq!(app.shell.language.t("File"), "Файл");
+        assert_eq!(app.shell.language.t("Edit"), "Правка");
+        assert_eq!(app.shell.language.t("View"), "Вид");
+        assert_eq!(app.shell.language.t("Help"), "Справка");
+        assert_eq!(app.shell.language.t("Layers"), "Слои");
+        assert_eq!(app.shell.language.t("Tags"), "Теги");
+    }
+
+    #[test]
     fn an_untrusted_guest_is_disabled_until_its_hash_is_trusted() {
         const GUEST: &str =
             include_str!("../../rosm-core/tests/plugins/selection-info.wat");

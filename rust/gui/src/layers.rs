@@ -1027,7 +1027,25 @@ impl RosmApp {
     pub fn open_imagery_picker(&mut self) {
         self.layers.imagery_catalogue.picker_open = true;
         self.layers.imagery_catalogue.picker_center = None;
+        self.refresh_imagery_suggestions();
         self.shell.set_status(self.shell.t("Choose an imagery provider"));
+    }
+
+    /// Recomputes the picker's "Suggested for this location" list when the
+    /// view centre moved (the picker may stay open while the map pans).
+    pub fn refresh_imagery_suggestions(&mut self) {
+        let center = (self.map.center_lat, self.map.center_lon);
+        if self.layers.imagery_catalogue.picker_center == Some(center) {
+            return;
+        }
+        self.layers.imagery_catalogue.picker_center = Some(center);
+        let codes = crate::territories::country_codes_at(center.0, center.1);
+        self.layers.imagery_catalogue.picker_country =
+            crate::territories::primary_country(&codes).map(str::to_owned);
+        self.layers.imagery_catalogue.picker_suggested = crate::imagery_catalogue::suggestions(
+            &self.layers.imagery_catalogue.catalogue.entries,
+            self.layers.imagery_catalogue.picker_country.as_deref(),
+        );
     }
 
     /// Imagery menu → Imagery preferences: Preferences on its Imagery tab.

@@ -110,6 +110,18 @@ pub fn country_codes_at(lat: f64, lon: f64) -> Vec<String> {
         .codes_at(lat, lon)
 }
 
+/// The country code to show for a location: the first code that is not a
+/// supranational area such as the European Union, which the boundary file
+/// also carries as a polygon.
+pub fn primary_country(codes: &[String]) -> Option<&str> {
+    const SUPRANATIONAL: &[&str] = &["EU"];
+    codes
+        .iter()
+        .find(|code| !SUPRANATIONAL.contains(&code.as_str()))
+        .map(String::as_str)
+        .or_else(|| codes.first().map(String::as_str))
+}
+
 /// The display name of a country code (`DE` -> `Germany`), if the boundaries
 /// carry one.
 pub fn country_name(code: &str) -> Option<String> {
@@ -340,6 +352,11 @@ mod tests {
                 "{name} should be in {expected}, got {codes:?}"
             );
         }
+        // Rome also lies in the European Union polygon; the country wins.
+        let rome = territories.codes_at(41.9028, 12.4964);
+        assert!(rome.iter().any(|code| code == "EU"), "{rome:?}");
+        assert_eq!(primary_country(&rome), Some("IT"));
+        assert_eq!(primary_country(&[]), None);
     }
 
     #[test]

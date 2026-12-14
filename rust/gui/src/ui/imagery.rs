@@ -119,9 +119,13 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.layers.imagery_catalogue.picker_open {
         return;
     }
+    app.refresh_imagery_suggestions();
     let tr = app.shell.language;
     let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
     let catalogue = app.layers.imagery_catalogue.catalogue.clone();
+    let suggested = app.layers.imagery_catalogue.picker_suggested.clone();
+    let country = app.layers.imagery_catalogue.picker_country.clone();
+    let local_match = imagery_catalogue::has_country_match(&entries, country.as_deref());
     let categories = category_ids(&entries);
     let groups = group_by_category(&entries);
     let mut open = true;
@@ -134,11 +138,56 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.ctx(),
         "imagery_picker",
         tr.t("Add imagery"),
-        egui::vec2(620.0, 540.0),
+        egui::vec2(620.0, 640.0),
     )
     .resizable(true)
     .open(&mut open)
     .show(ui.ctx(), |ui| {
+        ui.label(RichText::new(tr.t("Suggested for this location")).strong());
+        ui.horizontal_wrapped(|ui| {
+            match &country {
+                Some(code) => {
+                    let name = crate::territories::country_name(code).unwrap_or_else(|| code.clone());
+                    ui.label(RichText::new(format!("{name} ({code})")).weak());
+                }
+                None => {
+                    ui.label(RichText::new(tr.t("No country under the map centre")).weak());
+                }
+            }
+            if !local_match {
+                ui.label(
+                    RichText::new(tr.t("No local suggestion"))
+                        .color(ui.visuals().warn_fg_color),
+                );
+            }
+        });
+        if suggested.is_empty() {
+            ui.label(RichText::new(tr.t("No provider is suggested here")).weak());
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("imagery_suggested")
+                .max_height(120.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for index in &suggested {
+                        let entry = &entries[*index];
+                        let available = entry.availability();
+                        let mut button = ui.add_enabled(
+                            available.is_ok(),
+                            Button::new(&entry.name)
+                                .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
+                        );
+                        button = match &available {
+                            Ok(()) => button.on_hover_text(entry_hover(entry)),
+                            Err(reason) => button.on_hover_text(reason),
+                        };
+                        if button.clicked() {
+                            chosen = Some(*index);
+                        }
+                    }
+                });
+        }
+        ui.separator();
         ui.horizontal(|ui| {
             ui.label(tr.t("Find"));
             ui.add(
@@ -464,5 +513,34 @@ mod tests {
                 .iter()
                 .any(|layer| matches!(layer, crate::layers::Layer::Imagery(_)))
         );
+    }
+
+    #[test]
+    fn suggestions_follow_the_view_centre() {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(FIXTURE, 1_700_000_000)
+            .unwrap();
+        let first_suggestion = |app: &crate::app::RosmApp| {
+            let state = &app.layers.imagery_catalogue;
+            let index = *state.picker_suggested.first().unwrap();
+            state.catalogue.entries[index].name.clone()
+        };
+        app.set_view(52.52, 13.405, 12.0);
+        app.refresh_imagery_suggestions();
+        assert_eq!(app.layers.imagery_catalogue.picker_country.as_deref(), Some("DE"));
+        assert_eq!(first_suggestion(&app), "Bavaria DOP20");
+
+        app.set_view(41.9028, 12.4964, 12.0);
+        app.refresh_imagery_suggestions();
+        assert_eq!(app.layers.imagery_catalogue.picker_country.as_deref(), Some("IT"));
+        assert_eq!(first_suggestion(&app), "Italy orthophoto");
+
+        // A small pan inside the same country keeps the cached list.
+        let cached = app.layers.imagery_catalogue.picker_center;
+        app.set_view(41.9028, 12.4964, 14.0);
+        app.refresh_imagery_suggestions();
+        assert_eq!(app.layers.imagery_catalogue.picker_center, cached);
     }
 }

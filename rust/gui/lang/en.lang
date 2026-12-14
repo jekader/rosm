@@ -1648,3 +1648,7 @@ Choose an imagery provider	Choose an imagery provider
 The imagery list is not fetched in headless runs	The imagery list is not fetched in headless runs
 Updating the imagery list…	Updating the imagery list…
 The imagery list is already updating	The imagery list is already updating
+Suggested for this location	Suggested for this location
+No country under the map centre	No country under the map centre
+No local suggestion	No local suggestion
+No provider is suggested here	No provider is suggested here

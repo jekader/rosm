@@ -192,8 +192,7 @@ pub fn group_by_category(entries: &[Entry]) -> Vec<(String, Vec<usize>)> {
 
 /// Suggested provider indices for a location: country matches first, then
 /// worldwide/default/best entries, each alphabetically.
-pub fn suggestions(entries: &[Entry], country: Option<&str>) -> Vec<usize> {
-    let mut local: Vec<usize> = Vec::new();
+pub fn suggestions(entries: &[Entry], country: Option<&str>) -> Vec<usize> {    let mut local: Vec<usize> = Vec::new();
     let mut global: Vec<usize> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
         if entry.availability().is_err() {
@@ -212,6 +211,15 @@ pub fn suggestions(entries: &[Entry], country: Option<&str>) -> Vec<usize> {
     by_name(entries, &mut global);
     local.extend(global);
     local
+}
+
+/// Whether any usable provider is specific to `country`.
+pub fn has_country_match(entries: &[Entry], country: Option<&str>) -> bool {
+    country.is_some_and(|country| {
+        entries
+            .iter()
+            .any(|entry| entry.availability().is_ok() && entry.matches_country(country))
+    })
 }
 
 /// The parsed provider list, with the metadata of the copy it came from.
@@ -530,6 +538,33 @@ pub fn age_text(seconds: u64) -> String {
     }
 }
 
+/// A Unix timestamp as `YYYY-MM-DD hh:mm:ss UTC` (no date library needed).
+pub fn format_unix_utc(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64;
+    let rest = seconds % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+        rest / 3600,
+        (rest % 3600) / 60,
+        rest % 60
+    )
+}
+
+/// Howard Hinnant's `civil_from_days`: the date for days since 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (year + i64::from(month <= 2), month, day)
+}
+
 /// The catalogue plus the UI state around it (background fetch, dialogs).
 pub struct CatalogueState {
     pub catalogue: Catalogue,
@@ -823,6 +858,9 @@ mod tests {
             .all(|index| catalogue.entries[*index].is_global()
                 || catalogue.entries[*index].default
                 || catalogue.entries[*index].best));
+        assert!(has_country_match(&catalogue.entries, Some("DE")));
+        assert!(!has_country_match(&catalogue.entries, Some("FR")));
+        assert!(!has_country_match(&catalogue.entries, None));
     }
 
     #[test]
@@ -897,5 +935,12 @@ mod tests {
             Catalogue::builtin_fallback().age_label(1_700_000_060),
             "never fetched"
         );
+    }
+
+    #[test]
+    fn unix_times_format_as_utc_dates() {
+        assert_eq!(format_unix_utc(0), "1970-01-01 00:00:00 UTC");
+        assert_eq!(format_unix_utc(1_700_000_000), "2023-11-14 22:13:20 UTC");
+        assert_eq!(format_unix_utc(951_782_400), "2000-02-29 00:00:00 UTC");
     }
 }

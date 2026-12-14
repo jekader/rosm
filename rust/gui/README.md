@@ -1188,6 +1188,41 @@ it with everything else. Run it alone with `cargo test --test golden`, or run
 the slow determinism check (every case rendered twice, byte-identical output
 required) with `cargo test --test golden -- --ignored`.
 
+### Window sweep gate
+
+`tools/sweep-windows.py` renders every documented window at 1280x800 and
+1024x700 with `--check-layout` and saves the frames under `target/sweep/`. It
+is a gate, not a screenshot dump: the exit status is non-zero when a case
+reports a layout problem (clipped text, a missing glyph, overlapping labels)
+or a script error (a script naming a primitive or plugin its fixture does not
+have). Each render gets a throwaway `HOME`/config, and the fixture plugins a
+script enables are copied into that isolated plugin directory, so a plugin
+case does not depend on the developer's settings. The last line is a summary:
+
+```text
+summary: 147 cases x 2 sizes = 294 renders: 294 passed, 0 layout failures, 0 fixture failures, 0 skipped
+```
+
+Cases that need something outside the repository are skipped with a named
+reason instead of failing (the dogfood session needs
+`data/liechtenstein-latest.osm.pbf`); `--fail-on-skip` turns skips into
+failures when a run must be complete. `--subset` runs the short gate list
+covering the cases that used to fail on fixture state plus the windows whose
+layout the check has caught before.
+
+`tests/window_sweep.rs` runs the subset in `cargo test`, so a UI change that
+clips a row fails the suite. The full sweep is the ignored test:
+
+```sh
+cargo test --test window_sweep -- --ignored
+```
+
+Run it directly to see every frame and the grouped failure list:
+
+```sh
+python3 tools/sweep-windows.py [--subset] [--only SUBSTRING] [--fail-on-skip]
+```
+
 ## Dogfooding the integrated app
 
 `fixtures/dogfood-liechtenstein.script` is the end-to-end session from item 45.

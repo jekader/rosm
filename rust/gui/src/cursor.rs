@@ -11,6 +11,8 @@
 //! The artwork is JOSM's GPL content, taken from `resources/images/cursor`
 //! like the toolbar icons take theirs.
 
+use std::time::{Duration, Instant};
+
 use egui::{Painter, Pos2, Rect, Vec2};
 
 use crate::svg;
@@ -51,6 +53,16 @@ impl Base {
         match self {
             Self::Crosshair => CROSSHAIR_HOTSPOT,
             Self::Normal | Self::Rotate | Self::Scale => DEFAULT_HOTSPOT,
+        }
+    }
+
+    /// The name used by the cursor debug line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Crosshair => "crosshair",
+            Self::Rotate => "rotate",
+            Self::Scale => "scale",
         }
     }
 }
@@ -111,6 +123,25 @@ impl Overlay {
             other => other,
         }
     }
+
+    /// The name used by the cursor debug line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Selection => "selection",
+            Self::SelectNode => "select_node",
+            Self::SelectWay => "select_way",
+            Self::SelectAdd => "select_add",
+            Self::SelectRemove => "select_remove",
+            Self::SelectNodeAdd => "select_node_add",
+            Self::SelectNodeRemove => "select_node_remove",
+            Self::SelectWayAdd => "select_way_add",
+            Self::SelectWayRemove => "select_way_remove",
+            Self::JoinNode => "joinnode",
+            Self::JoinWay => "joinway",
+            Self::Move => "move",
+            Self::Rope => "rope",
+        }
+    }
 }
 
 /// One composed cursor: a base image plus an optional southeast overlay.
@@ -129,6 +160,15 @@ impl MapCursor {
             base,
             overlay,
             rotation: 0.0,
+        }
+    }
+
+    /// The composed sprite name used by the cursor debug line, e.g.
+    /// `normal+selection`.
+    pub fn label(self) -> String {
+        match self.overlay {
+            Some(overlay) => format!("{}+{}", self.base.name(), overlay.name()),
+            None => self.base.name().to_owned(),
         }
     }
 
@@ -308,6 +348,175 @@ pub fn is_xwayland(
     };
     let x11_display = display.is_some_and(|value| !value.trim().is_empty());
     wayland_session && x11_display
+}
+
+/// One frame's map-cursor facts, formatted into the `ROSM_CURSOR_DEBUG` line.
+///
+/// The line is key=value in a fixed order so two machines can be diffed and
+/// the owner's output pasted into a report as-is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CursorDebugSnapshot {
+    pub session_type: String,
+    pub wayland_display: String,
+    pub display: String,
+    /// The window's inner size in points.
+    pub window_size: Vec2,
+    /// The platform scale factor, when the backend reports one.
+    pub native_scale: Option<f32>,
+    pub pixels_per_point: f32,
+    /// The real pointer position.
+    pub pointer: Option<Pos2>,
+    /// The canvas hover position (the forced pointer in a scripted frame).
+    pub hover: Option<Pos2>,
+    pub map_rect: Rect,
+    pub hovered: bool,
+    /// The sprite the tool chose, before painting.
+    pub sprite: Option<MapCursor>,
+    /// Whether the sprite's artwork really reached the painter.
+    pub painted: bool,
+    /// The icon requested from the platform, `None` when nothing was asked.
+    pub icon: Option<egui::CursorIcon>,
+    /// Whether the pointer is inside the map rectangle.
+    pub over_map: bool,
+}
+
+impl CursorDebugSnapshot {
+    /// Fills the session fields from the environment, for a live frame.
+    pub fn with_session_environment(mut self) -> Self {
+        self.session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+        self.wayland_display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
+        self.display = std::env::var("DISPLAY").unwrap_or_default();
+        self
+    }
+
+    /// The part that decides whether this is a state change. Pointer motion
+    /// changes the logged coordinates every frame but is not a state change,
+    /// so the two positions contribute only whether they exist.
+    fn state_key(&self) -> String {
+        let sprite = self
+            .sprite
+            .map(|sprite| {
+                format!(
+                    "{:?}+{:?}+{}",
+                    sprite.base,
+                    sprite.overlay,
+                    sprite.rotation.to_bits()
+                )
+            })
+            .unwrap_or_default();
+        format!(
+            "{}|{}|{}x{}|{:?}|{}|{}|{}|{:?}|{:?}|{}|{}|{}|{:?}|{}",
+            self.session_type,
+            self.wayland_display,
+            self.window_size.x,
+            self.window_size.y,
+            self.native_scale,
+            self.pixels_per_point,
+            self.pointer.is_some(),
+            self.hover.is_some(),
+            self.map_rect.min,
+            self.map_rect.max,
+            self.hovered,
+            sprite,
+            self.painted,
+            self.icon,
+            self.over_map,
+        )
+    }
+
+    /// The complete line, timestamped at `elapsed` since the debug run began.
+    pub fn format(&self, elapsed: Duration) -> String {
+        let (sprite, hotspot) = match self.sprite {
+            Some(cursor) => (cursor.label(), format_vec(cursor.base.hotspot())),
+            None => ("-".to_owned(), "-".to_owned()),
+        };
+        format!(
+            "cursor-debug t={:.3}s session={} wl={} display={} window={:.1}x{:.1} scale={} ppp={:.2} pointer={} hover={} map={} hovered={} over_map={} sprite={} hotspot={} painted={} icon={}",
+            elapsed.as_secs_f64(),
+            field(&self.session_type),
+            field(&self.wayland_display),
+            field(&self.display),
+            self.window_size.x,
+            self.window_size.y,
+            self.native_scale
+                .map(|scale| format!("{scale:.2}"))
+                .unwrap_or_else(|| "-".to_owned()),
+            self.pixels_per_point,
+            format_pos(self.pointer),
+            format_pos(self.hover),
+            format_rect(self.map_rect),
+            self.hovered,
+            self.over_map,
+            sprite,
+            hotspot,
+            self.painted,
+            self.icon
+                .map(|icon| format!("{icon:?}"))
+                .unwrap_or_else(|| "-".to_owned()),
+        )
+    }
+}
+
+/// A value for the debug line, or `-` when the environment has none.
+fn field(value: &str) -> &str {
+    if value.trim().is_empty() { "-" } else { value }
+}
+
+fn format_pos(pos: Option<Pos2>) -> String {
+    match pos {
+        Some(pos) => format!("({:.1},{:.1})", pos.x, pos.y),
+        None => "-".to_owned(),
+    }
+}
+
+fn format_vec(vec: Vec2) -> String {
+    format!("({:.1},{:.1})", vec.x, vec.y)
+}
+
+fn format_rect(rect: Rect) -> String {
+    format!(
+        "({:.1},{:.1})-({:.1},{:.1})",
+        rect.min.x, rect.min.y, rect.max.x, rect.max.y
+    )
+}
+
+/// The throttled `ROSM_CURSOR_DEBUG` writer: one line per second, plus one
+/// immediately when the meaningful state changes.
+#[derive(Debug, Default)]
+pub struct CursorDebug {
+    /// `ROSM_CURSOR_DEBUG=1` or `--cursor-debug`.
+    pub enabled: bool,
+    started: Option<Instant>,
+    last: Option<(Instant, String)>,
+}
+
+impl CursorDebug {
+    /// The line to print for this frame, or `None` when it is throttled.
+    pub fn line(&mut self, snapshot: &CursorDebugSnapshot) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        let now = Instant::now();
+        let started = *self.started.get_or_insert(now);
+        let key = snapshot.state_key();
+        let last = self.last.as_ref().map(|(at, key)| (*at, key.as_str()));
+        if !debug_line_due(last, now, &key) {
+            return None;
+        }
+        self.last = Some((now, key));
+        Some(snapshot.format(now.duration_since(started)))
+    }
+}
+
+/// Whether a line is due: the first one, a changed state, or one second
+/// after the previous line.
+fn debug_line_due(last: Option<(Instant, &str)>, now: Instant, key: &str) -> bool {
+    match last {
+        None => true,
+        Some((at, previous)) => {
+            previous != key || now.duration_since(at) >= Duration::from_secs(1)
+        }
+    }
 }
 
 impl ForcedPointer {
@@ -617,6 +826,105 @@ mod tests {
         assert!(!is_xwayland(Some("x11"), Some("wayland-0"), Some(":0")));
         assert!(!is_xwayland(Some("wayland"), Some("wayland-0"), None));
         assert!(!is_xwayland(None, None, Some(":0")));
+    }
+
+    #[test]
+    fn the_debug_line_is_stable_and_copy_pasteable() {
+        let snapshot = CursorDebugSnapshot {
+            session_type: "wayland".to_owned(),
+            wayland_display: "wayland-0".to_owned(),
+            display: ":1".to_owned(),
+            window_size: Vec2::new(1280.0, 800.0),
+            native_scale: Some(1.0),
+            pixels_per_point: 1.0,
+            pointer: Some(Pos2::new(640.0, 400.0)),
+            hover: Some(Pos2::new(640.0, 400.0)),
+            map_rect: Rect::from_min_max(Pos2::new(0.0, 30.0), Pos2::new(1280.0, 770.0)),
+            hovered: true,
+            sprite: Some(MapCursor::new(Base::Normal, Some(Overlay::Selection))),
+            painted: true,
+            icon: Some(egui::CursorIcon::None),
+            over_map: true,
+        };
+        assert_eq!(
+            snapshot.format(Duration::from_millis(1500)),
+            "cursor-debug t=1.500s session=wayland wl=wayland-0 display=:1 \
+             window=1280.0x800.0 scale=1.00 ppp=1.00 pointer=(640.0,400.0) \
+             hover=(640.0,400.0) map=(0.0,30.0)-(1280.0,770.0) hovered=true \
+             over_map=true sprite=normal+selection hotspot=(3.0,2.0) painted=true \
+             icon=None"
+        );
+        // A frame with nothing chosen or painted spells every empty field as
+        // `-`, so the line always has the same shape.
+        let empty = CursorDebugSnapshot {
+            session_type: String::new(),
+            wayland_display: String::new(),
+            display: String::new(),
+            window_size: Vec2::new(640.0, 480.0),
+            native_scale: None,
+            pixels_per_point: 1.25,
+            pointer: None,
+            hover: None,
+            map_rect: Rect::from_min_max(Pos2::ZERO, Pos2::new(640.0, 480.0)),
+            hovered: false,
+            sprite: None,
+            painted: false,
+            icon: None,
+            over_map: false,
+        };
+        let line = empty.format(Duration::ZERO);
+        assert!(line.starts_with("cursor-debug t=0.000s session=- wl=- display=-"), "{line}");
+        assert!(line.contains("scale=- ppp=1.25"), "{line}");
+        assert!(line.contains("pointer=- hover=-"), "{line}");
+        assert!(line.contains("sprite=- hotspot=- painted=false icon=-"), "{line}");
+    }
+
+    #[test]
+    fn the_debug_line_is_throttled_to_a_second_and_emitted_on_state_change() {
+        let now = Instant::now();
+        assert!(debug_line_due(None, now, "a"), "the first line is due");
+        assert!(
+            !debug_line_due(Some((now, "a")), now + Duration::from_millis(500), "a"),
+            "the same state within a second is dropped"
+        );
+        assert!(
+            debug_line_due(Some((now, "a")), now + Duration::from_secs(1), "a"),
+            "the once-a-second line"
+        );
+        assert!(
+            debug_line_due(Some((now, "a")), now + Duration::from_millis(10), "b"),
+            "a state change logs immediately"
+        );
+    }
+
+    #[test]
+    fn the_debug_writer_stays_silent_when_disabled() {
+        let snapshot = CursorDebugSnapshot {
+            session_type: String::new(),
+            wayland_display: String::new(),
+            display: String::new(),
+            window_size: Vec2::ZERO,
+            native_scale: None,
+            pixels_per_point: 1.0,
+            pointer: None,
+            hover: None,
+            map_rect: Rect::ZERO,
+            hovered: false,
+            sprite: None,
+            painted: false,
+            icon: None,
+            over_map: false,
+        };
+        let mut debug = CursorDebug::default();
+        assert!(!debug.enabled);
+        assert_eq!(debug.line(&snapshot), None);
+        debug.enabled = true;
+        assert!(debug.line(&snapshot).is_some());
+        assert_eq!(
+            debug.line(&snapshot),
+            None,
+            "the second frame of the same state is throttled"
+        );
     }
 
     #[test]

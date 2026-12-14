@@ -250,6 +250,8 @@ pub struct RosmApp {
     pub forced_modifiers: Option<(bool, bool, bool)>,
     /// The map-cursor preference plus this run's environment/CLI overrides.
     pub map_cursor: crate::cursor::MapCursorSettings,
+    /// The throttled `ROSM_CURSOR_DEBUG` line writer.
+    pub cursor_debug: crate::cursor::CursorDebug,
     /// True while running without a window (`--screenshot`, benches): the map
     /// cursor is only painted when a script placed the pointer.
     pub headless: bool,
@@ -349,6 +351,7 @@ impl RosmApp {
             forced_pointer: None,
             forced_modifiers: None,
             map_cursor: crate::cursor::MapCursorSettings::default(),
+            cursor_debug: crate::cursor::CursorDebug::default(),
             headless: false,
             dirty: false,
             needs_fit: true,

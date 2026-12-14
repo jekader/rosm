@@ -427,11 +427,48 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             (Some(cursor), Some(pointer)) => crate::cursor::paint(&painter, cursor, pointer),
             _ => false,
         };
-        let icon = set_cursor(app, ui.ctx(), &response, hover_pos, rect, painted);
+        let mut icon = set_cursor(app, ui.ctx(), &response, hover_pos, rect, painted);
         if extrude_hover.is_some() && app.extrude.is_none() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            icon = Some(egui::CursorIcon::Grabbing);
         }
-        let _ = icon;
+        if app.cursor_debug.enabled {
+            let (pointer, window, native_scale, ppp, viewport) = ui.ctx().input(|input| {
+                (
+                    input.pointer.latest_pos(),
+                    input.viewport().inner_rect,
+                    input.viewport().native_pixels_per_point,
+                    input.pixels_per_point,
+                    input.viewport_rect(),
+                )
+            });
+            if pointer.is_some() || app.forced_pointer.is_some() {
+                let snapshot = crate::cursor::CursorDebugSnapshot {
+                    session_type: String::new(),
+                    wayland_display: String::new(),
+                    display: String::new(),
+                    window_size: window.map(|rect| rect.size()).unwrap_or(viewport.size()),
+                    native_scale,
+                    pixels_per_point: ppp,
+                    pointer,
+                    hover: hover_pos,
+                    map_rect: rect,
+                    hovered: response.hovered(),
+                    sprite: map_cursor,
+                    painted,
+                    icon,
+                    over_map: hover_pos.is_some_and(|pos| rect.contains(pos)),
+                }
+                .with_session_environment();
+                if let Some(line) = app.cursor_debug.line(&snapshot) {
+                    println!("{line}");
+                }
+                // Keep frames coming so the once-a-second line appears even
+                // while the pointer rests still.
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(500));
+            }
+        }
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);

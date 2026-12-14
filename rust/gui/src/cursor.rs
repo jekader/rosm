@@ -280,27 +280,44 @@ pub fn draw_cursor(target: Option<SelectCandidate>) -> MapCursor {
 
 /// Paints `cursor` with its hot spot at `pointer`. Sizes are in egui points,
 /// so the cursor stays 32 logical pixels at any `pixels_per_point`.
-pub fn paint(painter: &Painter, cursor: MapCursor, pointer: Pos2) {
+///
+/// Returns whether the base sprite was actually painted. The canvas hides the
+/// system cursor only on `true`: when the artwork cannot be loaded the ordinary
+/// tool cursor stays visible instead of leaving no cursor at all.
+pub fn paint(painter: &Painter, cursor: MapCursor, pointer: Pos2) -> bool {
+    paint_with_loader(painter, cursor, pointer, svg::load)
+}
+
+/// [`paint`] with the sprite lookup injectable, so a test can force a failed
+/// paint. The overlay is best effort: the base sprite decides the result.
+pub(crate) fn paint_with_loader(
+    painter: &Painter,
+    cursor: MapCursor,
+    pointer: Pos2,
+    load: impl Fn(&str) -> Option<std::rc::Rc<svg::IconShape>>,
+) -> bool {
     let layout = cursor.layout(pointer);
-    if let Some(shape) = svg::load(cursor.base.asset()) {
-        if cursor.rotation == 0.0 {
-            svg::paint(painter, &shape, layout.base.center(), CURSOR_SIZE, 1.0);
-        } else {
-            svg::paint_rotated(
-                painter,
-                &shape,
-                cursor.sprite_center(pointer),
-                CURSOR_SIZE,
-                1.0,
-                cursor.rotation,
-            );
-        }
+    let Some(shape) = load(cursor.base.asset()) else {
+        return false;
+    };
+    if cursor.rotation == 0.0 {
+        svg::paint(painter, &shape, layout.base.center(), CURSOR_SIZE, 1.0);
+    } else {
+        svg::paint_rotated(
+            painter,
+            &shape,
+            cursor.sprite_center(pointer),
+            CURSOR_SIZE,
+            1.0,
+            cursor.rotation,
+        );
     }
     if let (Some(overlay), Some(rect)) = (cursor.overlay, layout.overlay)
-        && let Some(shape) = svg::load(overlay.asset())
+        && let Some(shape) = load(overlay.asset())
     {
         svg::paint(painter, &shape, rect.center(), CURSOR_OVERLAY, 1.0);
     }
+    true
 }
 
 #[cfg(test)]
@@ -426,6 +443,18 @@ mod tests {
         assert_eq!(crosshair.hotspot_pos(), pointer);
         assert_eq!(crosshair.base.min, Pos2::new(90.0, 40.0));
         assert!(crosshair.overlay.is_none());
+    }
+
+    #[test]
+    fn a_failed_sprite_lookup_reports_no_paint() {
+        let ctx = egui::Context::default();
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let cursor = MapCursor::new(Base::Normal, Some(Overlay::Selection));
+        let pointer = Pos2::new(100.0, 50.0);
+        // Forced failure: no base artwork, so nothing was painted.
+        assert!(!paint_with_loader(&painter, cursor, pointer, |_| None));
+        // The bundled artwork loads in the test tree, so the real path paints.
+        assert!(paint(&painter, cursor, pointer));
     }
 
     #[test]

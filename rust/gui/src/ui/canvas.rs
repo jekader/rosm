@@ -405,17 +405,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 imagery_dragging_now,
             )
         };
-        set_cursor(
-            app,
-            ui.ctx(),
-            &response,
-            hover_pos,
-            rect,
-            map_cursor.is_some(),
-        );
-        if extrude_hover.is_some() && app.extrude.is_none() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
 
         if let Some(pos) = hover_pos {
             let snap = if app.shell.tool == Tool::Add {
@@ -432,9 +421,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The cursor is the last map layer: it stays on top of the data, the
         // draft, the lasso and the rubber bands, but under the floating
         // controls painted by `overlay`.
-        if let (Some(cursor), Some(pointer)) = (map_cursor, hover_pos) {
-            crate::cursor::paint(&painter, cursor, pointer);
+        let painted = match (map_cursor, hover_pos) {
+            (Some(cursor), Some(pointer)) => crate::cursor::paint(&painter, cursor, pointer),
+            _ => false,
+        };
+        let icon = set_cursor(app, ui.ctx(), &response, hover_pos, rect, painted);
+        if extrude_hover.is_some() && app.extrude.is_none() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
+        let _ = icon;
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);
@@ -667,37 +662,46 @@ fn set_cursor(
     pointer: Option<egui::Pos2>,
     rect: Rect,
     painted: bool,
-) {
+) -> Option<egui::CursorIcon> {
     if app.headless && app.forced_pointer.is_none() {
-        return;
+        return None;
     }
     if app.forced_pointer.is_none() && !response.ctx.input(|input| input.focused) {
-        return;
+        return None;
     }
     if !response.hovered() && app.forced_pointer.is_none() {
-        return;
+        return None;
     }
     if !pointer.is_some_and(|pos| rect.contains(pos)) {
         // Over the docks, the menus or the map's floating controls the normal
         // system cursor returns.
-        return;
+        return None;
     }
+    let icon = cursor_request(app, painted)?;
+    ctx.set_cursor_icon(icon);
+    Some(icon)
+}
+
+/// The cursor icon the map asks the platform for, or `None` to leave the
+/// current icon alone.
+///
+/// The system cursor is hidden (`CursorIcon::None`) only when `painted` says a
+/// sprite really reached the screen. A failed sprite paint must never leave the
+/// pointer invisible: the ordinary tool icon is requested instead.
+fn cursor_request(app: &RosmApp, painted: bool) -> Option<egui::CursorIcon> {
     // A plugin map mode chooses its own cursor; the tool cursor stays out.
-    if app.plugin_mode.is_some() {
+    if let Some(active) = &app.plugin_mode {
         if painted {
             // The mode asked for a rotated cursor sprite: hide the system
             // pointer and let the painted sprite turn (ABI v2.3).
-            ctx.set_cursor_icon(egui::CursorIcon::None);
-        } else if let Some(active) = &app.plugin_mode {
-            ctx.set_cursor_icon(plugin_cursor_icon(&active.mode.cursor));
+            return Some(egui::CursorIcon::None);
         }
-        return;
+        return Some(plugin_cursor_icon(&active.mode.cursor));
     }
     if painted {
-        ctx.set_cursor_icon(egui::CursorIcon::None);
-        return;
+        return Some(egui::CursorIcon::None);
     }
-    let icon = match app.shell.tool {
+    Some(match app.shell.tool {
         Tool::Select => {
             if app.drag.is_some() {
                 egui::CursorIcon::Grabbing
@@ -716,8 +720,7 @@ fn set_cursor(
         | Tool::AddNote
         | Tool::PlayHead
         | Tool::Zoom => egui::CursorIcon::Crosshair,
-    };
-    ctx.set_cursor_icon(icon);
+    })
 }
 
 /// Draws the rectangle preview of the segment being extruded.
@@ -1439,6 +1442,30 @@ mod tests {
         // The default 0 restores the upright sprite.
         app.plugin_cursor_angle = 0.0;
         assert_eq!(plugin_map_cursor(&app).unwrap().rotation, 0.0);
+    }
+
+    #[test]
+    fn a_failed_sprite_paint_requests_the_system_cursor() {
+        let mut app = select_app();
+        app.shell.tool = Tool::Select;
+        let ctx = egui::Context::default();
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let cursor = MapCursor::new(Base::Normal, Some(Overlay::Selection));
+        // Force the artwork lookup to fail: nothing is painted.
+        let painted =
+            crate::cursor::paint_with_loader(&painter, cursor, egui::pos2(10.0, 10.0), |_| None);
+        assert!(!painted);
+        // Hiding the system pointer without a sprite would leave no cursor at
+        // all, so the ordinary tool icon is requested instead.
+        assert_eq!(
+            cursor_request(&app, painted),
+            Some(egui::CursorIcon::Grab)
+        );
+        // Only a sprite that really painted hides the system pointer.
+        assert_eq!(
+            cursor_request(&app, true),
+            Some(egui::CursorIcon::None)
+        );
     }
 
     #[test]

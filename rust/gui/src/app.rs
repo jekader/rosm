@@ -2382,6 +2382,28 @@ impl RosmApp {
         std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.3)
     }
 
+    /// Adds one line to the app log ring: the capped buffer the plugin log
+    /// panel renders, with `rosm-gui` as the source.
+    pub fn log_line(&mut self, level: &str, message: &str) {
+        let timestamp_millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0);
+        let mut log = self.plugin_log.borrow_mut();
+        log.push(rosm_core::plugin::PluginLogLine {
+            plugin_id: "rosm-gui".to_owned(),
+            level: level.to_owned(),
+            message: message.to_owned(),
+            timestamp_millis,
+        });
+        let excess = log
+            .len()
+            .saturating_sub(rosm_core::plugin::wasm::MAX_LOG_LINES_KEPT);
+        if excess > 0 {
+            log.drain(..excess);
+        }
+    }
+
     /// Moves log lines from the plugins' ring buffers into the panel buffer,
     /// and reports a guest the host disabled once in the status bar.
     pub fn collect_plugin_log(&mut self) {

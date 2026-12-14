@@ -307,6 +307,34 @@ pub struct MapCursorSettings {
     pub xwayland: bool,
 }
 
+/// Where the effective map-cursor choice came from, highest priority first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapCursorSource {
+    /// `--map-cursor`.
+    Cli,
+    /// `ROSM_MAP_CURSOR`.
+    Env,
+    /// The saved Preferences choice.
+    Preference,
+    /// No choice anywhere: the XWayland fallback (System).
+    DefaultXWayland,
+    /// No choice anywhere on an ordinary X11/desktop session (Custom).
+    Default,
+}
+
+impl MapCursorSource {
+    /// The spelling used by the startup banner.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Env => "env:ROSM_MAP_CURSOR",
+            Self::Preference => "preference",
+            Self::DefaultXWayland => "default:xwayland",
+            Self::Default => "default",
+        }
+    }
+}
+
 impl MapCursorSettings {
     /// The mode this run uses.
     pub fn mode(self) -> MapCursorMode {
@@ -320,10 +348,34 @@ impl MapCursorSettings {
             })
     }
 
+    /// Which of the four choices decided [`Self::mode`].
+    pub fn source(self) -> MapCursorSource {
+        if self.cli_override.is_some() {
+            MapCursorSource::Cli
+        } else if self.env_override.is_some() {
+            MapCursorSource::Env
+        } else if self.preference.is_some() {
+            MapCursorSource::Preference
+        } else if self.xwayland {
+            MapCursorSource::DefaultXWayland
+        } else {
+            MapCursorSource::Default
+        }
+    }
+
     /// Whether a command-line or environment choice overrides the preference.
     pub fn overridden(self) -> bool {
         self.cli_override.is_some() || self.env_override.is_some()
     }
+}
+
+/// `XDG_SESSION_TYPE` for the startup banner, `-` when the session does not
+/// name one.
+pub fn session_type() -> String {
+    std::env::var("XDG_SESSION_TYPE")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "-".to_owned())
 }
 
 /// Whether this process reaches X11 through XWayland: a Wayland session with
@@ -831,6 +883,52 @@ mod tests {
             ..MapCursorSettings::default()
         };
         assert_eq!(env.mode(), MapCursorMode::Custom);
+    }
+
+    #[test]
+    fn the_map_cursor_source_names_the_winning_choice() {
+        assert_eq!(
+            MapCursorSettings::default().source(),
+            MapCursorSource::Default
+        );
+        assert_eq!(
+            MapCursorSettings {
+                xwayland: true,
+                ..MapCursorSettings::default()
+            }
+            .source(),
+            MapCursorSource::DefaultXWayland
+        );
+        assert_eq!(
+            MapCursorSettings {
+                preference: Some(MapCursorMode::System),
+                ..MapCursorSettings::default()
+            }
+            .source(),
+            MapCursorSource::Preference
+        );
+        assert_eq!(
+            MapCursorSettings {
+                preference: Some(MapCursorMode::System),
+                env_override: Some(MapCursorMode::Custom),
+                ..MapCursorSettings::default()
+            }
+            .source(),
+            MapCursorSource::Env
+        );
+        assert_eq!(
+            MapCursorSettings {
+                cli_override: Some(MapCursorMode::System),
+                env_override: Some(MapCursorMode::Custom),
+                ..MapCursorSettings::default()
+            }
+            .source(),
+            MapCursorSource::Cli
+        );
+        // The labels match the banner's documented spellings.
+        assert_eq!(MapCursorSource::Env.label(), "env:ROSM_MAP_CURSOR");
+        assert_eq!(MapCursorSource::DefaultXWayland.label(), "default:xwayland");
+        assert_eq!(MapCursorSource::Default.label(), "default");
     }
 
     #[test]

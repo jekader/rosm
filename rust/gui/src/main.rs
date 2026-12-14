@@ -44,6 +44,7 @@ mod settings;
 mod script;
 mod search;
 mod spatial;
+mod startup;
 mod svg;
 mod tag_checker;
 mod tag_index;
@@ -92,6 +93,7 @@ OPTIONS:
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
     --map-cursor <MODE>    Map pointer: custom (JOSM sprite, default) or system.
     --cursor-debug         Print one map-cursor diagnostic line per second.
+    --quiet                Suppress the startup debug banner (ROSM_QUIET_BANNER=1).
     --script <FILE>         Run a scripted edit state before the window/screenshot.
     --script-times          Print one timing per script command (profiling).
     --check-layout          After a screenshot, report text clipped sideways or
@@ -110,6 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut selection: Option<PrimitiveRef> = None;
     let mut map_cursor: Option<cursor::MapCursorMode> = None;
     let mut cursor_debug = false;
+    let mut quiet = false;
     let mut bench_perf = false;
     let mut bench_edit = false;
     let mut bench_pan = false;
@@ -263,6 +266,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })?);
             }
             "--cursor-debug" => cursor_debug = true,
+            "--quiet" => quiet = true,
             "--script" => {
                 script = Some(PathBuf::from(args.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--script needs a file")
@@ -394,6 +398,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.map_cursor.xwayland = cursor::runs_under_xwayland();
     app.cursor_debug.enabled =
         cursor_debug || std::env::var("ROSM_CURSOR_DEBUG").as_deref() == Ok("1");
+    // One startup block: the build, the cursor/style sources and the artwork
+    // self-test. Screenshot runs print it too, and it stays in the app log.
+    let map_cursor_settings = app.map_cursor;
+    let cursor_debug_enabled = app.cursor_debug.enabled;
+    if startup::enabled(quiet, |name| std::env::var(name).ok()) {
+        startup::announce(&mut app, map_cursor_settings, cursor_debug_enabled);
+    }
     // Load the plugins after the settings: the config holds the SHA-256
     // allow-list that decides whether a module outside the user plugin
     // directory may run.

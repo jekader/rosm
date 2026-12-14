@@ -44,6 +44,9 @@ pub struct Session {
     pub imagery_names: Vec<String>,
     /// Imagery layer transparencies, parallel to `imagery`.
     pub imagery_opacities: Vec<f32>,
+    /// Imagery provider ids (catalogue ids or name slugs), parallel to
+    /// `imagery`; they key the offset bookmarks.
+    pub imagery_providers: Vec<String>,
     /// Alignment offsets (east/north metres) of the imagery layers, in the
     /// same order as `imagery`. Shorter than `imagery` in older sessions.
     pub imagery_offsets: Vec<(f64, f64)>,
@@ -87,6 +90,7 @@ impl Default for Session {
             imagery: Vec::new(),
             imagery_names: Vec::new(),
             imagery_opacities: Vec::new(),
+            imagery_providers: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_names: Vec::new(),
@@ -118,6 +122,7 @@ impl Session {
             imagery: Vec::new(),
             imagery_names: Vec::new(),
             imagery_opacities: Vec::new(),
+            imagery_providers: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_names: Vec::new(),
@@ -178,6 +183,7 @@ impl Session {
                     session.imagery.push(imagery.url_template());
                     session.imagery_names.push(imagery.name.clone());
                     session.imagery_opacities.push(imagery.opacity);
+                    session.imagery_providers.push(imagery.provider_id.clone());
                     session
                         .imagery_offsets
                         .push((imagery.offset.east, imagery.offset.north));
@@ -235,6 +241,9 @@ impl Session {
             }
             if let Some(opacity) = self.imagery_opacities.get(index) {
                 out.push_str(&format!("imagery-opacity {opacity}\n"));
+            }
+            if let Some(provider) = self.imagery_providers.get(index) {
+                out.push_str(&format!("imagery-provider {provider}\n"));
             }
             if let Some(name) = self.imagery_names.get(index) {
                 out.push_str(&format!("imagery-name {name}\n"));
@@ -346,6 +355,7 @@ impl Session {
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
                 "imagery-name" => session.imagery_names.push(rest.to_owned()),
                 "imagery-opacity" => session.imagery_opacities.push(parse_opacity(rest)),
+                "imagery-provider" => session.imagery_providers.push(rest.to_owned()),
                 "notes-opacity" => session.notes_opacity = parse_opacity(rest),
                 "imagery-offset" => match rest.split_once(char::is_whitespace) {
                     Some((east, north)) => match (east.parse::<f64>(), north.trim().parse::<f64>()) {
@@ -528,6 +538,12 @@ impl RosmApp {
                     {
                         layer.opacity = opacity.clamp(0.0, 1.0);
                     }
+                    if let Some(provider) = session.imagery_providers.get(index)
+                        && let Some(Layer::Imagery(layer)) =
+                            self.layers.items.get_mut(layer_index)
+                    {
+                        layer.provider_id = provider.clone();
+                    }
                     if let Some(name) = session.imagery_names.get(index)
                         && let Some(Layer::Imagery(layer)) =
                             self.layers.items.get_mut(layer_index)
@@ -681,6 +697,7 @@ mod tests {
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
             imagery_names: vec!["Tiles".to_owned()],
             imagery_opacities: vec![0.5],
+            imagery_providers: vec!["standard".to_owned()],
             imagery_offsets: vec![(12.5, -3.25)],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
             data_layer_names: vec!["One".to_owned(), "Two".to_owned()],
@@ -914,7 +931,9 @@ mod tests {
                 std::rc::Rc::new(EmptyFetcher),
             )
             .unwrap();
-        app.layers.topmost_imagery_mut().unwrap().set_offset(8.5, -2.0);
+        let imagery = app.layers.topmost_imagery_mut().unwrap();
+        imagery.set_offset(8.5, -2.0);
+        imagery.provider_id = "standard".to_owned();
         let path = std::env::temp_dir().join(format!(
             "rosm-gui-session-offset-{}.rosmsession",
             std::process::id()
@@ -922,11 +941,13 @@ mod tests {
         app.save_session(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("imagery-offset 8.5 -2"), "{text}");
+        assert!(text.contains("imagery-provider standard"), "{text}");
 
         let mut loaded = fixture();
         loaded.load_session(&path).unwrap();
-        let offset = loaded.layers.topmost_imagery_mut().unwrap().offset;
-        assert_eq!(offset, crate::layers::ImageryOffset { east: 8.5, north: -2.0 });
+        let imagery = loaded.layers.topmost_imagery_mut().unwrap();
+        assert_eq!(imagery.offset, crate::layers::ImageryOffset { east: 8.5, north: -2.0 });
+        assert_eq!(imagery.provider_id, "standard");
         let _ = std::fs::remove_file(path);
     }
 

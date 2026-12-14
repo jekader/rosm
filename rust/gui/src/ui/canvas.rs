@@ -56,13 +56,20 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // Ctrl+drag moves the imagery under the data instead of panning or
         // running the active tool. The gesture is remembered until release, so
         // letting go of Ctrl mid-drag cannot hand the drag to the tool.
+        // The explicit offset mode (Imagery → Adjust imagery offset) owns the
+        // primary drag the same way until it is committed or cancelled.
         let ctrl = ui.input(|input| input.modifiers.ctrl);
-        if response.drag_started_by(egui::PointerButton::Primary) {
+        let adjusting = app.layers.imagery_adjust.is_some();
+        if response.drag_started_by(egui::PointerButton::Primary) && !adjusting {
             app.layers.imagery_drag = ctrl && app.layers.has_visible_imagery();
         }
-        let imagery_dragging = app.layers.imagery_drag
+        let adjust_dragging = adjusting
             && (response.dragged_by(egui::PointerButton::Primary)
                 || response.drag_started_by(egui::PointerButton::Primary));
+        let imagery_dragging = adjust_dragging
+            || (app.layers.imagery_drag
+                && (response.dragged_by(egui::PointerButton::Primary)
+                    || response.drag_started_by(egui::PointerButton::Primary)));
         let painter = ui.painter().with_clip_rect(rect);
         // The canvas background is filled once, then imagery is drawn over it
         // and the OSM data layers over the imagery. The data layers must not
@@ -192,8 +199,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 // Handled above; a Ctrl+drag or the tool never also pans.
             } else if imagery_dragging {
                 if response.dragged_by(egui::PointerButton::Primary) {
-                    app.layers
-                        .drag_imagery_offset(&app.map, response.drag_delta());
+                    if adjusting {
+                        app.layers
+                            .drag_adjust_offset(&app.map, response.drag_delta());
+                    } else {
+                        app.layers
+                            .drag_imagery_offset(&app.map, response.drag_delta());
+                    }
                 }
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else if drag == DragIntent::Tool && !drawing_notes {
@@ -255,6 +267,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             // can arrive without a drag_stopped event: commit the gesture started
             // by the press handler here as well.
             if !imagery_dragging
+                && !adjusting
                 && app.shell.tool == Tool::Select
                 && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
             {
@@ -264,6 +277,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             // Extrude commits on any primary release too: a sub-threshold drag
             // raises no drag_stopped, and the release may land outside the map.
             if !imagery_dragging
+                && !adjusting
                 && app.shell.tool == Tool::Extrude
                 && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
             {
@@ -279,7 +293,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if app.layers.imagery_drag {
                     // The Ctrl+drag only moved the imagery; nothing else to commit.
                     app.layers.imagery_drag = false;
-                } else {
+                } else if !adjusting {
+                    // In the offset mode the drag only moves the imagery; the
+                    // mode stays open until Enter, Esc or a menu toggle ends it.
                     app.finish_select_box(rect);
                     app.finish_pan();
                     app.commit_drag(rect);
@@ -332,7 +348,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 }
                 ui.ctx().request_repaint();
-            } else if response.clicked() && !select_dragging {
+            } else if response.clicked() && !select_dragging && !adjusting {
                 if let Some(pos) = response.interact_pointer_pos() {
                     let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
                     app.canvas_click(rect, pos, shift, ctrl);

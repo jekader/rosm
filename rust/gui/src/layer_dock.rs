@@ -326,11 +326,12 @@ pub enum LayerAction {
     ToggleVisibility,
     ZoomToData,
     Info,
+    AdjustOffset,
     Delete,
 }
 
 impl LayerAction {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Rename,
         Self::MoveUp,
         Self::MoveDown,
@@ -339,6 +340,7 @@ impl LayerAction {
         Self::ToggleVisibility,
         Self::ZoomToData,
         Self::Info,
+        Self::AdjustOffset,
         Self::Delete,
     ];
 
@@ -352,6 +354,7 @@ impl LayerAction {
             Self::ToggleVisibility => tr.t("Show or hide"),
             Self::ZoomToData => tr.t("Zoom to layer data"),
             Self::Info => tr.t("Info"),
+            Self::AdjustOffset => tr.t("Adjust imagery offset…"),
             Self::Delete => tr.t("Delete layer"),
         }
     }
@@ -360,7 +363,7 @@ impl LayerAction {
     pub fn starts_group(self) -> bool {
         matches!(
             self,
-            Self::MoveUp | Self::ToggleVisibility | Self::Delete
+            Self::MoveUp | Self::ToggleVisibility | Self::AdjustOffset | Self::Delete
         )
     }
 }
@@ -379,6 +382,7 @@ pub fn menu_entries(row: &LayerRow) -> Vec<(LayerAction, bool)> {
                 LayerAction::Duplicate => data,
                 LayerAction::SaveToFile => data || row.kind == LayerKind::Gpx,
                 LayerAction::ToggleVisibility | LayerAction::Info => true,
+                LayerAction::AdjustOffset => row.kind == LayerKind::Imagery,
                 LayerAction::ZoomToData => row.has_bounds,
                 LayerAction::Delete => !notes,
             };
@@ -875,6 +879,11 @@ pub fn perform(app: &mut RosmApp, layer: LayerRef, action: LayerAction) {
         LayerAction::ToggleVisibility => toggle_visibility(app, layer),
         LayerAction::ZoomToData => zoom_to_data(app, layer),
         LayerAction::Info => app.layer_dock.info = Some(layer),
+        LayerAction::AdjustOffset => {
+            if let LayerRef::Extra(index) = layer {
+                app.toggle_imagery_adjust(Some(index));
+            }
+        }
         LayerAction::Delete => request_delete(app, layer),
     }
 }
@@ -1091,15 +1100,20 @@ mod tests {
                 .unwrap()
                 .1
         };
-        // A lone data layer offers every entry except the two moves.
+        // A lone data layer offers every entry except the two moves and the
+        // imagery-only offset action.
         for action in LayerAction::ALL {
-            let expected = !matches!(action, LayerAction::MoveUp | LayerAction::MoveDown);
+            let expected = !matches!(
+                action,
+                LayerAction::MoveUp | LayerAction::MoveDown | LayerAction::AdjustOffset
+            );
             assert_eq!(enabled(LayerKind::Data, true, action), expected, "{action:?}");
         }
         // Imagery has no data to duplicate, save or zoom to.
         assert!(enabled(LayerKind::Imagery, false, LayerAction::Rename));
         assert!(enabled(LayerKind::Imagery, false, LayerAction::ToggleVisibility));
         assert!(enabled(LayerKind::Imagery, false, LayerAction::Info));
+        assert!(enabled(LayerKind::Imagery, false, LayerAction::AdjustOffset));
         assert!(enabled(LayerKind::Imagery, false, LayerAction::Delete));
         assert!(!enabled(LayerKind::Imagery, false, LayerAction::Duplicate));
         assert!(!enabled(LayerKind::Imagery, false, LayerAction::SaveToFile));

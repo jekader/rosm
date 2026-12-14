@@ -128,6 +128,16 @@ impl ImageryOffset {
     }
 }
 
+/// One imagery layer's offset drag mode: the layer being moved and the offset
+/// to restore when the mode is cancelled with Esc.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageryAdjust {
+    /// Index in [`Layers::items`].
+    pub layer: usize,
+    /// The layer's offset when the mode started.
+    pub start: ImageryOffset,
+}
+
 /// One fetched tile: its original pixels so a slider change can re-render the
 /// texture without another HTTP request.
 struct ImageryTile {
@@ -140,6 +150,9 @@ struct ImageryTile {
 /// One imagery background: a tile source and its texture cache.
 pub struct ImageryLayer {
     pub name: String,
+    /// The catalogue id (or a name-derived slug) of the provider this layer
+    /// came from; offset bookmarks are keyed by it.
+    pub provider_id: String,
     /// The slippy, WMS or generic template this layer fetches.
     pub source: ImagerySource,
     /// Hosts used for the `{s}` subdomain placeholder; the tile coordinates
@@ -188,8 +201,10 @@ impl ImageryLayer {
         source: ImagerySource,
         fetcher: Rc<dyn TileFetcher>,
     ) -> Self {
+        let name = name.into();
         Self {
-            name: name.into(),
+            provider_id: provider_slug(&name),
+            name,
             source,
             subdomains: DEFAULT_SUBDOMAINS
                 .iter()
@@ -708,6 +723,13 @@ pub struct Layers {
     pub imagery_cache_tiles: usize,
     /// True while a Ctrl+drag moves the imagery instead of the map or a tool.
     pub imagery_drag: bool,
+    /// The explicit "Adjust imagery offset" drag mode, if one is running.
+    pub imagery_adjust: Option<ImageryAdjust>,
+    /// Saved offsets per provider id (a named bookmark, reused by the
+    /// catalogue id).
+    pub imagery_bookmarks: std::collections::BTreeMap<String, ImageryOffset>,
+    /// Whether the imagery offset/bookmarks window is open.
+    pub imagery_offset_dialog: bool,
     pub error: Option<String>,
 }
 
@@ -738,6 +760,9 @@ impl Default for Layers {
             default_imagery: None,
             imagery_cache_tiles: 1024,
             imagery_drag: false,
+            imagery_adjust: None,
+            imagery_bookmarks: std::collections::BTreeMap::new(),
+            imagery_offset_dialog: false,
             error: None,
         }
     }
@@ -973,6 +998,40 @@ impl Layers {
         })
     }
 
+    /// The index of the topmost visible imagery layer.
+    pub fn topmost_imagery_index(&self) -> Option<usize> {
+        self.items.iter().enumerate().rev().find_map(|(index, layer)| {
+            matches!(layer, Layer::Imagery(imagery) if imagery.visible).then_some(index)
+        })
+    }
+
+    /// The imagery layer an offset action targets: the one in the drag mode,
+    /// else `preferred` when it is imagery, else the topmost visible one.
+    pub fn offset_target(&self, preferred: Option<usize>) -> Option<usize> {
+        if let Some(adjust) = self.imagery_adjust {
+            return Some(adjust.layer);
+        }
+        preferred
+            .filter(|index| matches!(self.items.get(*index), Some(Layer::Imagery(_))))
+            .or_else(|| self.topmost_imagery_index())
+    }
+
+    /// Moves the offset-mode layer by a screen drag, leaving the map and the
+    /// OSM data untouched.
+    pub fn drag_adjust_offset(&mut self, map: &MapView, delta: egui::Vec2) -> bool {
+        let Some(adjust) = self.imagery_adjust else {
+            return false;
+        };
+        let (east, north) = map.imagery_offset_metres(delta);
+        match self.items.get_mut(adjust.layer) {
+            Some(Layer::Imagery(imagery)) => {
+                imagery.nudge_offset(east, north);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Moves the topmost visible imagery layer by a screen drag. The map and the
     /// OSM data are untouched: only the layer's metre offset changes.
     pub fn drag_imagery_offset(&mut self, map: &MapView, delta: egui::Vec2) -> bool {
@@ -1170,6 +1229,136 @@ impl RosmApp {
         self.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Imagery;
     }
 
+    /// The imagery row/menu action: starts the offset drag mode, or commits it
+    /// when it is already running (a menu toggle).
+    pub fn toggle_imagery_adjust(&mut self, preferred: Option<usize>) {
+        if self.layers.imagery_adjust.is_some() {
+            self.commit_imagery_adjust();
+        } else {
+            self.begin_imagery_adjust(preferred);
+        }
+    }
+
+    /// Enters the offset drag mode for one imagery layer and opens the offset
+    /// window. Returns whether a layer was found.
+    pub fn begin_imagery_adjust(&mut self, preferred: Option<usize>) -> bool {
+        let Some(index) = self.layers.offset_target(preferred) else {
+            self.shell
+                .set_status(self.shell.t("Open an imagery layer first"));
+            return false;
+        };
+        let start = match self.layers.items.get(index) {
+            Some(Layer::Imagery(imagery)) => imagery.offset,
+            _ => ImageryOffset::default(),
+        };
+        self.layers.imagery_adjust = Some(ImageryAdjust { layer: index, start });
+        self.layers.imagery_offset_dialog = true;
+        self.shell.set_status(self.shell.t(
+            "Adjusting the imagery offset: drag the map, Enter commits, Esc cancels",
+        ));
+        true
+    }
+
+    /// Ends the drag mode keeping the current offset (Enter, menu toggle or a
+    /// tool change). Returns whether a mode was running.
+    pub fn commit_imagery_adjust(&mut self) -> bool {
+        let Some(adjust) = self.layers.imagery_adjust.take() else {
+            return false;
+        };
+        if let Some(Layer::Imagery(imagery)) = self.layers.items.get(adjust.layer) {
+            self.shell.set_status(self.shell.tf(
+                "Imagery offset committed: E {0} m, N {1} m",
+                &[
+                    &format!("{:.1}", imagery.offset.east),
+                    &format!("{:.1}", imagery.offset.north),
+                ],
+            ));
+        }
+        true
+    }
+
+    /// Esc: ends the drag mode and puts the offset back where it started.
+    /// Returns whether a mode was running.
+    pub fn cancel_imagery_adjust(&mut self) -> bool {
+        let Some(adjust) = self.layers.imagery_adjust.take() else {
+            return false;
+        };
+        if let Some(Layer::Imagery(imagery)) = self.layers.items.get_mut(adjust.layer) {
+            imagery.offset = adjust.start;
+        }
+        self.shell.set_status(self.shell.t("Imagery offset restored"));
+        true
+    }
+
+    /// Puts the target imagery back at zero and makes that the value Esc
+    /// restores too, so cancelling does not bring the old offset back.
+    pub fn reset_imagery_offset(&mut self, preferred: Option<usize>) {
+        let Some(index) = self.layers.offset_target(preferred) else {
+            self.shell
+                .set_status(self.shell.t("Open an imagery layer first"));
+            return;
+        };
+        if let Some(Layer::Imagery(imagery)) = self.layers.items.get_mut(index) {
+            imagery.reset_offset();
+        }
+        if let Some(adjust) = self.layers.imagery_adjust.as_mut() {
+            adjust.start = ImageryOffset::default();
+        }
+        self.shell.set_status(self.shell.t("Imagery offset reset"));
+    }
+
+    /// Saves the target layer's offset as the named bookmark of its provider
+    /// (the catalogue id). The bookmark list applies or deletes them.
+    pub fn save_imagery_offset_bookmark(&mut self, preferred: Option<usize>) {
+        let Some(index) = self.layers.offset_target(preferred) else {
+            self.shell
+                .set_status(self.shell.t("Open an imagery layer first"));
+            return;
+        };
+        let Some(Layer::Imagery(imagery)) = self.layers.items.get(index) else {
+            return;
+        };
+        let key = imagery.provider_id.clone();
+        let offset = imagery.offset;
+        self.layers.imagery_bookmarks.insert(key.clone(), offset);
+        self.remember_ui_settings();
+        self.shell.set_status(self.shell.tf(
+            "Saved offset bookmark {0}: E {1} m, N {2} m",
+            &[
+                &key,
+                &format!("{:.1}", offset.east),
+                &format!("{:.1}", offset.north),
+            ],
+        ));
+    }
+
+    /// Applies a saved bookmark to the target imagery layer.
+    pub fn apply_imagery_offset_bookmark(&mut self, key: &str) {
+        let Some(offset) = self.layers.imagery_bookmarks.get(key).copied() else {
+            return;
+        };
+        let Some(index) = self.layers.offset_target(None) else {
+            self.shell
+                .set_status(self.shell.t("Open an imagery layer first"));
+            return;
+        };
+        if let Some(Layer::Imagery(imagery)) = self.layers.items.get_mut(index) {
+            imagery.offset = offset;
+        }
+        let key = key.to_owned();
+        self.shell
+            .set_status(self.shell.tf("Applied offset bookmark {0}", &[&key]));
+    }
+
+    pub fn delete_imagery_offset_bookmark(&mut self, key: &str) {
+        if self.layers.imagery_bookmarks.remove(key).is_some() {
+            self.remember_ui_settings();
+            let key = key.to_owned();
+            self.shell
+                .set_status(self.shell.tf("Deleted offset bookmark {0}", &[&key]));
+        }
+    }
+
     /// Imagery menu → Update imagery list: fetch the JOSM index in the
     /// background. Scripted and headless runs never touch the network.
     pub fn update_imagery_catalogue(&mut self) {
@@ -1225,11 +1414,13 @@ impl RosmApp {
         }
         match self.layers.add_imagery_named(&entry.name, &entry.rosm_url()) {
             Ok(index) => {
-                if !entry.subdomains.is_empty()
-                    && let Some(crate::layers::Layer::Imagery(layer)) =
-                        self.layers.items.get_mut(index)
+                if let Some(crate::layers::Layer::Imagery(layer)) =
+                    self.layers.items.get_mut(index)
                 {
-                    layer.subdomains = entry.subdomains.clone();
+                    layer.provider_id = entry.id.clone();
+                    if !entry.subdomains.is_empty() {
+                        layer.subdomains = entry.subdomains.clone();
+                    }
                 }
                 crate::layer_dock::place_new_layer(self, crate::layer_dock::LayerRef::Extra(index));
                 self.layers.error = None;
@@ -1317,6 +1508,22 @@ fn imagery_name(url: &str) -> String {
         .filter(|host| !host.is_empty())
         .unwrap_or("Imagery")
         .to_owned()
+}
+
+/// A stable bookmark key from a provider name when no catalogue id is known.
+pub fn provider_slug(name: &str) -> String {
+    let slug: String = name
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+        .collect();
+    let slug = slug.trim_matches('-').to_owned();
+    if slug.is_empty() {
+        "imagery".to_owned()
+    } else {
+        slug
+    }
 }
 
 /// The tile zoom level whose tiles are about 256 px at this map zoom.
@@ -1915,6 +2122,134 @@ mod tests {
 
         app.layers.topmost_imagery_mut().unwrap().reset_offset();
         assert!(app.layers.topmost_imagery_mut().unwrap().offset.is_zero());
+    }
+
+    #[test]
+    fn the_offset_drag_mode_moves_only_its_layer_and_esc_restores_it() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        app.map.center_lat = 52.9;
+        app.map.center_lon = 8.4;
+        app.map.zoom = 500.0;
+        for _ in 0..2 {
+            app.layers
+                .add_imagery_with(
+                    "https://tiles.test/{z}/{x}/{y}.png",
+                    Rc::new(FakeFetcher {
+                        calls: RefCell::new(Vec::new()),
+                        bytes: png(),
+                    }),
+                )
+                .unwrap();
+        }
+        if let Layer::Imagery(first) = &mut app.layers.items[0] {
+            first.set_offset(3.0, -2.0);
+        }
+        let other_offset = match &app.layers.items[1] {
+            Layer::Imagery(second) => second.offset,
+            Layer::Gpx(_) => unreachable!(),
+        };
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let node_before = app.map.screen_pos(rect, 52.9, 8.4);
+        let center = (app.map.center_lat, app.map.center_lon, app.map.zoom);
+
+        assert!(app.begin_imagery_adjust(Some(0)));
+        assert!(app.layers.imagery_adjust.is_some());
+        assert!(app.layers.imagery_offset_dialog);
+        assert_eq!(app.layers.imagery_adjust.unwrap().start, crate::layers::ImageryOffset { east: 3.0, north: -2.0 });
+
+        assert!(app.layers.drag_adjust_offset(&app.map, egui::vec2(12.0, -8.0)));
+        let moved = match &app.layers.items[0] {
+            Layer::Imagery(first) => first.offset,
+            Layer::Gpx(_) => unreachable!(),
+        };
+        assert_ne!(moved, crate::layers::ImageryOffset { east: 3.0, north: -2.0 });
+        // Only the target layer moved; the map, the data and the other layer
+        // did not.
+        match &app.layers.items[1] {
+            Layer::Imagery(second) => assert_eq!(second.offset, other_offset),
+            Layer::Gpx(_) => unreachable!(),
+        }
+        assert_eq!((app.map.center_lat, app.map.center_lon, app.map.zoom), center);
+        assert_eq!(app.map.screen_pos(rect, 52.9, 8.4), node_before);
+
+        // Esc restores the value the mode started with.
+        app.run_command(
+            crate::ui::shortcuts::Command::Escape,
+            &egui::Context::default(),
+        );
+        assert!(app.layers.imagery_adjust.is_none());
+        match &app.layers.items[0] {
+            Layer::Imagery(first) => {
+                assert_eq!(first.offset, crate::layers::ImageryOffset { east: 3.0, north: -2.0 })
+            }
+            Layer::Gpx(_) => unreachable!(),
+        }
+
+        // Enter (commit) keeps the dragged value.
+        assert!(app.begin_imagery_adjust(Some(0)));
+        assert!(app.layers.drag_adjust_offset(&app.map, egui::vec2(20.0, 10.0)));
+        let dragged = match &app.layers.items[0] {
+            Layer::Imagery(first) => first.offset,
+            Layer::Gpx(_) => unreachable!(),
+        };
+        app.run_command(
+            crate::ui::shortcuts::Command::Finish,
+            &egui::Context::default(),
+        );
+        assert!(app.layers.imagery_adjust.is_none());
+        match &app.layers.items[0] {
+            Layer::Imagery(first) => assert_eq!(first.offset, dragged),
+            Layer::Gpx(_) => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn resetting_and_bookmarking_an_offset() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                Rc::new(FakeFetcher {
+                    calls: RefCell::new(Vec::new()),
+                    bytes: png(),
+                }),
+            )
+            .unwrap();
+        if let Layer::Imagery(imagery) = &mut app.layers.items[0] {
+            imagery.provider_id = "standard".to_owned();
+            imagery.set_offset(8.0, -4.0);
+        }
+        app.begin_imagery_adjust(Some(0));
+        app.save_imagery_offset_bookmark(Some(0));
+        assert_eq!(
+            app.layers.imagery_bookmarks.get("standard"),
+            Some(&crate::layers::ImageryOffset { east: 8.0, north: -4.0 })
+        );
+
+        app.reset_imagery_offset(Some(0));
+        match &app.layers.items[0] {
+            Layer::Imagery(imagery) => assert!(imagery.offset.is_zero()),
+            Layer::Gpx(_) => unreachable!(),
+        }
+        // Esc after a reset keeps zero instead of bringing the old value back.
+        app.cancel_imagery_adjust();
+        match &app.layers.items[0] {
+            Layer::Imagery(imagery) => assert!(imagery.offset.is_zero()),
+            Layer::Gpx(_) => unreachable!(),
+        }
+
+        // Apply puts the bookmark back, delete removes it.
+        app.apply_imagery_offset_bookmark("standard");
+        match &app.layers.items[0] {
+            Layer::Imagery(imagery) => {
+                assert_eq!(imagery.offset, crate::layers::ImageryOffset { east: 8.0, north: -4.0 })
+            }
+            Layer::Gpx(_) => unreachable!(),
+        }
+        app.delete_imagery_offset_bookmark("standard");
+        assert!(app.layers.imagery_bookmarks.is_empty());
     }
 
     #[test]

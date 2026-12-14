@@ -132,6 +132,8 @@ pub struct SavedSettings {
     pub disabled_imagery: Vec<String>,
     /// Provider names explicitly enabled over JOSM's non-default entries.
     pub enabled_imagery: Vec<String>,
+    /// Saved imagery offset bookmarks: provider id → "east north" metres.
+    pub imagery_offsets: BTreeMap<String, String>,
     /// Map background as `#rrggbb`.
     pub map_background: String,
     /// Selection highlight as `#rrggbb`.
@@ -259,6 +261,7 @@ impl Default for SavedSettings {
             imagery_cache_tiles: 1024,
             disabled_imagery: Vec::new(),
             enabled_imagery: Vec::new(),
+            imagery_offsets: BTreeMap::new(),
             map_background: String::new(),
             selection_color: String::new(),
             audio_player: String::new(),
@@ -664,6 +667,7 @@ impl SavedSettings {
             || self.imagery_cache_tiles != 1024
             || !self.disabled_imagery.is_empty()
             || !self.enabled_imagery.is_empty()
+            || !self.imagery_offsets.is_empty()
         {
             out.push_str("\n[imagery]\n");
             if !self.imagery_default.is_empty() {
@@ -685,6 +689,12 @@ impl SavedSettings {
                 out.push_str(&format!(
                     "\"enabled_{index}\" = \"{}\"\n",
                     toml_escape(name)
+                ));
+            }
+            for (index, (provider, offset)) in self.imagery_offsets.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"offset_{index}\" = \"{}\"\n",
+                    toml_escape(&format!("{provider}={offset}"))
                 ));
             }
         }
@@ -1333,6 +1343,13 @@ impl SavedSettings {
                             && let Some(value) = toml_string(value)
                         {
                             settings.enabled_imagery.push(value);
+                        } else if key.starts_with("offset_")
+                            && let Some(value) = toml_string(value)
+                            && let Some((provider, offset)) = value.split_once('=')
+                        {
+                            settings
+                                .imagery_offsets
+                                .insert(provider.to_owned(), offset.to_owned());
                         }
                     }
                 },
@@ -2093,6 +2110,7 @@ mod tests {
             imagery_cache_tiles: 512,
             disabled_imagery: vec!["CyclOSM".to_owned()],
             enabled_imagery: vec!["Bing aerial imagery".to_owned()],
+            imagery_offsets: BTreeMap::from([("standard".to_owned(), "12.5 -3".to_owned())]),
             map_background: "#102030".to_owned(),
             selection_color: "#ff8800".to_owned(),
             audio_player: "paplay".to_owned(),
@@ -2128,6 +2146,7 @@ mod tests {
         assert!(text.contains("proxy_port = 8080"), "{text}");
         assert!(text.contains("projection = \"wgs84\""), "{text}");
         assert!(text.contains("area_fill_opacity = 0.35"), "{text}");
+        assert!(text.contains("\"offset_0\" = \"standard=12.5 -3\""), "{text}");
         assert!(text.contains("[map.styles]"), "{text}");
         assert!(text.contains("\"1\" = \"builtin:Minimal\""), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");

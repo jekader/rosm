@@ -748,7 +748,11 @@ session-restore and Backup-tab screenshots are headless renders.
   opacity, so imagery below data looks exactly as before and imagery above
   data hides it. A provider's JOSM `min_zoom`/`max_zoom` filters the menu,
   picker list and suggestions at the current tile zoom, with a hidden count
-  and per-provider reasons; the picker's override can reveal them greyed. Each imagery layer has an alignment offset in metres
+  and per-provider reasons; the picker's override can reveal them greyed.
+  The offset drag mode (`Layers::imagery_adjust`) remembers the offset at the
+  start, moves only its layer while the primary button drags, and either
+  commits (Enter, menu toggle, tool change) or restores it (Esc); saved
+  provider offsets are bookmarks in the config, keyed by the catalogue id. Each imagery layer has an alignment offset in metres
   east/north; the viewport converts it to its projected plane at paint time
   and shifts every tile rectangle, so the `(z,x,y)` texture cache stays valid
   and a pure offset change never refetches. Ctrl+drag adjusts the topmost

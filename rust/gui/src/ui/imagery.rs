@@ -81,6 +81,30 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             .on_hover_text(hidden.join("\n"));
         }
         ui.separator();
+        let adjusting = app.layers.imagery_adjust.is_some();
+        let has_imagery = app.layers.topmost_imagery_index().is_some();
+        if ui
+            .add_enabled(
+                has_imagery,
+                Button::new(tr.t("Adjust imagery offset")).selected(adjusting),
+            )
+            .on_hover_text(tr.t(
+                "Drag the map to move only the active imagery layer; Enter commits, Esc cancels",
+            ))
+            .clicked()
+        {
+            app.toggle_imagery_adjust(None);
+            ui.close();
+        }
+        if ui.button(tr.t("Imagery offset bookmarks…")).clicked() {
+            if !has_imagery {
+                app.shell
+                    .set_status(app.shell.t("Open an imagery layer first"));
+            } else {
+                app.layers.imagery_offset_dialog = true;
+            }
+            ui.close();
+        }
         if ui.button(tr.t("Imagery preferences")).clicked() {
             app.open_imagery_preferences();
             ui.close();
@@ -165,6 +189,7 @@ fn matches_query(entry: &Entry, query: &str) -> bool {
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     picker_window(app, ui);
     source_window(app, ui);
+    imagery_offset_window(app, ui);
 }
 
 fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -485,6 +510,142 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+/// The offset drag mode's window: the live offset, Reset, Save bookmark and
+/// the bookmark list (apply/delete). It stays usable outside the drag mode as
+/// the bookmark manager.
+fn imagery_offset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.layers.imagery_offset_dialog {
+        return;
+    }
+    let tr = app.shell.language;
+    let adjusting = app.layers.imagery_adjust.is_some();
+    let Some(index) = app.layers.offset_target(None) else {
+        app.layers.imagery_offset_dialog = false;
+        return;
+    };
+    let Some(crate::layers::Layer::Imagery(imagery)) = app.layers.items.get(index) else {
+        app.layers.imagery_offset_dialog = false;
+        return;
+    };
+    let name = imagery.name.clone();
+    let provider = imagery.provider_id.clone();
+    let offset = imagery.offset;
+    let bookmarks: Vec<(String, crate::layers::ImageryOffset)> = app
+        .layers
+        .imagery_bookmarks
+        .iter()
+        .map(|(key, value)| (key.clone(), *value))
+        .collect();
+    let mut open = true;
+    let mut commit = false;
+    let mut cancel = false;
+    let mut reset = false;
+    let mut save = false;
+    let mut apply: Option<String> = None;
+    let mut delete: Option<String> = None;
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "imagery_offset",
+        tr.t("Imagery offset"),
+        egui::vec2(440.0, 460.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        ui.label(format!("{}: {name}", tr.t("Layer")));
+        ui.label(format!("{}: {provider}", tr.t("Provider")));
+        ui.label(format!(
+            "{}: E {:+.1} m, N {:+.1} m",
+            tr.t("Offset"),
+            offset.east,
+            offset.north
+        ));
+        if adjusting {
+            ui.label(
+                RichText::new(tr.t(
+                    "Drag the map to move only this imagery layer. Enter commits, Esc cancels.",
+                ))
+                .weak(),
+            );
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(tr.t("Reset offset"))
+                .on_hover_text(tr.t("Put the imagery back at its tile coordinates"))
+                .clicked()
+            {
+                reset = true;
+            }
+            if ui
+                .button(tr.t("Save bookmark"))
+                .on_hover_text(tr.t("Save this offset under the provider's catalogue id"))
+                .clicked()
+            {
+                save = true;
+            }
+            if adjusting {
+                if ui.button(tr.t("Done")).clicked() {
+                    commit = true;
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            }
+        });
+        ui.separator();
+        ui.label(RichText::new(tr.t("Bookmarks")).strong());
+        if bookmarks.is_empty() {
+            ui.label(RichText::new(tr.t("No saved offsets")).weak());
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("imagery_offset_bookmarks")
+            .max_height(200.0)
+            .show(ui, |ui| {
+                for (key, value) in &bookmarks {
+                    ui.horizontal(|ui| {
+                        ui.label(format!(
+                            "{key}: E {:+.1} m, N {:+.1} m",
+                            value.east, value.north
+                        ));
+                        if ui.small_button(tr.t("Apply")).clicked() {
+                            apply = Some(key.clone());
+                        }
+                        if ui.small_button(tr.t("Delete")).clicked() {
+                            delete = Some(key.clone());
+                        }
+                    });
+                }
+            });
+    });
+    if reset {
+        app.reset_imagery_offset(None);
+    }
+    if save {
+        app.save_imagery_offset_bookmark(None);
+    }
+    if let Some(key) = apply {
+        app.apply_imagery_offset_bookmark(&key);
+    }
+    if let Some(key) = delete {
+        app.delete_imagery_offset_bookmark(&key);
+    }
+    if cancel {
+        app.cancel_imagery_adjust();
+        app.layers.imagery_offset_dialog = false;
+    }
+    if commit {
+        app.commit_imagery_adjust();
+        app.layers.imagery_offset_dialog = false;
+    }
+    if !open {
+        if adjusting {
+            app.cancel_imagery_adjust();
+        }
+        app.layers.imagery_offset_dialog = false;
+    }
+}
+
 fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.layers.imagery_catalogue.source_dialog {
         return;
@@ -610,9 +771,9 @@ fn source_rows(
                 .iter()
                 .filter(|entry| !entry.available_at_zoom(zoom))
                 .collect();
-            ui.label(format!(
-                "{zoom} ({} provider(s) outside their zoom range)",
-                hidden.len()
+            ui.label(tr.tf(
+                "{0} ({1} provider(s) outside their zoom range)",
+                &[&zoom.to_string(), &hidden.len().to_string()],
             ))
             .on_hover_text(
                 hidden

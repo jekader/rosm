@@ -1,17 +1,16 @@
 # ROSM language catalog: en
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # English is the canonical msgid list; a miss falls back to the msgid.
-
   (closed)	  (closed)
  (moved onto it)	 (moved onto it)
  (not downloaded yet)	 (not downloaded yet)
  (uid {0})	 (uid {0})
 # Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n
 # Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n
-# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX….\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX….\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range are\nhidden at the current zoom, with a count line saying how many; Show all\nproviders anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range are\nhidden at the current zoom, with a count line saying how many; Show all\nproviders anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n
 # Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n
 # Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n
-# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n
 # Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n
 # Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n
 # Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n
@@ -25,6 +24,7 @@
 , 	, 
 , {0} conflict(s) kept	, {0} conflict(s) kept
 , {0} skipped	, {0} skipped
+-1 includes every closed note, 0 only open ones	-1 includes every closed note, 0 only open ones
 /path/to/editor.rosmsession	/path/to/editor.rosmsession
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
@@ -50,6 +50,7 @@ Active data layer	Active data layer
 Active layer: {0}	Active layer: {0}
 Active style	Active style
 Active styles	Active styles
+Adaptive detail	Adaptive detail
 Add	Add
 Add a JOSM preset XML file to the catalog	Add a JOSM preset XML file to the catalog
 Add a filter	Add a filter
@@ -59,17 +60,24 @@ Add another data layer before merging the selection	Add another data layer befor
 Add by id	Add by id
 Add default layer now	Add default layer now
 Add even when the object is not downloaded	Add even when the object is not downloaded
+Add imagery	Add imagery
 Add imagery layer	Add imagery layer
+Add imagery…	Add imagery…
 Add member	Add member
 Add mode	Add mode
 Add selected primitives	Add selected primitives
+Add selection to relation…	Add selection to relation…
 Add tag	Add tag
+Add the changeset's objects as a new data layer	Add the changeset's objects as a new data layer
 Add the changeset's primitives to the edited data as one undoable step	Add the changeset's primitives to the edited data as one undoable step
 Add the key and value above (Enter in the value does the same)	Add the key and value above (Enter in the value does the same)
 Add the selected default provider as a background layer	Add the selected default provider as a background layer
+Add the text as a comment	Add the text as a comment
 Add this error to the ignore list	Add this error to the ignore list
 Add this module's SHA-256 to the config allow-list and rescan	Add this module's SHA-256 to the config allow-list and rescan
 Add to all	Add to all
+Add to relation	Add to relation
+Add to relation…	Add to relation…
 Add to selection	Add to selection
 Added	Added
 Added imagery layer	Added imagery layer
@@ -84,6 +92,9 @@ Added {0} member(s) to relation {1}	Added {0} member(s) to relation {1}
 Added {0} way(s) to the non-branching sequence	Added {0} way(s) to the non-branching sequence
 Added {0} {1} to relation {2}{3}	Added {0} {1} to relation {2}{3}
 Adjust	Adjust
+Adjust imagery offset	Adjust imagery offset
+Adjust imagery offset…	Adjust imagery offset…
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	Adjusting the imagery offset: drag the map, Enter commits, Esc cancels
 Advanced	Advanced
 Advanced info	Advanced info
 Advanced info (web)	Advanced info (web)
@@ -94,8 +105,10 @@ Align selected nodes in a circle	Align selected nodes in a circle
 Align selected nodes in a line	Align selected nodes in a line
 Aligned	Aligned
 All	All
+All	All
 All Files	All Files
 Allow once	Allow once
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	Alpha of polygon fills only; casings, outlines, labels and selections keep full strength
 Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T reopens this list; 3 also zooms to the selection.
 Always allowed features	Always allowed features
 Always for this feature	Always for this feature
@@ -103,6 +116,8 @@ Always restore	Always restore
 Any	Any
 Appearance	Appearance
 Append the current selection with that role	Append the current selection with that role
+Append the selection to an existing relation	Append the selection to an existing relation
+Applied offset bookmark {0}	Applied offset bookmark {0}
 Applied preset {0} to {1} primitive(s)	Applied preset {0} to {1} primitive(s)
 Apply	Apply
 Apply and retry upload	Apply and retry upload
@@ -111,20 +126,24 @@ Apply font size	Apply font size
 Apply grid	Apply grid
 Apply scale	Apply scale
 Apply text	Apply text
+Apply to all identical cases	Apply to all identical cases
 Apply to the selection	Apply to the selection
+Area fill opacity	Area fill opacity
 Area size:	Area size:
 Areas around places	Areas around places
 Ask	Ask
 At least one style must stay enabled	At least one style must stay enabled
 Audio	Audio
-Audio {0} ({1}); use the audio window to play it	Audio {0} ({1}); use the audio window to play it
 Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.
 Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)
+Audio {0} ({1}); use the audio window to play it	Audio {0} ({1}); use the audio window to play it
 Authentication	Authentication
 Authorization code	Authorization code
 Authorize URL	Authorize URL
 Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.
+Auto	Auto
 Autocomplete tag keys and values	Autocomplete tag keys and values
+Automatic (first installed)	Automatic (first installed)
 Autosave	Autosave
 Autosave directory	Autosave directory
 Autosave failed: {0}	Autosave failed: {0}
@@ -135,18 +154,29 @@ Avg	Avg
 Background	Background
 Backup	Backup
 Bare ids are nodes; add a type for ways and relations.	Bare ids are nodes; add a type for ways and relations.
+Base URL	Base URL
+Bookmarks	Bookmarks
 Bookmarks / Coordinates	Bookmarks / Coordinates
+Bottom	Bottom
 Bounding box to download (degrees):	Bounding box to download (degrees):
+Bounds	Bounds
+Box…	Box…
 Brightness	Brightness
 Browse…	Browse…
 Built with egui and wgpu.	Built with egui and wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.
+Built-in service list (no cached JOSM catalogue)	Built-in service list (no cached JOSM catalogue)
 By elevation	By elevation
 By speed	By speed
 By time gap	By time gap
+CRS	CRS
+Cache file	Cache file
+Cached tiles	Cached tiles
 Cancel	Cancel
 Cancel drawing / clear selection	Cancel drawing / clear selection
+Categories	Categories
 Centre the map on a latitude/longitude without moving the zoom.	Centre the map on a latitude/longitude without moving the zoom.
+Centre the map on the note	Centre the map on the note
 Centred on {0}	Centred on {0}
 Changes are saved in the config file; plugin enable choices apply at the next start.	Changes are saved in the config file; plugin enable choices apply at the next start.
 Changeset	Changeset
@@ -160,10 +190,13 @@ Checked	Checked
 Choose a .mapcss file	Choose a .mapcss file
 Choose a GPX layer to convert	Choose a GPX layer to convert
 Choose an OSM file to open	Choose an OSM file to open
+Choose an imagery provider	Choose an imagery provider
+Choose where to save a copy before restarting	Choose where to save a copy before restarting
 Choose where to save the OSM file	Choose where to save the OSM file
 Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.
 Chunk size	Chunk size
 Chunked	Chunked
+Clear	Clear
 Clear	Clear
 Clear all	Clear all
 Clear proxy	Clear proxy
@@ -186,6 +219,8 @@ Click a way segment to insert a node into it	Click a way segment to insert a nod
 Click an entry to select the primitive it is about.	Click an entry to select the primitive it is about.
 Click another node to continue the way	Click another node to continue the way
 Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn
+Click or drag on the GPX track to move the play head; Esc restores	Click or drag on the GPX track to move the play head; Esc restores
+Click or drag on the track to move the play head · Esc restores	Click or drag on the track to move the play head · Esc restores
 Click or drag to select · drag an object to move · right-drag pans	Click or drag to select · drag an object to move · right-drag pans
 Click the map to place a new OSM note there	Click the map to place a new OSM note there
 Click to add a node	Click to add a node
@@ -200,15 +235,22 @@ Client id	Client id
 Client secret	Client secret
 Clipboard	Clipboard
 Close	Close
+Close	Close
 Close an open changeset so its changes are visible to everyone.	Close an open changeset so its changes are visible to everyone.
 Close changeset	Close changeset
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	Close changeset {0} with {1} changed primitive(s)? This cannot be undone.
+Close changeset {0}? This cannot be undone.	Close changeset {0}? This cannot be undone.
 Close changeset: load an id or find open changesets	Close changeset: load an id or find open changesets
+Close changeset?	Close changeset?
 Close changeset…	Close changeset…
 Close note	Close note
+Close the note as resolved	Close the note as resolved
 Close the selected open way	Close the selected open way
 Close the selected open way (Shift+C)	Close the selected open way (Shift+C)
 Close without saving the edits	Close without saving the edits
+Closed	Closed
 Closed changeset {0}	Closed changeset {0}
+Closed days	Closed days
 Closed note {0}	Closed note {0}
 Closed way {0}	Closed way {0}
 Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.
@@ -225,9 +267,11 @@ Commands	Commands
 Comment	Comment
 Comment on this changeset	Comment on this changeset
 Comment or resolution text	Comment or resolution text
+Commented by me	Commented by me
 Commented on changeset {0}	Commented on changeset {0}
 Commented on note {0}	Commented on note {0}
 Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).
+Comments, resolve and reopen	Comments, resolve and reopen
 Compare with:	Compare with:
 Config file	Config file
 Configuration saved.	Configuration saved.
@@ -239,30 +283,40 @@ Contrast	Contrast
 Convert	Convert
 Convert the GPX layer into OSM data	Convert the GPX layer into OSM data
 Convert this GPX layer into OSM data	Convert this GPX layer into OSM data
+Convert to OSM data	Convert to OSM data
 Converted {0}: {1} node(s), {2} way(s)	Converted {0}: {1} node(s), {2} way(s)
 Copied {0} coordinate(s)	Copied {0} coordinate(s)
+Copied {0} id(s)	Copied {0} id(s)
 Copied {0} primitive(s)	Copied {0} primitive(s)
 Copied {0} server URL(s)	Copied {0} server URL(s)
 Copy	Copy
 Copy coordinates	Copy coordinates
+Copy ids	Copy ids
 Copy selection	Copy selection
 Copy server URLs	Copy server URLs
+Copy the result ids to the clipboard	Copy the result ids to the clipboard
 Copy the selected nodes' coordinates	Copy the selected nodes' coordinates
 Copy the selection's server URLs	Copy the selection's server URLs
+Copy the ticked history tags onto this primitive as one undoable command.	Copy the ticked history tags onto this primitive as one undoable command.
 Copy the whole report to the clipboard	Copy the whole report to the clipboard
 Copy this relation's tags and members	Copy this relation's tags and members
 Correlate with GPX	Correlate with GPX
 Correlated {0} photo/audio marker(s) with the GPX track	Correlated {0} photo/audio marker(s) with the GPX track
 Could not open {0}: {1}	Could not open {0}: {1}
+Could not write {0}: {1}	Could not write {0}: {1}
 Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.
+Create	Create
 Create a changeset and send the changes	Create a changeset and send the changes
 Create a circle through the selection	Create a circle through the selection
 Create a multipolygon from the selected ways	Create a multipolygon from the selected ways
 Create a new OSM data layer for the download instead of merging into the active one	Create a new OSM data layer for the download instead of merging into the active one
+Create a relation from the selection	Create a relation from the selection
+Create an empty relation, or one from the selection with a role	Create an empty relation, or one from the selection with a role
 Create note	Create note
 Create relation from selection	Create relation from selection
 Created	Created
 Created circle way {0} with {1} nodes	Created circle way {0} with {1} nodes
+Created empty relation {0}	Created empty relation {0}
 Created multipolygon relation {0} with {1} member(s)	Created multipolygon relation {0} with {1} member(s)
 Created note {0}	Created note {0}
 Created parallel way {0} of way {1}	Created parallel way {0} of way {1}
@@ -272,20 +326,27 @@ Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or
 Credentials are kept in the owner-only config file, one account for this installation.	Credentials are kept in the owner-only config file, one account for this installation.
 Ctrl+I reopens this window for the current selection.	Ctrl+I reopens this window for the current selection.
 Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J reopens this dialog; the current zoom is kept.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag the map to move this imagery only; Shift nudges 10 m
+Current zoom	Current zoom
+Custom	Custom
+Custom URL…	Custom URL…
 Customize the toolbar	Customize the toolbar
 Customize the toolbar: reorder or hide buttons	Customize the toolbar: reorder or hide buttons
 Dark	Dark
 Data	Data
 Data browser	Data browser
+Data layer	Data layer
 Default	Default
 Default imagery layer	Default imagery layer
 Default imagery provider cleared	Default imagery provider cleared
 Default imagery provider saved	Default imagery provider saved
+Default sync offset	Default sync offset
 Default:	Default:
 Delete	Delete
 Delete anyway	Delete anyway
 Delete cancelled	Delete cancelled
 Delete from relations	Delete from relations
+Delete layer	Delete layer
 Delete points	Delete points
 Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.
 Delete selection	Delete selection
@@ -293,14 +354,20 @@ Delete selection and its referrers	Delete selection and its referrers
 Delete the objects and remove their members	Delete the objects and remove their members
 Delete the relation and detach it from its parents	Delete the relation and detach it from its parents
 Delete track	Delete track
+Deleted offset bookmark {0}	Deleted offset bookmark {0}
 Deleted relation {0} ({1} primitive(s) removed)	Deleted relation {0} ({1} primitive(s) removed)
 Deleted {0} primitive(s) starting at {1}	Deleted {0} primitive(s) starting at {1}
 Deleting removes the objects and their membership from these relations; the relations themselves stay.	Deleting removes the objects and their membership from these relations; the relations themselves stay.
 Deny	Deny
 Desktop	Desktop
+Details	Details
+Detected players	Detected players
 Devices	Devices
+Dialogs panel (Tab)	Dialogs panel (Tab)
 Disable all	Disable all
 Disable this style	Disable this style
+Disabled in Imagery preferences	Disabled in Imagery preferences
+Disabled this session	Disabled this session
 Discard	Discard
 Discard all	Discard all
 Discarded the autosaved layers	Discarded the autosaved layers
@@ -314,11 +381,15 @@ Distributed {0} node(s) evenly	Distributed {0} node(s) evenly
 Dock	Dock
 Dock sections	Dock sections
 Documents	Documents
+Done	Done
+Down	Down
 Down	Down
 Download	Download
+Download JOSM's imagery index again	Download JOSM's imagery index again
 Download along the selected ways: set the distance around them	Download along the selected ways: set the distance around them
 Download along way	Download along way
 Download along way…	Download along way…
+Download an area to see local providers	Download an area to see local providers
 Download anyway	Download anyway
 Download failed: {0}	Download failed: {0}
 Download from OSM	Download from OSM
@@ -326,6 +397,7 @@ Download from OSM: choose the area and download	Download from OSM: choose the ar
 Download from OSM: the box is centred on the map click	Download from OSM: the box is centred on the map click
 Download from OSM…	Download from OSM…
 Download here	Download here
+Download into a layer	Download into a layer
 Download missing members	Download missing members
 Download notes in view	Download notes in view
 Download object	Download object
@@ -339,6 +411,8 @@ Download the area covered by the selected ways, buffered on both sides. The resu
 Download the ways and relations that refer to the selection	Download the ways and relations that refer to the selection
 Download to new layer	Download to new layer
 Download, list and comment on OSM notes	Download, list and comment on OSM notes
+Downloaded changeset {0} into a new layer ({1} primitive(s))	Downloaded changeset {0} into a new layer ({1} primitive(s))
+Downloaded data boundaries	Downloaded data boundaries
 Downloaded relation {0} members: {1} added, {2} updated{3}	Downloaded relation {0} members: {1} added, {2} updated{3}
 Downloaded {0} note(s)	Downloaded {0} note(s)
 Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept
@@ -348,6 +422,8 @@ Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	D
 Downloading referrers of {0} failed: {1}	Downloading referrers of {0} failed: {1}
 Downloading relation {0} members failed: {1}	Downloading relation {0} members failed: {1}
 Downloads	Downloads
+Drag a box on the map and download its notes	Drag a box on the map and download its notes
+Drag a box on the map to download its notes	Drag a box on the map to download its notes
 Drag a box to zoom	Drag a box to zoom
 Drag a box to zoom into it (View also has Zoom in and Zoom out)	Drag a box to zoom into it (View also has Zoom in and Zoom out)
 Drag a node to move the selection	Drag a node to move the selection
@@ -360,26 +436,32 @@ Drag a way node to place it precisely (snaps to nodes and segments)	Drag a way n
 Drag a way segment to extrude it	Drag a way segment to extrude it
 Drag a way segment to extrude it into a rectangle	Drag a way segment to extrude it into a rectangle
 Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle
-Drag to extrude; Ctrl or Shift frees the angle	Drag to extrude; Ctrl or Shift frees the angle
-Drag a way segment to extrude it; hold Shift for 90°	Drag a way segment to extrude it; hold Shift for 90°
 Drag a way segment to extrude it; Ctrl or Shift frees the angle	Drag a way segment to extrude it; Ctrl or Shift frees the angle
+Drag a way segment to extrude it; hold Shift for 90°	Drag a way segment to extrude it; hold Shift for 90°
 Drag a way sideways to copy it	Drag a way sideways to copy it
 Drag a way sideways to create a parallel copy	Drag a way sideways to create a parallel copy
 Drag around primitives to select	Drag around primitives to select
 Drag around primitives to select them	Drag around primitives to select them
 Drag around primitives to select them (Shift adds)	Drag around primitives to select them (Shift adds)
 Drag around the selection to rotate or scale it	Drag around the selection to rotate or scale it
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	Drag the map to move only the active imagery layer; Enter commits, Esc cancels
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	Drag the map to move only this imagery layer. Enter commits, Esc cancels.
+Drag to extrude; Ctrl or Shift frees the angle	Drag to extrude; Ctrl or Shift frees the angle
 Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.
 Drag to pan · wheel to zoom · F to fit	Drag to pan · wheel to zoom · F to fit
 Drag to reorder	Drag to reorder
 Drawing and editing	Drawing and editing
 Drawing cancelled - nodes already created stay in the data	Drawing cancelled - nodes already created stay in the data
 Drawing ended - {0} node(s) kept in the data	Drawing ended - {0} node(s) kept in the data
+Drop a level when the smoothed frame time is above	Drop a level when the smoothed frame time is above
 Drop files to open	Drop files to open
+Drop the memberships but keep the objects	Drop the memberships but keep the objects
 Duplicate	Duplicate
 Duplicate selection	Duplicate selection
+Duplicated layer as {0}	Duplicated layer as {0}
 Duplicated relation {0} as {1}	Duplicated relation {0} as {1}
 Duration	Duration
+ETag	ETag
 Edit	Edit
 Edit relation tags	Edit relation tags
 Edit relation…	Edit relation…
@@ -390,11 +472,14 @@ Editing tags of relation {0}	Editing tags of relation {0}
 Elevation profile	Elevation profile
 Enable	Enable
 Enable all	Enable all
+Enable exactly the providers JOSM enables by default	Enable exactly the providers JOSM enables by default
+Enable it in Imagery preferences first	Enable it in Imagery preferences first
 Enable the remote-control HTTP endpoint	Enable the remote-control HTTP endpoint
 Enable/disable a filter by its number	Enable/disable a filter by its number
 Engineering grid	Engineering grid
 Engineering grid (east/north, metres)	Engineering grid (east/north, metres)
 Engineering grid on	Engineering grid on
+Enter a GPX file path	Enter a GPX file path
 Enter runs the highlighted item; up/down move the highlight.	Enter runs the highlighted item; up/down move the highlight.
 Enter the coordinates of the first selected node	Enter the coordinates of the first selected node
 Enter the maximum error in meters and simplify	Enter the maximum error in meters and simplify
@@ -403,11 +488,21 @@ Every	Every
 Every member of the relation is already downloaded	Every member of the relation is already downloaded
 Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.
 Exchange code	Exchange code
+Existing open changeset	Existing open changeset
+Export	Export
+Export GPX	Export GPX
+Export GPX…	Export GPX…
+Export the active layer or a GPX layer	Export the active layer or a GPX layer
+Export the result list to a file	Export the result list to a file
+Exported GPX to {0}	Exported GPX to {0}
+Exported {0} search result(s) to {1}	Exported {0} search result(s) to {1}
+Export…	Export…
 Extend the selected ways along their unambiguous continuations	Extend the selected ways along their unambiguous continuations
 Extended way {0} with {1} node(s)	Extended way {0} with {1} node(s)
 Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way
 Extending way {0} from its {1}	Extending way {0} from its {1}
 Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way
+Extent	Extent
 Extrude	Extrude
 Extrude mode	Extrude mode
 Extruded segment {0} of way {1} (new nodes {2}, {3})	Extruded segment {0} of way {1} (new nodes {2}, {3})
@@ -416,6 +511,7 @@ Fetch member objects that are not in the data set	Fetch member objects that are 
 Fetch the OSM notes of the visible map	Fetch the OSM notes of the visible map
 Fetch the buffered area from the OSM API	Fetch the buffered area from the OSM API
 Fetch this note again, including new comments	Fetch this note again, including new comments
+Fetched	Fetched
 File	File
 File name	File name
 File or folder:	File or folder:
@@ -431,6 +527,7 @@ Filter: {0} hidden, {1} disabled	Filter: {0} hidden, {1} disabled
 Filters are saved in the config file.	Filters are saved in the config file.
 Filter…	Filter…
 Find	Find
+Find	Find
 Find open changesets	Find open changesets
 Finish drawing a way	Finish drawing a way
 Fit map to data	Fit map to data
@@ -440,19 +537,25 @@ Fix	Fix
 Fix all	Fix all
 Fix all of this class	Fix all of this class
 Follow the desktop locale when a shipped language matches	Follow the desktop locale when a shipped language matches
+Follow the pointer	Follow the pointer
 Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way
 Font size	Font size
 Forget the cached tiles and fetch them again	Forget the cached tiles and fetch them again
+Format	Format
 Found {0} changeset(s)	Found {0} changeset(s)
 Found {0} place(s)	Found {0} place(s)
+Frame HUD	Frame HUD
 Frame all loaded data (F)	Frame all loaded data (F)
 Frame every downloaded member	Frame every downloaded member
+Frame statistics	Frame statistics
 Frame this member on the map	Frame this member on the map
 Frame this object	Frame this object
+Frame time, fps, UI build time, drawn vertices and the adaptive level	Frame time, fps, UI build time, drawn vertices and the adaptive level
 Fullscreen	Fullscreen
 Fullscreen off	Fullscreen off
 Fullscreen on (F11 leaves it)	Fullscreen on (F11 leaves it)
 GPX	GPX
+GPX layer	GPX layer
 Gamma	Gamma
 Geometry	Geometry
 Getting started	Getting started
@@ -464,10 +567,12 @@ Grid off	Grid off
 Grid on	Grid on
 Grid rotation aligned to the selection	Grid rotation aligned to the selection
 Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
+Hatch the area outside the downloaded extent of each visible layer	Hatch the area outside the downloaded extent of each visible layer
 Help	Help
 Hide closed	Hide closed
 Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.
 Hide the dock (View -> Panels -> Right dock)	Hide the dock (View -> Panels -> Right dock)
+Hide the dock and the tool strip so the map fills the window	Hide the dock and the tool strip so the map fills the window
 History (web)	History (web)
 History of {0}: {1} version(s)	History of {0}: {1} version(s)
 History: {0} command(s) applied	History: {0} command(s) applied
@@ -482,23 +587,20 @@ Ignored errors	Ignored errors
 Ignored errors stay out of every validation run until they are removed here.	Ignored errors stay out of every validation run until they are removed here.
 Ignored: {0}	Ignored: {0}
 Imagery	Imagery
+Imagery	Imagery
+Imagery file warnings	Imagery file warnings
+Imagery layer	Imagery layer
+Imagery list source	Imagery list source
 Imagery offset	Imagery offset
+Imagery offset bookmarks…	Imagery offset bookmarks…
+Imagery offset committed: E {0} m, N {1} m	Imagery offset committed: E {0} m, N {1} m
+Imagery offset reset	Imagery offset reset
+Imagery offset restored	Imagery offset restored
+Imagery preferences	Imagery preferences
 Imagery provider list reloaded	Imagery provider list reloaded
+Imagery providers reset to JOSM defaults	Imagery providers reset to JOSM defaults
 Imagery tile caches cleared	Imagery tile caches cleared
 Imagery, GPX and photos	Imagery, GPX and photos
-Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag the map to move this imagery only; Shift nudges 10 m
-Max	Max
-Merge into previous	Merge into previous
-Move imagery east	Move imagery east
-Move imagery north	Move imagery north
-Move imagery south	Move imagery south
-Move imagery west	Move imagery west
-Moving	Moving
-No tracks left	No tracks left
-Offset	Offset
-Redo GPX edit	Redo GPX edit
-Reset zoom	Reset zoom
-Set the imagery offset back to zero	Set the imagery offset back to zero
 Import	Import
 Import GPX	Import GPX
 Import a GPX track	Import a GPX track
@@ -516,7 +618,9 @@ Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	Inse
 Interface scale	Interface scale
 Invert selection	Invert selection
 Inverted selection: {0} primitive(s) selected	Inverted selection: {0} primitive(s) selected
+JOSM catalogue providers	JOSM catalogue providers
 JOSM default	JOSM default
+JOSM imagery index (cached)	JOSM imagery index (cached)
 Join node to nearest way	Join node to nearest way
 Join node to way	Join node to way
 Join the selected areas into their union	Join the selected areas into their union
@@ -531,6 +635,7 @@ Keep	Keep
 Keep mine	Keep mine
 Keep mine for all	Keep mine for all
 Keep the objects and drop their memberships	Keep the objects and drop their memberships
+Keep the ordinary tool pointer; no sprites are painted	Keep the ordinary tool pointer; no sprites are painted
 Keep theirs	Keep theirs
 Keep theirs for all	Keep theirs for all
 Key	Key
@@ -540,6 +645,7 @@ Language	Language
 Lasso	Lasso
 Lasso cancelled	Lasso cancelled
 Lasso selected {0} primitive(s)	Lasso selected {0} primitive(s)
+Last-Modified	Last-Modified
 Later	Later
 Latitude	Latitude
 Latitude and longitude must be numbers	Latitude and longitude must be numbers
@@ -547,9 +653,16 @@ Latitude and longitude of the first selected node:	Latitude and longitude of the
 Latitude must be -90..90 and longitude -180..180	Latitude must be -90..90 and longitude -180..180
 Latitude/longitude grid on	Latitude/longitude grid on
 Latitude/longitude grid overlay	Latitude/longitude grid overlay
+Layer	Layer
+Layer actions	Layer actions
+Layer info	Layer info
+Layer name	Layer name
+Layer transparency: 0% hides the painting without hiding the layer	Layer transparency: 0% hides the painting without hiding the layer
+Layers	Layers
 Layers	Layers
 Leave the tag untouched	Leave the tag untouched
 Light	Light
+Limit	Limit
 List every primitive; hidden by default for large data sets	List every primitive; hidden by default for large data sets
 List relations that contain any selected object as a member	List relations that contain any selected object as a member
 Listening on the redirect URI for the authorization code…	Listening on the redirect URI for the authorization code…
@@ -561,14 +674,17 @@ Load preset file…	Load preset file…
 Load style settings…	Load style settings…
 Load, search or comment on changesets	Load, search or comment on changesets
 Loaded map style {0} from {1}	Loaded map style {0} from {1}
+Loaded preset sources	Loaded preset sources
 Loaded session {0}	Loaded session {0}
 Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.
 Longitude	Longitude
 Look and feel	Look and feel
+Make active	Make active
 Manage ignored…	Manage ignored…
 Map	Map
 Map colours	Map colours
 Map colours updated	Map colours updated
+Map cursor	Map cursor
 Map projection	Map projection
 Map style	Map style
 Map style disabled	Map style disabled
@@ -579,25 +695,32 @@ Map style settings	Map style settings
 Map style settings…	Map style settings…
 Map style…	Map style…
 MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.
+Max	Max
 Max lat	Max lat
 Max lon	Max lon
 Maximum error in meters (larger removes more nodes):	Maximum error in meters (larger removes more nodes):
 Member	Member
 Member {0} is now a {1}	Member {0} is now a {1}
 Member {0} role is now '{1}'	Member {0} role is now '{1}'
+Memberships	Memberships
 Menu path	Menu path
 Merge	Merge
 Merge GPX layer	Merge GPX layer
 Merge into data	Merge into data
+Merge into previous	Merge into previous
+Merge into the active layer	Merge into the active layer
 Merge nodes	Merge nodes
 Merge selected nodes	Merge selected nodes
 Merge selection	Merge selection
 Merge selection failed: {0}	Merge selection failed: {0}
 Merge the selection into another data layer	Merge the selection into another data layer
 Merge the selection into another layer	Merge the selection into another layer
+Merge the two versions with JOSM's rules	Merge the two versions with JOSM's rules
 Merge this layer into the active one	Merge this layer into the active one
+Merged	Merged
 Merged changeset contents: {0} added, {1} updated, {2} kept	Merged changeset contents: {0} added, {1} updated, {2} kept
 Merged layer: {0} added, {1} updated{2}	Merged layer: {0} added, {1} updated{2}
+Merged membership	Merged membership
 Merged {0} nodes into node {1}	Merged {0} nodes into node {1}
 Method	Method
 Min lat	Min lat
@@ -614,48 +737,74 @@ Mode	Mode
 More information	More information
 Move	Move
 Move down	Move down
+Move imagery east	Move imagery east
+Move imagery north	Move imagery north
+Move imagery south	Move imagery south
+Move imagery west	Move imagery west
 Move node onto nearest way	Move node onto nearest way
 Move node onto way	Move node onto way
 Move selection	Move selection
 Move selection to coordinates…	Move selection to coordinates…
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing
 Move to the bottom	Move to the bottom
 Move to the top	Move to the top
 Move up	Move up
 Moved member {0} to position {1}	Moved member {0} to position {1}
-Moved {0} in the layer list	Moved {0} in the layer list
-Moved {0} {1}	Moved {0} {1}
 Moved node {0}	Moved node {0}
+Moved {0} in the layer list	Moved {0} in the layer list
 Moved {0} node(s)	Moved {0} node(s)
+Moved {0} {1}	Moved {0} {1}
+Moving	Moving
 Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Multikey number for Ctrl+Alt+E / Ctrl+Alt+H
+Name	Name
 Name of the folder cannot be empty	Name of the folder cannot be empty
 Navigate	Navigate
 Never restore	Never restore
+New changeset	New changeset
 New member role	New member role
 New note at	New note at
+New note at the map centre	New note at the map centre
 New note at {0}: type the note and press Create note	New note at {0}: type the note and press Create note
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.
+New relation	New relation
 New relation from selection	New relation from selection
+New relation…	New relation…
 Next	Next
+Next page	Next page
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	No audio player found: install paplay (PulseAudio) or aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	No cached imagery list: showing the built-in providers. Update the list when online.
 No changeset loaded	No changeset loaded
 No closed way or multipolygon contains this point	No closed way or multipolygon contains this point
 No commands yet	No commands yet
+No conflict matches the filter.	No conflict matches the filter.
+No country under the map centre	No country under the map centre
 No default layer	No default layer
 No default provider is configured, or it is already open	No default provider is configured, or it is already open
 No dialog is open	No dialog is open
+No downloaded area - showing worldwide coverage only	No downloaded area - showing worldwide coverage only
 No filters.	No filters.
+No local suggestion	No local suggestion
 No matching presets.	No matching presets.
 No matching relations in the data.	No matching relations in the data.
+No member matches the filter.	No member matches the filter.
 No menu item matches.	No menu item matches.
 No modified layer to autosave	No modified layer to autosave
 No next zoom to go forward to	No next zoom to go forward to
 No non-branching way to add to the selection	No non-branching way to add to the selection
 No notes loaded yet.	No notes loaded yet.
 No notes match the filter.	No notes match the filter.
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.
 No parent relation contains this one.	No parent relation contains this one.
+No plugin commands	No plugin commands
 No preference tab matches	No preference tab matches
 No previous zoom to go back to	No previous zoom to go back to
 No primitive in this data set has a user; downloaded OSM data carries the last editor.	No primitive in this data set has a user; downloaded OSM data carries the last editor.
 No problems found.	No problems found.
+No provider is available for the downloaded area	No provider is available for the downloaded area
+No provider is suggested here	No provider is suggested here
+No provider matches	No provider matches
 No proxy for	No proxy for
+No saved offsets	No saved offsets
 No saved {0} to update	No saved {0} to update
 No shortcut matches the filter	No shortcut matches the filter
 No tags	No tags
@@ -663,6 +812,7 @@ No tags on the selection.	No tags on the selection.
 No tags on this primitive.	No tags on this primitive.
 No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).
 No topic matches the search.	No topic matches the search.
+No tracks left	No tracks left
 No user matches the filter.	No user matches the filter.
 No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).
 No way segment near the node (select the way to restrict)	No way segment near the node (select the way to restrict)
@@ -673,10 +823,14 @@ Node {0} is not in the middle of an open way	Node {0} is not in the middle of an
 Nodes	Nodes
 Nodes · ways · relations in the active layer	Nodes · ways · relations in the active layer
 Non-branching way sequences	Non-branching way sequences
+Not a member of any relation	Not a member of any relation
+Not in the edited data: merge the changeset or download it into a layer first	Not in the edited data: merge the changeset or download it into a layer first
 Not now	Not now
 Note	Note
+Note {0}	Note {0}
 Note {0}: {1}	Note {0}: {1}
 Notes	Notes
+Notes layer	Notes layer
 Notes: download them for the current view	Notes: download them for the current view
 Notes…	Notes…
 Nothing is selected.	Nothing is selected.
@@ -692,6 +846,7 @@ Nothing to undo	Nothing to undo
 Nothing under the cursor	Nothing under the cursor
 OAuth2	OAuth2
 OAuth2 keeps the token below; no password is stored.	OAuth2 keeps the token below; no password is stored.
+OK	OK
 OSM API	OSM API
 OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers
 OSM account	OSM account
@@ -699,9 +854,14 @@ OSM data	OSM data
 Object history	Object history
 Object history…	Object history…
 Objects to upload	Objects to upload
+Off	Off
 Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual
+Offset	Offset
 Offset to the nearest track point	Offset to the nearest track point
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.
 Only relations with the selection	Only relations with the selection
+Only the memberships are removed; the selected objects stay in the data.	Only the memberships are removed; the selected objects stay in the data.
+Only unresolved	Only unresolved
 Opacity	Opacity
 Open	Open
 Open OSM file	Open OSM file
@@ -709,8 +869,12 @@ Open Preferences	Open Preferences
 Open a relation first	Open a relation first
 Open an OSM file	Open an OSM file
 Open an OSM file (Ctrl+O)	Open an OSM file (Ctrl+O)
+Open an imagery layer first	Open an imagery layer first
 Open authorization page	Open authorization page
 Open file	Open file
+Open folder	Open folder
+Open in browser	Open in browser
+Open notes…	Open notes…
 Open photo	Open photo
 Open recent	Open recent
 Open the active style's setting::* toggles	Open the active style's setting::* toggles
@@ -718,12 +882,18 @@ Open the command history	Open the command history
 Open the download dialog	Open the download dialog
 Open the help browser	Open the help browser
 Open the member table	Open the member table
+Open the note detail	Open the note detail
 Open the object history of the selection	Open the object history of the selection
+Open the per-plugin log panel	Open the per-plugin log panel
+Open the preset directory in the file manager	Open the preset directory in the file manager
 Open the selection list	Open the selection list
 Open the selection's OSM history in the browser	Open the selection's OSM history in the browser
 Open the selection's OSM page in the browser	Open the selection's OSM page in the browser
+Open this changeset on osm.org	Open this changeset on osm.org
 Open this parent relation	Open this parent relation
 Open this recently edited relation	Open this recently edited relation
+Open this relation in the editor	Open this relation in the editor
+Opened changeset {0} in the browser	Opened changeset {0} in the browser
 Opened the tag inspector	Opened the tag inspector
 Opened {0}	Opened {0}
 Opened {0} {1} page(s) in the browser	Opened {0} {1} page(s) in the browser
@@ -733,17 +903,21 @@ Order the members by type, id and role	Order the members by type, id and role
 Origin	Origin
 Orthogonalized the selection, moved {0} node(s)	Orthogonalized the selection, moved {0} node(s)
 Other	Other
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map
 Overpass queries use this interpreter endpoint.	Overpass queries use this interpreter endpoint.
 Overpass server	Overpass server
 Overview map of the data and the current view	Overview map of the data and the current view
 Overwrite	Overwrite
 POST /changeset/{id}/close	POST /changeset/{id}/close
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows
 Paint this style earlier (below)	Paint this style earlier (below)
 Paint this style later (on top)	Paint this style later (on top)
+Pan toward the pointer while it stays in the edge margin of the map	Pan toward the pointer while it stays in the edge margin of the map
 Panels	Panels
 Panned the map	Panned the map
 Parallel	Parallel
 Parent relations	Parent relations
+Parent relations of the selection	Parent relations of the selection
 Password	Password
 Paste	Paste
 Paste at source	Paste at source
@@ -769,12 +943,17 @@ Place selected: {0}	Place selected: {0}
 Placed node {0} on {1}	Placed node {0} on {1}
 Placed {0} marker(s) at the map centre (no GPX track)	Placed {0} marker(s) at the map centre (no GPX track)
 Places	Places
+Play head	Play head
+Play head at {0}	Play head at {0}
+Play head position restored	Play head position restored
+Play-head colour	Play-head colour
+Play-head colour updated	Play-head colour updated
+Plugin map mode closed	Plugin map mode closed
+Plugin map mode is no longer available	Plugin map mode is no longer available
+Plugin map mode problems	Plugin map mode problems
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
-No plugin commands	No plugin commands
-Open the per-plugin log panel	Open the per-plugin log panel
-Show elevation profile	Show elevation profile
-Show log	Show log
+Policy	Policy
 Port	Port
 Position	Position
 Preferences	Preferences
@@ -782,6 +961,7 @@ Preferences -> Backup controls whether this is asked, always restored or never r
 Preferences…	Preferences…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.
 Preset	Preset
+Preset folder	Preset folder
 Preset roles:	Preset roles:
 Presets	Presets
 Presets and tags	Presets and tags
@@ -791,24 +971,31 @@ Press the new keys for {0} (Esc cancels)	Press the new keys for {0} (Esc cancels
 Press the new keys for {0}...	Press the new keys for {0}...
 Press…	Press…
 Previous	Previous
+Previous page	Previous page
 Projection	Projection
+Provider	Provider
+Providers	Providers
 Providers	Providers
 Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.
+Providers outside their zoom range stay greyed with the reason	Providers outside their zoom range stay greyed with the reason
 Proxy	Proxy
 Purge	Purge
 Purge deleted objects	Purge deleted objects
 Purged {0} deleted object(s)	Purged {0} deleted object(s)
 Put every selected primitive in a new relation	Put every selected primitive in a new relation
+Put the imagery back at its tile coordinates	Put the imagery back at its tile coordinates
 Put the selected primitives in a new relation	Put the selected primitives in a new relation
 Quit	Quit
 Quit ROSM	Quit ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.
 ROSM overview	ROSM overview
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM remembered these data layers and their viewport from the last session. Reopen them?
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.
 Raw configuration	Raw configuration
 Re-download the active layer's area and merge the result, keeping local edits	Re-download the active layer's area and merge the result, keeping local edits
 Re-download the locally modified saved objects	Re-download the locally modified saved objects
 Re-download the selected objects from the server	Re-download the selected objects from the server
+Re-read the preset directory without restarting	Re-read the preset directory without restarting
 Ready	Ready
 Rebind	Rebind
 Recent:	Recent:
@@ -819,19 +1006,23 @@ Recovered {0} autosaved layer(s)	Recovered {0} autosaved layer(s)
 Redid {0}	Redid {0}
 Redirect URI	Redirect URI
 Redo	Redo
+Redo GPX edit	Redo GPX edit
 Redo the last undone edit	Redo the last undone edit
 Reference	Reference
 Refresh token	Refresh token
 Refuse this request	Refuse this request
 Relation	Relation
 Relation {0} is not in the data	Relation {0} is not in the data
+Relation {0}: {1} ({2} members)	Relation {0}: {1} ({2} members)
 Relations	Relations
+Relations ({0} parent(s), {1} member(s))	Relations ({0} parent(s), {1} member(s))
 Relations - edit one or create a relation from the selection	Relations - edit one or create a relation from the selection
 Relations…	Relations…
 Reload	Reload
 Reload from file	Reload from file
 Reload installed	Reload installed
 Reload plugins	Reload plugins
+Reload presets	Reload presets
 Reload providers	Reload providers
 Reloaded note {0}	Reloaded note {0}
 Reloaded plugins: {0} registered, {1} running	Reloaded plugins: {0} registered, {1} running
@@ -850,11 +1041,15 @@ Remote control: loaded {0} object(s)	Remote control: loaded {0} object(s)
 Remote control: no such object in the data	Remote control: no such object in the data
 Remote control: the imagery URL needs {z}, {x} and {y}	Remote control: the imagery URL needs {z}, {x} and {y}
 Remote control: zoomed to	Remote control: zoomed to
+Remote control: {0}	Remote control: {0}
 Remote control…	Remote control…
 Removable Devices	Removable Devices
 Remove	Remove
 Remove from relations only	Remove from relations only
 Remove from the selection	Remove from the selection
+Remove selection from relation	Remove selection from relation
+Remove selection from relation…	Remove selection from relation…
+Remove these memberships	Remove these memberships
 Remove this filter	Remove this filter
 Remove this layer	Remove this layer
 Remove this layer (its unsaved edits are discarded)	Remove this layer (its unsaved edits are discarded)
@@ -864,25 +1059,48 @@ Removed	Removed
 Removed a layer with unsaved changes; active layer: {0}	Removed a layer with unsaved changes; active layer: {0}
 Removed the last data layer	Removed the last data layer
 Removed {0} member(s) from relation {1}	Removed {0} member(s) from relation {1}
+Removed {0} membership(s) from relation {1}; the objects stay	Removed {0} membership(s) from relation {1}; the objects stay
 Removed {0} relation membership(s); the objects stay	Removed {0} relation membership(s); the objects stay
+Removed {0} search result(s) from the selection	Removed {0} search result(s) from the selection
 Removed {0} surrounding area(s) from the selection	Removed {0} surrounding area(s) from the selection
 Rename	Rename
+Rename layer	Rename layer
+Rename…	Rename…
+Rendering	Rendering
+Reopen	Reopen
 Reopen note	Reopen note
+Reopen the closed note	Reopen the closed note
 Reopened note {0}	Reopened note {0}
 Reordered {0} members of relation {1} ({2})	Reordered {0} members of relation {1} ({2})
 Replace the selection with the results	Replace the selection with the results
 Rescan the WASM directory and start or stop the plugins enabled here now	Rescan the WASM directory and start or stop the plugins enabled here now
 Reset	Reset
+Reset adjustment	Reset adjustment
 Reset all	Reset all
 Reset colours	Reset colours
+Reset offset	Reset offset
+Reset to JOSM defaults	Reset to JOSM defaults
 Reset to defaults	Reset to defaults
 Reset to the default toolbar	Reset to the default toolbar
+Reset zoom	Reset zoom
+Resolve	Resolve
+Resolve every conflict first	Resolve every conflict first
 Resolve upload conflicts	Resolve upload conflicts
 Restart	Restart
+Restart ROSM	Restart ROSM
+Restart ROSM with the same arguments	Restart ROSM with the same arguments
+Restart and keep the session	Restart and keep the session
+Restart cancelled	Restart cancelled
+Restart without losing them?	Restart without losing them?
 Restore	Restore
+Restore a level when it stays below	Restore a level when it stays below
 Restore every default binding	Restore every default binding
 Restore previous session	Restore previous session
+Restore selected tags	Restore selected tags
 Retry	Retry
+Retry tiles	Retry tiles
+Retry upload	Retry upload
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason
 Reverse	Reverse
 Reverse selected ways	Reverse selected ways
 Reverse the selected ways	Reverse the selected ways
@@ -892,10 +1110,12 @@ Reversed {0} way(s)	Reversed {0} way(s)
 Revert to this version	Revert to this version
 Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.
 Right dock	Right dock
+Right-click for the layer menu	Right-click for the layer menu
 Role	Role
 Rotate the grid so its lines are parallel to a selected way or two nodes	Rotate the grid so its lines are parallel to a selected way or two nodes
 Rotated	Rotated
 Rotation	Rotation
+Routes	Routes
 Routes to ways	Routes to ways
 Rules	Rules
 Run the data checks and list their findings	Run the data checks and list their findings
@@ -904,6 +1124,8 @@ Run validation	Run validation
 Save	Save
 Save File	Save File
 Save OSM file	Save OSM file
+Save a copy…	Save a copy…
+Save bookmark	Save bookmark
 Save configuration now	Save configuration now
 Save file	Save file
 Save layers	Save layers
@@ -915,7 +1137,11 @@ Save settings	Save settings
 Save the OSM file (Ctrl+S)	Save the OSM file (Ctrl+S)
 Save the OSM file, then close	Save the OSM file, then close
 Save the active layer	Save the active layer
+Save the edits to a file, then restart	Save the edits to a file, then restart
 Save them before closing?	Save them before closing?
+Save this offset under the provider's catalogue id	Save this offset under the provider's catalogue id
+Save to file…	Save to file…
+Saved offset bookmark {0}: E {1} m, N {2} m	Saved offset bookmark {0}: E {1} m, N {2} m
 Saved session {0}	Saved session {0}
 Saved {0}	Saved {0}
 Saved {0} data layer(s)	Saved {0} data layer(s)
@@ -929,6 +1155,7 @@ Search menu items	Search menu items
 Search menu items: type to filter, Enter runs the highlighted one	Search menu items: type to filter, Enter runs the highlighted one
 Search menu items…	Search menu items…
 Search tagging presets	Search tagging presets
+Search the changesets of the configured OSM user	Search the changesets of the configured OSM user
 Search the data set	Search the data set
 Search with JOSM syntax, e.g. highway=residential type:way	Search with JOSM syntax, e.g. highway=residential type:way
 Search…	Search…
@@ -939,6 +1166,8 @@ Select a node, way or relation to inspect it.	Select a node, way or relation to 
 Select a validator problem to zoom to	Select a validator problem to zoom to
 Select a way or node to download along first	Select a way or node to download along first
 Select all	Select all
+Select an audio recording and load a timed GPX track first	Select an audio recording and load a timed GPX track first
+Select and zoom to this object	Select and zoom to this object
 Select at least one closed way to create a multipolygon	Select at least one closed way to create a multipolygon
 Select at least one node first	Select at least one node first
 Select at least one node to disconnect	Select at least one node to disconnect
@@ -949,6 +1178,7 @@ Select at least three nodes to align	Select at least three nodes to align
 Select at least two nodes to merge	Select at least two nodes to merge
 Select at least two ways to combine	Select at least two ways to combine
 Select closed ways or multipolygons to join	Select closed ways or multipolygons to join
+Select every downloaded member	Select every downloaded member
 Select every downloaded member in the map	Select every downloaded member in the map
 Select exactly one node to join to a way	Select exactly one node to join to a way
 Select exactly one node to unglue	Select exactly one node to unglue
@@ -956,6 +1186,7 @@ Select exactly one open way to close	Select exactly one open way to close
 Select exactly one way and the node(s) to split it at	Select exactly one way and the node(s) to split it at
 Select exactly one way to follow	Select exactly one way to follow
 Select exactly two or three nodes, or one way with two or three nodes	Select exactly two or three nodes, or one way with two or three nodes
+Select in map	Select in map
 Select members	Select members
 Select non-branching way sequences	Select non-branching way sequences
 Select one primitive to show its history	Select one primitive to show its history
@@ -986,10 +1217,10 @@ Selected file	Selected file
 Selected items	Selected items
 Selected nodes · ways · relations	Selected nodes · ways · relations
 Selected {0}	Selected {0}
-Selected {0} of {1} at this point - click again to cycle	Selected {0} of {1} at this point - click again to cycle
 Selected {0} by internal point	Selected {0} by internal point
 Selected {0} member(s) of relation {1}	Selected {0} member(s) of relation {1}
 Selected {0} node(s) of way {1}	Selected {0} node(s) of way {1}
+Selected {0} of {1} at this point - click again to cycle	Selected {0} of {1} at this point - click again to cycle
 Selected {0} shared child object(s) (from {1} selected)	Selected {0} shared child object(s) (from {1} selected)
 Selection	Selection
 Selection cleared	Selection cleared
@@ -999,6 +1230,7 @@ Selection must consist only of ways and nodes.	Selection must consist only of wa
 Send every change in one osmChange diff.	Send every change in one osmChange diff.
 Send one request per primitive.	Send one request per primitive.
 Send only the selected primitives and the members they reference	Send only the selected primitives and the members they reference
+Send the changes into the existing changeset	Send the changes into the existing changeset
 Server	Server
 Service presets:	Service presets:
 Session	Session
@@ -1006,26 +1238,36 @@ Session file (open file, viewport and layers):	Session file (open file, viewport
 Session restore	Session restore
 Session…	Session…
 Set	Set
+Set all	Set all
+Set position on map	Set position on map
 Set tag	Set tag
+Set the imagery offset back to zero	Set the imagery offset back to zero
 Set the key and value above on every selected primitive	Set the key and value above on every selected primitive
 Settings declared by the {0} style.	Settings declared by the {0} style.
 Shortcut rebinding cancelled	Shortcut rebinding cancelled
 Shortcuts	Shortcuts
 Show	Show
 Show advanced info for the selection	Show advanced info for the selection
+Show all providers anyway	Show all providers anyway
+Show elevation profile	Show elevation profile
 Show hidden	Show hidden
+Show imagery list source	Show imagery list source
+Show log	Show log
 Show markers on the map	Show markers on the map
 Show nodes	Show nodes
 Show notes on the map	Show notes on the map
 Show on map	Show on map
+Show or hide	Show or hide
 Show or hide the whole right dock	Show or hide the whole right dock
 Show or hide this dock section	Show or hide this dock section
 Show or hide this layer on the map	Show or hide this layer on the map
 Show system files	Show system files
 Show tags	Show tags
+Show the frame HUD	Show the frame HUD
 Show the grid	Show the grid
 Show the right dock	Show the right dock
 Show ways	Show ways
+Showing all providers, including ones with no downloaded area	Showing all providers, including ones with no downloaded area
 Simplified {0} way(s), removed {1} node(s)	Simplified {0} way(s), removed {1} node(s)
 Simplify	Simplify
 Simplify the selected ways	Simplify the selected ways
@@ -1033,11 +1275,16 @@ Simplify way	Simplify way
 Single colour	Single colour
 Single request	Single request
 Skipped WASM plugins	Skipped WASM plugins
+Skipped entries	Skipped entries
 Slippy map	Slippy map
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy tile URL template ({z}, {x} and {y}, optional {s}):
+Slippy tiles	Slippy tiles
 Snapped to node {0} - Enter finishes, Esc ends and keeps the way	Snapped to node {0} - Enter finishes, Esc ends and keeps the way
+Snapshot the edits and reopen the same layers after the restart	Snapshot the edits and reopen the same layers after the restart
 Sort by tag	Sort by tag
 Sort by value	Sort by value
 Sort members	Sort members
+Source	Source
 Source	Source
 Spacing	Spacing
 Split	Split
@@ -1062,23 +1309,28 @@ Style setting	Style setting
 Style setting overrides	Style setting overrides
 Style settings reset to defaults	Style settings reset to defaults
 Style settings…	Style settings…
+Styles	Styles
 Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.
 Styles directory	Styles directory
+Suggest keys and values from the data, the presets and the recently used tags	Suggest keys and values from the data, the presets and the recently used tags
 Suggest:	Suggest:
+Suggested for this location	Suggested for this location
 Suggestions	Suggestions
 Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	Switch checks off or override their severity; these are the same choices as Preferences -> Validator.
 Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.
 System	System
+System	System
 Tag	Tag
 Tag checker rules	Tag checker rules
+Tag editing	Tag editing
 Tagged {0} primitive(s) with {1}={2}	Tagged {0} primitive(s) with {1}={2}
 Tagging presets	Tagging presets
 Tags	Tags
 Tags (all selected)	Tags (all selected)
 Tags updated	Tags updated
 Tags:	Tags:
-Suggest keys and values from the data, the presets and the recently used tags	Suggest keys and values from the data, the presets and the recently used tags
-Tag editing	Tag editing
+Template	Template
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):
 The Download button below fetches this box.	The Download button below fetches this box.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.
@@ -1087,25 +1339,34 @@ The clipboard has no tags to paste	The clipboard has no tags to paste
 The data set has unsaved changes.	The data set has unsaved changes.
 The draft must end on the first or last node of the way to follow	The draft must end on the first or last node of the way to follow
 The endpoint listens on 127.0.0.1 only and asks before every request.	The endpoint listens on 127.0.0.1 only and asks before every request.
+The existing changeset stays open and keeps its tags; the diff carries its id.	The existing changeset stays open and keeps its tags; the diff carries its id.
 The file name cannot be empty	The file name cannot be empty
 The font size must be between 9 and 24 pt	The font size must be between 9 and 24 pt
 The ignore list is empty.	The ignore list is empty.
+The imagery list is already updating	The imagery list is already updating
+The imagery list is not fetched in headless runs	The imagery list is not fetched in headless runs
 The interface scale must be between 0.7 and 2.0	The interface scale must be between 0.7 and 2.0
 The lasso needs at least three points	The lasso needs at least three points
+The layer has no data to zoom to	The layer has no data to zoom to
 The map is not visible yet	The map is not visible yet
 The map view is not known yet; open a file first	The map view is not known yet; open a file first
 The maximum error must be a positive number	The maximum error must be a positive number
 The members are already in that order	The members are already in that order
 The multipolygon is already up to date	The multipolygon is already up to date
 The nodes are in no way or in more than one: select the way	The nodes are in no way or in more than one: select the way
+The notes API returns at most 10,000	The notes API returns at most 10,000
+The notes window: download and create notes	The notes window: download and create notes
 The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.
 The photo could not be decoded.	The photo could not be decoded.
 The port and this choice are saved in the config file	The port and this choice are saved in the config file
+The preset does not apply to the selected primitive type(s)	The preset does not apply to the selected primitive type(s)
 The relation has no downloaded members to zoom to	The relation has no downloaded members to zoom to
 The relation has no members.	The relation has no members.
 The relation is not in the data	The relation is not in the data
 The search found nothing	The search found nothing
 The selection has no primitive saved on the server	The selection has no primitive saved on the server
+The selection is not a member of any relation.	The selection is not a member of any relation.
+The selection is not a member of relation {0}	The selection is not a member of relation {0}
 The selection shares no child objects	The selection shares no child objects
 The server deleted it; keep mine or keep theirs.	The server deleted it; keep mine or keep theirs.
 The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.
@@ -1129,11 +1390,15 @@ Thin track	Thin track
 This build has no plugins registered.	This build has no plugins registered.
 This changeset is already closed.	This changeset is already closed.
 This is not a valid search expression	This is not a valid search expression
+This is the active layer	This is the active layer
 This module is outside the user plugin directory	This module is outside the user plugin directory
 This style does not declare any settings.	This style does not declare any settings.
+This tag does not exist in the selected version	This tag does not exist in the selected version
 This track has no points	This track has no points
+Tick tag rows in the object history window first.	Tick tag rows in the object history window first.
 Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.
 Tick the member rows to remove	Tick the member rows to remove
+Tick to restore this tag from the selected version	Tick to restore this tag from the selected version
 Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):
 Tile cache per layer	Tile cache per layer
 Tile cache:	Tile cache:
@@ -1148,13 +1413,18 @@ Token URL	Token URL
 Toolbar	Toolbar
 Toolbar…	Toolbar…
 Tools	Tools
+Top	Top
 Total line length	Total line length
 Track	Track
 Track position	Track position
+Track segments	Track segments
 Track segments to ways	Track segments to ways
+Tracks	Tracks
 Tracks, routes and waypoints are drawn over the OSM data.	Tracks, routes and waypoints are drawn over the OSM data.
+Transparent	Transparent
 Trust this build	Trust this build
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.
+Type	Type
 Type a filter number to apply the action	Type a filter number to apply the action
 URL:	URL:
 Undid {0}	Undid {0}
@@ -1163,27 +1433,34 @@ Undo GPX edit	Undo GPX edit
 Undo the last edit	Undo the last edit
 Unglue node from the ways sharing it	Unglue node from the ways sharing it
 Unglued node {0} into {1} node(s)	Unglued node {0} into {1} node(s)
+Unknown types	Unknown types
 Unpin	Unpin
 Unsaved OSM data	Unsaved OSM data
 Unsaved changes	Unsaved changes
 Unselect all	Unselect all
 Up	Up
+Up	Up
 Update data	Update data
 Update failed for {0}: {1}	Update failed for {0}: {1}
 Update failed: {0}	Update failed: {0}
+Update imagery list	Update imagery list
 Update modified	Update modified
 Update modified objects from the server	Update modified objects from the server
+Update now	Update now
 Update selection	Update selection
 Update the selection from the server	Update the selection from the server
 Updated changeset {0}	Updated changeset {0}
 Updated multipolygon relation {0} ({1} member(s))	Updated multipolygon relation {0} ({1} member(s))
 Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}
+Updating the imagery list…	Updating the imagery list…
 Updating the loaded data from OSM	Updating the loaded data from OSM
 Upload	Upload
 Upload changes	Upload changes
 Upload changes (no changes yet)	Upload changes (no changes yet)
 Upload changes…	Upload changes…
 Upload conflict: choose keep mine or keep theirs for each primitive	Upload conflict: choose keep mine or keep theirs for each primitive
+Upload conflict: merge or choose a version for each primitive	Upload conflict: merge or choose a version for each primitive
+Upload into	Upload into
 Upload only the selected primitives and their members	Upload only the selected primitives and their members
 Upload selection only	Upload selection only
 Upload selection: {0} primitive(s) selected	Upload selection: {0} primitive(s) selected
@@ -1195,7 +1472,9 @@ Upload: {0} change(s) to send	Upload: {0} change(s) to send
 Uploaded contents	Uploaded contents
 Uploaded {0} primitive(s) in changeset {1}	Uploaded {0} primitive(s) in changeset {1}
 Uploaded {0} primitive(s) in {1} changeset(s); last {2}	Uploaded {0} primitive(s) in {1} changeset(s); last {2}
+Uploaded {0} primitive(s) into changeset {1}	Uploaded {0} primitive(s) into changeset {1}
 Uploading and conflicts	Uploading and conflicts
+Use #rrggbb colour values	Use #rrggbb colour values
 Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid
 Use current view	Use current view
 User list	User list
@@ -1214,25 +1493,36 @@ Validator: {0} error(s), {1} warning(s) in {2} ms	Validator: {0} error(s), {1} w
 Validator: {0} fix(es) applied{1}	Validator: {0} fix(es) applied{1}
 Validator…	Validator…
 Value	Value
+Version	Version
 Videos	Videos
 View	View
+Visible	Visible
+WMS	WMS
 Warning	Warning
 Way	Way
 Way tool: click nodes · Enter finishes · Esc keeps what is drawn	Way tool: click nodes · Enter finishes · Esc keeps what is drawn
 Way {0} does not use the selected nodes	Way {0} does not use the selected nodes
 Way {0} is not in the data	Way {0} is not in the data
 Way {0} needs at least two nodes	Way {0} needs at least two nodes
+Waypoints	Waypoints
 Waypoints to nodes	Waypoints to nodes
 Ways	Ways
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?	What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	Wheel over the profile to zoom; the marker follows the hovered point on the map
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+Write the active data layer or a GPX layer as GPX	Write the active data layer or a GPX layer as GPX
+Write the relation's member ways as GPX tracks	Write the relation's member ways as GPX tracks
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: the system cursor is the default until the painted sprite is verified there.
 YYYY-MM-DD	YYYY-MM-DD
 Zoom	Zoom
 Zoom in	Zoom in
 Zoom level is not a finite number	Zoom level is not a finite number
 Zoom out	Zoom out
+Zoom the map to the search results	Zoom the map to the search results
 Zoom to layer	Zoom to layer
+Zoom to layer data	Zoom to layer data
+Zoom to matches	Zoom to matches
 Zoom to relation	Zoom to relation
 Zoom to selection	Zoom to selection
 Zoom to the active layer	Zoom to the active layer
@@ -1246,11 +1536,13 @@ Zoomed to downloaded area {0} of {1}	Zoomed to downloaded area {0} of {1}
 Zoomed to the active layer	Zoomed to the active layer
 Zoomed to the next view	Zoomed to the next view
 Zoomed to the previous view	Zoomed to the previous view
+Zoomed to {0}	Zoomed to {0}
 Zoomed to {0} selected object(s)	Zoomed to {0} selected object(s)
 ^	^
 a circle	a circle
 a line	a line
 already exists. Do you want to overwrite it?	already exists. Do you want to overwrite it?
+anonymous	anonymous
 audio	audio
 blocked: untrusted	blocked: untrusted
 by	by
@@ -1265,15 +1557,19 @@ closed	closed
 closed only	closed only
 collection	collection
 command or key	command or key
+conflict(s)	conflict(s)
 coordinates	coordinates
 default	default
 degrees	degrees
 disabled	disabled
+empty for the default	empty for the default
 end	end
 error(s)	error(s)
 filter	filter
 filter by name or uid	filter by name or uid
 filter notes and comments	filter notes and comments
+for	for
+frames	frames
 from	from
 from the selection	from the selection
 has no live objects	has no live objects
@@ -1300,13 +1596,18 @@ metres	metres
 mine	mine
 missing	missing
 n123, w123, r123	n123, w123, r123
+name or id	name or id
+never	never
+no role	no role
 no time	no time
 node 123, way 456 or relation 789	node 123, way 456 or relation 789
 nodes	nodes
 none	none
+none (no config directory)	none (no config directory)
 not configured	not configured
 not downloaded	not downloaded
 note {0} ({1}, {2} comment(s)): {3}	note {0} ({1}, {2} comment(s)): {3}
+note(s)	note(s)
 note(s) in the current view	note(s) in the current view
 object(s)	object(s)
 of	of
@@ -1315,20 +1616,27 @@ on	on
 open	open
 open only	open only
 outer	outer
+page {0} of {1} ({2}-{3} of {4})	page {0} of {1} ({2}-{3} of {4})
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.
 pending: Reload plugins	pending: Reload plugins
 photo	photo
+pick one	pick one
 place, address or postcode	place, address or postcode
+plugin map mode	plugin map mode
 preset name or group	preset name or group
 primitive(s) changed	primitive(s) changed
 primitive(s) changed since the last upload.	primitive(s) changed since the last upload.
 primitive(s) in the changeset	primitive(s) in the changeset
 primitives	primitives
 primitives selected	primitives selected
+provider, country or category	provider, country or category
 proxy.example.org	proxy.example.org
 requested by	requested by
+resolved	resolved
 reverse order	reverse order
 role	role
 running	running
+search comment text or author	search comment text or author
 search presets by name, group or tag	search presets by name, group or tag
 selected change(s)	selected change(s)
 selected object(s); filtered objects are not listed.	selected object(s); filtered objects are not listed.
@@ -1353,6 +1661,8 @@ type	type
 type:way role:outer n123	type:way role:outer n123
 uid	uid
 unknown	unknown
+unnamed relation	unnamed relation
+unresolved	unresolved
 user	user
 user(s)	user(s)
 user(s) in this data set	user(s) in this data set
@@ -1363,8 +1673,11 @@ version	version
 visible: no	visible: no
 warning(s)	warning(s)
 way	way
-{0} ({1}):\n	{0} ({1}):\n
+{0} ({1} provider(s) outside their zoom range)	{0} ({1} provider(s) outside their zoom range)
 {0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
+{0} ({1}):\n	{0} ({1}):\n
+{0} has unsaved changes. Delete it anyway?	{0} has unsaved changes. Delete it anyway?
+{0} hidden at this zoom	{0} hidden at this zoom
 {0} is already used by {1}; press another combination	{0} is already used by {1}; press another combination
 {0} is back to {1}	{0} is back to {1}
 {0} is no longer in the data	{0} is no longer in the data
@@ -1372,13 +1685,20 @@ way	way
 {0} is now {1}	{0} is now {1}
 {0} is still in {1} relation(s); confirm the delete	{0} is still in {1} relation(s); confirm the delete
 {0} members - tick rows to remove, edit roles, reorder with the arrows	{0} members - tick rows to remove, edit roles, reorder with the arrows
+{0} members: {1}	{0} members: {1}
+{0} node(s) as waypoints, {1} way(s) as tracks	{0} node(s) as waypoints, {1} way(s) as tracks
 {0} object(s) are still in {1} relation(s); confirm the delete	{0} object(s) are still in {1} relation(s); confirm the delete
+{0} of {1} providers available for this area	{0} of {1} providers available for this area
 {0} on filter {1}	{0} on filter {1}
 {0} preset(s) from the built-in catalog and the installed XML files.	{0} preset(s) from the built-in catalog and the installed XML files.
 {0} primitives selected	{0} primitives selected
 {0} repeated	{0} repeated
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} result(s): {1} node(s), {2} way(s), {3} relation(s)
 {0} selected object(s) are still members of these relations:	{0} selected object(s) are still members of these relations:
+{0} selected object(s) become the members of the new relation.	{0} selected object(s) become the members of the new relation.
+{0} selected object(s) will be added.	{0} selected object(s) will be added.
 {0} tool active	{0} tool active
+{0} track(s), {1} waypoint(s), written unchanged	{0} track(s), {1} waypoint(s), written unchanged
 {0} ways use node {1} - select the one to split	{0} ways use node {1} - select the one to split
 {0} {1} node(s) in {2}	{0} {1} node(s) in {2}
 {0} {1} on {2} primitive(s)	{0} {1} on {2} primitive(s)
@@ -1387,294 +1707,3 @@ way	way
 {0}: no earlier filter action	{0}: no earlier filter action
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} of {2} selected primitives have this key
-Base URL	Base URL
-CRS	CRS
-Format	Format
-Imagery file warnings	Imagery file warnings
-Layers	Layers
-Remote control: {0}	Remote control: {0}
-Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy tile URL template ({z}, {x} and {y}, optional {s}):
-Slippy tiles	Slippy tiles
-Styles	Styles
-Template	Template
-Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):
-Transparent	Transparent
-Version	Version
-WMS	WMS
-empty for the default	empty for the default
-conflict(s)	conflict(s)
-unresolved	unresolved
-Only unresolved	Only unresolved
-Set all	Set all
-No conflict matches the filter.	No conflict matches the filter.
-Merged	Merged
-resolved	resolved
-Merged membership	Merged membership
-Apply to all identical cases	Apply to all identical cases
-Retry upload	Retry upload
-Resolve every conflict first	Resolve every conflict first
-Merge the two versions with JOSM's rules	Merge the two versions with JOSM's rules
-Upload conflict: merge or choose a version for each primitive	Upload conflict: merge or choose a version for each primitive
-{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} result(s): {1} node(s), {2} way(s), {3} relation(s)
-Zoom to matches	Zoom to matches
-Zoom the map to the search results	Zoom the map to the search results
-Copy ids	Copy ids
-Copy the result ids to the clipboard	Copy the result ids to the clipboard
-Export…	Export…
-Export the result list to a file	Export the result list to a file
-Removed {0} search result(s) from the selection	Removed {0} search result(s) from the selection
-Copied {0} id(s)	Copied {0} id(s)
-Exported {0} search result(s) to {1}	Exported {0} search result(s) to {1}
-Could not write {0}: {1}	Could not write {0}: {1}
-Bounds	Bounds
-Cached tiles	Cached tiles
-Convert to OSM data	Convert to OSM data
-Data layer	Data layer
-Delete layer	Delete layer
-Duplicated layer as {0}	Duplicated layer as {0}
-Extent	Extent
-GPX layer	GPX layer
-Imagery layer	Imagery layer
-Layer actions	Layer actions
-Layer info	Layer info
-Layer name	Layer name
-Make active	Make active
-Merge into the active layer	Merge into the active layer
-Name	Name
-Notes layer	Notes layer
-OK	OK
-Open notes…	Open notes…
-Rename layer	Rename layer
-Rename…	Rename…
-Reset adjustment	Reset adjustment
-Retry tiles	Retry tiles
-Right-click for the layer menu	Right-click for the layer menu
-Routes	Routes
-Save to file…	Save to file…
-Show or hide	Show or hide
-The layer has no data to zoom to	The layer has no data to zoom to
-This is the active layer	This is the active layer
-Track segments	Track segments
-Tracks	Tracks
-Type	Type
-Visible	Visible
-Waypoints	Waypoints
-Zoom to layer data	Zoom to layer data
-Zoomed to {0}	Zoomed to {0}
-note(s)	note(s)
-{0} has unsaved changes. Delete it anyway?	{0} has unsaved changes. Delete it anyway?
-Box…	Box…
-The notes window: download and create notes	The notes window: download and create notes
-Drag a box on the map and download its notes	Drag a box on the map and download its notes
-search comment text or author	search comment text or author
-Open the note detail	Open the note detail
-Comments, resolve and reopen	Comments, resolve and reopen
-Details	Details
-Limit	Limit
-Closed days	Closed days
-The notes API returns at most 10,000	The notes API returns at most 10,000
--1 includes every closed note, 0 only open ones	-1 includes every closed note, 0 only open ones
-Note {0}	Note {0}
-anonymous	anonymous
-Resolve	Resolve
-Close the note as resolved	Close the note as resolved
-Reopen	Reopen
-Reopen the closed note	Reopen the closed note
-Add the text as a comment	Add the text as a comment
-Commented by me	Commented by me
-Closed	Closed
-Centre the map on the note	Centre the map on the note
-New note at the map centre	New note at the map centre
-Drag a box on the map to download its notes	Drag a box on the map to download its notes
-Search the changesets of the configured OSM user	Search the changesets of the configured OSM user
-Previous page	Previous page
-Next page	Next page
-page {0} of {1} ({2}-{3} of {4})	page {0} of {1} ({2}-{3} of {4})
-Open in browser	Open in browser
-Open this changeset on osm.org	Open this changeset on osm.org
-Download into a layer	Download into a layer
-Add the changeset's objects as a new data layer	Add the changeset's objects as a new data layer
-Select and zoom to this object	Select and zoom to this object
-Not in the edited data: merge the changeset or download it into a layer first	Not in the edited data: merge the changeset or download it into a layer first
-Close changeset?	Close changeset?
-Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	Close changeset {0} with {1} changed primitive(s)? This cannot be undone.
-Close changeset {0}? This cannot be undone.	Close changeset {0}? This cannot be undone.
-Upload into	Upload into
-New changeset	New changeset
-Existing open changeset	Existing open changeset
-pick one	pick one
-The existing changeset stays open and keeps its tags; the diff carries its id.	The existing changeset stays open and keeps its tags; the diff carries its id.
-Send the changes into the existing changeset	Send the changes into the existing changeset
-Opened changeset {0} in the browser	Opened changeset {0} in the browser
-Downloaded changeset {0} into a new layer ({1} primitive(s))	Downloaded changeset {0} into a new layer ({1} primitive(s))
-Uploaded {0} primitive(s) into changeset {1}	Uploaded {0} primitive(s) into changeset {1}
-Up	Up
-Down	Down
-Top	Top
-Bottom	Bottom
-Frame HUD	Frame HUD
-Frame statistics	Frame statistics
-Frame time, fps, UI build time, drawn vertices and the adaptive level	Frame time, fps, UI build time, drawn vertices and the adaptive level
-Show the frame HUD	Show the frame HUD
-Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map
-Adaptive detail	Adaptive detail
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
-Policy	Policy
-Off	Off
-Auto	Auto
-Drop a level when the smoothed frame time is above	Drop a level when the smoothed frame time is above
-frames	frames
-Restore a level when it stays below	Restore a level when it stays below
-Rendering	Rendering
-for	for
-Play head	Play head
-Play head at {0}	Play head at {0}
-Play head position restored	Play head position restored
-Click or drag on the track to move the play head · Esc restores	Click or drag on the track to move the play head · Esc restores
-Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing
-Select an audio recording and load a timed GPX track first	Select an audio recording and load a timed GPX track first
-Set position on map	Set position on map
-Click or drag on the GPX track to move the play head; Esc restores	Click or drag on the GPX track to move the play head; Esc restores
-Detected players	Detected players
-No audio player found: install paplay (PulseAudio) or aplay (ALSA)	No audio player found: install paplay (PulseAudio) or aplay (ALSA)
-Automatic (first installed)	Automatic (first installed)
-paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.
-Default sync offset	Default sync offset
-New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.
-Play-head colour	Play-head colour
-Play-head colour updated	Play-head colour updated
-Use #rrggbb colour values	Use #rrggbb colour values
-Plugin map mode closed	Plugin map mode closed
-Plugin map mode is no longer available	Plugin map mode is no longer available
-plugin map mode	plugin map mode
-Plugin map mode problems	Plugin map mode problems
-Disabled this session	Disabled this session
-Memberships	Memberships
-Not a member of any relation	Not a member of any relation
-Add to relation…	Add to relation…
-Append the selection to an existing relation	Append the selection to an existing relation
-New relation…	New relation…
-Create a relation from the selection	Create a relation from the selection
-Open this relation in the editor	Open this relation in the editor
-unnamed relation	unnamed relation
-Relation {0}: {1} ({2} members)	Relation {0}: {1} ({2} members)
-no role	no role
-{0} members: {1}	{0} members: {1}
-Relations ({0} parent(s), {1} member(s))	Relations ({0} parent(s), {1} member(s))
-New relation	New relation
-Create an empty relation, or one from the selection with a role	Create an empty relation, or one from the selection with a role
-Add selection to relation…	Add selection to relation…
-Remove selection from relation…	Remove selection from relation…
-Drop the memberships but keep the objects	Drop the memberships but keep the objects
-Parent relations of the selection	Parent relations of the selection
-Select in map	Select in map
-Select every downloaded member	Select every downloaded member
-No member matches the filter.	No member matches the filter.
-Add to relation	Add to relation
-{0} selected object(s) will be added.	{0} selected object(s) will be added.
-name or id	name or id
-{0} selected object(s) become the members of the new relation.	{0} selected object(s) become the members of the new relation.
-Create	Create
-Remove selection from relation	Remove selection from relation
-Only the memberships are removed; the selected objects stay in the data.	Only the memberships are removed; the selected objects stay in the data.
-The selection is not a member of any relation.	The selection is not a member of any relation.
-Remove these memberships	Remove these memberships
-The selection is not a member of relation {0}	The selection is not a member of relation {0}
-Removed {0} membership(s) from relation {1}; the objects stay	Removed {0} membership(s) from relation {1}; the objects stay
-Created empty relation {0}	Created empty relation {0}
-Loaded preset sources	Loaded preset sources
-Open folder	Open folder
-Open the preset directory in the file manager	Open the preset directory in the file manager
-Preset folder	Preset folder
-Reload presets	Reload presets
-Re-read the preset directory without restarting	Re-read the preset directory without restarting
-The preset does not apply to the selected primitive type(s)	The preset does not apply to the selected primitive type(s)
-Follow the pointer	Follow the pointer
-Pan toward the pointer while it stays in the edge margin of the map	Pan toward the pointer while it stays in the edge margin of the map
-Downloaded data boundaries	Downloaded data boundaries
-Hatch the area outside the downloaded extent of each visible layer	Hatch the area outside the downloaded extent of each visible layer
-Restore selected tags	Restore selected tags
-No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.
-Tick tag rows in the object history window first.	Tick tag rows in the object history window first.
-Copy the ticked history tags onto this primitive as one undoable command.	Copy the ticked history tags onto this primitive as one undoable command.
-Tick to restore this tag from the selected version	Tick to restore this tag from the selected version
-This tag does not exist in the selected version	This tag does not exist in the selected version
-Choose where to save a copy before restarting	Choose where to save a copy before restarting
-Dialogs panel (Tab)	Dialogs panel (Tab)
-Enter a GPX file path	Enter a GPX file path
-Export	Export
-Export GPX	Export GPX
-Export GPX…	Export GPX…
-Export the active layer or a GPX layer	Export the active layer or a GPX layer
-Exported GPX to {0}	Exported GPX to {0}
-Hide the dock and the tool strip so the map fills the window	Hide the dock and the tool strip so the map fills the window
-Restart ROSM	Restart ROSM
-Restart ROSM with the same arguments	Restart ROSM with the same arguments
-Restart and keep the session	Restart and keep the session
-Restart cancelled	Restart cancelled
-Restart without losing them?	Restart without losing them?
-Save a copy…	Save a copy…
-Save the edits to a file, then restart	Save the edits to a file, then restart
-Snapshot the edits and reopen the same layers after the restart	Snapshot the edits and reopen the same layers after the restart
-Write the active data layer or a GPX layer as GPX	Write the active data layer or a GPX layer as GPX
-Write the relation's member ways as GPX tracks	Write the relation's member ways as GPX tracks
-{0} node(s) as waypoints, {1} way(s) as tracks	{0} node(s) as waypoints, {1} way(s) as tracks
-{0} track(s), {1} waypoint(s), written unchanged	{0} track(s), {1} waypoint(s), written unchanged
-Imagery	Imagery
-Add imagery…	Add imagery…
-Imagery preferences	Imagery preferences
-Download JOSM's imagery index again	Download JOSM's imagery index again
-Show imagery list source	Show imagery list source
-Add imagery	Add imagery
-Find	Find
-provider, country or category	provider, country or category
-Clear	Clear
-All	All
-No cached imagery list: showing the built-in providers. Update the list when online.	No cached imagery list: showing the built-in providers. Update the list when online.
-No provider matches	No provider matches
-No downloaded area - showing worldwide coverage only	No downloaded area - showing worldwide coverage only
-Download an area to see local providers	Download an area to see local providers
-Show all providers anyway	Show all providers anyway
-Showing all providers, including ones with no downloaded area	Showing all providers, including ones with no downloaded area
-Disabled in Imagery preferences	Disabled in Imagery preferences
-Enable it in Imagery preferences first	Enable it in Imagery preferences first
-No provider is available for the downloaded area	No provider is available for the downloaded area
-{0} of {1} providers available for this area	{0} of {1} providers available for this area
-JOSM catalogue providers	JOSM catalogue providers
-Reset to JOSM defaults	Reset to JOSM defaults
-Enable exactly the providers JOSM enables by default	Enable exactly the providers JOSM enables by default
-Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.
-Imagery providers reset to JOSM defaults	Imagery providers reset to JOSM defaults
-Custom URL…	Custom URL…
-Update imagery list	Update imagery list
-Imagery list source	Imagery list source
-Update now	Update now
-Close	Close
-Source	Source
-Built-in service list (no cached JOSM catalogue)	Built-in service list (no cached JOSM catalogue)
-JOSM imagery index (cached)	JOSM imagery index (cached)
-Cache file	Cache file
-none (no config directory)	none (no config directory)
-Fetched	Fetched
-never	never
-ETag	ETag
-Last-Modified	Last-Modified
-Providers	Providers
-Categories	Categories
-Skipped entries	Skipped entries
-Choose an imagery provider	Choose an imagery provider
-The imagery list is not fetched in headless runs	The imagery list is not fetched in headless runs
-Updating the imagery list…	Updating the imagery list…
-The imagery list is already updating	The imagery list is already updating
-Suggested for this location	Suggested for this location
-No country under the map centre	No country under the map centre
-No local suggestion	No local suggestion
-No provider is suggested here	No provider is suggested here
-Unknown types	Unknown types
-Custom	Custom
-System	System
-Map cursor	Map cursor
-Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows
-Keep the ordinary tool pointer; no sprites are painted	Keep the ordinary tool pointer; no sprites are painted
-ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.
-XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: the system cursor is the default until the painted sprite is verified there.

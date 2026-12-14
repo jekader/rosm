@@ -6192,6 +6192,8 @@ impl RosmApp {
 
     /// Selects a map tool from the strip, the toolbar or a script.
     pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
+        // Picking a tool ends the imagery offset drag mode, keeping the offset.
+        self.commit_imagery_adjust();
         // A plugin map mode owns the canvas; picking a tool leaves it cleanly
         // instead of keeping a half-drawn gesture alive under another tool.
         if self.plugin_mode.is_some() {
@@ -6748,7 +6750,9 @@ impl RosmApp {
             Command::ZoomIn => self.zoom_in(),
             Command::ZoomOut => self.zoom_out(),
             Command::Finish => {
-                if self.shell.tool == crate::ui::Tool::Add {
+                if !self.commit_imagery_adjust()
+                    && self.shell.tool == crate::ui::Tool::Add
+                {
                     self.finish_way();
                 }
             }
@@ -6761,7 +6765,7 @@ impl RosmApp {
                 // Esc ends any repeated-click cycle, even when it also closes
                 // a dialog or clears the selection below.
                 self.click_cycle.reset();
-                if !self.close_dialog() {
+                if !self.close_dialog() && !self.cancel_imagery_adjust() {
                     if self.playhead.cancel(&mut self.media, std::time::Instant::now()) {
                         self.shell.set_status(self.shell.t("Play head position restored"));
                     } else if self.lasso.is_active() {

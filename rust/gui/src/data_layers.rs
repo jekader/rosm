@@ -951,6 +951,8 @@ mod tests {
         app.map.center_lat = 52.9;
         app.map.center_lon = 8.4;
         app.map.zoom = 4000.0;
+        // This test isolates the layer opacity from the area fill setting.
+        app.map.area_fill_opacity = 1.0;
         app.layers
             .add_imagery_with(
                 "https://tiles.test/{z}/{x}/{y}.png",

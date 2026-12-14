@@ -650,6 +650,7 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/building-hole.osm");
         let mut app = RosmApp::open(&fixture).expect("fixture parses");
         app.shell.right_dock_open = false;
+        app.map.area_fill_opacity = 1.0;
         app.set_view(52.5030, 13.4008, 17.0);
         let image = render_and_check(&mut app, "building-hole.png");
         let rect = app.last_map_rect.expect("the map was laid out");
@@ -679,6 +680,7 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/diagonal-fill.osm");
         let mut app = RosmApp::open(&fixture).expect("fixture parses");
         app.shell.right_dock_open = false;
+        app.map.area_fill_opacity = 1.0;
         app.set_view(52.50002, 13.401, 18.0);
         let style = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("fixtures/styles/diagonal-fill.mapcss");

@@ -3451,6 +3451,14 @@ impl RosmApp {
         self.layers.imagery_cache_tiles = saved.imagery_cache_tiles.max(16);
         self.layers.disabled_imagery = saved.disabled_imagery.iter().cloned().collect();
         self.layers.enabled_imagery = saved.enabled_imagery.iter().cloned().collect();
+        self.layers.imagery_bookmarks = saved
+            .imagery_offsets
+            .iter()
+            .filter_map(|(provider, offset)| {
+                crate::layers::ImageryOffset::from_setting(offset)
+                    .map(|offset| (provider.clone(), offset))
+            })
+            .collect();
         self.layers.default_imagery = (!saved.imagery_default.is_empty())
             .then(|| saved.imagery_default.clone());
         if let Some(index) = self.layers.add_default_imagery() {
@@ -3674,6 +3682,12 @@ impl RosmApp {
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;
         saved.disabled_imagery = self.layers.disabled_imagery.iter().cloned().collect();
         saved.enabled_imagery = self.layers.enabled_imagery.iter().cloned().collect();
+        saved.imagery_offsets = self
+            .layers
+            .imagery_bookmarks
+            .iter()
+            .map(|(provider, offset)| (provider.clone(), offset.to_setting()))
+            .collect();
         saved.map_background = if self.map.background == crate::map::MAP_BACKGROUND {
             // The default must not be persisted, or a later default change is
             // overridden by the stale saved value.

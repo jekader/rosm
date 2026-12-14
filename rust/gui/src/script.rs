@@ -740,6 +740,73 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .ok_or_else(|| "imagery-offset needs an imagery layer".to_owned())?;
             imagery.set_offset(east, north);
         }
+        "imagery-adjust" => match rest.trim() {
+            "begin" => {
+                app.begin_imagery_adjust(None);
+            }
+            "commit" => {
+                app.commit_imagery_adjust();
+            }
+            "cancel" => {
+                app.cancel_imagery_adjust();
+            }
+            _ => app.toggle_imagery_adjust(None),
+        },
+        "imagery-drag" => {
+            // imagery-drag DX DY: a screen drag in the offset mode.
+            let values: Vec<f32> = rest
+                .split_whitespace()
+                .filter_map(|value| value.parse().ok())
+                .collect();
+            if values.len() != 2 {
+                return Err("imagery-drag needs DX DY in pixels".to_owned());
+            }
+            if !app
+                .layers
+                .drag_adjust_offset(&app.map, egui::vec2(values[0], values[1]))
+            {
+                return Err("imagery-drag needs the offset mode and an imagery layer".to_owned());
+            }
+        }
+        "imagery-bookmark" => {
+            // imagery-bookmark save | apply KEY | delete KEY
+            let (action, key) = rest
+                .trim()
+                .split_once(char::is_whitespace)
+                .map(|(action, key)| (action, key.trim()))
+                .unwrap_or((rest.trim(), ""));
+            match action {
+                "save" => app.save_imagery_offset_bookmark(None),
+                "apply" if !key.is_empty() => app.apply_imagery_offset_bookmark(key),
+                "delete" if !key.is_empty() => app.delete_imagery_offset_bookmark(key),
+                _ => {
+                    return Err(
+                        "imagery-bookmark needs save, apply KEY or delete KEY".to_owned()
+                    );
+                }
+            }
+        }
+        "layer-opacity" => {
+            // layer-opacity data:0|extra:0|notes 0..100
+            let (layer, percent) = rest
+                .trim()
+                .split_once(char::is_whitespace)
+                .ok_or_else(|| "layer-opacity needs a layer and a percentage".to_owned())?;
+            let layer = crate::layer_dock::LayerRef::parse(layer)
+                .ok_or_else(|| "layer-opacity needs data:N, extra:N or notes".to_owned())?;
+            let percent: f32 = percent
+                .trim()
+                .parse()
+                .map_err(|_| "layer-opacity percentage is not a number".to_owned())?;
+            crate::layer_dock::set_layer_opacity(app, layer, percent / 100.0);
+        }
+        "area-fill-opacity" => {
+            let value: f32 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "area-fill-opacity needs a number 0..1".to_owned())?;
+            app.map.area_fill_opacity = value.clamp(0.0, 1.0);
+        }
         "save-layers" => app.open_save_layers_dialog(),
         "open-dialog" => {
             app.shell.open_dialog = true;

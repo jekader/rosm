@@ -104,6 +104,27 @@ OPTIONS:
                             drawn with a glyph the font lacks, and fail on any.
     -h, --help              Print this help.";
 
+/// eframe's event-loop hook for the documented Unix backend override.
+///
+/// Winit itself removed `WINIT_UNIX_BACKEND` in 0.29, so ROSM translates the
+/// same `x11`/`wayland` spelling to the builder's forced-backend call. An
+/// unknown value is ignored, exactly like the old winit variable.
+#[cfg(target_os = "linux")]
+fn unix_backend_hook() -> Option<eframe::EventLoopBuilderHook> {
+    let value = std::env::var("WINIT_UNIX_BACKEND").ok()?;
+    match value.trim().to_ascii_lowercase().as_str() {
+        "x11" => Some(Box::new(|builder| {
+            use winit::platform::x11::EventLoopBuilderExtX11 as _;
+            builder.with_x11();
+        })),
+        "wayland" => Some(Box::new(|builder| {
+            use winit::platform::wayland::EventLoopBuilderExtWayland as _;
+            builder.with_wayland();
+        })),
+        _ => None,
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut file: Option<PathBuf> = None;
     let mut screenshot: Option<PathBuf> = None;
@@ -581,7 +602,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // write the user's real autosave/session directories.
     app.startup_check();
 
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -589,6 +610,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_title("ROSM"),
         ..Default::default()
     };
+    #[cfg(target_os = "linux")]
+    {
+        options.event_loop_builder = unix_backend_hook();
+    }
     eframe::run_native(
         "ROSM",
         options,

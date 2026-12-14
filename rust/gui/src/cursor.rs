@@ -398,11 +398,25 @@ impl UnixBackend {
 /// picks Wayland when `WAYLAND_DISPLAY` is set and X11 when only `DISPLAY` is.
 /// `WINIT_UNIX_BACKEND=x11|wayland` forces one for a manual comparison.
 pub fn unix_backend() -> UnixBackend {
+    let wayland = wayland_display();
     unix_backend_from(
         std::env::var("WINIT_UNIX_BACKEND").ok().as_deref(),
-        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+        wayland.as_deref(),
         std::env::var("DISPLAY").ok().as_deref(),
     )
+}
+
+/// The Wayland display this process can reach: `WAYLAND_DISPLAY`, or the
+/// already-open `WAYLAND_SOCKET` descriptor winit also accepts.
+fn wayland_display() -> Option<String> {
+    for name in ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
+        if let Ok(value) = std::env::var(name)
+            && !value.trim().is_empty()
+        {
+            return Some(value);
+        }
+    }
+    None
 }
 
 /// The pure part of [`unix_backend`], for tests.
@@ -432,7 +446,7 @@ pub fn unix_backend_from(
 pub fn runs_under_xwayland() -> bool {
     let session = std::env::var("XDG_SESSION_TYPE").ok();
     let winit = std::env::var("WINIT_UNIX_BACKEND").ok();
-    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+    let wayland = wayland_display();
     let display = std::env::var("DISPLAY").ok();
     is_xwayland(
         session.as_deref(),

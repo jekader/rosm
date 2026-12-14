@@ -2384,6 +2384,7 @@ dependencies = [
  "rosm-core",
  "serde_json",
  "wgpu",
+ "winit",
 ]
 
 [[package]]

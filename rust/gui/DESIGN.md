@@ -829,8 +829,10 @@ cursor chooses Custom or System (persisted as `[display] map_cursor`), and
 
 **Wayland and XWayland.** The GUI links eframe with both the `wayland` and
 `x11` features. Winit picks Wayland when `WAYLAND_DISPLAY` is set and X11 when
-only `DISPLAY` is, so a Plasma 6.7 Wayland desktop runs the app natively;
-`WINIT_UNIX_BACKEND=wayland|x11` forces one backend for a manual comparison.
+only `DISPLAY` is, so a Plasma 6.7 Wayland desktop runs the app natively.
+`WINIT_UNIX_BACKEND=wayland|x11` forces one backend for a manual comparison;
+winit removed that variable in 0.29, so ROSM maps it to winit's
+forced-backend event-loop builder hook.
 The startup banner reports the session, the chosen backend and whether it is
 XWayland (`session=wayland backend=wayland xwayland=no` is native Wayland;
 `session=wayland backend=x11 xwayland=yes` is XWayland).

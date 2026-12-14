@@ -424,14 +424,6 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .weak()
             .size(11.0),
         );
-    } else if app.map_cursor.xwayland && app.map_cursor.preference.is_none() {
-        ui.label(
-            RichText::new(tr.t(
-                "XWayland: the system cursor is the default until the painted sprite is verified there.",
-            ))
-            .weak()
-            .size(11.0),
-        );
     }
 
     ui.separator();

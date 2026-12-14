@@ -292,9 +292,9 @@ impl MapCursorMode {
 /// Where the effective map-cursor choice comes from, highest priority first:
 /// `--map-cursor`, `ROSM_MAP_CURSOR`, the saved preference, then the default.
 ///
-/// The default is Custom, except under XWayland where the platform's own
-/// cursor is used until the painted sprite is verified there (item 113: the
-/// owner's pointer vanished over the map on Plasma/Wayland through XWayland).
+/// The default is Custom on every platform, XWayland included: the painted
+/// sprite is verified there (item 117) and the paint gating is what keeps the
+/// pointer visible when an artwork lookup fails.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MapCursorSettings {
     /// The persisted Preferences choice; `None` means "use the default".
@@ -316,9 +316,7 @@ pub enum MapCursorSource {
     Env,
     /// The saved Preferences choice.
     Preference,
-    /// No choice anywhere: the XWayland fallback (System).
-    DefaultXWayland,
-    /// No choice anywhere on an ordinary X11/desktop session (Custom).
+    /// No choice anywhere: the built-in default (Custom).
     Default,
 }
 
@@ -329,7 +327,6 @@ impl MapCursorSource {
             Self::Cli => "cli",
             Self::Env => "env:ROSM_MAP_CURSOR",
             Self::Preference => "preference",
-            Self::DefaultXWayland => "default:xwayland",
             Self::Default => "default",
         }
     }
@@ -341,11 +338,7 @@ impl MapCursorSettings {
         self.cli_override
             .or(self.env_override)
             .or(self.preference)
-            .unwrap_or(if self.xwayland {
-                MapCursorMode::System
-            } else {
-                MapCursorMode::Custom
-            })
+            .unwrap_or(MapCursorMode::Custom)
     }
 
     /// Which of the four choices decided [`Self::mode`].
@@ -356,8 +349,6 @@ impl MapCursorSettings {
             MapCursorSource::Env
         } else if self.preference.is_some() {
             MapCursorSource::Preference
-        } else if self.xwayland {
-            MapCursorSource::DefaultXWayland
         } else {
             MapCursorSource::Default
         }
@@ -860,21 +851,22 @@ mod tests {
     }
 
     #[test]
-    fn xwayland_defaults_to_the_system_cursor_but_an_explicit_choice_wins() {
+    fn xwayland_uses_the_custom_cursor_like_every_other_session() {
         let xwayland = MapCursorSettings {
             xwayland: true,
             ..MapCursorSettings::default()
         };
-        assert_eq!(xwayland.mode(), MapCursorMode::System);
+        assert_eq!(xwayland.mode(), MapCursorMode::Custom);
+        assert_eq!(xwayland.source(), MapCursorSource::Default);
         let x11 = MapCursorSettings::default();
         assert_eq!(x11.mode(), MapCursorMode::Custom);
-        // An explicit preference is honored even under XWayland.
+        // An explicit preference is honored under XWayland too.
         let chosen = MapCursorSettings {
-            preference: Some(MapCursorMode::Custom),
+            preference: Some(MapCursorMode::System),
             xwayland: true,
             ..MapCursorSettings::default()
         };
-        assert_eq!(chosen.mode(), MapCursorMode::Custom);
+        assert_eq!(chosen.mode(), MapCursorMode::System);
         // And the environment override wins over everything.
         let env = MapCursorSettings {
             preference: Some(MapCursorMode::System),
@@ -897,7 +889,8 @@ mod tests {
                 ..MapCursorSettings::default()
             }
             .source(),
-            MapCursorSource::DefaultXWayland
+            MapCursorSource::Default,
+            "XWayland no longer has its own default"
         );
         assert_eq!(
             MapCursorSettings {
@@ -927,7 +920,6 @@ mod tests {
         );
         // The labels match the banner's documented spellings.
         assert_eq!(MapCursorSource::Env.label(), "env:ROSM_MAP_CURSOR");
-        assert_eq!(MapCursorSource::DefaultXWayland.label(), "default:xwayland");
         assert_eq!(MapCursorSource::Default.label(), "default");
     }
 

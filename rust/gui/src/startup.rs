@@ -53,9 +53,9 @@ pub fn banner(settings: MapCursorSettings, cursor_debug: bool) -> String {
         settings.source().label(),
         cursor::session_type(),
         if xwayland { "yes" } else { "no" },
-        // The default that applies when nothing else chose: the platform icon
-        // under XWayland until the painted sprite is verified there.
-        if xwayland { "system" } else { "custom" },
+        // The default that applies when nothing else chose: Custom everywhere;
+        // the paint gating keeps the pointer visible if the sprite cannot paint.
+        "custom",
         if cursor_debug { "on" } else { "off" },
         svg::EMBEDDED_IMAGE_COUNT,
         external,
@@ -100,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn the_banner_reports_the_xwayland_fallback() {
+    fn the_banner_reports_the_custom_default_under_xwayland() {
         let line = banner(
             MapCursorSettings {
                 xwayland: true,
@@ -109,11 +109,11 @@ mod tests {
             false,
         );
         assert!(
-            line.contains("map-cursor=system (source=default:xwayland)"),
+            line.contains("map-cursor=custom (source=default)"),
             "{line}"
         );
-        assert!(line.contains("xwayland=yes fallback=system"), "{line}");
-        assert!(line.contains("cursor=off"), "{line}");
+        assert!(line.contains("xwayland=yes fallback=custom"), "{line}");
+        assert!(line.contains("cursor=on"), "{line}");
         assert!(line.contains("cursor-debug=off"), "{line}");
     }
 

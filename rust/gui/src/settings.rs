@@ -160,7 +160,7 @@ pub struct SavedSettings {
     /// Base body font size in points.
     pub font_size: f32,
     /// Map pointer: `custom` (JOSM sprite) or `system`; empty means the
-    /// default (Custom, or System under XWayland).
+    /// default (Custom on every platform).
     pub map_cursor: String,
     /// Interface language setting: `system`, or a shipped catalog code.
     pub language: String,

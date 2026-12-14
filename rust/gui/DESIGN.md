@@ -817,12 +817,12 @@ a blank pointer over X11/XWayland surfaces has been reported upstream
 (XWayland's transparent default cursor). Item 113's owner saw no pointer at all
 over the map on Plasma 6.7/Wayland (100% scale) while the menus and dock were
 fine: the sprite was requested, so the system pointer was hidden, and nothing
-visible replaced it. This development machine is X11-only (no Wayland
-compositor is installed), so the combination cannot be reproduced here; the
-`WINIT_UNIX_BACKEND=x11` comparison is a no-op because the build has only the
-X11 backend. Instead, the default under XWayland is System until the sprite
-path is verified there, and an explicit Custom choice or `ROSM_MAP_CURSOR=custom`
-still forces the sprite.
+visible replaced it. Item 117 confirmed the painted sprite works there on
+Plasma/Wayland, so the default is now Custom on every platform, XWayland
+included; an explicit System preference or `ROSM_MAP_CURSOR=system` still
+selects the platform cursor. The only remaining no-cursor safety is the paint
+gating: the system pointer is hidden only while the sprite actually reached the
+painter, so a failed artwork lookup keeps the ordinary tool icon.
 
 `ROSM_CURSOR_DEBUG=1` (or `--cursor-debug`) prints one stable key=value line per
 second while the pointer is in the window, and immediately on a state change:

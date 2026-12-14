@@ -1653,3 +1653,10 @@ No country under the map centre	No country under the map centre
 No local suggestion	No local suggestion
 No provider is suggested here	No provider is suggested here
 Unknown types	Unknown types
+Custom	Custom
+System	System
+Map cursor	Map cursor
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows
+Keep the ordinary tool pointer; no sprites are painted	Keep the ordinary tool pointer; no sprites are painted
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: the system cursor is the default until the painted sprite is verified there.

@@ -6937,7 +6937,13 @@ impl RosmApp {
             self.applied_theme = Some(self.shell.theme);
             self.applied_font_size = Some(self.shell.font_size);
         }
-        ui.ctx().set_pixels_per_point(self.shell.ui_scale.clamp(0.7, 2.0));
+        // The interface scale multiplies the monitor's own scale factor:
+        // pixels_per_point is points per logical point times the native
+        // scale, so a 2x display is not flattened back to 1x here.
+        ui.ctx().set_pixels_per_point(theme::pixels_per_point(
+            self.shell.ui_scale,
+            ui.ctx().native_pixels_per_point(),
+        ));
         let title = if self.dirty {
             "ROSM • unsaved changes"
         } else {

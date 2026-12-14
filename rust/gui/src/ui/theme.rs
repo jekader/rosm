@@ -59,6 +59,16 @@ const WIDGET_BG: Color32 = Color32::from_rgb(43, 49, 59);
 const WIDGET_HOVER: Color32 = Color32::from_rgb(56, 64, 77);
 const WIDGET_ACTIVE: Color32 = Color32::from_rgb(58, 95, 160);
 
+/// The effective `pixels_per_point` for this frame: the user's interface
+/// scale times the monitor's native scale factor.
+///
+/// Keeping the two factors apart means a 2x display stays 2x (the old code
+/// set `pixels_per_point` to the preference alone and flattened it to 1x),
+/// while the preference still zooms the whole UI on top of the display scale.
+pub fn pixels_per_point(interface_scale: f32, native_scale: Option<f32>) -> f32 {
+    interface_scale.clamp(0.7, 2.0) * native_scale.unwrap_or(1.0)
+}
+
 /// Installs both styles and switches the context to `mode`.
 pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
     ctx.set_theme(mode.preference());
@@ -241,6 +251,27 @@ mod tests {
         });
         output.textures_delta.clear();
         assert_eq!(ctx.theme(), egui::Theme::Dark, "an explicit choice wins");
+    }
+
+    #[test]
+    fn the_interface_scale_multiplies_the_monitor_scale() {
+        let close = |actual: f32, expected: f32| {
+            assert!(
+                (actual - expected).abs() < 1e-6,
+                "{actual} != {expected}"
+            );
+        };
+        // A 2x monitor at the default preference stays 2x.
+        close(pixels_per_point(1.0, Some(2.0)), 2.0);
+        // A fractional Wayland scale passes through unchanged.
+        close(pixels_per_point(1.0, Some(1.25)), 1.25);
+        // The preference zooms on top of the monitor scale.
+        close(pixels_per_point(1.5, Some(2.0)), 3.0);
+        // Without a reported native scale the preference is the whole factor.
+        close(pixels_per_point(1.25, None), 1.25);
+        // The preference is clamped, the monitor scale is not.
+        close(pixels_per_point(9.0, Some(1.5)), 3.0);
+        close(pixels_per_point(0.1, Some(1.5)), 1.05);
     }
 
     #[test]

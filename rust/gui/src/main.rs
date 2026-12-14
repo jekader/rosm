@@ -90,6 +90,8 @@ OPTIONS:
     --repeat <N>            Repeats for the parse/build/validator phases (default 3).
     --skip-validator        Leave the validator phase out of --bench-perf.
     --size <WxH>            Screenshot/bench size in pixels (default 1280x800).
+    --pixels-per-point <f>  Headless screenshot scale (default 1.0; 1.5 or 2.0
+                            simulate a HiDPI window of the same pixel size).
     --style <NAME|FILE>     Map paint style: a built-in name (JOSM default, Minimal)
                             or a .mapcss file path.
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
@@ -111,6 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut check_layout = false;
     let mut style: Option<String> = None;
     let mut size = (1280u32, 800u32);
+    let mut pixels_per_point: Option<f32> = None;
     let mut selection: Option<PrimitiveRef> = None;
     let mut map_cursor: Option<cursor::MapCursorMode> = None;
     let mut cursor_debug = false;
@@ -240,6 +243,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         io::Error::new(io::ErrorKind::InvalidInput, "bad screenshot height")
                     })?,
                 );
+            }
+            "--pixels-per-point" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--pixels-per-point needs a number",
+                    )
+                })?;
+                let parsed: f32 = value.parse().map_err(|_| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("--pixels-per-point expects a number, got {value:?}"),
+                    )
+                })?;
+                if !parsed.is_finite() || parsed <= 0.0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("--pixels-per-point must be positive, got {value:?}"),
+                    )
+                    .into());
+                }
+                pixels_per_point = Some(parsed);
             }
             "--check-layout" => check_layout = true,
             "--select" => {
@@ -489,7 +514,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(out) = screenshot {
-        let problems = screenshot::render_frame_report(&mut app, size.0, size.1, &out)?;
+        let problems = screenshot::render_frame_report_at(
+            &mut app,
+            size.0,
+            size.1,
+            pixels_per_point.unwrap_or(1.0),
+            &out,
+        )?;
         println!("wrote {}", out.display());
         if check_layout && !problems.is_empty() {
             for problem in &problems {

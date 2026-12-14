@@ -863,6 +863,36 @@ On Wayland the compositor also supplies the per-output scale factor through
 winit, which egui turns into `pixels_per_point` (see **HiDPI and fractional
 scale** below).
 
+### HiDPI and fractional scale
+
+egui separates logical points from device pixels: `pixels_per_point` is the
+number of physical pixels per point, and every length in the shell is written
+in points. It is the product of two factors:
+
+- the **native scale** the window system reports (winit's scale factor), and
+- the **interface scale** preference (0.7..2.0, `[display] ui_scale`).
+
+`RosmApp::show` sets `pixels_per_point = interface scale * native scale`, so a
+2x monitor is not flattened back to 1x by the preference and the preference
+still zooms on top of it. On Wayland a 125% compositor scale arrives as
+`wp_fractional_scale_v1` value 150/120 = 1.25 (winit divides by 120); without
+that protocol `wl_output.scale` is an integer. X11 reports integer scales.
+Nothing assumes an integer scale: all sizes are `f32` points, and the only
+integer cast is inside winit's Wayland buffer-scale fallback.
+
+Audited fixed sizes, all in points and therefore rasterised at the target
+scale: the composed map cursor is a 32 pt base plus a 16 pt southeast overlay
+with its hot spot expressed in the same 32 pt box; SVG icons are vector meshes
+in a 32 unit canvas scaled to the requested point size; the tile grid is map
+geometry (`360` pt per z8 tile at 256 pt/degree) and the tile-info overlay uses
+an 11 pt font; the right dock defaults to 300 pt and the body font is 14.5 pt
+(Preferences scales the whole typography set). The golden and headless
+screenshot harness lays out in `width / ppp` by `height / ppp` points against a
+`width` x `height` pixel target, and `--check-layout` compares text boxes in
+points. `--pixels-per-point <f>` sets the simulated native scale for a
+screenshot run; `tests/hidpi.rs` drives the main window, the Add imagery
+picker, the map cursor and the tile overlays at 1.25, 1.5 and 2.0.
+
 ### Imagery sources
 
 `ImagerySource` (`src/imagery.rs`) is what a layer fetches; the Add imagery

@@ -15,6 +15,7 @@ use egui::{RichText, TextEdit};
 
 use super::ThemeMode;
 use super::shortcuts::Command;
+use super::theme;
 use super::styles::select_style;
 use super::{DockSection, services};
 use crate::app::RosmApp;
@@ -671,7 +672,10 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             match app.shell.preferences.ui_scale.trim().parse::<f32>() {
                 Ok(value) if (0.7..=2.0).contains(&value) => {
                     app.shell.ui_scale = value;
-                    ui.ctx().set_pixels_per_point(value);
+                    ui.ctx().set_pixels_per_point(theme::pixels_per_point(
+                        value,
+                        ui.ctx().native_pixels_per_point(),
+                    ));
                     app.remember_ui_settings();
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =

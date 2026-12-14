@@ -264,6 +264,29 @@ mod tests {
     }
 
     #[test]
+    fn the_tile_grid_is_in_points_while_the_info_names_the_source_pixels() {
+        // The grid rect is map geometry in egui points: the Mercator world is
+        // 360 degrees wide, so at 256 points per degree one z8 tile is 360
+        // points, rasterised over 720 device pixels at 2x. The info line keeps
+        // naming the 256x256 source image, not the scaled rectangle.
+        let mut map = MapView::default();
+        map.zoom = 256.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 240.0));
+        let z = tile_zoom(map.zoom);
+        let grid = tile_grid(&map, rect, z);
+        assert!(!grid.is_empty());
+        for (tile, tile_rect) in grid {
+            assert!(
+                (tile_rect.width() - 360.0).abs() < 0.5
+                    && (tile_rect.height() - 360.0).abs() < 0.5,
+                "{tile_rect:?}"
+            );
+            let lines = tile_info_lines(&layer(), tile, DEFAULT_TILE_SIZE);
+            assert_eq!(lines[1], "256 × 256 px");
+        }
+    }
+
+    #[test]
     fn the_tile_bounds_label_names_the_count_and_zoom() {
         let range = TileRange { z: 8, x0: 127, y0: 127, x1: 128, y1: 128 };
         assert_eq!(tile_bounds_label(range), "4 tiles at z8");

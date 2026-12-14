@@ -74,8 +74,24 @@ struct HeadlessRenderer {
 
 impl HeadlessRenderer {
     fn new(width: u32, height: u32) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::new_at(width, height, 1.0)
+    }
+
+    /// [`Self::new`] with an explicit `pixels_per_point`, simulating a HiDPI
+    /// window: the pixel target keeps `width` x `height` physical pixels, so
+    /// the logical screen is `width / ppp` x `height / ppp` points.
+    fn new_at(
+        width: u32,
+        height: u32,
+        pixels_per_point: f32,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let width = width.max(1);
         let height = height.max(1);
+        let pixels_per_point = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+            pixels_per_point
+        } else {
+            1.0
+        };
 
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -107,15 +123,20 @@ impl HeadlessRenderer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         let context = egui::Context::default();
-        context.set_pixels_per_point(1.0);
         let screen_rect = egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(width as f32, height as f32),
+            egui::vec2(width as f32 / pixels_per_point, height as f32 / pixels_per_point),
         );
         let mut raw_input = egui::RawInput {
             screen_rect: Some(screen_rect),
             ..Default::default()
         };
+        // The native scale is what egui multiplies its zoom factor by. The
+        // app's interface scale stays the zoom factor, so the frame lays out
+        // in logical points and the target keeps its physical pixels.
+        if let Some(viewport) = raw_input.viewports.get_mut(&egui::ViewportId::ROOT) {
+            viewport.native_pixels_per_point = Some(pixels_per_point);
+        }
         // Put the pointer over the map so the status bar has a cursor position.
         raw_input
             .events
@@ -247,9 +268,12 @@ impl HeadlessRenderer {
     /// window, a menu, the docks or the toolbar is checked, because the map
     /// rectangle does not bound it.
     fn layout_problems(&mut self, app: &RosmApp, shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        // Text shapes are in points, so the screen bound must be too: at 2x
+        // the pixel target is twice the logical size.
+        let ppp = self.context.pixels_per_point().max(0.01);
         let screen = egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(self.width as f32, self.height as f32),
+            egui::vec2(self.width as f32 / ppp, self.height as f32 / ppp),
         );
         let map = app.last_map_rect;
         let mut problems = Vec::new();
@@ -427,7 +451,20 @@ pub fn render_frame_report(
     height: u32,
     path: &Path,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let mut renderer = HeadlessRenderer::new(width, height)?;
+    render_frame_report_at(app, width, height, 1.0, path)
+}
+
+/// [`render_frame_report`] at an explicit `pixels_per_point`, for HiDPI
+/// screenshot runs: the PNG keeps `width` x `height` physical pixels while the
+/// UI lays out in `width / pixels_per_point` logical points.
+pub fn render_frame_report_at(
+    app: &mut RosmApp,
+    width: u32,
+    height: u32,
+    pixels_per_point: f32,
+    path: &Path,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut renderer = HeadlessRenderer::new_at(width, height, pixels_per_point)?;
     let (timing, _, mut problems) = renderer.render(app)?;
     if app.shell.performance.hud || app.perf.level() != crate::adaptive::Level::Full {
         // The HUD shows the previous frame's numbers: record this frame, then
@@ -1095,14 +1132,26 @@ mod tests {
         assert!(report.shapes > 0);
     }
 
-    /// Renders one 640x480 frame headlessly and returns the image plus the
-    /// cursor icon the frame asked the platform for.
+    /// Renders one 640x480 logical frame headlessly and returns the image plus
+    /// the cursor icon the frame asked the platform for.
     fn render_cursor_frame(app: &mut RosmApp) -> (image::RgbaImage, egui::CursorIcon) {
-        let mut renderer = HeadlessRenderer::new(640, 480).expect("headless renderer");
+        render_cursor_frame_at(app, 1.0)
+    }
+
+    /// [`render_cursor_frame`] at `pixels_per_point`: the physical target grows
+    /// with the scale so the logical 640x480 layout is identical at every ppp.
+    fn render_cursor_frame_at(
+        app: &mut RosmApp,
+        pixels_per_point: f32,
+    ) -> (image::RgbaImage, egui::CursorIcon) {
+        let width = (640.0 * pixels_per_point).round() as u32;
+        let height = (480.0 * pixels_per_point).round() as u32;
+        let mut renderer = HeadlessRenderer::new_at(width, height, pixels_per_point)
+            .expect("headless renderer");
         renderer.render(app).expect("headless render");
         let icon = renderer.last_cursor_icon;
         let pixels = renderer.read_rgba().expect("readback");
-        let image = image::RgbaImage::from_raw(640, 480, pixels).expect("frame size");
+        let image = image::RgbaImage::from_raw(width, height, pixels).expect("frame size");
         (image, icon)
     }
 
@@ -1363,6 +1412,127 @@ mod tests {
             })
             .count();
         assert!(changed > 20, "the plain frame already showed a cursor");
+    }
+
+    /// The bounding box of the pixels that changed between two frames.
+    fn changed_bbox(
+        before: &image::RgbaImage,
+        after: &image::RgbaImage,
+    ) -> Option<egui::Rect> {
+        assert_eq!(before.dimensions(), after.dimensions());
+        let (mut min_x, mut min_y) = (u32::MAX, u32::MAX);
+        let (mut max_x, mut max_y) = (0, 0);
+        for (x, y, pixel) in after.enumerate_pixels() {
+            let old = before.get_pixel(x, y).0;
+            let difference = (0..4)
+                .map(|channel| old[channel].abs_diff(pixel.0[channel]))
+                .max()
+                .unwrap_or(0);
+            if difference > 8 {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+        (min_x != u32::MAX).then(|| {
+            egui::Rect::from_min_max(
+                egui::pos2(min_x as f32, min_y as f32),
+                egui::pos2(max_x as f32 + 1.0, max_y as f32 + 1.0),
+            )
+        })
+    }
+
+    /// The changed-pixel box of the composed cursor at `ppp`, with the same
+    /// logical pointer target and the same logical 640x480 layout every time.
+    fn cursor_bbox_at(ppp: f32, target: egui::Pos2) -> egui::Rect {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.shell.tool = crate::ui::Tool::Select;
+        // A baseline with the pointer off the map paints no cursor.
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(-10.0, -10.0)));
+        let (baseline, _) = render_cursor_frame_at(&mut app, ppp);
+        app.forced_pointer = Some(ForcedPointer::Screen(target));
+        let (painted, _) = render_cursor_frame_at(&mut app, ppp);
+        changed_bbox(&baseline, &painted).expect("the cursor painted")
+    }
+
+    #[test]
+    fn the_map_cursor_stays_32_logical_points_at_2x() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut probe = RosmApp::open(&fixture()).expect("fixture parses");
+        probe.shell.right_dock_open = false;
+        let mut renderer = HeadlessRenderer::new(640, 480).expect("headless renderer");
+        renderer.render(&mut probe).expect("headless render");
+        let target = empty_map_point(&probe);
+
+        let one = cursor_bbox_at(1.0, target);
+        let two = cursor_bbox_at(2.0, target);
+        // The vector artwork is rasterised at the target scale: at 2x it
+        // covers twice the pixels in each direction, not a 32 px bitmap
+        // stretched over a 64 px box.
+        assert!(one.width() > 10.0 && one.height() > 10.0, "{one:?}");
+        assert!(
+            (two.width() - 2.0 * one.width()).abs() <= 3.0,
+            "1x {one:?} vs 2x {two:?}"
+        );
+        assert!(
+            (two.height() - 2.0 * one.height()).abs() <= 3.0,
+            "1x {one:?} vs 2x {two:?}"
+        );
+        // The hot spot is still the pointer: it is expressed in logical
+        // points, so the raster scale cannot move it.
+        let layout = MapCursor::new(Base::Normal, Some(Overlay::Selection)).layout(target);
+        assert_eq!(layout.hotspot_pos(), target);
+        assert_eq!(layout.base.size(), egui::Vec2::splat(crate::cursor::CURSOR_SIZE));
+    }
+
+    #[test]
+    fn the_shell_lays_out_in_logical_points_at_2x() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let one = {
+            let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+            let mut renderer = HeadlessRenderer::new(640, 480).expect("headless renderer");
+            renderer.render(&mut app).expect("headless render");
+            (
+                app.last_map_rect.expect("the map was laid out"),
+                renderer
+                    .context
+                    .style_of(egui::Theme::Dark)
+                    .text_styles[&egui::TextStyle::Body]
+                    .size,
+            )
+        };
+        let two = {
+            let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+            let mut renderer =
+                HeadlessRenderer::new_at(1280, 960, 2.0).expect("headless renderer");
+            renderer.render(&mut app).expect("headless render");
+            assert_eq!(renderer.context.pixels_per_point(), 2.0);
+            (
+                app.last_map_rect.expect("the map was laid out"),
+                renderer
+                    .context
+                    .style_of(egui::Theme::Dark)
+                    .text_styles[&egui::TextStyle::Body]
+                    .size,
+            )
+        };
+        // The same 640x480 logical window: the dock, toolbar and fonts keep
+        // their logical sizes, and only the physical pixel count doubles.
+        assert!(
+            (one.0.min - two.0.min).length() < 1.0
+                && (one.0.max - two.0.max).length() < 1.0,
+            "1x map {:?} vs 2x map {:?}",
+            one.0,
+            two.0
+        );
+        assert_eq!(one.1, two.1, "font sizes are in points");
+        assert_eq!(two.1, 14.5);
     }
 
     #[test]

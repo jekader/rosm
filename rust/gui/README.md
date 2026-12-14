@@ -77,6 +77,33 @@ and whether it is XWayland:
 rosm-gui 0.1.0 · debug: cursor=on map-cursor=custom (source=default) session=wayland backend=wayland xwayland=no ...
 ```
 
+### HiDPI
+
+Every size in the shell is an egui point, not a device pixel: the 300 pt
+right dock, the 32 pt map cursor (with its 16 pt overlay), the 14.5 pt body
+font and the map's tile rectangles. egui multiplies points by
+`pixels_per_point`, which is the monitor's scale factor times the Preferences
+→ Display interface scale. On Wayland a compositor at 125% reports a
+fractional scale of 1.25 through `wp_fractional_scale_v1` (winit divides the
+protocol value by 120), so the UI is rasterised at 1.25x rather than rounded to
+an integer scale; without that protocol Wayland's `wl_output.scale` is an
+integer and winit can only report that. X11 reports whole-number scales (1 or
+2 in practice).
+
+Nothing in the app assumes an integer scale: sizes and font metrics are
+`f32` points, and the interface-scale preference is a float clamped to
+0.7..2.0. A headless screenshot can simulate a scale without a display:
+
+```text
+cargo run -- --screenshot target/hidpi-map.png --size 1920x1200 \
+  --pixels-per-point 1.5 fixtures/crossingWays.osm
+```
+
+`--size` stays the physical pixel size of the PNG; `--pixels-per-point`
+changes the logical size the UI lays out in, exactly like a HiDPI window.
+`tests/hidpi.rs` renders the main window, the Add imagery picker, the map
+cursor and the tile overlays at 1.25, 1.5 and 2.0 with `--check-layout`.
+
 ## The shell
 
 - **System theme by default** (tuned accent, rounded corners, comfortable

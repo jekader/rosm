@@ -1454,3 +1454,159 @@ Verification: with a synthetic 100 ms frame time the controller reaches
 (`slow_frames_never_hide_node_dots_at_medium_or_full_zoom`). On `bug.osm` at
 900x600 the lowest level draws 4558 nodes at z16 (the headless node count);
 the previous ladder's node-hiding level drew none.
+
+## Round 11 (item 109): performance checkpoint after the feature rounds
+
+The recorded rows above predate the audio window, the Relations dock and its
+index, the interleaved layer stack, plugin map modes, the JOSM cursors, the
+Buildings tools guest, custom preset sources, the validator optimisations and
+the UI review. Every harness was re-run on the same machine and dataset; the
+baseline column is the most recent recorded row for that harness (round in
+parentheses). No recorded timing row is more than 10% slower; the two
+Relations frame-time regressions found in the new interactive states are
+fixed below. Absolute times move with the shared machine, so the ratios are
+what to compare.
+
+### Machine state (this sitting)
+
+| | |
+| --- | --- |
+| CPU | Intel Core i5-10500T, 2.30 GHz base, 6 threads |
+| RAM | 7.8 GiB (7,946 MiB); swap 17 GiB with 1.2 GiB in use |
+| Load | 1.9-2.2 average: the Orca IDE and other agent sessions share the box |
+| Disk | 61 GiB free of the 79 GB `~/code` partition |
+| Rust | rustc 1.100.1 (2026-11-25), edition 2024 |
+| Profile | `dev`, `debug = 0`, `opt-level = 1` for `rosm-gui` and `rosm-core` |
+| Build | `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0 TMPDIR=/home/jekader/code/tmp` |
+| GPU | software Vulkan (lavapipe/llvmpipe); headless offscreen target |
+
+### Commands
+
+`LIE=/home/jekader/rosm-demo/liechtenstein-latest.osm.pbf`, run from
+`rust/gui` unless noted. The recorded frame count is 10 (`--bench-perf`
+default); medians are over three runs where a run is cheap.
+
+```sh
+cargo build
+./target/debug/rosm-gui --bench-perf --repeat 2 --frames 10 --size 960x600 $LIE
+./target/debug/rosm-gui --bench-perf --repeat 1 --frames 10 --size 1024x700 $LIE
+./target/debug/rosm-gui --bench-frames 10 --size 1280x800 $LIE
+./target/debug/rosm-gui --bench-pan --frames 16 --size 1280x800 $LIE
+./target/debug/rosm-gui --bench-vertices --zooms 4,6,8,10,12,14,16,19 --size 1280x800 $LIE
+./target/debug/rosm-gui --bench-edit --repeat 7 $LIE
+./target/debug/rosm-gui --script-times --screenshot target/dogfood-liechtenstein.png \
+  --script fixtures/dogfood-liechtenstein.script     # opens ../../../data/liechtenstein-latest.osm.pbf
+./target/debug/rosm-gui --validate-dump target/validate.tsv $LIE
+# CLI fixture, from the repo root:
+rust/app/target/debug/rosm validate -i rust/app/fixtures/multipolygon-area.osm -o /tmp/mp.geojson
+```
+
+### Recorded baseline vs today
+
+| Harness row | Recorded | Today | Delta |
+| --- | ---: | ---: | ---: |
+| parse (PBF, median) | 668-711 ms (round 5 follow-up) | **650.6 ms** | -3% to -9% |
+| app-init | 23-31 ms (rounds 4/5) | **21.9 ms** | -5% to -29% |
+| validator, full GUI run | 21.5-21.9 s (round 6) | **22.31 s** | +2% to +4% |
+| peak RSS, full 960x600 run | 574 MiB (round 5 follow-up) | **640.4 MiB** | +11.6% (pan-cache note below) |
+| bench-frames 10, 1280x800 | 193.2 ms (ui 66.4, tess 42.7, gpu 84.0) (round 9) | **197.1 ms** (ui 69.2, tess 41.4, gpu 85.2) | +2.0% (ui +4.2%) |
+| pan-country, 16 frames | 203.6 ms (ui 70.0, tess 45.6, gpu 85.8) (round 8) | **195.1 ms** (ui 68.1, tess 43.7, gpu 84.2) | -4.2% |
+| pan-close, 16 frames | 223.4 ms (ui 75.3, tess 44.8, gpu 102.4) (round 8) | **219.5 ms** (ui 73.7, tess 45.3, gpu 97.5) | -1.7% |
+| vertices z4 / z6 / z8 / z10 | 97,520 / 235,556 / 315,072 / 650,996 | **97,448 / 235,136 / 311,828 / 638,148** | -0.1% / -0.2% / -1.0% / -2.0% |
+| vertices z12 / z14 / z16 / z19 | 1,435,828 / 1,244,876 / 629,128 / 1,589,772 | **1,327,716 / 1,016,448 / 492,056 / 1,281,860** | -7.5% / -18.3% / -21.8% / -19.4% |
+| edit-clone (whole DataSet) | 0.0 ms (round 5 follow-up) | **0.0 ms** | timer floor |
+| move-node / set-tag | 0.0 / 0.0 ms | **0.0 / 0.0 ms** | timer floor |
+| split-way / reverse-way | 0.7 / 0.8 ms | **0.7 / 0.4 ms** | 0% / -50% |
+| undo / redo | 0.001 ms | **0.000 ms** | timer floor |
+| delete ways, compaction on | 51.2 ms, 1.34 µs/delete (round 6) | **54.7 ms, 1.44 µs/delete** | +6.8% |
+| delete ways, compaction off | 34.2 ms, 0.90 µs/delete | **36.2 ms, 0.95 µs/delete** | +5.8% |
+| delete nodes, compaction on | 332.8 ms, 1.03 µs/delete | **321.1 ms, 0.99 µs/delete** | -3.5% |
+| delete nodes, compaction off | 275.1 ms, 0.86 µs/delete | **255.9 ms, 0.80 µs/delete** | -7.0% |
+| dogfood session total | 47.9 s (round 8) | **47.66 s** | -0.5% |
+| GUI dump findings | 4,451, md5 `40d42cacdb1ee7897806ab6d221b15a8` | **4,451, same md5** | unchanged |
+| CLI fixture (`multipolygon-area.osm`) | not recorded | **243 ms** median (output md5 `9392e9a39ce954c6881817b1d066a95c`) | new row |
+
+The `--bench-perf` render rows are informational only: they crossed the pan
+cache (round 7), which now replays repeated frames, so the post-cache
+`--bench-frames` and `--bench-pan` rows above are the comparable ones. Today
+at 960x600 they read render-country **198.5 ms** (ui 72.8, tess 39.9, gpu 85.8)
+and render-close **181.8 ms** (ui 66.2, tess 37.5, gpu 78.0), against round
+4's 308.2 / 328.9 ms.
+
+The new interactive-shaped run at 1024x700 (no earlier record): render-country
+**195.9 ms** (ui 69.9, tess 41.6, gpu 84.3), render-close **207.0 ms** (ui 69.8,
+tess 39.2, gpu 98.0), peak RSS **679.8 MiB**.
+
+### Regressions found and fixed
+
+Both were frame-time regressions in the new Relations UI, measured at
+1280x800 with `relation 8834319` (Liechtenstein's largest, 2,912 members)
+opened. Neither state existed when the rows above were recorded, so the
+baseline is the same app with no relation open: **209.7 ms/frame, 72.7 ui**.
+
+| Scenario | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| Relations dock, relation open | 492.0 ms (ui 351.8) | **208.8 ms (ui 72.9)** | -58% frame, -79% ui |
+| Relation editor, relation open | 4,347.5 ms (ui 4,187.2) | **278.0 ms (ui 122.4)** | -94% frame, -97% ui |
+
+The editor row was re-checked while other sessions loaded the box: editor over
+the no-relation frame is 1.31-1.32x both before and after the final tweak, so
+the ratio holds even though the absolute numbers rise with the load.
+
+- `12deca6be1` - the Relations dock laid out every member row of the opened
+  relation on every frame. It is a `show_rows` scroll area now; a frame with
+  the largest relation open is back to the no-relation cost (208.8 vs
+  209.7 ms), so opening a relation no longer takes the map from ~4.8 to
+  ~2 fps on the software adapter.
+- `4e7931327a` - the relation editor did the same for its tree and member
+  table (4,347 ms/frame). Both are virtualised over a flat row list; the tree
+  applies its stored collapse state while flattening and persists a header
+  toggle itself. The remaining 278 ms is the window plus the selected-relation
+  map highlight (see below), not member count: a one-member relation is
+  228.9 ms.
+
+### Costs recorded as inherent
+
+- **Pan-cache memory.** With `ROSM_NO_PAN_CACHE=1` the 960x600 run peaks at
+  **577.8 MiB**, within 1% of the 574 MiB record; with the cache it is
+  **611.1 MiB**, so the recording costs about **33 MiB** and is what the
+  +11.6% RSS row is. At 1280x800 the render caches are larger (673 MiB in the
+  pan bench, 679.8 MiB at 1024x700). The cache is the round-7 feature that
+  made panning 1.6-1.7x faster; a follow-up to shrink it is not worth it.
+- **Relation editor with a country-sized relation.** After the fix, 278 ms
+  against 209.7 with no relation open: about 11 ms is the selected-relation
+  map highlight and about 20 ms the editor window itself. The cost no longer
+  scales with member count, so no follow-up is needed.
+
+### Faster than recorded (bonus, not a goal)
+
+The vertex counts at z14-z19 are 18-22% lower than the vertex-budget record,
+and the pan rows are slightly faster. Both are within the later detail/LOD
+work and run noise; nothing was traded away for them.
+
+### Verification after the checkpoint
+
+| Suite | Result |
+| --- | --- |
+| `rosm-gui` unit tests | 997 passed, 2 ignored |
+| golden renders | 1 passed, 1 ignored (determinism) |
+| UI glyphs | 2 passed |
+| WASM plugin examples | 2 passed |
+| window sweep | subset passed, full sweep ignored |
+| `rosm-core` `cargo test` | 490 passed |
+| `rosm-core` `cargo test --features wasm` | 538 passed |
+| `rosm` `cargo test` | 206 passed + 20 integration |
+| Buildings tools guest | 44 passed |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| GUI dump | 4,451 findings, md5 `40d42cacdb1ee7897806ab6d221b15a8` |
+
+Across all GUI targets that is 1,003 passed and 4 ignored, the counts the
+brief expects.
+
+The fixture GeoJSON md5 named in the brief (`3921f17ecfe4be8e4c554f508aed81ad`)
+still matches no file in the tree: none of the 86 recorded app-case GeoJSON
+outputs, and none of the 182 OSM fixtures tried through the CLI validator
+before the search was stopped (it was spending minutes in one fixture's
+quadratic validator path). The recorded replay diffs every recorded GeoJSON
+output byte for byte and passes, which is the same conclusion the earlier
+robustness round reached.

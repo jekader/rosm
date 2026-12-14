@@ -353,12 +353,16 @@ Drag a box to zoom into it (View also has Zoom in and Zoom out)	Drag a box to zo
 Drag a node to move the selection	Drag a node to move the selection
 Drag a node to place it precisely	Drag a node to place it precisely
 Drag a segment to extrude	Drag a segment to extrude
+Drag a segment to extrude · Ctrl frees the angle	Drag a segment to extrude · Ctrl frees the angle
 Drag a selected object to move it	Drag a selected object to move it
 Drag a way node to place it precisely	Drag a way node to place it precisely
 Drag a way node to place it precisely (snaps to nodes and segments)	Drag a way node to place it precisely (snaps to nodes and segments)
 Drag a way segment to extrude it	Drag a way segment to extrude it
 Drag a way segment to extrude it into a rectangle	Drag a way segment to extrude it into a rectangle
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle
+Drag to extrude; Ctrl or Shift frees the angle	Drag to extrude; Ctrl or Shift frees the angle
 Drag a way segment to extrude it; hold Shift for 90°	Drag a way segment to extrude it; hold Shift for 90°
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	Drag a way segment to extrude it; Ctrl or Shift frees the angle
 Drag a way sideways to copy it	Drag a way sideways to copy it
 Drag a way sideways to create a parallel copy	Drag a way sideways to create a parallel copy
 Drag around primitives to select	Drag around primitives to select
@@ -405,6 +409,7 @@ Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	Exte
 Extending way {0} from its {1}	Extending way {0} from its {1}
 Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way
 Extrude	Extrude
+Extrude mode	Extrude mode
 Extruded segment {0} of way {1} (new nodes {2}, {3})	Extruded segment {0} of way {1} (new nodes {2}, {3})
 Feature	Feature
 Fetch member objects that are not in the data set	Fetch member objects that are not in the data set

@@ -86,11 +86,12 @@ pub enum Command {
     ToolAdd,
     ToolImprove,
     ToolSplit,
+    ToolExtrude,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 76] = [
+    pub const ALL: [Self; 77] = [
         Self::Open,
         Self::Save,
         Self::DownloadReferrers,
@@ -166,11 +167,25 @@ impl Command {
         Self::ToolAdd,
         Self::ToolImprove,
         Self::ToolSplit,
+        Self::ToolExtrude,
         Self::Escape,
     ];
 
     pub fn shortcut(self) -> KeyboardShortcut {
         self.default_shortcut()
+    }
+
+    /// The map tool this command activates, if any. The tool strip uses it to
+    /// show the tool's live key binding in the tooltip.
+    pub fn tool(self) -> Option<super::Tool> {
+        match self {
+            Self::ToolSelect => Some(super::Tool::Select),
+            Self::ToolAdd => Some(super::Tool::Add),
+            Self::ToolImprove => Some(super::Tool::Improve),
+            Self::ToolSplit => Some(super::Tool::Split),
+            Self::ToolExtrude => Some(super::Tool::Extrude),
+            _ => None,
+        }
     }
 
     /// Stable id persisted in the config file.
@@ -251,6 +266,7 @@ impl Command {
             Self::ToolAdd => "tool_add",
             Self::ToolImprove => "tool_improve",
             Self::ToolSplit => "tool_split",
+            Self::ToolExtrude => "tool_extrude",
             Self::Escape => "escape",
         }
     }
@@ -539,6 +555,7 @@ impl Command {
             Self::ToolAdd => KeyboardShortcut::new(Modifiers::NONE, Key::A),
             Self::ToolImprove => KeyboardShortcut::new(Modifiers::NONE, Key::W),
             Self::ToolSplit => KeyboardShortcut::new(Modifiers::NONE, Key::T),
+            Self::ToolExtrude => KeyboardShortcut::new(Modifiers::NONE, Key::X),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
         }
     }
@@ -620,6 +637,7 @@ impl Command {
             Self::ToolAdd => "A",
             Self::ToolImprove => "W",
             Self::ToolSplit => "T",
+            Self::ToolExtrude => "X",
             Self::Escape => "Esc",
         }
     }
@@ -656,7 +674,8 @@ impl Command {
             | Self::ToolSelect
             | Self::ToolAdd
             | Self::ToolImprove
-            | Self::ToolSplit => "View",
+            | Self::ToolSplit
+            | Self::ToolExtrude => "View",
             Self::MenuSearch | Self::Help => "Help",
             _ => "Edit",
         }
@@ -740,6 +759,7 @@ impl Command {
             Self::ToolAdd => "Add mode",
             Self::ToolImprove => "Improve geometry mode",
             Self::ToolSplit => "Split mode",
+            Self::ToolExtrude => "Extrude mode",
             Self::Escape => "Cancel drawing / clear selection",
         }
     }

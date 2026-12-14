@@ -80,6 +80,19 @@ pub struct PendingPluginEvent {
     pub repeat: bool,
 }
 
+/// One scripted extrude drag, resolved once the canvas rectangle is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PendingExtrude {
+    pub way: i64,
+    pub segment: usize,
+    /// Pointer offset from the segment midpoint, in canvas points.
+    pub offset: egui::Vec2,
+    /// Ctrl/Shift held: free angle instead of the perpendicular lock.
+    pub free_angle: bool,
+    /// Commit at once (finished screenshots) instead of leaving the preview.
+    pub commit: bool,
+}
+
 /// One viewport state on the AutoScale zoom undo/redo stacks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ZoomSnapshot {
@@ -131,6 +144,8 @@ pub struct RosmApp {
     /// Map-mode events queued by a script, applied once the map rectangle is
     /// known so their hover and position use the real canvas.
     pub pending_plugin_events: Vec<PendingPluginEvent>,
+    /// A scripted extrude drag resolved against the real canvas rectangle.
+    pub pending_extrude: Option<PendingExtrude>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -290,6 +305,7 @@ impl RosmApp {
             click_cycle: crate::tools::ClickCycle::default(),
             pending_canvas_clicks: Vec::new(),
             pending_plugin_events: Vec::new(),
+            pending_extrude: None,
             drag: None,
             extrude: None,
             accuracy: None,
@@ -4332,28 +4348,53 @@ impl RosmApp {
         }
     }
 
+    /// Starts an extrude drag on the way segment under the pointer.
+    /// `interact_pos` is egui's press position, which can be `None` even when
+    /// the press hit the segment; `hover_pos` is the fallback. Returns whether
+    /// a drag began.
+    pub fn begin_extrude(
+        &mut self,
+        rect: egui::Rect,
+        interact_pos: Option<egui::Pos2>,
+        hover_pos: Option<egui::Pos2>,
+    ) -> bool {
+        let Some(pos) = interact_pos.or(hover_pos) else {
+            return false;
+        };
+        let Some((way, segment)) = self.map.hit_test_segment(rect, pos, &self.editor.data) else {
+            return false;
+        };
+        self.extrude = Some(crate::tools::ExtrudeDrag::new(way, segment, pos));
+        self.shell
+            .set_status(self.shell.t("Drag to extrude; Ctrl or Shift frees the angle"));
+        true
+    }
+
     /// One finished extrude drag: the geographic offset of the segment.
-    /// `angle_lock` keeps the drag perpendicular to the segment (Shift).
+    /// `angle_lock` keeps the drag perpendicular to the segment; it is on by
+    /// default and turned off while Ctrl or Shift is held.
     pub fn commit_extrude(&mut self, rect: egui::Rect, angle_lock: bool) {
         let Some(mut drag) = self.extrude.take() else {
             return;
         };
         drag.angle_lock = angle_lock;
-        if drag.delta().length() < 2.0 {
-            self.shell.set_status(self.shell.t("Drag a way segment to extrude it"));
-            return;
-        }
         let normal = self
             .extrude_segment_normal(rect, drag.way, drag.segment)
             .unwrap_or(egui::Vec2::new(0.0, -1.0));
         let delta = drag.constrained_delta(normal);
+        if drag.delta().length() < 2.0 || delta.length() < 2.0 {
+            self.shell.set_status(self.shell.t(
+                "Drag a way segment to extrude it; Ctrl or Shift frees the angle",
+            ));
+            return;
+        }
         let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
         let (lat1, lon1) = self.map.lat_lon_at(rect, drag.start + delta);
         self.extrude_segment_at(drag.way, drag.segment, lat1 - lat0, lon1 - lon0);
     }
 
     /// The unit normal of one way segment in screen space, pointing to the
-    /// segment's left side; used by the Shift-constrained extrude.
+    /// segment's left side; the perpendicular extrude projects onto it.
     pub fn extrude_segment_normal(
         &self,
         rect: egui::Rect,
@@ -5933,7 +5974,7 @@ impl RosmApp {
                 self.shell.set_status(self.shell.t("Drag around primitives to select them"));
             }
             crate::ui::Tool::Extrude => {
-                self.shell.set_status(self.shell.t("Drag a way segment to extrude it; hold Shift for 90°"));
+                self.shell.set_status(self.shell.t("Drag a way segment to extrude it; Ctrl or Shift frees the angle"));
             }
             crate::ui::Tool::Parallel => {
                 self.shell.set_status(self.shell.t("Drag a way sideways to create a parallel copy"));
@@ -5990,6 +6031,47 @@ impl RosmApp {
         for (lat, lon) in pending {
             let pos = self.map.screen_pos(rect, lat, lon);
             self.canvas_click(rect, pos, false, false);
+        }
+    }
+
+    /// Queues an extrude drag for the next painted frame: the offset is in
+    /// canvas points from the segment midpoint, so a script does not need to
+    /// know the canvas rectangle. `free_angle` is the Ctrl/Shift case and
+    /// `commit` turns the drag into the finished edit instead of a preview.
+    pub fn queue_extrude_drag(
+        &mut self,
+        way: i64,
+        segment: usize,
+        offset: egui::Vec2,
+        free_angle: bool,
+        commit: bool,
+    ) {
+        self.pending_extrude = Some(PendingExtrude {
+            way,
+            segment,
+            offset,
+            free_angle,
+            commit,
+        });
+    }
+
+    /// Applies the queued extrude drag at the real canvas rectangle, through
+    /// the same preview and commit path a pointer drag uses.
+    pub fn run_pending_extrude(&mut self, rect: egui::Rect) {
+        let Some(pending) = self.pending_extrude.take() else {
+            return;
+        };
+        let Some((a, b)) = self.extrude_segment_points(rect, pending.way, pending.segment) else {
+            return;
+        };
+        let start = a + (b - a) * 0.5;
+        let mut drag = ExtrudeDrag::new(pending.way, pending.segment, start);
+        drag.angle_lock = ExtrudeDrag::locks_angle(pending.free_angle, false);
+        drag.update(start + pending.offset);
+        let angle_lock = drag.angle_lock;
+        self.extrude = Some(drag);
+        if pending.commit {
+            self.commit_extrude(rect, angle_lock);
         }
     }
 
@@ -6663,6 +6745,7 @@ impl RosmApp {
             Command::ToolAdd => self.activate_tool(crate::ui::Tool::Add),
             Command::ToolImprove => self.activate_tool(crate::ui::Tool::Improve),
             Command::ToolSplit => self.activate_tool(crate::ui::Tool::Split),
+            Command::ToolExtrude => self.activate_tool(crate::ui::Tool::Extrude),
             Command::Escape => {
                 // Esc ends any repeated-click cycle, even when it also closes
                 // a dialog or clears the selection below.
@@ -9572,6 +9655,149 @@ mod tests {
         assert!(app.draft.is_active());
         app.switch_data_layer(0);
         assert!(!app.draft.is_active(), "the draft belongs to the old layer");
+    }
+
+    /// A segment midpoint, its unit normal and the canvas for the extrude tests.
+    fn extrude_setup() -> (RosmApp, egui::Rect, egui::Pos2, egui::Pos2, egui::Vec2) {
+        let mut app = way_app();
+        let rect = canvas_rect();
+        app.fit_if_needed(rect);
+        let (a, b) = app.extrude_segment_points(rect, 10, 0).unwrap();
+        let normal = app.extrude_segment_normal(rect, 10, 0).unwrap();
+        let start = a + (b - a) * 0.5;
+        (app, rect, start, a, normal)
+    }
+
+    #[test]
+    fn extrude_drag_is_perpendicular_by_default_toward_the_pointer() {
+        let (mut app, rect, start, a, normal) = extrude_setup();
+        let b = app.extrude_segment_points(rect, 10, 0).unwrap().1;
+        // A press on the segment starts the drag even without an interact pos.
+        assert!(app.begin_extrude(rect, None, Some(start)));
+        let mut drag = app.extrude.expect("the drag started on the segment");
+        drag.update(start + normal * 40.0);
+        app.extrude = Some(drag);
+        let undo_before = app.editor.undo_len();
+        let nodes_before = app.data().way(10).unwrap().nodes.len();
+        // No modifier: the angle stays locked to the perpendicular.
+        app.commit_extrude(rect, ExtrudeDrag::locks_angle(false, false));
+        assert_eq!(app.editor.undo_len(), undo_before + 1, "one undo step");
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Way(10)),
+            "the extruded way is selected"
+        );
+        let way = app.data().way(10).unwrap().clone();
+        assert_eq!(way.nodes.len(), nodes_before + 2);
+        for (index, original) in [(1, a), (2, b)] {
+            let node = app.data().node(way.nodes[index]).unwrap();
+            let offset = app.map.screen_pos(rect, node.lat, node.lon) - original;
+            assert!(offset.dot(b - a).abs() < 0.5, "right angle: {offset:?}");
+            assert!(
+                (offset.dot(normal) - 40.0).abs() < 0.5,
+                "40 px along the pointer's normal: {offset:?}"
+            );
+        }
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), nodes_before);
+    }
+
+    #[test]
+    fn ctrl_extrude_keeps_the_free_drag_angle() {
+        let (mut app, rect, start, a, normal) = extrude_setup();
+        let b = app.extrude_segment_points(rect, 10, 0).unwrap().1;
+        let tangent = (b - a).normalized();
+        let delta = (normal + tangent).normalized() * 40.0;
+        let mut drag = ExtrudeDrag::new(10, 0, start);
+        drag.update(start + delta);
+        app.extrude = Some(drag);
+        // Ctrl (like Shift) frees the angle.
+        app.commit_extrude(rect, ExtrudeDrag::locks_angle(true, false));
+        let way = app.data().way(10).unwrap().clone();
+        let node = app.data().node(way.nodes[1]).unwrap();
+        let offset = app.map.screen_pos(rect, node.lat, node.lon) - a;
+        assert!(
+            (offset - delta).length() < 0.5,
+            "the drag direction is kept: {offset:?} vs {delta:?}"
+        );
+        assert!(
+            offset.dot(b - a).abs() > 5.0,
+            "a 45 degree drag is not perpendicular: {offset:?}"
+        );
+    }
+
+    #[test]
+    fn extrude_commits_with_the_pointer_outside_the_map_rect() {
+        let (mut app, rect, start, _, normal) = extrude_setup();
+        let mut drag = ExtrudeDrag::new(10, 0, start);
+        drag.update(egui::pos2(rect.max.x + 50.0, rect.center().y + normal.y * 40.0));
+        app.extrude = Some(drag);
+        let undo_before = app.editor.undo_len();
+        let nodes_before = app.data().way(10).unwrap().nodes.len();
+        app.commit_extrude(rect, true);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), nodes_before + 2);
+    }
+
+    #[test]
+    fn a_one_pixel_extrude_drag_does_not_edit() {
+        let (mut app, rect, start, _, _) = extrude_setup();
+        let mut drag = ExtrudeDrag::new(10, 0, start);
+        drag.update(start + egui::vec2(1.0, 0.0));
+        app.extrude = Some(drag);
+        let undo_before = app.editor.undo_len();
+        let nodes_before = app.data().way(10).unwrap().nodes.len();
+        app.commit_extrude(rect, true);
+        assert_eq!(app.editor.undo_len(), undo_before);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), nodes_before);
+        assert!(app.extrude.is_none(), "the tiny drag is dropped");
+        assert!(
+            app.shell.status.contains("Ctrl or Shift"),
+            "the hint says what frees the angle: {}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn extrude_starts_from_the_hover_when_the_press_has_no_interact_position() {
+        let (mut app, rect, start, _, _) = extrude_setup();
+        assert!(
+            app.begin_extrude(rect, None, Some(start)),
+            "the hover position starts the drag"
+        );
+        assert!(app.extrude.is_some());
+        app.extrude = None;
+        assert!(!app.begin_extrude(rect, None, None));
+        assert!(!app.begin_extrude(
+            rect,
+            Some(egui::pos2(rect.max.x - 1.0, rect.max.y - 1.0)),
+            None
+        ));
+    }
+
+    #[test]
+    fn x_activates_the_extrude_tool() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.run_command(Command::ToolExtrude, &egui::Context::default());
+        assert_eq!(app.shell.tool, Tool::Extrude);
+    }
+
+    #[test]
+    fn a_scripted_extrude_drag_resolves_against_the_canvas() {
+        let (mut app, rect, start, _, normal) = extrude_setup();
+        app.queue_extrude_drag(10, 0, normal * 40.0, false, false);
+        app.run_pending_extrude(rect);
+        let drag = app.extrude.expect("the preview drag");
+        assert_eq!(drag.start, start);
+        assert_eq!(drag.current, start + normal * 40.0);
+        assert!(drag.angle_lock, "perpendicular unless `free`");
+        // The commit form runs the real one-undo-step edit.
+        app.queue_extrude_drag(10, 0, egui::vec2(40.0, 0.0), true, true);
+        let undo = app.editor.undo_len();
+        app.run_pending_extrude(rect);
+        assert_eq!(app.editor.undo_len(), undo + 1);
+        assert!(app.extrude.is_none(), "the committed drag is consumed");
     }
 
     #[test]

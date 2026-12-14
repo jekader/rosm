@@ -322,6 +322,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let dlon = parse_f64(parts.next(), "longitude delta")?;
             app.extrude_segment_at(way, segment, dlat, dlon);
         }
+        // extrude-preview way:ID SEGMENT DX DY [free]
+        // extrude-commit  way:ID SEGMENT DX DY [free]
+        // A canvas-point drag from the segment midpoint, resolved on the first
+        // painted frame; `free` is the Ctrl/Shift case.
+        "extrude-preview" | "extrude-commit" => {
+            let commit = command == "extrude-commit";
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let dx = parse_f64(parts.next(), "x offset")? as f32;
+            let dy = parse_f64(parts.next(), "y offset")? as f32;
+            let free = matches!(parts.next(), Some("free"));
+            app.queue_extrude_drag(way, segment, egui::vec2(dx, dy), free, commit);
+        }
         "accuracy" => {
             // accuracy node:ID LAT LON (snaps to a nearby node or segment)
             let mut parts = rest.split_whitespace();

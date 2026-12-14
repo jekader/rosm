@@ -8,6 +8,7 @@ use egui::{Margin, RichText};
 
 use super::Tool;
 use super::icons;
+use super::shortcuts::Command;
 use super::theme;
 use crate::app::RosmApp;
 
@@ -27,13 +28,25 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.spacing_mut().item_spacing.y = 3.0;
             for tool in Tool::ALL {
                 let selected = app.shell.tool == tool;
+                // The tooltip carries the live key binding, so a rebound key
+                // shows here without a second list to maintain.
+                let shortcut = Command::ALL
+                    .iter()
+                    .find(|command| command.tool() == Some(tool))
+                    .map(|command| app.shell.shortcuts.label(*command));
+                let hint = match shortcut {
+                    Some(key) if !key.is_empty() => {
+                        format!("{} ({key}) — {}", tool.label(tr), tool.hint(tr))
+                    }
+                    _ => format!("{} — {}", tool.label(tr), tool.hint(tr)),
+                };
                 if icons::icon_button(
                     ui,
                     tool.icon(),
                     selected,
                     true,
                     egui::vec2(34.0, 30.0),
-                    &format!("{} — {}", tool.label(tr), tool.hint(tr)),
+                    &hint,
                 ) {
                     app.activate_tool(tool);
                 }

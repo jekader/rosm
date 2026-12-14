@@ -517,6 +517,7 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let response = ui.menu_button(tr.t("View"), |ui| {
         ui.menu_button(tr.t("Zoom"), |ui| view_zoom_menu(app, ui));
+        ui.menu_button(tr.t("Mode"), |ui| view_mode_menu(app, ui));
         ui.menu_button(tr.t("Panels"), |ui| view_panels_menu(app, ui));
         ui.menu_button(tr.t("Data"), |ui| view_data_menu(app, ui));
         ui.menu_button(tr.t("Grid"), |ui| view_grid_menu(app, ui));
@@ -585,6 +586,23 @@ fn view_zoom_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ("Zoom to next", Command::ZoomNext),
     ] {
         if item(app, ui, label, command).clicked() {
+            app.run_command(command, ui.ctx());
+            ui.close();
+        }
+    }
+}
+
+/// View → Mode: the map tools and their live keys.
+fn view_mode_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    for (label, command) in [
+        ("Select/move", Command::ToolSelect),
+        ("Add", Command::ToolAdd),
+        ("Improve geometry", Command::ToolImprove),
+        ("Split", Command::ToolSplit),
+        ("Extrude", Command::ToolExtrude),
+    ] {
+        if item(app, ui, tr.t(label), command).clicked() {
             app.run_command(command, ui.ctx());
             ui.close();
         }
@@ -812,6 +830,7 @@ pub fn command_menu_path(command: Command) -> &'static str {
     } else if matches!(
         command,
         Command::ToolSelect | Command::ToolAdd | Command::ToolImprove | Command::ToolSplit
+            | Command::ToolExtrude
     ) {
         "view mode"
     } else {

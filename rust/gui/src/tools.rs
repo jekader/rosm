@@ -834,7 +834,8 @@ pub struct ExtrudeDrag {
     pub segment: usize,
     pub start: Pos2,
     pub current: Pos2,
-    /// Shift-constrained drag: move only along the segment's normal.
+    /// Perpendicular lock: move only along the segment's normal. On by
+    /// default; Ctrl or Shift frees the angle.
     pub angle_lock: bool,
 }
 
@@ -845,8 +846,14 @@ impl ExtrudeDrag {
             segment,
             start,
             current: start,
-            angle_lock: false,
+            angle_lock: true,
         }
+    }
+
+    /// The perpendicular lock for the held modifiers: it is on by default and
+    /// Ctrl or Shift frees the angle.
+    pub fn locks_angle(ctrl: bool, shift: bool) -> bool {
+        !(ctrl || shift)
     }
 
     pub fn update(&mut self, pos: Pos2) {
@@ -964,14 +971,24 @@ mod tests {
     fn the_extrude_angle_lock_projects_onto_the_segment_normal() {
         let mut drag = ExtrudeDrag::new(10, 1, Pos2::new(0.0, 0.0));
         drag.update(Pos2::new(10.0, 4.0));
+        assert!(drag.angle_lock, "perpendicular by default");
         let normal = Vec2::new(0.0, -1.0);
-        assert_eq!(drag.constrained_delta(normal), Vec2::new(10.0, 4.0));
-        drag.angle_lock = true;
         assert_eq!(drag.constrained_delta(normal), Vec2::new(0.0, 4.0));
+        drag.angle_lock = false;
+        assert_eq!(drag.constrained_delta(normal), Vec2::new(10.0, 4.0));
         let normal = Vec2::new(1.0, 0.0);
+        drag.angle_lock = true;
         assert_eq!(drag.constrained_delta(normal), Vec2::new(10.0, 0.0));
         drag.angle_lock = false;
         assert_eq!(drag.constrained_delta(normal), Vec2::new(10.0, 4.0));
+    }
+
+    #[test]
+    fn ctrl_or_shift_frees_the_extrude_angle() {
+        assert!(ExtrudeDrag::locks_angle(false, false));
+        assert!(!ExtrudeDrag::locks_angle(true, false));
+        assert!(!ExtrudeDrag::locks_angle(false, true));
+        assert!(!ExtrudeDrag::locks_angle(true, true));
     }
 
     #[test]

@@ -50,6 +50,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // same point a pointer would.
         app.run_pending_canvas_clicks(rect);
         app.run_pending_plugin_events(rect);
+        app.run_pending_extrude(rect);
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Ctrl+drag moves the imagery under the data instead of panning or
@@ -139,10 +140,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 && !imagery_dragging
                 && !drawing_notes
             {
-                let (shift, ctrl, alt) = ui.input(|input| {
-                    (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
-                });
-                start_drag(app, rect, &response, shift, ctrl, alt);
+                start_drag(app, rect, &response, shift, ctrl, alt, hover_pos);
+            }
+            // A press on a segment arms the extrude at once: a short drag can
+            // end below egui's drag threshold, and the release handler below
+            // then commits (or hints) instead of losing the gesture.
+            if app.shell.tool == Tool::Extrude
+                && app.extrude.is_none()
+                && response.is_pointer_button_down_on()
+                && ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Primary))
+            {
+                app.begin_extrude(rect, response.interact_pointer_pos(), hover_pos);
             }
             if !imagery_dragging && !drawing_notes && app.shell.tool == Tool::Lasso {
                 if response.drag_started_by(egui::PointerButton::Primary) {
@@ -210,8 +218,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                 } else if let Some(extrude) = &mut app.extrude {
-                    if let Some(pos) = response.interact_pointer_pos() {
-                        extrude.angle_lock = ui.input(|input| input.modifiers.shift);
+                    if let Some(pos) = response
+                        .interact_pointer_pos()
+                        .or_else(|| ui.input(|input| input.pointer.latest_pos()))
+                    {
+                        extrude.angle_lock = ExtrudeDrag::locks_angle(ctrl, shift);
                         extrude.update(pos);
                     }
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -250,6 +261,20 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.finish_select_box(rect);
                 app.commit_drag(rect);
             }
+            // Extrude commits on any primary release too: a sub-threshold drag
+            // raises no drag_stopped, and the release may land outside the map.
+            if !imagery_dragging
+                && app.shell.tool == Tool::Extrude
+                && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+            {
+                if let Some(pos) = ui.input(|input| input.pointer.latest_pos())
+                    && let Some(drag) = &mut app.extrude
+                {
+                    drag.angle_lock = ExtrudeDrag::locks_angle(ctrl, shift);
+                    drag.update(pos);
+                }
+                app.commit_extrude(rect, ExtrudeDrag::locks_angle(ctrl, shift));
+            }
             if response.drag_stopped_by(egui::PointerButton::Primary) {
                 if app.layers.imagery_drag {
                     // The Ctrl+drag only moved the imagery; nothing else to commit.
@@ -258,8 +283,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.finish_select_box(rect);
                     app.finish_pan();
                     app.commit_drag(rect);
-                    let angle_lock = ui.input(|input| input.modifiers.shift);
-                    app.commit_extrude(rect, angle_lock);
+                    if let Some(pos) = ui.input(|input| input.pointer.latest_pos())
+                        && let Some(drag) = &mut app.extrude
+                    {
+                        drag.angle_lock = ExtrudeDrag::locks_angle(ctrl, shift);
+                        drag.update(pos);
+                    }
+                    app.commit_extrude(rect, ExtrudeDrag::locks_angle(ctrl, shift));
                     app.commit_accuracy(rect);
                     app.commit_parallel(rect);
                     app.commit_transform();
@@ -484,6 +514,7 @@ fn start_drag(
     _shift: bool,
     _ctrl: bool,
     _alt: bool,
+    hover_pos: Option<egui::Pos2>,
 ) {
     if app.shell.tool == Tool::Zoom {
         if let Some(pos) = response.interact_pointer_pos() {
@@ -510,13 +541,11 @@ fn start_drag(
         app.accuracy = Some(AccuracyDrag::new(id, pos));
         return;
     }
-    if app.shell.tool == Tool::Extrude {
-        let Some(pos) = response.interact_pointer_pos() else {
-            return;
-        };
-        if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
-            app.extrude = Some(ExtrudeDrag::new(way, segment, pos));
-        }
+    if app.shell.tool == Tool::Extrude && app.extrude.is_none() {
+        // A press can hit the segment while egui reports no interact position
+        // (the pointer is already down or the widget just gained the drag):
+        // begin_extrude falls back to the hover position.
+        app.begin_extrude(rect, response.interact_pointer_pos(), hover_pos);
     }
 }
 

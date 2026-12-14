@@ -18,8 +18,11 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
     let extent = app.downloaded_extent_rects();
-    // The menu has no override toggle: it follows the downloaded area.
+    let zoom = crate::layers::tile_zoom(app.map.zoom);
+    // The menu has no override toggle: it follows the downloaded area and the
+    // current zoom.
     let groups = imagery_catalogue::available_groups(&entries, &extent, false);
+    let hidden = hidden_at_zoom(&entries, &groups, zoom);
     let enabled: Vec<bool> = entries
         .iter()
         .map(|entry| {
@@ -45,6 +48,9 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.menu_button(category_label(category), |ui| {
                 for &index in indices {
                     let entry = &entries[index];
+                    if entry.zoom_availability(zoom).is_err() {
+                        continue;
+                    }
                     let available = entry.availability();
                     let is_enabled = enabled[index];
                     let mut button = ui.add_enabled(
@@ -64,6 +70,15 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 }
             });
+        }
+        if !hidden.is_empty() {
+            ui.label(RichText::new(tr.tf(
+                "{0} hidden at this zoom",
+                &[&hidden.len()],
+            ))
+            .weak()
+            .size(11.0))
+            .on_hover_text(hidden.join("\n"));
         }
         ui.separator();
         if ui.button(tr.t("Imagery preferences")).clicked() {
@@ -90,7 +105,7 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-/// A provider's tooltip: attribution, country scope and URL.
+/// A provider's tooltip: attribution, country scope, zoom range and URL.
 fn entry_hover(entry: &Entry) -> String {
     let mut text = entry.name.clone();
     if let Some(attribution) = &entry.attribution {
@@ -100,8 +115,27 @@ fn entry_hover(entry: &Entry) -> String {
     if !entry.country_codes.is_empty() {
         text.push_str(&format!("\nCountry: {}", entry.country_codes.join(", ")));
     }
+    if let Some(range) = entry.zoom_range() {
+        text.push_str(&format!("\nZoom: {range}"));
+    }
     text.push_str(&format!("\n{}", entry.rosm_url()));
     text
+}
+
+/// The names and reasons of the providers in `groups` that the current zoom
+/// hides, for the "N hidden at this zoom" line.
+fn hidden_at_zoom(entries: &[Entry], groups: &[(String, Vec<usize>)], zoom: u32) -> Vec<String> {
+    groups
+        .iter()
+        .flat_map(|(_, indices)| indices.iter())
+        .filter_map(|index| {
+            let entry = &entries[*index];
+            entry
+                .zoom_availability(zoom)
+                .err()
+                .map(|reason| format!("{}: {reason}", entry.name))
+        })
+        .collect()
 }
 
 /// Whether an entry matches the picker's search text.
@@ -146,6 +180,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let extent = app.layers.imagery_catalogue.picker_extent.clone();
     let show_all = app.layers.imagery_catalogue.picker_show_all;
     let scroll_end = app.layers.imagery_catalogue.picker_scroll_end;
+    let zoom = crate::layers::tile_zoom(app.map.zoom);
     let enabled: Vec<bool> = entries
         .iter()
         .map(|entry| {
@@ -154,10 +189,11 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         })
         .collect();
     let groups = imagery_catalogue::available_groups(&entries, &extent, show_all);
+    let hidden = hidden_at_zoom(&entries, &groups, zoom);
     let categories: Vec<String> = groups.iter().map(|(category, _)| category.clone()).collect();
     let available_count = entries
         .iter()
-        .filter(|entry| entry.available_for(&extent, show_all))
+        .filter(|entry| entry.available_for(&extent, show_all) && entry.available_at_zoom(zoom))
         .count();
     let no_extent = extent.is_empty();
     let local_match = imagery_catalogue::has_country_match(&entries, country.as_deref());
@@ -277,15 +313,38 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 );
                 ui.label(RichText::new(tr.t("Download an area to see local providers")).weak());
             }
+        }
+        if !hidden.is_empty() {
+            ui.label(
+                RichText::new(tr.tf("{0} hidden at this zoom", &[&hidden.len()]))
+                    .weak()
+                    .size(11.0),
+            )
+            .on_hover_text(hidden.join("\n"));
+        }
+        if no_extent || !hidden.is_empty() {
             if ui
                 .checkbox(
                     &mut app.layers.imagery_catalogue.picker_show_all,
                     tr.t("Show all providers anyway"),
                 )
+                .on_hover_text(tr.t(
+                    "Reveals providers outside the downloaded area; providers outside their zoom \
+                     range stay greyed with the reason",
+                ))
                 .changed()
             {
                 // The suggestion list was filtered with the old override.
                 app.layers.imagery_catalogue.picker_center = None;
+            }
+            if show_all && !hidden.is_empty() {
+                ui.label(
+                    RichText::new(tr.t(
+                        "Providers outside their zoom range stay greyed with the reason",
+                    ))
+                    .weak()
+                    .size(11.0),
+                );
             }
         }
         if catalogue.fallback {
@@ -321,6 +380,9 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .iter()
                     .copied()
                     .filter(|index| matches_query(&entries[*index], &query))
+                    // Outside its zoom range a provider is hidden from the
+                    // list; the override still shows it, greyed with the reason.
+                    .filter(|index| show_all || entries[*index].available_at_zoom(zoom))
                     .collect();
                 if matching.is_empty() {
                     continue;
@@ -330,7 +392,10 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         for index in matching {
                             let entry = &entries[index];
-                            let available = entry.availability();
+                            let available = match entry.zoom_availability(zoom) {
+                                Err(reason) => Err(reason),
+                                Ok(()) => entry.availability(),
+                            };
                             let is_enabled = enabled[index];
                             let mut button = ui.add_enabled(
                                 available.is_ok() && is_enabled,
@@ -427,6 +492,7 @@ fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let catalogue = app.layers.imagery_catalogue.catalogue.clone();
     let cache_path = app.layers.imagery_catalogue.cache_path.clone();
+    let zoom = crate::layers::tile_zoom(app.map.zoom);
     let mut open = true;
     let mut update = false;
     let mut picker = false;
@@ -440,7 +506,7 @@ fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     .resizable(false)
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-        source_rows(ui, &catalogue, cache_path.as_deref(), tr);
+        source_rows(ui, &catalogue, cache_path.as_deref(), tr, zoom);
         ui.separator();
         ui.horizontal(|ui| {
             if ui.button(tr.t("Update now")).clicked() {
@@ -471,7 +537,9 @@ fn source_rows(
     catalogue: &Catalogue,
     cache_path: Option<&std::path::Path>,
     tr: crate::i18n::Language,
-) {    let now = imagery_catalogue::unix_now();
+    zoom: u32,
+) {
+    let now = imagery_catalogue::unix_now();
     egui::Grid::new("imagery_source_rows")
         .num_columns(2)
         .spacing([12.0, 5.0])
@@ -534,6 +602,31 @@ fn source_rows(
 
             ui.label(tr.t("Unknown types"));
             ui.label(catalogue.unknown_type_count().to_string());
+            ui.end_row();
+
+            ui.label(tr.t("Current zoom"));
+            let hidden: Vec<&Entry> = catalogue
+                .entries
+                .iter()
+                .filter(|entry| !entry.available_at_zoom(zoom))
+                .collect();
+            ui.label(format!(
+                "{zoom} ({} provider(s) outside their zoom range)",
+                hidden.len()
+            ))
+            .on_hover_text(
+                hidden
+                    .iter()
+                    .map(|entry| {
+                        format!(
+                            "{}: {}",
+                            entry.name,
+                            entry.zoom_availability(zoom).unwrap_err()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
             ui.end_row();
 
             ui.label(tr.t("Categories"));
@@ -740,6 +833,66 @@ mod tests {
 
     fn has_text(texts: &[TextShape], wanted: &str) -> bool {
         texts.iter().any(|(_, text, _)| text == wanted)
+    }
+
+    /// Two worldwide providers: one serves zoom 5-12, the other stops at 8.
+    const ZOOM_FIXTURE: &str = r#"{"type":"FeatureCollection","features":[
+        {"type":"Feature","properties":{"id":"in","name":"Inside Range","type":"tms",
+         "url":"https://in.test/{z}/{x}/{y}.png","min_zoom":5,"max_zoom":12},"geometry":null},
+        {"type":"Feature","properties":{"id":"out","name":"Too High","type":"tms",
+         "url":"https://out.test/{z}/{x}/{y}.png","max_zoom":8},"geometry":null}
+    ]}"#;
+
+    /// Runs the shell with the picker open on a custom catalogue and returns
+    /// the last frame's texts.
+    fn run_picker_body(body: &str, zoom: f64, show_all: bool) -> Vec<TextShape> {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(body, 1_700_000_000)
+            .unwrap();
+        app.map.zoom = zoom;
+        app.open_imagery_picker();
+        app.layers.imagery_catalogue.picker_show_all = show_all;
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            let mut output = ctx.run_ui(input, |ui| app.show(ui));
+            output.textures_delta.clear();
+            texts.clear();
+            collect_texts(&output.shapes, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn the_picker_hides_providers_outside_their_zoom_range() {
+        // tile_zoom(728) is 10: Inside Range serves it, Too High stops at 8.
+        let texts = run_picker_body(ZOOM_FIXTURE, 728.0, false);
+        assert!(has_text(&texts, "Inside Range"), "{texts:?}");
+        assert!(!has_text(&texts, "Too High"), "the provider above its max_zoom is hidden");
+        assert!(has_text(&texts, "1 hidden at this zoom"), "{texts:?}");
+
+        // The override reveals it, greyed with the reason, never enabled.
+        let texts = run_picker_body(ZOOM_FIXTURE, 728.0, true);
+        assert!(has_text(&texts, "Too High"), "{texts:?}");
+        assert!(
+            texts
+                .iter()
+                .any(|(_, text, _)| text.contains("Only available up to zoom 8")),
+            "{texts:?}"
+        );
+        assert!(has_text(
+            &texts,
+            "Providers outside their zoom range stay greyed with the reason"
+        ));
+        // Inside the range the provider is listed without a hidden line.
+        let texts = run_picker_body(ZOOM_FIXTURE, 100.0, false);
+        assert!(has_text(&texts, "Too High"), "tile_zoom(100) is 7, inside 0-8");
+        assert!(!has_text(&texts, "1 hidden at this zoom"));
     }
 
     #[test]

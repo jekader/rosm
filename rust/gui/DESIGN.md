@@ -743,7 +743,9 @@ session-restore and Backup-tab screenshots are headless renders.
   one tile is about 256 px, fetched at most four per frame, decoded into
   textures and drawn at the layer's dock position with its adjustment and
   opacity, so imagery below data looks exactly as before and imagery above
-  data hides it. Each imagery layer has an alignment offset in metres
+  data hides it. A provider's JOSM `min_zoom`/`max_zoom` filters the menu,
+  picker list and suggestions at the current tile zoom, with a hidden count
+  and per-provider reasons; the picker's override can reveal them greyed. Each imagery layer has an alignment offset in metres
   east/north; the viewport converts it to its projected plane at paint time
   and shifts every tile rectangle, so the `(z,x,y)` texture cache stays valid
   and a pure offset change never refetches. Ctrl+drag adjusts the topmost

@@ -1113,24 +1113,31 @@ impl RosmApp {
     pub fn refresh_imagery_suggestions(&mut self) {
         let center = (self.map.center_lat, self.map.center_lon);
         let extent = self.downloaded_extent_rects();
+        let zoom = crate::layers::tile_zoom(self.map.zoom);
         if self.layers.imagery_catalogue.picker_center == Some(center)
             && self.layers.imagery_catalogue.picker_extent == extent
+            && self.layers.imagery_catalogue.picker_zoom == Some(zoom)
         {
             return;
         }
         self.layers.imagery_catalogue.picker_center = Some(center);
         self.layers.imagery_catalogue.picker_extent = extent.clone();
+        self.layers.imagery_catalogue.picker_zoom = Some(zoom);
         let show_all = self.layers.imagery_catalogue.picker_show_all;
         let codes = crate::territories::country_codes_at(center.0, center.1);
         self.layers.imagery_catalogue.picker_country =
             crate::territories::primary_country(&codes).map(str::to_owned);
-        self.layers.imagery_catalogue.picker_suggested = crate::imagery_catalogue::suggestions(
-            &self.layers.imagery_catalogue.catalogue.entries,
+        let entries = &self.layers.imagery_catalogue.catalogue.entries;
+        let mut suggested = crate::imagery_catalogue::suggestions(
+            entries,
             self.layers.imagery_catalogue.picker_country.as_deref(),
             Some(center),
             &extent,
             show_all,
         );
+        // A provider outside its zoom range cannot be used at this view.
+        suggested.retain(|index| entries[*index].available_at_zoom(zoom));
+        self.layers.imagery_catalogue.picker_suggested = suggested;
     }
 
     /// The active data layer's downloaded areas as lon/lat rectangles, for
@@ -1194,6 +1201,12 @@ impl RosmApp {
             return;
         };
         if let Err(reason) = entry.availability() {
+            self.layers.error = Some(reason.clone());
+            self.shell.set_status(reason);
+            return;
+        }
+        let zoom = crate::layers::tile_zoom(self.map.zoom);
+        if let Err(reason) = entry.zoom_availability(zoom) {
             self.layers.error = Some(reason.clone());
             self.shell.set_status(reason);
             return;

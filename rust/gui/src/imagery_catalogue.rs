@@ -59,6 +59,10 @@ pub struct Entry {
     pub default: bool,
     /// Marked as one of the best providers by JOSM.
     pub best: bool,
+    /// The lowest tile zoom this provider serves (`min_zoom`), when it says.
+    pub min_zoom: Option<u32>,
+    /// The highest tile zoom this provider serves (`max_zoom`), when it says.
+    pub max_zoom: Option<u32>,
 }
 
 /// A geographic bounding box in degrees (longitude first, like GeoJSON).
@@ -361,9 +365,43 @@ impl Entry {
             .map_err(|error| format!("Unusable URL: {error}"))
     }
 
+    /// Why the provider cannot be used at tile zoom `zoom`, or `Ok(())` when
+    /// it is inside its `min_zoom`/`max_zoom` range (or names no range).
+    pub fn zoom_availability(&self, zoom: u32) -> Result<(), String> {
+        if let Some(min) = self.min_zoom
+            && zoom < min
+        {
+            return Err(format!(
+                "Only available from zoom {min} (the map is at zoom {zoom})"
+            ));
+        }
+        if let Some(max) = self.max_zoom
+            && zoom > max
+        {
+            return Err(format!(
+                "Only available up to zoom {max} (the map is at zoom {zoom})"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the provider serves tiles at `zoom`.
+    pub fn available_at_zoom(&self, zoom: u32) -> bool {
+        self.zoom_availability(zoom).is_ok()
+    }
+
+    /// The provider's zoom range as `min-max`, `min-`, `-max`, or `None`.
+    pub fn zoom_range(&self) -> Option<String> {
+        match (self.min_zoom, self.max_zoom) {
+            (None, None) => None,
+            (Some(min), Some(max)) => Some(format!("{min}-{max}")),
+            (Some(min), None) => Some(format!("{min}-")),
+            (None, Some(max)) => Some(format!("-{max}")),
+        }
+    }
+
     /// Whether the provider applies anywhere (no country restriction).
-    pub fn is_global(&self) -> bool {
-        self.country_codes.is_empty()
+    pub fn is_global(&self) -> bool {        self.country_codes.is_empty()
             || self
                 .country_codes
                 .iter()
@@ -397,7 +435,7 @@ impl Entry {
         false
     }
 
-    /// Short tag list for the provider row, e.g. `tms · DE · photo`.
+    /// Short tag list for the provider row, e.g. `tms · DE · photo · z8-20`.
     pub fn short_meta(&self) -> String {
         let mut parts = vec![if self.kind.is_empty() {
             "unknown".to_owned()
@@ -409,6 +447,9 @@ impl Entry {
         }
         if let Some(category) = self.categories.first() {
             parts.push(category.clone());
+        }
+        if let Some(range) = self.zoom_range() {
+            parts.push(format!("z{range}"));
         }
         parts.join(" · ")
     }
@@ -736,6 +777,8 @@ fn entry_from_preset(preset: &ImageryPreset) -> Entry {
         // catalogue's `default` flag only governs its entries.
         default: true,
         best: false,
+        min_zoom: None,
+        max_zoom: None,
     }
 }
 
@@ -842,7 +885,19 @@ fn parse_entry(value: &serde_json::Value) -> Option<Entry> {
         subdomains: josm_subdomains(&url),
         default: flag(properties.get("default")),
         best: flag(properties.get("best")),
+        min_zoom: zoom_value(properties.get("min_zoom")),
+        max_zoom: zoom_value(properties.get("max_zoom")),
     })
+}
+
+/// A zoom limit as JOSM writes it: a JSON number, a numeric string, or absent.
+fn zoom_value(value: Option<&serde_json::Value>) -> Option<u32> {
+    let value = value?;
+    let number = value
+        .as_u64()
+        .or_else(|| value.as_f64().map(|number| number as u64))
+        .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))?;
+    Some(number.min(u32::MAX as u64) as u32)
 }
 
 /// The coverage of a GeoJSON geometry: `None` when the feature has no geometry
@@ -1121,6 +1176,8 @@ pub struct CatalogueState {
     pub picker_center: Option<(f64, f64)>,
     /// The downloaded extent the suggestions were computed for.
     pub picker_extent: Vec<GeoRect>,
+    /// The tile zoom the suggestions were computed for.
+    pub picker_zoom: Option<u32>,
     pub picker_suggested: Vec<usize>,
     /// The country code (and its display name) at the picker centre.
     pub picker_country: Option<String>,
@@ -1194,6 +1251,7 @@ impl Default for CatalogueState {
             picker_category: None,
             picker_center: None,
             picker_extent: Vec::new(),
+            picker_zoom: None,
             picker_suggested: Vec::new(),
             picker_country: None,
             picker_show_all: false,
@@ -1413,6 +1471,51 @@ mod tests {
 
     fn fixture_catalogue() -> Catalogue {
         Catalogue::from_body(FIXTURE, Some(1_700_000_000), None, None).unwrap()
+    }
+
+    #[test]
+    fn zoom_limits_are_parsed_and_checked() {
+        let catalogue = fixture_catalogue();
+        let brandenburg = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "Brandenburg-DOP20c")
+            .unwrap();
+        assert_eq!(brandenburg.min_zoom, Some(8));
+        assert_eq!(brandenburg.max_zoom, Some(20));
+        assert_eq!(brandenburg.zoom_range().as_deref(), Some("8-20"));
+        assert!(!brandenburg.available_at_zoom(7));
+        assert!(brandenburg.available_at_zoom(8));
+        assert!(brandenburg.available_at_zoom(20));
+        assert!(!brandenburg.available_at_zoom(21));
+        assert!(brandenburg.zoom_availability(7).unwrap_err().contains("zoom 8"));
+        assert!(brandenburg.zoom_availability(21).unwrap_err().contains("zoom 20"));
+        // A provider that names only one end gets an open range.
+        let standard = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "standard")
+            .unwrap();
+        assert_eq!(standard.min_zoom, None);
+        assert_eq!(standard.zoom_range().as_deref(), Some("-19"));
+        // No limits at all is no range label and always available.
+        let no_limits = Entry {
+            min_zoom: None,
+            max_zoom: None,
+            ..catalogue.entries[0].clone()
+        };
+        assert_eq!(no_limits.zoom_range(), None);
+        assert!(no_limits.available_at_zoom(0));
+        assert!(no_limits.available_at_zoom(30));
+        assert!(brandenburg.short_meta().contains("z8-20"));
+        // Numeric strings are accepted like numbers.
+        let string_body = r#"{"type":"FeatureCollection","features":[
+            {"type":"Feature","properties":{"id":"s","name":"S","type":"tms",
+             "url":"https://s.test/{z}/{x}/{y}.png","min_zoom":"4","max_zoom":9.0}}
+        ]}"#;
+        let parsed = Catalogue::from_body(string_body, None, None, None).unwrap();
+        assert_eq!(parsed.entries[0].min_zoom, Some(4));
+        assert_eq!(parsed.entries[0].max_zoom, Some(9));
     }
 
     #[test]

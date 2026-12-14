@@ -159,7 +159,9 @@ File -> Import GPX…. A newly added layer joins the stack at its usual place:
 data layers on top, imagery above the existing imagery (so under the data) and
 GPX under the lowest data row; drag a row to reorder the stack. The ...
 menu of a row has an Opacity slider for every layer kind (0% hides the
-painting, the row stays visible).
+painting, the row stays visible). Providers outside their zoom range are
+hidden at the current zoom, with a count line saying how many; Show all
+providers anyway reveals them greyed with the reason.
 
 File -> Export GPX… writes the active data layer (every node as a waypoint,
 every way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,

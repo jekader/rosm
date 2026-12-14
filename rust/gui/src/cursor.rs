@@ -281,9 +281,11 @@ impl MapCursorMode {
     /// `ROSM_MAP_CURSOR`, when it names a mode; invalid values are ignored so
     /// a typo never changes the cursor by accident.
     pub fn from_env() -> Option<Self> {
-        std::env::var("ROSM_MAP_CURSOR")
-            .ok()
-            .and_then(|value| Self::from_key(&value))
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        lookup("ROSM_MAP_CURSOR").and_then(|value| Self::from_key(&value))
     }
 }
 
@@ -770,6 +772,19 @@ mod tests {
         assert_eq!(MapCursorMode::from_key("bogus"), None);
         assert_eq!(MapCursorMode::System.key(), "system");
         assert_eq!(MapCursorMode::Custom.key(), "custom");
+        // The environment lookup reads ROSM_MAP_CURSOR and drops a bad value.
+        assert_eq!(
+            MapCursorMode::from_lookup(|name| {
+                assert_eq!(name, "ROSM_MAP_CURSOR");
+                Some("system".to_owned())
+            }),
+            Some(MapCursorMode::System)
+        );
+        assert_eq!(
+            MapCursorMode::from_lookup(|_| Some("bogus".to_owned())),
+            None
+        );
+        assert_eq!(MapCursorMode::from_lookup(|_| None), None);
     }
 
     #[test]

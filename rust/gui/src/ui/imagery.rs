@@ -444,8 +444,12 @@ fn source_rows(
             ));
             ui.end_row();
 
+            ui.label(tr.t("Unknown types"));
+            ui.label(catalogue.unknown_type_count().to_string());
+            ui.end_row();
+
             ui.label(tr.t("Categories"));
-            ui.label(category_ids(&catalogue.entries).join(", "));
+            truncated_value(ui, category_ids(&catalogue.entries).join(", "));
             ui.end_row();
 
             ui.label(tr.t("Skipped entries"));
@@ -476,15 +480,18 @@ mod tests {
     #[test]
     fn the_picker_search_matches_names_countries_and_categories() {
         let entries = entries();
-        let osm = entries.iter().find(|entry| entry.id == "osm-standard").unwrap();
+        let osm = entries.iter().find(|entry| entry.id == "standard").unwrap();
         assert!(matches_query(osm, "openstreetmap"));
         assert!(matches_query(osm, "map"));
         assert!(!matches_query(osm, "cadastre"));
-        let bayern = entries.iter().find(|entry| entry.id == "bayern-dop20").unwrap();
-        assert!(matches_query(bayern, "de"));
-        assert!(matches_query(bayern, "photo"));
-        assert!(matches_query(bayern, "vermessung"));
-        assert!(matches_query(bayern, ""));
+        let brandenburg = entries
+            .iter()
+            .find(|entry| entry.id == "Brandenburg-DOP20c")
+            .unwrap();
+        assert!(matches_query(brandenburg, "de"));
+        assert!(matches_query(brandenburg, "photo"));
+        assert!(matches_query(brandenburg, "geobasis"));
+        assert!(matches_query(brandenburg, ""));
     }
 
     #[test]
@@ -500,14 +507,14 @@ mod tests {
             .catalogue
             .entries
             .iter()
-            .position(|entry| entry.id == "osm-standard")
+            .position(|entry| entry.id == "standard")
             .unwrap();
         app.add_imagery_catalogue_entry(index);
         assert!(
             app.layers
                 .items
                 .iter()
-                .any(|layer| matches!(layer, crate::layers::Layer::Imagery(imagery) if imagery.name == "OpenStreetMap Standard"))
+                .any(|layer| matches!(layer, crate::layers::Layer::Imagery(imagery) if imagery.name == "OpenStreetMap Carto (Standard)"))
         );
     }
 
@@ -524,7 +531,7 @@ mod tests {
             .catalogue
             .entries
             .iter()
-            .position(|entry| entry.id == "bing-aerial")
+            .position(|entry| entry.id == "Bing")
             .unwrap();
         app.add_imagery_catalogue_entry(index);
         assert!(app.layers.error.as_deref().unwrap().contains("bing"));
@@ -551,12 +558,15 @@ mod tests {
         app.set_view(52.52, 13.405, 12.0);
         app.refresh_imagery_suggestions();
         assert_eq!(app.layers.imagery_catalogue.picker_country.as_deref(), Some("DE"));
-        assert_eq!(first_suggestion(&app), "Bavaria DOP20");
+        assert_eq!(
+            first_suggestion(&app),
+            "Brandenburg GeoBasis-DE/LGB (2025): DOP20c"
+        );
 
         app.set_view(41.9028, 12.4964, 12.0);
         app.refresh_imagery_suggestions();
         assert_eq!(app.layers.imagery_catalogue.picker_country.as_deref(), Some("IT"));
-        assert_eq!(first_suggestion(&app), "Italy orthophoto");
+        assert_eq!(first_suggestion(&app), "Lombardia - Italy (CTR)");
 
         // A small pan inside the same country keeps the cached list.
         let cached = app.layers.imagery_catalogue.picker_center;

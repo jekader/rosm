@@ -1,84 +1,557 @@
-[
+{
+ "type": "FeatureCollection",
+ "features": [
   {
-    "id": "osm-standard",
-    "name": "OpenStreetMap Standard",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "© OpenStreetMap contributors",
+     "url": "https://www.openstreetmap.org/"
+    },
+    "category": "osmbasedmap",
+    "default": true,
+    "icon": "data:image/png;base64,AAAA",
+    "id": "standard",
+    "license_url": "https://wiki.osmfoundation.org/wiki/Terms_of_Use",
+    "max_zoom": 19,
+    "name": "OpenStreetMap Carto (Standard)",
+    "privacy_policy_url": "https://wiki.osmfoundation.org/wiki/Privacy_Policy",
     "type": "tms",
-    "url": "https://tile.openstreetmap.org/{zoom}/{x}/{y}.png",
-    "attribution": "© OpenStreetMap contributors",
-    "categories": ["map"],
-    "default": true
+    "url": "https://tile.openstreetmap.org/{zoom}/{x}/{y}.png"
+   },
+   "geometry": null
   },
   {
-    "id": "cyclosm",
-    "name": "CyclOSM",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "Terms & Feedback",
+     "url": "https://wiki.openstreetmap.org/wiki/Esri"
+    },
+    "category": "photo",
+    "default": true,
+    "icon": "data:image/png;base64,AAAA",
+    "id": "EsriWorldImagery",
+    "max_zoom": 22,
+    "name": "Esri World Imagery",
     "type": "tms",
-    "url": "https://tile-cyclosm.openstreetmap.fr/cyclosm/{zoom}/{x}/{y}.png",
-    "attribution": "© OpenStreetMap contributors, CyclOSM",
-    "categories": ["map"]
+    "url": "https://{switch:services,server}.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
+   },
+   "geometry": null
   },
   {
-    "id": "bayern-dop20",
-    "name": "Bavaria DOP20",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "terms-of-use-url": "https://geobasis-bb.de/lgb/de/agnb/",
+     "text": "GeoBasis-DE/LGB 2024 / Digitale farbige Orthophotos aktuell"
+    },
+    "category": "photo",
+    "country_code": "DE",
+    "end_date": "2023",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "Brandenburg-DOP20c",
+    "license_url": "https://wiki.openstreetmap.org/wiki/Brandenburg/Geoportal",
+    "max_zoom": 20,
+    "min_zoom": 8,
+    "name": "Brandenburg GeoBasis-DE/LGB (2025): DOP20c",
+    "start_date": "2023",
     "type": "wms",
-    "url": "https://geodaten.bayern.de/ogc/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=dop20&FORMAT=image/jpeg&WIDTH={width}&HEIGHT={height}&SRS={proj}&BBOX={bbox}",
-    "attribution": "Bayerische Vermessungsverwaltung",
-    "attribution-url": "https://geodaten.bayern.de",
-    "permission-ref": "https://example.test/permission",
-    "country-code": ["DE"],
-    "categories": ["photo"],
-    "icon": "https://geodaten.bayern.de/favicon.ico"
+    "url": "https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms?FORMAT=image/png&TRANSPARENT=TRUE&VERSION=1.3.0&SERVICE=WMS&REQUEST=GetMap&LAYERS=bebb_dop20c&STYLES=&CRS={proj}&WIDTH={width}&HEIGHT={height}&BBOX={bbox}"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       14.24812,
+       53.44498
+      ],
+      [
+       14.09506,
+       53.44426
+      ],
+      [
+       14.09533,
+       53.4264
+      ],
+      [
+       14.06841,
+       53.42625
+      ],
+      [
+       14.06814,
+       53.44411
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "austria-cadastre",
-    "name": "Austria cadastre",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "basemap.at",
+     "url": "https://basemap.at/"
+    },
+    "category": "map",
+    "country_code": "AT",
+    "description": "Basemap of Austria, based on government data.",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "basemap.at",
+    "license_url": "https://wiki.openstreetmap.org/w/images/1/1d/Permission_to_Incorporate_basemap.at_Into_OpenStreetMap_.pdf",
+    "max_zoom": 19,
+    "name": "basemap.at",
+    "privacy_policy_url": "https://basemap.at",
     "type": "tms",
-    "url": "https://kataster.test/{zoom}/{x}/{y}.png",
-    "country-code": ["AT"],
-    "categories": ["cadastre"]
+    "url": "https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{zoom}/{y}/{x}.png"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       16.5073284,
+       46.9929304
+      ],
+      [
+       16.283417,
+       46.9929304
+      ],
+      [
+       16.135839,
+       46.8713046
+      ],
+      [
+       15.9831722,
+       46.8190947
+      ],
+      [
+       16.0493278,
+       46.655175
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "swisstopo-topo",
-    "name": "Swisstopo Topo",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "terms-of-use-url": "https://wiki.openstreetmap.org/wiki/Switzerland/AGIS",
+     "text": "AGIS OF2014"
+    },
+    "category": "historicphoto",
+    "country_code": "CH",
+    "description": "This imagery is provided via a proxy operated by https://sosm.ch/",
+    "end_date": "2014",
+    "id": "Aargau-AGIS-2014",
+    "max_zoom": 19,
+    "min_zoom": 8,
+    "name": "Kanton Aargau 25cm (AGIS 2014)",
+    "privacy_policy_url": "https://sosm.ch/about/terms-of-service/",
+    "start_date": "2014",
     "type": "tms",
-    "url": "https://topo.test/{zoom}/{x}/{y}.png",
-    "country-code": ["CH"],
-    "categories": ["topo"]
+    "url": "https://mapproxy.osm.ch/tiles/AGIS2014/EPSG900913/{zoom}/{x}/{y}.png?origin=nw"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.0960155,
+       47.5788226
+      ],
+      [
+       8.1032285,
+       47.5787939
+      ],
+      [
+       8.1032285,
+       47.5858264
+      ],
+      [
+       8.1059094,
+       47.5873189
+      ],
+      [
+       8.1101861,
+       47.5887827
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "italy-photo",
-    "name": "Italy orthophoto",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "Regione Lombardia - Infrastruttura per l'informazione territoriale",
+     "url": "https://www.dati.gov.it/content/italian-open-data-license-v20"
+    },
+    "category": "map",
+    "country_code": "IT",
+    "id": "Lombardia-Italy-CTR",
+    "license_url": "http://www.geoportale.regione.lombardia.it/en/metadati?p_p_id=PublishedMetadata_WAR_geoportalemetadataportlet&p_p_lifecycle=0&p_p_state=maximized&p_p_mode=view&_PublishedMetadata_WAR_geoportalemetadataportlet_view=editPublishedMetadata&_PublishedMetadata_WAR_geoportalemetadataportlet_uuid={4314F5A6-7099-4DFB-BCE2-F71001E1C615}&_PublishedMetadata_WAR_geoportalemetadataportlet_editType=view&_PublishedMetadata_WAR_geoportalemetadataportlet_fromAsset=true&rid=local",
+    "min_zoom": 2,
+    "name": "Lombardia - Italy (CTR)",
+    "privacy_policy_url": "http://www.geoportale.regione.lombardia.it/en/privacy",
+    "type": "wms",
+    "url": "https://www.cartografia.servizirl.it/arcgis/services/wms/ctr_wms/MapServer/WmsServer?LAYERS=0&STYLES=default&FORMAT=image/jpeg&CRS={proj}&WIDTH={width}&HEIGHT={height}&BBOX={bbox}&VERSION=1.3.0&SERVICE=WMS&REQUEST=GetMap"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.4815995,
+       45.2893842
+      ],
+      [
+       8.6308463,
+       45.0137199
+      ],
+      [
+       8.7800932,
+       44.9818911
+      ],
+      [
+       8.8677461,
+       45.0271162
+      ],
+      [
+       9.0714799,
+       44.8006338
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "© Kelkkareitit.fi",
+     "url": "https://kelkkareitit.fi/"
+    },
+    "category": "other",
+    "description": "Kelkkareitit.fi snowmobile trails from OSM (Nordic coverage)",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "kelkkareitit",
+    "max_zoom": 18,
+    "min_zoom": 3,
+    "name": "Nordic snowmobile overlay",
+    "overlay": true,
     "type": "tms",
-    "url": "https://ortho.test/{zoom}/{x}/{y}.jpg",
-    "country-code": ["IT"],
-    "categories": ["photo"]
+    "url": "https://tiles.kelkkareitit.fi/kelkkareitit/{zoom}/{x}/{y}.png"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       27.5317328,
+       60.2179935
+      ],
+      [
+       31.3549585,
+       62.5123281
+      ],
+      [
+       31.6351264,
+       62.9077314
+      ],
+      [
+       30.0915418,
+       64.9188897
+      ],
+      [
+       30.2123914,
+       65.8747292
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "world-satellite",
-    "name": "World satellite",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "City of Melbourne",
+     "url": "https://data.melbourne.vic.gov.au/explore/dataset/2020-aerial-imagery-true-ortho/information/"
+    },
+    "best": true,
+    "category": "photo",
+    "country_code": "AU",
+    "end_date": "2020-05",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "City_of_Melbourne_May_2020",
+    "license_url": "https://wiki.openstreetmap.org/wiki/File:City_of_Melbourne_OSMF_CCBY_waiver.pdf",
+    "max_zoom": 23,
+    "min_zoom": 7,
+    "name": "City of Melbourne May 2020",
+    "privacy_policy_url": "https://osmfoundation.org/wiki/Privacy_Policy",
+    "start_date": "2020-05",
     "type": "tms",
-    "url": "https://{switch:a,b,c}.tiles.test/{zoom}/{x}/{y}.png",
-    "attribution": "Satellite imagery",
-    "categories": ["photo"],
-    "best": true
+    "url": "https://au-vic-melbourne-imagery.openstreetmap.org/layer/melbourne-2020/{zoom}/{x}/{y}.webp"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       144.9146,
+       -37.7993
+      ],
+      [
+       144.9139,
+       -37.7989
+      ],
+      [
+       144.9128,
+       -37.7986
+      ],
+      [
+       144.9114,
+       -37.7988
+      ],
+      [
+       144.9098,
+       -37.7998
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "bing-aerial",
+   "type": "Feature",
+   "properties": {
+    "category": "photo",
+    "default": true,
+    "icon": "data:image/png;base64,AAAA",
+    "id": "Bing",
+    "license_url": "https://wiki.openstreetmap.org/wiki/Bing_Maps",
+    "max_zoom": 22,
+    "min_zoom": 1,
     "name": "Bing aerial imagery",
+    "privacy_policy_url": "https://privacy.microsoft.com/en-gb/privacystatement",
     "type": "bing",
-    "url": "https://www.bing.com/maps/",
-    "permission-ref": "https://wiki.openstreetmap.org/wiki/Bing_Maps",
-    "categories": ["photo"],
-    "default": true
+    "url": "https://www.bing.com/maps/"
+   },
+   "geometry": null
   },
   {
-    "id": "no-url",
-    "name": "No URL",
-    "type": "tms"
+   "type": "Feature",
+   "properties": {
+    "category": "map",
+    "country_code": "AL",
+    "id": "AL_ASIG_Harta_Baze_12000",
+    "name": "Image of Base Maps, Topographic Map - Durrës and Tirana",
+    "overlay": true,
+    "type": "wmts",
+    "url": "http://basemap.asig.gov.al/server/rest/services/Basemap_03_2023_V1/MapServer/WMTS?request=GetCapabilities>"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       19.53157,
+       41.21322
+      ],
+      [
+       19.50484,
+       41.21277
+      ],
+      [
+       19.40192,
+       41.21286
+      ],
+      [
+       19.39942,
+       41.385
+      ],
+      [
+       19.4327,
+       41.38678
+      ]
+     ]
+    ]
+   }
   },
   {
-    "id": "bad-url",
-    "name": "Bad URL",
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "AGRI, Geoscience Australia",
+     "url": "https://data.gov.au/dataset/agri-the-australian-geographic-reference-image"
+    },
+    "category": "photo",
+    "country_code": "AU",
+    "end_date": "2011",
+    "id": "AGRI-black_and_white-2.5m",
+    "license_url": "https://wiki.openstreetmap.org/wiki/Attribution/Geoscience_Australia",
+    "max_zoom": 16,
+    "name": "AGRI black-and-white 2.5m",
+    "start_date": "2006",
     "type": "tms",
-    "url": 42
+    "url": "https://{switch:a,b,c}.agri.openstreetmap.org/layer/au_ga_agri/{zoom}/{x}/{y}.png"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       112.28778,
+       -28.784589
+      ],
+      [
+       112.71488,
+       -31.13894
+      ],
+      [
+       114.11263,
+       -34.178287
+      ],
+      [
+       113.60788,
+       -37.39012
+      ],
+      [
+       117.17992,
+       -37.451794
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "imagico.de OSM images for mapping",
+     "url": "http://maps.imagico.de/#osmim"
+    },
+    "category": "photo",
+    "country_code": "AL",
+    "description": "Late summer imagery where usual sources are severely limited by clouds and snow (true color)",
+    "end_date": "2015-08-31",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "osmim-imagicode-S2A_R136_N41_20150831T093006",
+    "license_url": "https://imagico.de/map/osmim_tiles.php",
+    "max_zoom": 14,
+    "name": "imagico.de: Prokletije Mountains",
+    "privacy_policy_url": "http://services.imagico.de/privacy.php",
+    "start_date": "2015-08-31",
+    "type": "tms",
+    "url": "https://imagico.de/map/osmim_tiles.php?layer=S2A_R136_N41_20150831T093006&z={zoom}&x={x}&y={-y}"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       19.112326,
+       42.153158
+      ],
+      [
+       19.084259,
+       43.080735
+      ],
+      [
+       20.632988,
+       43.09603
+      ],
+      [
+       20.63788,
+       42.167791
+      ],
+      [
+       19.112326,
+       42.153158
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "attribution": {
+     "required": true,
+     "text": "© State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au.",
+     "url": "https://www.spatial.nsw.gov.au/products_and_services/web_services/access_web_services"
+    },
+    "category": "other",
+    "country_code": "AU",
+    "icon": "data:image/png;base64,AAAA",
+    "id": "LPI_NSW_LandParcelLot",
+    "license_url": "https://wiki.openstreetmap.org/wiki/File:SpatialServices_NSW_OSM_Waiver_completed.pdf",
+    "max_zoom": 21,
+    "name": "DCS NSW Land Parcel Lot",
+    "overlay": true,
+    "type": "wms",
+    "url": "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/MapServer/export?layers=show%3A8&imageSR={wkid}&bboxSR={wkid}&bbox={bbox}&format=png32&size={width},{height}&transparent=true&f=image&dynamicLayers=%5B%0D%0A%7B%0D%0A%22id%22%3A8%2C%0D%0A%22source%22%3A%7B%0D%0A%22type%22%3A%22mapLayer%22%2C%0D%0A%22mapLayerId%22%3A8%0D%0A%7D%2C%0D%0A%22drawingInfo%22%3A%7B%0D%0A%22renderer%22%3A%7B%0D%0A%22type%22%3A%22simple%22%2C%0D%0A%22symbol%22%3A%7B%0D%0A%22type%22%3A%22esriSFS%22%2C%0D%0A%22style%22%3A%22esriSFSSolid%22%2C%0D%0A%22color%22%3A%5B0%2C0%2C0%2C0%5D%2C%0D%0A%22outline%22%3A%7B%0D%0A%22type%22%3A%22esriSLS%22%2C%0D%0A%22style%22%3A%22esriSLSolid%22%2C%0D%0A%22color%22%3A%5B255%2C255%2C255%2C255%5D%2C%0D%0A%22width%22%3A1%0D%0A%7D%0D%0A%7D%0D%0A%7D%0D%0A%7D%0D%0A%7D%5D"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       149.48562,
+       -28.5615
+      ],
+      [
+       148.9452,
+       -28.99487
+      ],
+      [
+       140.99865,
+       -28.99893
+      ],
+      [
+       141.0026,
+       -34.01974
+      ],
+      [
+       140.9937,
+       -34.07017
+      ]
+     ],
+     [
+      [
+       159.37278,
+       -31.77892
+      ],
+      [
+       159.17443,
+       -31.4374
+      ],
+      [
+       159.00339,
+       -31.48767
+      ],
+      [
+       159.03789,
+       -31.70558
+      ],
+      [
+       159.31098,
+       -31.85952
+      ]
+     ]
+    ]
+   }
   }
-]
+ ]
+}

@@ -937,17 +937,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "imagery-cache" => {
             // Load a cache file (JSON body plus timestamp) for the source
-            // dialog, again without the network.
-            let path = rest.trim();
-            if path.is_empty() {
-                return Err("imagery-cache needs a file path".to_owned());
-            }
-            if !app
-                .layers
-                .imagery_catalogue
-                .load_cache(std::path::Path::new(path))
-            {
-                return Err(format!("{path} is not a usable imagery cache"));
+            // dialog, again without the network. An empty argument means the
+            // cache in the config directory.
+            let path = match rest.trim() {
+                "" => crate::imagery_catalogue::default_cache_path()
+                    .ok_or_else(|| "no config directory for the imagery cache".to_owned())?,
+                path => std::path::PathBuf::from(path),
+            };
+            if !app.layers.imagery_catalogue.load_cache(&path) {
+                return Err(format!("{} is not a usable imagery cache", path.display()));
             }
         }
         "imagery-offline" => app.layers.imagery_catalogue.use_fallback(),

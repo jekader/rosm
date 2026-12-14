@@ -6812,7 +6812,7 @@ impl RosmApp {
         if self.layers.imagery_catalogue.poll() {
             ui.ctx().request_repaint();
         }
-        if self.layers.imagery_catalogue.fetching {
+        if self.layers.imagery_catalogue.fetching || self.layers.imagery_catalogue.loading {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(500));
         }

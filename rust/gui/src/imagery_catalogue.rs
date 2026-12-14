@@ -1,11 +1,12 @@
-//! JOSM's imagery provider catalogue: parse `maps?format=json`, cache it in the
+//! JOSM's imagery provider catalogue: parse the GeoJSON index, cache it in the
 //! config directory and refresh it in the background.
 //!
-//! JOSM publishes its imagery index at [`CATALOGUE_URL`] as a JSON array of map
-//! entries (`id`, `name`, `type`, `url`, `country-code`, `categories`, ...).
-//! The catalogue is a cache, never a startup requirement: the built-in service
-//! list is the fallback when no copy exists, and a fetch only ever replaces the
-//! list when it succeeds.
+//! JOSM publishes its imagery index at [`CATALOGUE_URL`] as a GeoJSON
+//! `FeatureCollection`: one `Feature` per provider, with the provider fields
+//! under `properties` and a per-provider bounds polygon. The catalogue is a
+//! cache, never a startup requirement: the built-in service list is the
+//! fallback when no copy exists, and a fetch only ever replaces the list when
+//! it succeeds.
 //!
 //! Nothing here touches the network in a test: [`Catalogue::from_body`] and
 //! the cache functions work on text, and the one fetch function is only
@@ -16,15 +17,19 @@ use std::sync::mpsc::{self, Receiver};
 
 use crate::imagery::{ImageryPreset, ImagerySource, builtin_presets};
 
-/// JOSM's own imagery index, in JSON.
-pub const CATALOGUE_URL: &str = "https://josm.openstreetmap.de/maps?format=json";
+/// JOSM's own imagery index, as GeoJSON. (The old `?format=json` URL now
+/// answers 404; JOSM moved the index to GeoJSON.)
+pub const CATALOGUE_URL: &str = "https://josm.openstreetmap.de/maps?format=geojson";
 /// The cache file name under `<config>/rosm/`.
 pub const CACHE_FILE_NAME: &str = "imagery-catalogue.json";
-/// The largest catalogue body read into memory; the real one is a few MiB.
+/// The largest catalogue body read into memory; the real one is about 9 MiB.
 pub const MAX_CATALOGUE_BYTES: usize = 32 * 1024 * 1024;
+/// The longest the parser runs before it gives up. It runs on the fetch
+/// thread, so this is a sanity cap, not a UI deadline.
+pub const DEFAULT_PARSE_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// One imagery provider from JOSM's index.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub id: String,
     pub name: String,
@@ -41,10 +46,55 @@ pub struct Entry {
     /// JOSM categories, most general first, e.g. `photo` or `photo.StreetSide`.
     pub categories: Vec<String>,
     pub icon: Option<String>,
+    /// The provider's own geographic bounds from the GeoJSON geometry, when
+    /// it has one. Used to narrow worldwide entries to the current view.
+    pub bounds: Option<Bbox>,
+    /// Subdomains of a JOSM `{switch:...}` placeholder; ROSM's `{s}` picks
+    /// from them.
+    pub subdomains: Vec<String>,
     /// Marked as a default provider by JOSM.
     pub default: bool,
     /// Marked as one of the best providers by JOSM.
     pub best: bool,
+}
+
+/// A geographic bounding box in degrees (longitude first, like GeoJSON).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bbox {
+    pub min_lon: f64,
+    pub min_lat: f64,
+    pub max_lon: f64,
+    pub max_lat: f64,
+}
+
+impl Bbox {
+    fn empty() -> Self {
+        Self {
+            min_lon: f64::INFINITY,
+            min_lat: f64::INFINITY,
+            max_lon: f64::NEG_INFINITY,
+            max_lat: f64::NEG_INFINITY,
+        }
+    }
+
+    fn extend(&mut self, lon: f64, lat: f64) {
+        self.min_lon = self.min_lon.min(lon);
+        self.min_lat = self.min_lat.min(lat);
+        self.max_lon = self.max_lon.max(lon);
+        self.max_lat = self.max_lat.max(lat);
+    }
+
+    fn finish(self) -> Option<Self> {
+        (self.min_lon <= self.max_lon && self.min_lat <= self.max_lat).then_some(self)
+    }
+
+    /// Whether the point lies in the box; the view centre comes as (lat, lon).
+    pub fn contains(&self, lon: f64, lat: f64) -> bool {
+        lon >= self.min_lon
+            && lon <= self.max_lon
+            && lat >= self.min_lat
+            && lat <= self.max_lat
+    }
 }
 
 impl Entry {
@@ -68,11 +118,13 @@ impl Entry {
             other => return Err(format!("The imagery type '{other}' is not supported yet")),
         }
         let url = self.rosm_url();
-        if url.contains("{-y}") {
-            return Err("Inverted {-y} tile coordinates are not supported".to_owned());
-        }
-        if url.contains("{quadkey}") {
-            return Err("Quadkey tile URLs are not supported".to_owned());
+        if let Some(placeholder) = unsupported_placeholder(&url) {
+            if placeholder == "apikey" {
+                return Err("This provider needs an API key".to_owned());
+            }
+            return Err(format!(
+                "The URL placeholder {{{placeholder}}} is not supported"
+            ));
         }
         ImagerySource::from_url(&url)
             .map(|_| ())
@@ -95,15 +147,24 @@ impl Entry {
     }
 
     /// Whether the entry belongs in "Suggested for this location": a country
-    /// match, a worldwide entry, or one JOSM marks default/best.
-    pub fn is_suggested(&self, country: Option<&str>) -> bool {
+    /// match, a worldwide entry whose bounds contain the centre, or one JOSM
+    /// marks default/best.
+    pub fn is_suggested(&self, country: Option<&str>, center: Option<(f64, f64)>) -> bool {
         if self.availability().is_err() {
             return false;
         }
-        self.is_global()
-            || self.default
-            || self.best
-            || country.is_some_and(|code| self.matches_country(code))
+        if country.is_some_and(|code| self.matches_country(code)) || self.default || self.best {
+            return true;
+        }
+        if self.is_global() {
+            // A worldwide provider with its own bounds is only suggested
+            // inside them; without bounds it applies everywhere.
+            return match (self.bounds, center) {
+                (Some(bounds), Some((lat, lon))) => bounds.contains(lon, lat),
+                _ => true,
+            };
+        }
+        false
     }
 
     /// Short tag list for the provider row, e.g. `tms · DE · photo`.
@@ -128,7 +189,7 @@ impl Entry {
 pub fn normalize_josm_url(url: &str) -> String {
     let mut out = url.trim().replace("{zoom}", "{z}");
     // `{switch:a,b,c}` picks one subdomain per tile; ROSM's `{s}` does the
-    // same from the layer's subdomain list (a, b, c by default).
+    // same from the layer's subdomain list (see [`josm_subdomains`]).
     while let Some(start) = out.find("{switch:") {
         let Some(end) = out[start..].find('}').map(|end| start + end) else {
             break;
@@ -136,6 +197,42 @@ pub fn normalize_josm_url(url: &str) -> String {
         out.replace_range(start..=end, "{s}");
     }
     out
+}
+
+/// The values of the first JOSM `{switch:...}` placeholder, in order.
+pub fn josm_subdomains(url: &str) -> Vec<String> {
+    let Some(start) = url.find("{switch:") else {
+        return Vec::new();
+    };
+    let Some(end) = url[start..].find('}').map(|end| start + end) else {
+        return Vec::new();
+    };
+    url[start + "{switch:".len()..end]
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The first `{...}` placeholder the tile engine cannot fill, if any.
+fn unsupported_placeholder(url: &str) -> Option<String> {
+    const FILLED: &[&str] = &[
+        "z", "x", "y", "-y", "s", "bbox", "minx", "miny", "maxx", "maxy", "width", "height",
+        "proj", "srs", "wkid",
+    ];
+    let mut rest = url;
+    while let Some(start) = rest.find('{') {
+        let Some(end) = rest[start..].find('}').map(|end| start + end) else {
+            break;
+        };
+        let name = &rest[start + 1..end];
+        if !FILLED.contains(&name) {
+            return Some(name.to_owned());
+        }
+        rest = &rest[end + 1..];
+    }
+    None
 }
 
 /// The first segment of a dotted category id, or `other` for an empty one.
@@ -192,7 +289,12 @@ pub fn group_by_category(entries: &[Entry]) -> Vec<(String, Vec<usize>)> {
 
 /// Suggested provider indices for a location: country matches first, then
 /// worldwide/default/best entries, each alphabetically.
-pub fn suggestions(entries: &[Entry], country: Option<&str>) -> Vec<usize> {    let mut local: Vec<usize> = Vec::new();
+pub fn suggestions(
+    entries: &[Entry],
+    country: Option<&str>,
+    center: Option<(f64, f64)>,
+) -> Vec<usize> {
+    let mut local: Vec<usize> = Vec::new();
     let mut global: Vec<usize> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
         if entry.availability().is_err() {
@@ -200,7 +302,7 @@ pub fn suggestions(entries: &[Entry], country: Option<&str>) -> Vec<usize> {    
         }
         if country.is_some_and(|code| entry.matches_country(code)) {
             local.push(index);
-        } else if entry.is_global() || entry.default || entry.best {
+        } else if entry.is_suggested(country, center) {
             global.push(index);
         }
     }
@@ -223,7 +325,7 @@ pub fn has_country_match(entries: &[Entry], country: Option<&str>) -> bool {
 }
 
 /// The parsed provider list, with the metadata of the copy it came from.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalogue {
     pub entries: Vec<Entry>,
     /// Entries skipped because a required field was missing or the wrong type.
@@ -257,29 +359,52 @@ impl Catalogue {
         }
     }
 
-    /// Parses the server's JSON body. A malformed entry is counted and
-    /// skipped; a body that is not a list at all is an error.
+    /// Parses the server's GeoJSON body. A malformed feature is counted and
+    /// skipped; a body that is not a feature list at all is an error. The old
+    /// `maps` array shape is still accepted so an existing cache keeps working.
     pub fn from_body(
         body: &str,
         fetched_at: Option<u64>,
         etag: Option<String>,
         last_modified: Option<String>,
     ) -> Result<Self, String> {
+        Self::from_body_with_budget(
+            body,
+            fetched_at,
+            etag,
+            last_modified,
+            DEFAULT_PARSE_BUDGET,
+        )
+    }
+
+    /// [`Self::from_body`] with an explicit time budget. The parse runs on the
+    /// background catalogue thread, so exceeding it is reported, not a freeze.
+    pub fn from_body_with_budget(
+        body: &str,
+        fetched_at: Option<u64>,
+        etag: Option<String>,
+        last_modified: Option<String>,
+        budget: std::time::Duration,
+    ) -> Result<Self, String> {
+        let started = std::time::Instant::now();
+        let expired = || {
+            format!(
+                "Parsing the imagery catalogue took longer than {:.1} s",
+                budget.as_secs_f64()
+            )
+        };
         let value: serde_json::Value =
             serde_json::from_str(body).map_err(|error| format!("Not JSON: {error}"))?;
-        let maps = match &value {
-            serde_json::Value::Array(maps) => maps,
-            serde_json::Value::Object(object) => object
-                .get("maps")
-                .or_else(|| object.get("data"))
-                .or_else(|| object.get("entries"))
-                .and_then(serde_json::Value::as_array)
-                .ok_or_else(|| "The catalogue has no maps list".to_owned())?,
-            _ => return Err("The catalogue is not a list of maps".to_owned()),
-        };
+        if started.elapsed() > budget {
+            return Err(expired());
+        }
+        let maps = features_of(&value)?;
         let mut entries = Vec::with_capacity(maps.len());
         let mut malformed = 0;
         for map in maps {
+            if started.elapsed() > budget {
+                return Err(expired());
+            }
             match parse_entry(map) {
                 Some(entry) => entries.push(entry),
                 None => malformed += 1,
@@ -317,6 +442,14 @@ impl Catalogue {
             .count()
     }
 
+    /// The number of entries whose JOSM type ROSM does not render.
+    pub fn unknown_type_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| !matches!(entry.kind.as_str(), "tms" | "wms" | ""))
+            .count()
+    }
+
     /// One entry as the older preset type, so both provider lists share the
     /// Add imagery dialog.
     pub fn preset(&self, index: usize) -> Option<ImageryPreset> {
@@ -343,17 +476,41 @@ fn entry_from_preset(preset: &ImageryPreset) -> Entry {
         lang: None,
         categories: vec!["map".to_owned()],
         icon: None,
+        bounds: None,
+        subdomains: Vec::new(),
         default: false,
         best: false,
     }
 }
 
-/// Reads one map object. `None` means malformed: a missing/empty name or URL
-/// or a field of the wrong type.
+/// The feature list of a GeoJSON `FeatureCollection` (or a legacy maps array).
+fn features_of(value: &serde_json::Value) -> Result<&[serde_json::Value], String> {
+    match value {
+        serde_json::Value::Array(items) => Ok(items),
+        serde_json::Value::Object(object) => {
+            for key in ["features", "maps", "data", "entries"] {
+                if let Some(items) = object.get(key).and_then(serde_json::Value::as_array) {
+                    return Ok(items);
+                }
+            }
+            Err("The imagery catalogue has no features list".to_owned())
+        }
+        _ => Err("The imagery catalogue is not a feature collection".to_owned()),
+    }
+}
+
+/// Reads one GeoJSON feature (or one legacy map object). `None` means
+/// malformed: a missing/empty name or URL or a field of the wrong type.
 fn parse_entry(value: &serde_json::Value) -> Option<Entry> {
     let object = value.as_object()?;
+    // GeoJSON keeps the provider fields under `properties`; the legacy maps
+    // array had them at the top level.
+    let properties = object
+        .get("properties")
+        .and_then(serde_json::Value::as_object)
+        .unwrap_or(object);
     let text = |key: &str| {
-        object
+        properties
             .get(key)
             .and_then(serde_json::Value::as_str)
             .map(str::trim)
@@ -364,29 +521,89 @@ fn parse_entry(value: &serde_json::Value) -> Option<Entry> {
     let url = text("url")?;
     let id = text("id").unwrap_or_else(|| name.to_ascii_lowercase().replace(' ', "-"));
     let kind = text("type").unwrap_or_default();
+    // GeoJSON attribution is an object with text/url; the legacy XML-derived
+    // shape was a plain string plus attribution-url.
+    let (attribution, attribution_url) = match properties.get("attribution") {
+        Some(serde_json::Value::Object(attribution)) => (
+            attribution
+                .get("text")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned),
+            attribution
+                .get("url")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| text("attribution-url")),
+        ),
+        Some(serde_json::Value::String(attribution)) if !attribution.trim().is_empty() => {
+            (Some(attribution.trim().to_owned()), text("attribution-url"))
+        }
+        _ => (
+            text("attribution").or_else(|| text("attribution-text")),
+            text("attribution-url"),
+        ),
+    };
+    let mut categories = string_list(properties.get("categories"));
+    if categories.is_empty() {
+        categories = string_list(properties.get("category"));
+    }
     Some(Entry {
         id,
         name,
         kind,
-        url,
-        attribution: text("attribution").or_else(|| text("attribution-text")),
-        attribution_url: text("attribution-url"),
-        permission_ref: text("permission-ref"),
-        country_codes: string_list(object.get("country-code"))
-            .into_iter()
-            .flat_map(|code| {
-                code.split([',', ';'])
-                    .map(|part| part.trim().to_ascii_uppercase())
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-            })
-            .collect(),
+        url: url.clone(),
+        attribution,
+        attribution_url,
+        permission_ref: text("permission-ref").or_else(|| text("permission_ref")),
+        country_codes: string_list(
+            properties
+                .get("country-code")
+                .or_else(|| properties.get("country_code")),
+        )
+        .into_iter()
+        .flat_map(|code| {
+            code.split([',', ';'])
+                .map(|part| part.trim().to_ascii_uppercase())
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .collect(),
         lang: text("lang"),
-        categories: string_list(object.get("categories")),
+        categories,
         icon: text("icon"),
-        default: flag(object.get("default")),
-        best: flag(object.get("best")),
+        bounds: object
+            .get("geometry")
+            .and_then(geometry_bbox),
+        subdomains: josm_subdomains(&url),
+        default: flag(properties.get("default")),
+        best: flag(properties.get("best")),
     })
+}
+
+/// The bounding box of a GeoJSON geometry, whatever its nesting depth.
+fn geometry_bbox(geometry: &serde_json::Value) -> Option<Bbox> {
+    let mut bbox = Bbox::empty();
+    collect_coordinates(geometry.get("coordinates")?, &mut bbox);
+    bbox.finish()
+}
+
+fn collect_coordinates(value: &serde_json::Value, bbox: &mut Bbox) {
+    match value {
+        serde_json::Value::Array(items) => {
+            if items.len() >= 2
+                && let (Some(lon), Some(lat)) = (items[0].as_f64(), items[1].as_f64())
+            {
+                bbox.extend(lon, lat);
+                return;
+            }
+            for item in items {
+                collect_coordinates(item, bbox);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A JSON array of strings, or one string (JOSM writes both shapes).
@@ -576,6 +793,8 @@ pub struct CatalogueState {
     /// Where the cache lives; `None` in tests and when there is no config dir.
     pub cache_path: Option<PathBuf>,
     pub fetching: bool,
+    /// True while a cached copy is being read and parsed in the background.
+    pub loading: bool,
     /// The last fetch or cache message for the dialog.
     pub message: Option<String>,
     pub error: Option<String>,
@@ -591,7 +810,53 @@ pub struct CatalogueState {
     pub picker_suggested: Vec<usize>,
     /// The country code (and its display name) at the picker centre.
     pub picker_country: Option<String>,
-    receiver: Option<Receiver<Result<FetchResult, String>>>,
+    receiver: Option<(
+        CatalogueJob,
+        Receiver<Result<Option<CatalogueUpdate>, String>>,
+    )>,
+}
+
+/// Which background catalogue job is running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CatalogueJob {
+    Fetch,
+    LoadCache,
+}
+
+/// A parsed catalogue ready to install (and, for a fetch, to cache).
+struct CatalogueUpdate {
+    catalogue: Catalogue,
+    cache: Option<CatalogueCache>,
+}
+
+impl CatalogueUpdate {
+    /// Parses a fetched body. Runs on the background thread, never the UI one.
+    fn from_fetch(fetched: FetchResult) -> Result<Self, String> {
+        let fetched_at = unix_now();
+        let catalogue = Catalogue::from_body(
+            &fetched.body,
+            Some(fetched_at),
+            fetched.etag.clone(),
+            fetched.last_modified.clone(),
+        )?;
+        Ok(Self {
+            catalogue,
+            cache: Some(CatalogueCache {
+                fetched_at,
+                etag: fetched.etag,
+                last_modified: fetched.last_modified,
+                body: fetched.body,
+            }),
+        })
+    }
+
+    /// Parses a cache file. Also runs off the UI thread at startup.
+    fn from_cache(cache: CatalogueCache) -> Result<Self, String> {
+        Ok(Self {
+            catalogue: cache.catalogue()?,
+            cache: None,
+        })
+    }
 }
 
 impl Default for CatalogueState {
@@ -600,6 +865,7 @@ impl Default for CatalogueState {
             catalogue: Catalogue::builtin_fallback(),
             cache_path: None,
             fetching: false,
+            loading: false,
             message: None,
             error: None,
             source_dialog: false,
@@ -615,8 +881,10 @@ impl Default for CatalogueState {
 }
 
 impl CatalogueState {
-    /// Loads the cache at `path`, or keeps the built-in fallback when it is
-    /// missing or broken. Returns whether a cached catalogue was used.
+    /// Loads the cache at `path` synchronously, or keeps the built-in
+    /// fallback when it is missing or broken. Returns whether a cached
+    /// catalogue was used. The app uses [`Self::start_cache_load`] instead so
+    /// the parse never blocks a frame.
     pub fn load_cache(&mut self, path: &Path) -> bool {
         self.cache_path = Some(path.to_path_buf());
         match load_cache(path) {
@@ -627,7 +895,10 @@ impl CatalogueState {
                     true
                 }
                 Err(error) => {
-                    self.error = Some(format!("{}: {error}", path.display()));
+                    self.error = Some(format!(
+                        "The imagery cache {} is corrupt: {error}",
+                        path.display()
+                    ));
                     self.catalogue = Catalogue::builtin_fallback();
                     false
                 }
@@ -637,33 +908,63 @@ impl CatalogueState {
                 false
             }
             Err(error) => {
-                self.error = Some(error);
+                self.error = Some(format!(
+                    "The imagery cache {} is corrupt: {error}",
+                    path.display()
+                ));
                 self.catalogue = Catalogue::builtin_fallback();
                 false
             }
         }
     }
 
+    /// Reads and parses the cache on a background thread. The UI keeps the
+    /// built-in providers until [`Self::poll`] installs the result.
+    pub fn start_cache_load(&mut self, path: &Path) -> bool {
+        if self.receiver.is_some() {
+            return false;
+        }
+        self.cache_path = Some(path.to_path_buf());
+        let path = path.to_path_buf();
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = load_cache(&path).and_then(|cache| match cache {
+                Some(cache) => CatalogueUpdate::from_cache(cache).map(Some),
+                None => Ok(None),
+            });
+            let _ = sender.send(result);
+        });
+        self.receiver = Some((CatalogueJob::LoadCache, receiver));
+        self.loading = true;
+        self.error = None;
+        true
+    }
+
     /// Starts the background fetch when one is not already running. The UI
-    /// polls [`Self::poll`] every frame, so startup never waits for the network.
+    /// polls [`Self::poll`] every frame, so startup never waits for the
+    /// network, and the 9 MB parse happens on the same thread.
     pub fn start_fetch(&mut self) -> bool {
-        if self.fetching {
+        if self.receiver.is_some() {
             return false;
         }
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(fetch_catalogue(CATALOGUE_URL));
+            let result = fetch_catalogue(CATALOGUE_URL)
+                .and_then(CatalogueUpdate::from_fetch)
+                .map(Some);
+            let _ = sender.send(result);
         });
-        self.receiver = Some(receiver);
+        self.receiver = Some((CatalogueJob::Fetch, receiver));
         self.fetching = true;
         self.error = None;
         self.message = Some("Updating the imagery list…".to_owned());
         true
     }
 
-    /// Applies a finished fetch. Returns whether the catalogue changed.
+    /// Applies a finished fetch or cache load. Returns whether the catalogue
+    /// changed. A failed job leaves the current (or cached) list untouched.
     pub fn poll(&mut self) -> bool {
-        let Some(receiver) = &self.receiver else {
+        let Some((job, receiver)) = &self.receiver else {
             return false;
         };
         let result = match receiver.try_recv() {
@@ -672,46 +973,52 @@ impl CatalogueState {
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.receiver = None;
                 self.fetching = false;
+                self.loading = false;
                 self.error = Some("The imagery list update stopped".to_owned());
                 return false;
             }
         };
+        let job = *job;
         self.receiver = None;
         self.fetching = false;
+        self.loading = false;
         match result {
-            Ok(fetched) => {
-                let fetched_at = unix_now();
-                match Catalogue::from_body(
-                    &fetched.body,
-                    Some(fetched_at),
-                    fetched.etag.clone(),
-                    fetched.last_modified.clone(),
-                ) {
-                    Ok(catalogue) => {
-                        self.catalogue = catalogue;
+            Ok(Some(update)) => {
+                self.catalogue = update.catalogue;
+                self.error = None;
+                match update.cache {
+                    Some(cache) => {
                         self.message = Some("Imagery list updated".to_owned());
-                        self.error = None;
-                        if let Some(path) = &self.cache_path {
-                            let cache = CatalogueCache {
-                                fetched_at,
-                                etag: fetched.etag,
-                                last_modified: fetched.last_modified,
-                                body: fetched.body,
-                            };
-                            if let Err(error) = save_cache(path, &cache) {
-                                self.error = Some(error);
-                            }
+                        // The cache is written only after a successful parse,
+                        // and atomically, so a failed fetch cannot destroy the
+                        // previous good copy.
+                        if let Some(path) = &self.cache_path
+                            && let Err(error) = save_cache(path, &cache)
+                        {
+                            self.error = Some(error);
                         }
-                        true
                     }
-                    Err(error) => {
-                        self.error = Some(format!("The imagery list was not understood: {error}"));
-                        false
+                    None => {
+                        self.message = Some("Imagery list loaded from the cache".to_owned());
                     }
                 }
+                true
+            }
+            Ok(None) => {
+                self.error = None;
+                self.message =
+                    Some("No cached imagery list: using the built-in providers".to_owned());
+                false
             }
             Err(error) => {
-                self.error = Some(format!("Could not update the imagery list: {error}"));
+                self.error = Some(match job {
+                    CatalogueJob::Fetch => {
+                        format!("Could not update the imagery list: {error}")
+                    }
+                    CatalogueJob::LoadCache => {
+                        format!("The cached imagery list is unusable: {error}")
+                    }
+                });
                 self.message = None;
                 false
             }
@@ -786,25 +1093,58 @@ mod tests {
     }
 
     #[test]
-    fn the_fixture_parses_with_two_malformed_entries_skipped() {
+    fn the_real_geojson_extract_parses() {
+        // The fixture is a FeatureCollection, the shape the server sends,
+        // not the flat array the first parser was written against.
+        let raw: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(raw["type"], "FeatureCollection");
+        assert!(raw["features"].is_array());
+
         let catalogue = fixture_catalogue();
-        assert_eq!(catalogue.malformed, 2);
-        assert_eq!(catalogue.entries.len(), 8);
+        assert_eq!(catalogue.malformed, 0);
+        assert_eq!(catalogue.entries.len(), 13);
         assert!(!catalogue.fallback);
-        let bayern = catalogue
+
+        let brandenburg = catalogue
             .entries
             .iter()
-            .find(|entry| entry.id == "bayern-dop20")
+            .find(|entry| entry.id == "Brandenburg-DOP20c")
             .unwrap();
-        assert_eq!(bayern.kind, "wms");
-        assert_eq!(bayern.country_codes, vec!["DE"]);
-        assert_eq!(bayern.categories, vec!["photo"]);
-        assert_eq!(bayern.attribution.as_deref(), Some("Bayerische Vermessungsverwaltung"));
+        assert_eq!(brandenburg.kind, "wms");
+        assert_eq!(brandenburg.country_codes, vec!["DE"]);
+        assert_eq!(brandenburg.categories, vec!["photo"]);
         assert_eq!(
-            bayern.attribution_url.as_deref(),
-            Some("https://geodaten.bayern.de")
+            brandenburg.attribution.as_deref(),
+            Some("GeoBasis-DE/LGB 2024 / Digitale farbige Orthophotos aktuell")
         );
-        assert_eq!(bayern.permission_ref.as_deref(), Some("https://example.test/permission"));
+        assert_eq!(
+            brandenburg.attribution_url.as_deref(),
+            None,
+            "the real attribution object only has terms-of-use-url"
+        );
+        // The GeoJSON properties have no permission-ref or lang keys; they
+        // stay empty instead of being invented.
+        assert!(brandenburg.permission_ref.is_none());
+        assert!(brandenburg.lang.is_none());
+        assert!(brandenburg.bounds.is_some());
+
+        let basemap = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "basemap.at")
+            .unwrap();
+        assert_eq!(basemap.attribution.as_deref(), Some("basemap.at"));
+        assert_eq!(basemap.attribution_url.as_deref(), Some("https://basemap.at/"));
+
+        let standard = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "standard")
+            .unwrap();
+        assert!(standard.default);
+        assert!(standard.is_global());
+        assert!(standard.bounds.is_none());
+        assert!(catalogue.entries.iter().any(|entry| entry.best));
     }
 
     #[test]
@@ -812,13 +1152,22 @@ mod tests {
         let catalogue = fixture_catalogue();
         let groups = group_by_category(&catalogue.entries);
         let ids: Vec<&str> = groups.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, vec!["cadastre", "map", "photo", "topo"]);
+        assert_eq!(
+            ids,
+            vec![
+                "historicphoto",
+                "map",
+                "osmbasedmap",
+                "other",
+                "photo"
+            ]
+        );
         let photo = groups.iter().find(|(id, _)| id == "photo").unwrap();
-        assert_eq!(photo.1.len(), 4);
+        assert_eq!(photo.1.len(), 6);
         assert_eq!(category_label("photo"), "Photo");
-        assert_eq!(category_label("topo"), "Topo");
+        assert_eq!(category_label("historicphoto"), "Historicphoto");
         assert_eq!(category_label("somethingNew"), "SomethingNew");
-        assert_eq!(category_ids(&catalogue.entries).len(), 4);
+        assert_eq!(category_ids(&catalogue.entries).len(), 5);
     }
 
     #[test]
@@ -830,9 +1179,23 @@ mod tests {
             .filter(|entry| entry.matches_country("de"))
             .map(|entry| entry.name.as_str())
             .collect();
-        assert_eq!(matching, vec!["Bavaria DOP20"]);
-        assert!(catalogue.entries[0].matches_country("DE") == false);
-        assert!(catalogue.entries[0].is_global());
+        assert_eq!(matching, vec!["Brandenburg GeoBasis-DE/LGB (2025): DOP20c"]);
+        for (country, id) in [("AT", "basemap.at"), ("CH", "Aargau-AGIS-2014"), ("IT", "Lombardia-Italy-CTR")] {
+            assert!(
+                catalogue
+                    .entries
+                    .iter()
+                    .any(|entry| entry.id == id && entry.matches_country(country)),
+                "{id} should match {country}"
+            );
+        }
+        let standard = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "standard")
+            .unwrap();
+        assert!(!standard.matches_country("DE"));
+        assert!(standard.is_global());
     }
 
     #[test]
@@ -841,17 +1204,24 @@ mod tests {
         let bing = catalogue
             .entries
             .iter()
-            .find(|entry| entry.id == "bing-aerial")
+            .find(|entry| entry.id == "Bing")
             .unwrap();
         let reason = bing.availability().unwrap_err();
         assert!(reason.contains("bing"), "{reason}");
-        assert!(!bing.is_suggested(Some("DE")));
-        let osm = catalogue
+        assert!(!bing.is_suggested(Some("DE"), Some((52.52, 13.405))));
+        let wmts = catalogue
             .entries
             .iter()
-            .find(|entry| entry.id == "osm-standard")
+            .find(|entry| entry.kind == "wmts")
             .unwrap();
-        assert!(osm.availability().is_ok());
+        assert!(wmts.availability().unwrap_err().contains("wmts"));
+        assert_eq!(catalogue.unknown_type_count(), 2);
+        let standard = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "standard")
+            .unwrap();
+        assert!(standard.availability().is_ok());
     }
 
     #[test]
@@ -860,41 +1230,115 @@ mod tests {
             normalize_josm_url("https://{switch:a,b,c}.tiles.test/{zoom}/{x}/{y}.png"),
             "https://{s}.tiles.test/{z}/{x}/{y}.png"
         );
+        assert_eq!(josm_subdomains("https://{switch:a,b,c}.tiles.test/{z}"), ["a", "b", "c"]);
+        assert!(josm_subdomains("https://tiles.test/{z}").is_empty());
         let catalogue = fixture_catalogue();
-        let satellite = catalogue
+        let agri = catalogue
             .entries
             .iter()
-            .find(|entry| entry.id == "world-satellite")
+            .find(|entry| entry.id == "AGRI-black_and_white-2.5m")
             .unwrap();
-        assert_eq!(
-            satellite.rosm_url(),
-            "https://{s}.tiles.test/{z}/{x}/{y}.png"
-        );
+        assert_eq!(agri.subdomains, ["a", "b", "c"]);
+        assert!(agri.rosm_url().contains("{s}."));
+        assert!(agri.availability().is_ok());
+        // Inverted TMS rows and ArcGIS `{wkid}` are supported by the engine.
+        let inverted = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id.starts_with("osmim-imagicode"))
+            .unwrap();
+        assert!(inverted.rosm_url().contains("{-y}"));
+        assert!(inverted.availability().is_ok());
+        let wkid = catalogue
+            .entries
+            .iter()
+            .find(|entry| entry.id == "LPI_NSW_LandParcelLot")
+            .unwrap();
+        assert!(wkid.url.contains("{wkid}"));
+        assert!(wkid.availability().is_ok());
     }
 
     #[test]
     fn suggestions_put_the_local_provider_first_then_global_ones() {
         let catalogue = fixture_catalogue();
-        let suggested = suggestions(&catalogue.entries, Some("DE"));
-        let names: Vec<&str> = suggested
-            .iter()
-            .map(|index| catalogue.entries[*index].name.as_str())
-            .collect();
-        assert_eq!(names[0], "Bavaria DOP20");
-        assert!(names.contains(&"OpenStreetMap Standard"));
-        assert!(names.contains(&"World satellite"));
-        assert!(!names.contains(&"Italy orthophoto"));
-        assert!(!names.contains(&"Bing aerial imagery"));
-        //No country under the centre still suggests the worldwide ones.
-        let no_country = suggestions(&catalogue.entries, None);
-        assert!(no_country
-            .iter()
-            .all(|index| catalogue.entries[*index].is_global()
-                || catalogue.entries[*index].default
-                || catalogue.entries[*index].best));
+        let berlin = (52.52, 13.405);
+        let names = |country: Option<&str>, center: Option<(f64, f64)>| -> Vec<String> {
+            suggestions(&catalogue.entries, country, center)
+                .into_iter()
+                .map(|index| catalogue.entries[index].name.clone())
+                .collect()
+        };
+        let de = names(Some("DE"), Some(berlin));
+        assert_eq!(de[0], "Brandenburg GeoBasis-DE/LGB (2025): DOP20c");
+        assert!(de.contains(&"OpenStreetMap Carto (Standard)".to_owned()));
+        assert!(de.contains(&"Esri World Imagery".to_owned()));
+        assert!(de.contains(&"City of Melbourne May 2020".to_owned()));
+        assert!(!de.contains(&"Lombardia - Italy (CTR)".to_owned()));
+        assert!(!de.contains(&"Bing aerial imagery".to_owned()));
+        // The Finnish snowmobile overlay has bounds, so it is not suggested
+        // for Berlin; at open sea only the worldwide defaults/best remain.
+        assert!(!de.contains(&"Nordic snowmobile overlay".to_owned()));
+        let sea = names(None, Some((0.0, -30.0)));
+        assert_eq!(
+            sea,
+            vec![
+                "City of Melbourne May 2020",
+                "Esri World Imagery",
+                "OpenStreetMap Carto (Standard)"
+            ]
+        );
         assert!(has_country_match(&catalogue.entries, Some("DE")));
         assert!(!has_country_match(&catalogue.entries, Some("FR")));
         assert!(!has_country_match(&catalogue.entries, None));
+    }
+
+    #[test]
+    fn a_legacy_maps_array_is_still_read() {
+        let legacy = r#"[{"id":"old","name":"Old","type":"tms",
+            "url":"https://tiles.test/{z}/{x}/{y}.png","country-code":"DE",
+            "categories":["map"]}]"#;
+        let catalogue = Catalogue::from_body(legacy, None, None, None).unwrap();
+        assert_eq!(catalogue.entries.len(), 1);
+        assert_eq!(catalogue.entries[0].country_codes, ["DE"]);
+        assert_eq!(catalogue.entries[0].categories, ["map"]);
+    }
+
+    #[test]
+    fn malformed_features_are_counted_and_skipped() {
+        let body = r#"{"type":"FeatureCollection","features":[
+            {"type":"Feature","properties":{"id":"ok","name":"Ok","type":"tms",
+             "url":"https://t.test/{z}/{x}/{y}.png"}},
+            {"type":"Feature","properties":{"id":"no-url","name":"No URL","type":"tms"}},
+            {"type":"Feature","properties":{"id":"bad-url","name":"Bad URL","type":"tms","url":42}},
+            {"type":"Feature","properties":"not an object"}
+        ]}"#;
+        let catalogue = Catalogue::from_body(body, None, None, None).unwrap();
+        assert_eq!(catalogue.entries.len(), 1);
+        assert_eq!(catalogue.malformed, 3);
+    }
+
+    #[test]
+    fn the_parse_budget_is_enforced() {
+        let error = Catalogue::from_body_with_budget(
+            FIXTURE,
+            None,
+            None,
+            None,
+            std::time::Duration::ZERO,
+        )
+        .unwrap_err();
+        assert!(error.contains("took longer"), "{error}");
+    }
+
+    #[test]
+    fn an_unfillable_url_placeholder_is_a_reason_not_a_layer() {
+        let body = r#"[{"id":"key","name":"Needs a key","type":"tms",
+            "url":"https://t.test/{z}/{x}/{y}.png?key={apikey}"}]"#;
+        let catalogue = Catalogue::from_body(body, None, None, None).unwrap();
+        assert_eq!(
+            catalogue.entries[0].availability().unwrap_err(),
+            "This provider needs an API key"
+        );
     }
 
     #[test]
@@ -915,7 +1359,73 @@ mod tests {
         save_cache(&path, &cache).unwrap();
         let loaded = load_cache(&path).unwrap().unwrap();
         assert_eq!(loaded, cache);
-        assert_eq!(loaded.catalogue().unwrap().entries.len(), 8);
+        assert_eq!(loaded.catalogue().unwrap().entries.len(), 13);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_failed_fetch_or_parse_leaves_the_cached_copy_alone() {
+        let dir = std::env::temp_dir().join(format!("rosm-imagery-keep-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(CACHE_FILE_NAME);
+        let cache = CatalogueCache {
+            fetched_at: 1_700_000_123,
+            etag: None,
+            last_modified: None,
+            body: FIXTURE.to_owned(),
+        };
+        save_cache(&path, &cache).unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        // A corrupt body never becomes a cache write.
+        let parsed = CatalogueUpdate::from_fetch(FetchResult {
+            body: "not json".to_owned(),
+            etag: None,
+            last_modified: None,
+        });
+        assert!(parsed.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
+        // A fetch that failed in the background only sets the error.
+        let mut state = CatalogueState::default();
+        state.cache_path = Some(path.clone());
+        let (sender, receiver) = mpsc::channel();
+        state.receiver = Some((CatalogueJob::Fetch, receiver));
+        sender.send(Err("network down".to_owned())).unwrap();
+        assert!(!state.poll());
+        assert!(state.error.as_deref().unwrap().contains("network down"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_background_cache_load_installs_the_catalogue() {
+        let dir = std::env::temp_dir().join(format!("rosm-imagery-bg-load-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(CACHE_FILE_NAME);
+        save_cache(
+            &path,
+            &CatalogueCache {
+                fetched_at: 1_700_000_123,
+                etag: None,
+                last_modified: None,
+                body: FIXTURE.to_owned(),
+            },
+        )
+        .unwrap();
+        let mut state = CatalogueState::default();
+        assert!(state.start_cache_load(&path));
+        assert!(state.loading);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while state.loading && std::time::Instant::now() < deadline {
+            if state.poll() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!state.loading, "the background load did not finish");
+        assert!(!state.catalogue.fallback);
+        assert_eq!(state.catalogue.entries.len(), 13);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -934,7 +1444,7 @@ mod tests {
         let mut state = CatalogueState::default();
         assert!(state.load_cache(&path));
         assert!(!state.catalogue.fallback);
-        assert_eq!(state.catalogue.entries.len(), 8);
+        assert_eq!(state.catalogue.entries.len(), 13);
         // Rename the cache away: the next start falls back to the built-ins.
         std::fs::rename(&path, dir.join("away.json")).unwrap();
         let mut offline = CatalogueState::default();
@@ -953,7 +1463,7 @@ mod tests {
         let mut state = CatalogueState::default();
         assert!(!state.load_cache(&path));
         assert!(state.catalogue.fallback);
-        assert!(state.error.as_deref().unwrap().contains("cache"));
+        assert!(state.error.as_deref().unwrap().contains("corrupt"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -995,3 +1505,4 @@ mod tests {
         assert_eq!(format_unix_utc(951_782_400), "2000-02-29 00:00:00 UTC");
     }
 }
+

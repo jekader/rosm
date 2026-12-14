@@ -3551,14 +3551,16 @@ impl RosmApp {
         for path in crate::mappaint::discover_styles() {
             self.map.style.add_file_entry(path);
         }
-        // The imagery catalogue is a cache: load it when present, otherwise
-        // fetch it in the background (interactive runs only, never a
-        // screenshot or a test).
+        // The imagery catalogue is a cache: read it in the background when
+        // present, otherwise fetch it in the background (interactive runs
+        // only, never a screenshot or a test).
         if self.persist_ui_settings
             && let Some(path) = crate::imagery_catalogue::default_cache_path()
         {
-            let had_cache = self.layers.imagery_catalogue.load_cache(&path);
-            if !had_cache {
+            if path.is_file() {
+                self.layers.imagery_catalogue.start_cache_load(&path);
+            } else {
+                self.layers.imagery_catalogue.cache_path = Some(path);
                 self.layers.imagery_catalogue.start_fetch();
             }
         }

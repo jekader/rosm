@@ -182,7 +182,8 @@ impl ImagerySource {
                 return Ok(Self::Wms(wms));
             }
         }
-        if url.contains("{z}") && url.contains("{x}") && url.contains("{y}") {
+        if url.contains("{z}") && url.contains("{x}") && (url.contains("{y}") || url.contains("{-y}"))
+        {
             return Ok(Self::Slippy {
                 template: url.to_owned(),
             });
@@ -193,8 +194,8 @@ impl ImagerySource {
             });
         }
         Err(
-            "The URL needs {z}, {x} and {y}, or a {bbox} or {minx}/{miny}/{maxx}/{maxy} \
-             placeholder"
+            "The URL needs {z}, {x} and {y} (or {-y}), or a {bbox} or \
+             {minx}/{miny}/{maxx}/{maxy} placeholder"
                 .to_owned(),
         )
     }
@@ -262,9 +263,12 @@ pub fn has_coordinate_placeholder(template: &str) -> bool {
 
 /// Fills the documented placeholders of a generic template.
 fn fill_placeholders(template: &str, z: u32, x: u32, y: u32, subdomains: &[String]) -> String {
+    // TMS `{-y}` counts rows from the south: the inverted row for this zoom.
+    let inverted_y = ((1u64 << z.min(62)) - 1).saturating_sub(u64::from(y));
     let mut url = template
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
+        .replace("{-y}", &inverted_y.to_string())
         .replace("{y}", &y.to_string());
     if url.contains("{s}") {
         let subdomain = if subdomains.is_empty() {
@@ -287,6 +291,8 @@ fn fill_placeholders(template: &str, z: u32, x: u32, y: u32, subdomains: &[Strin
         .replace("{height}", &TILE_SIZE.to_string())
         .replace("{proj}", "EPSG:3857")
         .replace("{srs}", "EPSG:3857")
+        // ArcGIS-style WMS asks for the numeric well-known id of the CRS.
+        .replace("{wkid}", "3857")
 }
 
 /// The Web Mercator (EPSG:3857) bounds of one tile:
@@ -730,6 +736,18 @@ mod tests {
         assert!(ImagerySource::from_url("file:///etc/passwd/{z}/{x}/{y}").is_err());
         assert!(ImagerySource::from_url("ftp://tiles.test/{z}/{x}/{y}").is_err());
         assert!(ImagerySource::from_url("https://tiles.test/{z}/{x}/{y}").is_ok());
+    }
+
+    #[test]
+    fn tms_inverted_y_and_arcgis_wkid_are_filled() {
+        let source = ImagerySource::from_url("https://tiles.test/{z}/{x}/{-y}.png").unwrap();
+        assert_eq!(source.tile_url(2, 0, 0, &[]), "https://tiles.test/2/0/3.png");
+        assert_eq!(source.tile_url(2, 1, 3, &[]), "https://tiles.test/2/1/0.png");
+        let wms = ImagerySource::Template {
+            template: "https://wms.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}&WKID={wkid}"
+                .to_owned(),
+        };
+        assert!(wms.tile_url(0, 0, 0, &[]).contains("WKID=3857"));
     }
 
     #[test]

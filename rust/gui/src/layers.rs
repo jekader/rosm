@@ -1045,6 +1045,7 @@ impl RosmApp {
         self.layers.imagery_catalogue.picker_suggested = crate::imagery_catalogue::suggestions(
             &self.layers.imagery_catalogue.catalogue.entries,
             self.layers.imagery_catalogue.picker_country.as_deref(),
+            Some(center),
         );
     }
 
@@ -1090,7 +1091,13 @@ impl RosmApp {
             return;
         }
         match self.layers.add_imagery_named(&entry.name, &entry.rosm_url()) {
-            Ok(_) => {
+            Ok(index) => {
+                if !entry.subdomains.is_empty()
+                    && let Some(crate::layers::Layer::Imagery(layer)) =
+                        self.layers.items.get_mut(index)
+                {
+                    layer.subdomains = entry.subdomains.clone();
+                }
                 self.layers.error = None;
                 self.shell
                     .set_status(self.shell.tf("Added imagery layer {0}", &[&entry.name]));

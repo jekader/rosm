@@ -537,9 +537,11 @@ impl RosmApp {
             == Some(rosm_core::formats::Payload::Gpx)
         {
             let mut app = Self::new(DataSet::default());
-            app.layers
+            let index = app
+                .layers
                 .import_gpx(path)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+            crate::layer_dock::place_new_layer(&mut app, crate::layer_dock::LayerRef::Extra(index));
             return Ok(app);
         }
         Self::open(path)
@@ -571,7 +573,12 @@ impl RosmApp {
     pub fn open_any_file(&mut self, path: &Path) -> Result<(), String> {
         match rosm_core::formats::payload_of_file(path) {
             Ok(Some(rosm_core::formats::Payload::Gpx)) => {
-                self.layers.import_gpx(path).map(|_| ())
+                let index = self.layers.import_gpx(path)?;
+                crate::layer_dock::place_new_layer(
+                    self,
+                    crate::layer_dock::LayerRef::Extra(index),
+                );
+                Ok(())
             }
             Ok(_) => self
                 .open_data_layer(path)
@@ -3322,7 +3329,11 @@ impl RosmApp {
                 Err(error) => self.shell.set_status(error.to_string()),
             },
             RemoteCommand::Imagery { url } => match self.layers.add_imagery(&url) {
-                Ok(_) => {
+                Ok(index) => {
+                    crate::layer_dock::place_new_layer(
+                        self,
+                        crate::layer_dock::LayerRef::Extra(index),
+                    );
                     self.shell.set_status(self.shell.tf("Remote control: added imagery {0}", &[&url]));
                 }
                 Err(error) => {

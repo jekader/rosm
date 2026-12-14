@@ -571,7 +571,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.apply_preset_item(&item, &std::collections::HashMap::new());
         }
         "gpx" => {
-            app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
+            let index = app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
+            crate::layer_dock::place_new_layer(app, crate::layer_dock::LayerRef::Extra(index));
         }
         "gpx-color" => {
             // gpx-color LAYER single|speed|elevation|time
@@ -715,8 +716,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.open_gpx_merge_dialog(index);
         }
         "imagery" => {
-            app.layers
+            let index = app
+                .layers
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher))?;
+            crate::layer_dock::place_new_layer(app, crate::layer_dock::LayerRef::Extra(index));
         }
         "imagery-offset" => {
             // imagery-offset EAST NORTH (metres) on the topmost imagery layer.

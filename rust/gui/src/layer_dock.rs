@@ -160,6 +160,39 @@ impl LayerOrder {
         self.items.insert(0, layer);
     }
 
+    /// Inserts a layer at `position` (0 is the top row), shifting the indexes
+    /// of the layers after its slot. A layer that is already in the stack
+    /// moves to the new position.
+    pub fn insert_at(&mut self, layer: LayerRef, position: usize) {
+        let already_present = self.items.contains(&layer);
+        self.items.retain(|entry| *entry != layer);
+        if !already_present {
+            match layer {
+                LayerRef::Data(index) => shift_up(&mut self.items, RefGroup::Data, index),
+                LayerRef::Extra(index) => shift_up(&mut self.items, RefGroup::Extra, index),
+                LayerRef::Notes => {}
+            }
+        }
+        let position = position.min(self.items.len());
+        self.items.insert(position, layer);
+    }
+
+    /// The first position whose entry matches `predicate` (0 is the top row).
+    pub fn position_matching(
+        &self,
+        mut predicate: impl FnMut(LayerRef) -> bool,
+    ) -> Option<usize> {
+        self.items.iter().position(|entry| predicate(*entry))
+    }
+
+    /// The last position whose entry matches `predicate` (0 is the top row).
+    pub fn last_position_matching(
+        &self,
+        mut predicate: impl FnMut(LayerRef) -> bool,
+    ) -> Option<usize> {
+        self.items.iter().rposition(|entry| predicate(*entry))
+    }
+
     /// Drops a removed layer and shifts the indexes after its slot down.
     pub fn remove(&mut self, layer: LayerRef) {
         self.items.retain(|entry| *entry != layer);
@@ -172,6 +205,14 @@ impl LayerOrder {
 
     pub fn position(&self, layer: LayerRef) -> Option<usize> {
         self.items.iter().position(|entry| *entry == layer)
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
     }
 
     /// Moves a layer one row up (toward the top) or down; returns whether the
@@ -818,6 +859,42 @@ impl RosmApp {
     }
 }
 
+/// Places a just-added layer at JOSM's default position in the dock stack:
+/// data layers on top (so they stay above background imagery), imagery
+/// directly above the first existing imagery row (under the data), GPX
+/// directly below the lowest data row, and anything else at the bottom when
+/// there is no layer of its kind yet.
+pub fn place_new_layer(app: &mut RosmApp, layer: LayerRef) {
+    app.sync_layer_order();
+    let position = match layer {
+        LayerRef::Data(_) => 0,
+        LayerRef::Extra(index) => match app.layers.items.get(index) {
+            Some(Layer::Imagery(_)) => app
+                .layer_order
+                .position_matching(|entry| {
+                    entry != layer
+                        && matches!(
+                            entry,
+                            LayerRef::Extra(other)
+                                if matches!(
+                                    app.layers.items.get(other),
+                                    Some(Layer::Imagery(_))
+                                )
+                        )
+                })
+                .unwrap_or(app.layer_order.len()),
+            Some(Layer::Gpx(_)) => app
+                .layer_order
+                .last_position_matching(|entry| matches!(entry, LayerRef::Data(_)))
+                .map(|position| position + 1)
+                .unwrap_or(app.layer_order.len()),
+            None => return,
+        },
+        LayerRef::Notes => 0,
+    };
+    app.layer_order.insert_at(layer, position);
+}
+
 /// Moves a layer one row up (`-1`) or down (`+1`). Only the dock order
 /// changes: the active layer, its data, filters, extent and dirty state stay
 /// with the layer, and no edit history entry is made.
@@ -1093,6 +1170,57 @@ mod tests {
         assert!(round_trip.node(1).is_some());
         assert_eq!(app.data_layers.items[0].source.as_deref(), Some(pbf.as_path()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_imagery_layer_joins_under_the_data_row() {
+        let mut app = fixture_app();
+        app.layers.imagery_url = "https://tiles.test/{z}/{x}/{y}.png".to_owned();
+        app.add_imagery_layer();
+        assert_eq!(app.layers.error, None);
+        assert_eq!(
+            order(&app),
+            vec![LayerRef::Data(0), LayerRef::Extra(0)],
+            "imagery sits below the data row"
+        );
+        // The paint pass walks the stack bottom row first, so the imagery
+        // paints before (under) the data.
+        let paint_order: Vec<LayerRef> = order(&app).into_iter().rev().collect();
+        assert_eq!(paint_order, vec![LayerRef::Extra(0), LayerRef::Data(0)]);
+    }
+
+    #[test]
+    fn a_new_data_layer_lands_above_imagery() {
+        let mut app = fixture_app();
+        app.layers.imagery_url = "https://tiles.test/{z}/{x}/{y}.png".to_owned();
+        app.add_imagery_layer();
+        assert_eq!(order(&app), vec![LayerRef::Data(0), LayerRef::Extra(0)]);
+        app.layer_dock.keyboard_focus = Some(LayerRef::Extra(0));
+        app.add_data_layer();
+        let order = order(&app);
+        let imagery = order.iter().position(|layer| *layer == LayerRef::Extra(0)).unwrap();
+        let new_data = order.iter().position(|layer| *layer == LayerRef::Data(1)).unwrap();
+        assert!(new_data < imagery, "the new data layer is above the imagery: {order:?}");
+    }
+
+    #[test]
+    fn without_a_data_layer_a_new_extra_layer_goes_to_the_bottom() {
+        let mut app = fixture_app();
+        app.layers.items.push(Layer::Gpx(GpxLayer::from_gpx(
+            "Track",
+            rosm_core::gpx::Gpx::default(),
+        )));
+        app.remove_data_layer(0);
+        assert!(app.data_layers.items.is_empty());
+        app.layers
+            .add_imagery_with("https://tiles.test/{z}/{x}/{y}.png", Rc::new(EmptyFetcher))
+            .unwrap();
+        crate::layer_dock::place_new_layer(&mut app, LayerRef::Extra(1));
+        assert_eq!(
+            order(&app),
+            vec![LayerRef::Extra(0), LayerRef::Extra(1)],
+            "the imagery is inserted at the bottom, under the GPX"
+        );
     }
 
     #[test]

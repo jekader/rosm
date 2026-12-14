@@ -420,6 +420,7 @@ impl RosmApp {
         ));
         let index = self.data_layers.items.len() - 1;
         self.load_active_layer(index, true);
+        crate::layer_dock::place_new_layer(self, crate::layer_dock::LayerRef::Data(index));
         self.shell.set_status(self.shell.tf("Added {0}", &[&self.active_layer_name()]));
         index
     }
@@ -435,6 +436,7 @@ impl RosmApp {
         let index = self.data_layers.items.len() - 1;
         self.load_active_layer(index, false);
         self.invalidate_caches();
+        crate::layer_dock::place_new_layer(self, crate::layer_dock::LayerRef::Data(index));
         index
     }
 
@@ -453,6 +455,7 @@ impl RosmApp {
         let index = self.data_layers.items.len() - 1;
         self.data_layers.items[index].extent = DownloadExtent::from_bounds(extent);
         self.load_active_layer(index, true);
+        crate::layer_dock::place_new_layer(self, crate::layer_dock::LayerRef::Data(index));
         self.shell.set_status(self.shell.tf("Opened {0}", &[&path.display()]));
         Ok(index)
     }

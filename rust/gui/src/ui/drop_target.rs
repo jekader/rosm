@@ -76,12 +76,13 @@ pub fn open_dropped_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
             .map(|_| ())
             .map_err(|error| format!("Could not open {}: {error}", path.display())),
         Some(DroppedKind::Gpx) => {
-            app.layers
+            let index = app
+                .layers
                 .import_gpx(path)
-                .map(|_| {
-                    app.shell.set_status(app.shell.tf("Imported {0} as a GPX layer", &[&path.display()]));
-                })
-                .map_err(|error| format!("Could not import {}: {error}", path.display()))
+                .map_err(|error| format!("Could not import {}: {error}", path.display()))?;
+            crate::layer_dock::place_new_layer(app, crate::layer_dock::LayerRef::Extra(index));
+            app.shell.set_status(app.shell.tf("Imported {0} as a GPX layer", &[&path.display()]));
+            Ok(())
         }
         Some(DroppedKind::Imagery) => import_imagery_file(app, path),
         None => Err(app.shell.tf(
@@ -104,10 +105,15 @@ fn import_imagery_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
     }
     let mut count = 0;
     for preset in presets {
-        if let Err(error) = app.layers.add_imagery_named(&preset.name, &preset.url) {
-            warnings.push(format!("{}: {error}", preset.name));
-        } else {
-            count += 1;
+        match app.layers.add_imagery_named(&preset.name, &preset.url) {
+            Ok(index) => {
+                crate::layer_dock::place_new_layer(
+                    app,
+                    crate::layer_dock::LayerRef::Extra(index),
+                );
+                count += 1;
+            }
+            Err(error) => warnings.push(format!("{}: {error}", preset.name)),
         }
     }
     app.shell.set_status(app.shell.tf("Added {0} imagery layer(s) from {1}", &[&count, &path.display()]));

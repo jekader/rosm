@@ -1253,7 +1253,11 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some((name, url)) = add_now {
         match app.layers.add_imagery_named(&name, &url) {
-            Ok(_) => {
+            Ok(index) => {
+                crate::layer_dock::place_new_layer(
+                    app,
+                    crate::layer_dock::LayerRef::Extra(index),
+                );
                 app.shell.preferences.message =
                     Some(format!("{} {name}", tr.t("Added imagery layer")));
             }

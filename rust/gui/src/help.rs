@@ -155,7 +155,9 @@ suggested for the current location first, each category is a submenu, Imagery
 preferences manages the providers and Update imagery list refreshes JOSM's
 cached catalogue (Show imagery list source shows the cache). The Layers dock's
 Add imagery dialog still takes a custom URL. Import GPX tracks from
-File -> Import GPX….
+File -> Import GPX…. A newly added layer joins the stack at its usual place:
+data layers on top, imagery above the existing imagery (so under the data) and
+GPX under the lowest data row; drag a row to reorder the stack.
 
 File -> Export GPX… writes the active data layer (every node as a waypoint,
 every way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,

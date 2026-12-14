@@ -729,8 +729,14 @@ mod tests {
         app.sync_layer_order();
         let before = crate::layer_dock::order(&app);
         assert_eq!(before.len(), 4);
-        // Take the imagery row from the top to the third place.
-        assert!(crate::layer_dock::move_layer(&mut app, before[0], 2));
+        // The imagery added with the low-level method resolves on top; take it
+        // to the third place.
+        let imagery = *before
+            .iter()
+            .find(|layer| matches!(layer, crate::layer_dock::LayerRef::Extra(_)))
+            .unwrap();
+        assert_eq!(imagery, before[0]);
+        assert!(crate::layer_dock::move_layer(&mut app, imagery, 2));
         let expected = crate::layer_dock::order(&app);
         assert_ne!(expected, before);
         let active = app.data_layers.active;

@@ -1066,6 +1066,12 @@ impl RosmApp {
         };
         self.layers
             .add_imagery_source(&name, source, Rc::new(HttpTileFetcher));
+        if let Some(crate::layers::Layer::Imagery(_)) = self.layers.items.last() {
+            crate::layer_dock::place_new_layer(
+                self,
+                crate::layer_dock::LayerRef::Extra(self.layers.items.len() - 1),
+            );
+        }
         self.layers.imagery_dialog = false;
         self.layers.imagery_name.clear();
         self.layers.error = None;
@@ -1193,6 +1199,7 @@ impl RosmApp {
                 {
                     layer.subdomains = entry.subdomains.clone();
                 }
+                crate::layer_dock::place_new_layer(self, crate::layer_dock::LayerRef::Extra(index));
                 self.layers.error = None;
                 self.shell
                     .set_status(self.shell.tf("Added imagery layer {0}", &[&entry.name]));
@@ -1254,7 +1261,11 @@ impl RosmApp {
             return;
         }
         match self.layers.import_gpx(&path) {
-            Ok(_) => {
+            Ok(index) => {
+                crate::layer_dock::place_new_layer(
+                    self,
+                    crate::layer_dock::LayerRef::Extra(index),
+                );
                 self.layers.gpx_dialog = false;
                 self.layers.error = None;
                 self.shell.set_status(self.shell.tf("Imported {0}", &[&path.display()]));

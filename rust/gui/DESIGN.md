@@ -721,7 +721,10 @@ session-restore and Backup-tab screenshots are headless renders.
   duplicate, save to file, show/hide, zoom to the layer's bounds, Info and
   delete), with entries disabled per layer type. `layer_dock.rs` builds the row
   model and the menu's enablement, so the dock and its tests share one source
-  of truth. Each OSM data layer has its own `Editor` (data set and undo stack):
+  of truth. A newly added layer joins at JOSM's default position instead of the
+  top: data on top, imagery above the existing imagery (under the data), GPX
+  under the lowest data row, and the bottom when no layer of its kind exists.
+  Each OSM data layer has its own `Editor` (data set and undo stack):
   the active one lives in `RosmApp::editor` and the others keep theirs in
   `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
   Every visible layer is painted in dock order, bottom row first, as one

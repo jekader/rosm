@@ -3449,7 +3449,12 @@ impl RosmApp {
         self.layers.enabled_imagery = saved.enabled_imagery.iter().cloned().collect();
         self.layers.default_imagery = (!saved.imagery_default.is_empty())
             .then(|| saved.imagery_default.clone());
-        self.layers.add_default_imagery();
+        if let Some(index) = self.layers.add_default_imagery() {
+            crate::layer_dock::place_new_layer(
+                self,
+                crate::layer_dock::LayerRef::Extra(index),
+            );
+        }
         if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.map_background)
             && !crate::settings::is_legacy_default_background(&saved.map_background)
         {

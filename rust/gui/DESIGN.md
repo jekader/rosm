@@ -929,8 +929,9 @@ capped at 32 MiB and redirects are followed by the shared HTTP stack.
 - An offline help browser (F1), osm.org browse/history hand-offs and the
   rotated projected grid with its align-to-selection action.
 - Photo thumbnails in the list and on the map, plus a photo viewer. Audio
-  playback remains deferred (no backend); audio entries keep their markers,
-  time and WAV duration.
+  playback runs through the system players (`paplay` for WAV/FLAC/OGG,
+  `aplay` for WAV) with Play/Pause/Stop, seek, a sync offset and a play head;
+  audio entries keep their markers, time and WAV/FLAC duration.
 - OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
   status bar, layer list and window title.
 - Selection (single and shift-click multi), from canvas or data tree, plus

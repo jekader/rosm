@@ -1,8 +1,8 @@
 # ROSM port status
 
-Snapshot: 2026-12-11, branch `rust-port`, item 80 verification on
-`be2d20222f` (the item-41 checkpoint is `2046bab825`, the previous full
-verification `ad2601b30a`). ROSM is
+Snapshot: 2026-12-14, branch `rust-port`, item 122 documentation pass on
+`369084b95e` (the item-120 verification is `2f674336ac`, the item-41
+checkpoint `2046bab825`). ROSM is
 the pure-Rust rewrite of JOSM: a headless editor core, the `rosm` CLI and the
 `rosm-gui` desktop editor. The Java checkout stays as reference only
 (ADR-015).
@@ -14,8 +14,8 @@ the pure-Rust rewrite of JOSM: a headless editor core, the `rosm` CLI and the
 | **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 60 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
 | **M2 download-upload** | **done** | OSM API 0.6 client in `rosm-core::api` (capabilities, bbox and object downloads, changeset create/close, diff upload, typed 409 conflicts, OAuth2 refresh); GUI OAuth authorization, download/upload dialogs, conflict resolution and changeset manager |
 | **M3 map GUI** | **done** | `eframe`/`egui`/wgpu shell: map viewport, data/imagery/GPX layers, selection and editing tools, tag inspector, docks, shortcuts, headless `--screenshot`/`--bench-frames`; feature inventory in `rust/gui/FEATURES.md` |
-| **M4 depth** | **done** | Relations editor/list, presets (JOSM XML engine), imagery, search/filters, MapCSS map paint (incl. SVG icons), the full validator suite, history browser, notes, changeset manager, remote control, sessions, photo/GPX mapping |
-| **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031), now with commands, settings and a log ring |
+| **M4 depth** | **done** | Relations editor/list, presets (JOSM XML engine), imagery, search/filters, MapCSS map paint (incl. SVG icons), the full validator suite, history browser, notes, changeset manager, remote control, sessions, photo/GPX/audio mapping |
+| **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031), now with commands, settings, a log ring, map modes and the ABI v2.4 surface; the bundled Buildings tools guest and the two example guests (`hello_overlay`, `mark_benches`) exercise it |
 
 All five MAP milestones are complete, including the WASM plugin host M5
 originally deferred.
@@ -52,14 +52,22 @@ originally deferred.
 - **Localization rounds 1-3.** A string catalog with **1,715 English
   msgids**, six JOSM-derived catalogs, live language switching and localized
   menus, docks, inspectors, dialogs, file selector, tool hints, help topics
-  and status messages. German is complete; French and Spanish are over half.
+  and status messages. German is complete (100%); French (56%) and Spanish
+  (57%) are over half, Dutch, Italian and Brazilian Portuguese are at 10%.
 - **Imagery.** An offset model persisted in the session with dock controls
   and Ctrl+drag, and slippy/WMS/template source kinds with an add-source
-  dialog, validation and per-tile WMS `GetMap` requests.
+  dialog, validation and per-tile WMS `GetMap` requests. The Imagery menu adds
+  the JOSM catalogue with location suggestions, coverage and zoom filtering,
+  tile info/bounds overlays and an on-disk tile cache with its management
+  dialog.
 - **Plugins.** The WASM ABI grew commands, `run_command` host actions,
-  per-plugin settings, a log ring and richer hook context (data summary,
-  selection with tags, viewport); the GUI has plugin menu entries, a log
-  panel and settings persistence.
+  per-plugin settings, a log ring, richer hook context (data summary,
+  selection with tags, viewport) and map modes; the ABI is v2.4 (major 2 plus
+  the additive 2.1-2.4 fields: hover/preview/refs, key events and cursor
+  angle, named refs, address nodes and membership/delete ops). The GUI has
+  plugin menu entries, a mode toolbar, a log panel and settings persistence,
+  and the bundled Buildings tools guest plus the two in-tree examples run on
+  it.
 - **Conflict merge.** A three-way merge model for upload conflicts, with a
   merge window for tags, geometry and membership conflicts.
 - **Search depth.** JOSM's search grammar (tokenizer, parser, evaluator), a
@@ -78,6 +86,11 @@ originally deferred.
   session restore were already in; this run added atomic config/session
   writes under a lock, headless script state isolation, gzip OSM XML/PBF
   remote imports and more remote-control tests.
+- **Wayland, HiDPI and the map cursor.** eframe links both the Wayland and
+  X11 backends, winit picks native Wayland when `WAYLAND_DISPLAY` is set
+  (`WINIT_UNIX_BACKEND` forces one), the startup banner reports
+  session/backend/XWayland, the monitor scale reaches the interface scale, and
+  the JOSM cursor artwork is the default on every platform, XWayland included.
 
 ## Areas added since the item-69 verification
 
@@ -138,8 +151,11 @@ originally deferred.
   SHA-256. A guest outside the user plugin directory is disabled until its
   exact hash is trusted in `[plugin_trust]`; a changed hash drops the entry.
   Guests get findings, map overlays (marker, line, arrow, text), menu commands,
-  per-plugin settings and a log ring, JSON over linear memory with
-  host-enforced size/fuel limits.
+  map modes (pointer/key events returning an allow-listed, one-undo edit op
+  list), per-plugin settings and a log ring, JSON over linear memory with
+  host-enforced size/fuel limits. The ABI is v2.4 (major 2 plus the additive
+  2.1-2.4 fields); the bundled Buildings tools guest and the two examples are
+  in-tree.
 
 ## Open and deferred (with reasons)
 
@@ -150,33 +166,39 @@ originally deferred.
 | **Audio playback** | Partial: `paplay` (PulseAudio) and `aplay` (ALSA) are spawned for playback (WAV/FLAC/OGG through paplay, WAV through aplay), the audio window has Play/Pause/Stop, seek, Prev/Next, a sync offset and a clock, `PlayHeadDragMode` moves the play head along the GPX track from the map, and Preferences → Audio chooses the player, the default sync offset and the play-head colour. Remaining: the external players cannot start mid-file, so a seek moves the clock and marker but not the sound; MP3/M4A/Opus need a decoder the players do not have; there is no waveform display, volume mixer or recording. |
 | **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
 | **Language translations** | Partial: six JOSM-derived catalogs ship (de/fr/es/nl/it/pt_BR) over the 1,715-msgid English source. `lang/COVERAGE.md` is generated by `tools/josm-translations`: German is complete (100%), French 56% and Spanish 57%, the rest 10%; a miss falls back to English. Tests enforce non-empty translations and identical `{n}` placeholder sets, and CLI output stays byte-identical English. |
-| **WASM guest API breadth** | Partial: guests can add findings and overlays, expose commands, read/write capped per-plugin settings and write the log ring. `env.log`, `env.get_setting` and `env.set_setting` are the only imports; there is no document editing, filesystem, network/WASI or general menu API (ADR-031). |
+| **WASM guest API breadth** | Partial: guests can add findings and overlays, expose commands, offer map modes (pointer/key events whose allow-listed edit ops become one undoable command), read/write capped per-plugin settings and write the log ring; the ABI is v2.4 (major 2 plus additive minor fields). `env.log`, `env.get_setting` and `env.set_setting` are the only imports; there is no unrestricted document editing, filesystem, network/WASI or general menu API (ADR-031). |
 | **Bridge backlog / obligations** | The M1-M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. They need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
-## Verification (item 80)
+## Verification (item 122)
 
-Clean run: the project target directories were removed first, then everything
-was built and tested with `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
+Run on 2026-12-14 at `369084b95e` plus the item-122 documentation changes,
+with `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
 `TMPDIR=/home/jekader/code/tmp` (`RUST_MIN_STACK=8388608` for the wasm fuel
-test). No failure or flake occurred.
+test). The target directories were warm from the item-120 build, so this was
+not a from-scratch run. Every suite finished green; one first-pass `runjosm`
+failure did not reproduce (all four tests passed on the rerun).
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` - `cargo test` | **443 passed, 0 failed** (411 library + 7 `api_editor` + 24 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
-| `rosm-core` - `cargo test --features wasm` | **466 passed, 0 failed** (430 library + 7 + 24 + 4 `wasm_plugin` + 1) |
-| `rosm` - `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
+| `rosm-core` - `cargo test` | **524 passed, 0 failed** (492 library + 7 `api_editor` + 24 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
+| `rosm-core` - `cargo test --features wasm` | **577 passed, 0 failed** (540 library + 7 + 24 + 5 `wasm_plugin` + 1) |
+| `rosm` - `cargo test` | **226 passed, 0 failed** (206 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 8 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay --build rust/app/target/debug/rosm .`) |
-| `rosm-gui` - `cargo test` | **814 passed, 0 failed, 2 ignored** (813 library + 1 golden; the ignored tests are the live OpenStreetMap tile fetch, marked `network`, and the golden determinism run) |
+| `rosm-gui` - `cargo test` | **1,130 passed, 0 failed, 4 ignored** (1,121 library + 2 bare-copy + 1 golden + 1 HiDPI + 2 plugin examples + 2 UI glyphs + 1 window-sweep subset; the ignored ones are the audio smoke, the network tile fetch, the golden determinism run and the full sweep) |
 | Golden determinism | **1 passed** (`cargo test --test golden -- --ignored`: every case rendered twice, byte-identical) |
 | `--validate-dump` on Liechtenstein | **4,451 findings** (74 errors / 1,747 warnings / 2,630 other), md5 `40d42cacdb1ee7897806ab6d221b15a8` unchanged; against JOSM's 4,455 five MapCSS rows and one unconnected-highway row remain, itemized in `VALIDATOR-PARITY.md` |
+| Buildings tools guest | **44 passed, 0 failed** (`cargo test` in `rust/gui/plugins/buildings_tools`) |
 | Workflow oracle | **60/60 cases match JOSM** (the `workflow_cases` test in both core runs) |
+| `tools/check-features.py` | **14 claims checked (11 ported, 3 missing): all consistent** |
 
-The golden suite has 11 cases and every one matched its committed golden; no
-golden was regenerated, because none of the intentional changes from the last
-rounds drifted the rendered frames. The JOSM dump itself is not byte-stable
-between runs: only the `Unconnected highways` parent-way choice changes
+The golden suite has 14 cases and every one matched its committed golden; no
+golden was regenerated. The JOSM dump itself is not byte-stable between runs:
+only the `Unconnected highways` parent-way choice changes
 (HashMap/identity order), and the MapCSS rows are stable.
+`tools/check-features.py` is the grep-style guard described in
+`rust/gui/FEATURES.md`: it proves that the named rows and code markers still
+agree, not that the actions behave.
 
 ## Binaries
 

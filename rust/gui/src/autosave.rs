@@ -593,6 +593,20 @@ impl RosmApp {
         if !self.backup.enabled {
             return Ok(0);
         }
+        self.write_pending_snapshots()
+    }
+
+    /// Writes the modified layers before a restart, even when the periodic
+    /// autosave is turned off: the next start offers them in the recovery
+    /// dialog instead of losing the edits with the old process.
+    pub fn autosave_for_restart(&mut self) -> Result<usize, String> {
+        if !self.persist_ui_settings {
+            return Ok(0);
+        }
+        self.write_pending_snapshots()
+    }
+
+    fn write_pending_snapshots(&mut self) -> Result<usize, String> {
         let Some(dir) = self.autosave_dir() else {
             return Err("There is no autosave directory".to_owned());
         };
@@ -801,6 +815,16 @@ impl RosmApp {
     }
 
     fn check_session_restore(&mut self) {
+        // A restarted child restores the session the old process wrote, even
+        // when a file argument or the Never policy would normally skip it.
+        if let Some(path) = std::env::var_os(crate::restart::RESTORE_SESSION_ENV) {
+            let path = std::path::PathBuf::from(path);
+            if let Err(error) = self.load_session(&path) {
+                self.recovery.error =
+                    Some(format!("Could not restore the restarted session: {error}"));
+            }
+            return;
+        }
         if self.started_with_file {
             return;
         }

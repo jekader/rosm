@@ -27,6 +27,7 @@ pub mod presets;
 pub mod recovery;
 pub mod relations;
 pub mod remote;
+pub mod restart;
 pub mod selection;
 pub mod services;
 pub mod session;
@@ -348,6 +349,12 @@ pub struct Shell {
     pub validator_section_open: bool,
     /// True while the "unsaved changes" close dialog is up.
     pub confirm_close: bool,
+    /// True while the restart dialog asks what to do with unsaved edits.
+    pub restart_dialog: bool,
+    /// The restart dialog's Save a copy… was chosen: restart after the save.
+    pub restart_after_save: bool,
+    /// Why the last restart failed, shown in the dialog.
+    pub restart_error: Option<String>,
     /// True when the close dialog's Save button is waiting for a save path.
     pub quit_after_save: bool,
     /// The primitive list under the Layers dock; hidden by default because it
@@ -484,6 +491,9 @@ impl Default for Shell {
             notes_section_open: false,
             validator_section_open: false,
             confirm_close: false,
+            restart_dialog: false,
+            restart_after_save: false,
+            restart_error: None,
             quit_after_save: false,
             data_browser_open: false,
             status: String::new(),

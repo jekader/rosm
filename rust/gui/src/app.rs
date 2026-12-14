@@ -27,7 +27,7 @@ use crate::tools::{
 use crate::ui::shortcuts::{self, Command, KeyBinding};
 use crate::ui::{
     Shell, ThemeMode, canvas, cheatsheet, docks, drop_target, menu, preferences, presets,
-    relations, remote, services, status, theme, tool_strip, toolbar,
+    relations, remote, restart, services, status, theme, tool_strip, toolbar,
 };
 
 /// What a close request does: close immediately or wait for the user's answer
@@ -778,6 +778,15 @@ impl RosmApp {
     /// Draws the file selector and applies the picked path to its action.
     pub fn poll_file_dialog(&mut self, ctx: &egui::Context) {
         self.file_dialog.update(ctx);
+        if self.shell.restart_after_save
+            && matches!(
+                self.file_dialog.state(),
+                egui_file_dialog::DialogState::Cancelled
+            )
+        {
+            self.shell.restart_after_save = false;
+            self.shell.set_status(self.shell.t("Restart cancelled"));
+        }
         let Some(path) = self.file_dialog.take_picked() else {
             return;
         };
@@ -790,8 +799,16 @@ impl RosmApp {
                 }
             }
             Some(FileDialogTarget::SaveOsm) => {
-                if let Err(error) = self.save_as(&path) {
-                    self.shell.set_status(error);
+                match self.save_as(&path) {
+                    Ok(()) => {
+                        if std::mem::take(&mut self.shell.restart_after_save) {
+                            self.restart_now(ctx);
+                        }
+                    }
+                    Err(error) => {
+                        self.shell.restart_after_save = false;
+                        self.shell.set_status(error);
+                    }
                 }
             }
             Some(FileDialogTarget::ImportGpx) => {
@@ -6075,6 +6092,111 @@ impl RosmApp {
         }
     }
 
+    /// File → Restart: asks first when anything is unsaved. Returns whether
+    /// the restart may start immediately (no prompt).
+    pub fn request_restart(&mut self) -> bool {
+        if self.has_unsaved_work() {
+            self.shell.restart_dialog = true;
+            self.shell.restart_error = None;
+            false
+        } else {
+            true
+        }
+    }
+
+    /// The restart dialog's Save a copy… button: save through the normal save
+    /// dialog; `poll_file_dialog` restarts once the copy is written.
+    pub fn restart_save_copy(&mut self) {
+        self.shell.restart_dialog = false;
+        self.shell.restart_after_save = true;
+        self.pick_save_file();
+        self.shell
+            .set_status(self.shell.t("Choose where to save a copy before restarting"));
+    }
+
+    /// The restart dialog's Cancel button.
+    pub fn cancel_restart(&mut self) {
+        self.shell.restart_dialog = false;
+        self.shell.restart_after_save = false;
+        self.shell.restart_error = None;
+    }
+
+    /// Writes the session (and a snapshot of unsaved layers), releases the
+    /// remote-control port, starts the same binary with the same arguments
+    /// and closes this window. The child restores the session through
+    /// [`crate::restart::RESTORE_SESSION_ENV`].
+    pub fn restart_now(&mut self, ctx: &egui::Context) {
+        self.shell.restart_after_save = false;
+        let command = match crate::restart::RestartCommand::current() {
+            Ok(command) => command,
+            Err(error) => {
+                self.shell.restart_error =
+                    Some(format!("Could not find the running executable: {error}"));
+                self.shell.restart_dialog = true;
+                return;
+            }
+        };
+        let session_path = self
+            .recovery
+            .session_path
+            .clone()
+            .or_else(crate::session::default_session_path);
+        let session_text = crate::session::Session::from_app(self).to_text();
+        // Unsaved edits are offered again by the recovery dialog on the next
+        // start; they must never disappear with the old process.
+        if self.has_unsaved_work()
+            && let Err(error) = self.autosave_for_restart()
+        {
+            self.shell.restart_error =
+                Some(format!("Could not snapshot the unsaved layers: {error}"));
+            self.shell.restart_dialog = true;
+            return;
+        }
+        let lock_held = self.remote_control.is_running();
+        let save_path = session_path.clone();
+        let save = move || -> Result<(), String> {
+            let Some(path) = save_path.as_ref() else {
+                return Ok(());
+            };
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+            }
+            crate::settings::write_private_atomic(path, &session_text)
+        };
+        let remote = &mut self.remote_control;
+        let release = move || {
+            if lock_held {
+                remote.stop();
+            }
+        };
+        let spawn_path = session_path.clone();
+        let spawn = move || -> Result<(), String> {
+            let mut process = std::process::Command::new(command.program());
+            process.args(&command.args);
+            if let Some(path) = &spawn_path {
+                process.env(crate::restart::RESTORE_SESSION_ENV, path);
+            }
+            process.spawn().map(|_| ()).map_err(|error| {
+                format!(
+                    "Could not restart {}: {error}",
+                    command.program().display()
+                )
+            })
+        };
+        match crate::restart::relaunch_with(lock_held, save, release, spawn) {
+            Ok(()) => {
+                self.shell.restart_dialog = false;
+                self.shell.restart_error = None;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(error) => {
+                self.shell.restart_error = Some(error);
+                self.shell.restart_dialog = true;
+            }
+        }
+    }
+
     /// Intercepts the window X while edits are unsaved and completes a save
     /// that was chosen in the close dialog.
     fn handle_close_request(&mut self, ctx: &egui::Context) {
@@ -6502,6 +6624,7 @@ impl RosmApp {
     /// closes, plus the file selector.
     pub fn modal_open(&self) -> bool {
         self.shell.confirm_close
+            || self.shell.restart_dialog
             || self.preset_form.is_some()
             || self.history.open
             || self.shell.relation_editor.is_open()
@@ -6542,6 +6665,10 @@ impl RosmApp {
     fn close_dialog(&mut self) -> bool {
         if self.shell.confirm_close {
             self.shell.cancel_close();
+            return true;
+        }
+        if self.shell.restart_dialog {
+            self.cancel_restart();
             return true;
         }
         if self.preset_form.take().is_some() {
@@ -6682,6 +6809,7 @@ impl RosmApp {
         crate::ui::recovery::windows(self, ui);
         crate::ui::validator::windows(self, ui);
         relations::windows(self, ui);
+        restart::windows(self, ui);
         presets::windows(self, ui);
         crate::ui::history::windows(self, ui);
         crate::ui::media::windows(self, ui);
@@ -11617,6 +11745,20 @@ mod tests {
             Modifiers::default(),
         );
         assert_eq!(app.shell.status, "seen");
+    }
+
+    #[test]
+    fn restart_prompts_only_when_something_is_unsaved() {
+        let mut app = app();
+        assert!(app.request_restart(), "clean data restarts without a prompt");
+        assert!(!app.shell.restart_dialog);
+        app.dirty = true;
+        assert!(!app.request_restart(), "unsaved edits ask first");
+        assert!(app.shell.restart_dialog);
+        app.shell.restart_error = Some("disk full".to_owned());
+        app.cancel_restart();
+        assert!(!app.shell.restart_dialog);
+        assert_eq!(app.shell.restart_error, None);
     }
 
     fn tab_event() -> egui::Event {

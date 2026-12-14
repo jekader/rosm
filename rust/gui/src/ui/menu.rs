@@ -222,6 +222,16 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if ui
+            .button(tr.t("Restart"))
+            .on_hover_text(tr.t("Restart ROSM with the same arguments"))
+            .clicked()
+        {
+            if app.request_restart() {
+                app.restart_now(ui.ctx());
+            }
+            ui.close();
+        }
         if item(app, ui, tr.t("Quit"), Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());
             ui.close();

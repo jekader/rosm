@@ -34,6 +34,7 @@ mod merge;
 mod osm;
 mod relations;
 mod remote_control;
+mod restart;
 mod screenshot;
 mod services;
 mod session;

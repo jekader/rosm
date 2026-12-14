@@ -48,6 +48,7 @@ mod svg;
 mod tag_checker;
 mod tag_index;
 mod tags;
+mod territories;
 mod tools;
 mod ui;
 mod validator;

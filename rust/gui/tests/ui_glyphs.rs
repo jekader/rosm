@@ -16,9 +16,11 @@ use std::path::{Path, PathBuf};
 /// - `… · – — × ° • © ≈`: typography the Ubuntu-Light font covers.
 /// - `ç ñ é ê`: accented letters in the language names shown in Preferences
 ///   (Français, Español, Português).
+/// - `Руский`: Cyrillic letters of the Russian language name shown in
+///   Preferences (Русский).
 /// - `ß ä ö ü`: accented letters that can appear in English UI strings that
 ///   quote German names; Ubuntu-Light covers them.
-const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêßäöü";
+const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöü";
 
 /// Printable ASCII is always allowed; control characters are not rendered as
 /// glyphs (they only appear in protocol strings such as `Exif\0\0`); everything
@@ -293,4 +295,49 @@ fn char_offset(source: &str, char_index: usize) -> usize {
         .nth(char_index)
         .map(|(offset, _)| offset)
         .unwrap_or(source.len())
+}
+
+#[test]
+fn shipped_catalogs_use_only_renderable_characters() {
+    // The catalogs are data loaded at runtime, so `ui_strings` never sees
+    // them: every character a translation uses must still have a glyph in
+    // the bundled proportional font, or the UI shows a tofu box.
+    let ctx = egui::Context::default();
+    let font = egui::FontId::new(14.5, egui::FontFamily::Proportional);
+    let lang_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
+    let mut problems = Vec::new();
+    let mut catalogs = 0;
+    for entry in std::fs::read_dir(&lang_dir)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", lang_dir.display()))
+        .flatten()
+    {
+        let path = entry.path();
+        if path.extension().is_none_or(|extension| extension != "lang") {
+            continue;
+        }
+        catalogs += 1;
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        for (line, content) in text.lines().enumerate() {
+            for c in content.chars().filter(|c| !c.is_control()) {
+                let missing = ctx.fonts_mut(|fonts| !fonts.has_glyph(&font, c));
+                if missing {
+                    problems.push(format!(
+                        "{}:{}: U+{:04X} {c:?}",
+                        path.display(),
+                        line + 1,
+                        c as u32
+                    ));
+                }
+            }
+        }
+    }
+    assert!(catalogs > 0, "no catalogs found under {}", lang_dir.display());
+    problems.sort();
+    problems.dedup();
+    assert!(
+        problems.is_empty(),
+        "catalogs use characters the bundled font cannot render:\n{}",
+        problems.join("\n")
+    );
 }

@@ -1,12 +1,12 @@
 # ROSM language catalog: it
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# Generated from JOSM's .lang files by tools/josm-translations.
-# 140 of 1335 English msgids matched (10%); the rest fall back to English.
-# Hand edits are welcome; regenerating replaces this file.
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 169 of 1715 English msgids translated (10%); the rest fall back to English.
 Action	Azione
 Add	Aggiungi
 Add tag	Aggiungi etichetta
 Add to selection	Aggiungi alla selezione
+Adjust imagery offset	Regola lo scostamento delle immagini aeree
 Advanced	Avanzate
 Advanced info	Informazioni avanzate
 Advanced info (web)	Informazioni avanzate (web)
@@ -14,6 +14,9 @@ All	Tutti
 All Files	Tutti i file
 Apply	Applica
 Areas around places	Aree attorno le località
+Auto	Automatico
+Bookmarks	Segnalibri
+Bounds	Confini
 Cancel	Annulla
 Changeset	Gruppo di modifiche
 Changeset tags:	Tag del changeset:
@@ -25,10 +28,14 @@ Comment	Commento
 Convert	Converti
 Copy	Copia
 Copy server URLs	Copia indirizzi dei server
+Create	Crea
 Create note	Crea nota
 Created	Creato
+Current zoom	Ingrandimento corrente
+Custom	Personalizzato
 Default	Predefinito
 Delete	Cancella
+Details	Dettagli
 Discard	Annulla
 Discussion	Discussione
 Dock	Pannello
@@ -43,17 +50,21 @@ Error	Errore
 Extrude	Estrudi
 Filter	Filtro
 Fix	Correggi
+GPX layer	Livello GPX
 Geometry	Geometria
 Help	Aiuto
 History (web)	Cronologia (web)
 Home	Cartella principale
 Ignore	Ignora
 Imagery	Immagini aeree
+Imagery offset	Scostamento delle immagini aeree
 Info	Informazioni
 Keep	Mantieni
 Key	Chiave
 Language	Lingua
 Latitude	Latitudine
+Layer	Livello
+Layer name	Nome del livello
 Layers	Livelli
 Longitude	Longitudine
 Map	Mappa
@@ -64,6 +75,9 @@ Mine	Mio
 Mirror	Rispecchia
 Move down	Sposta in basso
 Move up	Sposta in alto
+Name	Nome
+New changeset	Nuovo changeset
+New relation	Nuova relazione
 Next	Successivo
 No proxy for	Nessun proxy per
 No tags	Nessun tag
@@ -72,11 +86,14 @@ Nodes	Nodi
 Non-branching way sequences	Sequenze di percorsi non ramificati
 Note	Nota
 Notes	Note
+Notes layer	Livello note
 OSM API	API OSM
+Offset	Scostamento
 Opacity	Opacità
 Open	Apri
 Open OSM file	Apri file OSM
 Open file	Apri file
+Open in browser	Apri nel browser
 Other	Altro
 Overwrite	Sovrascrivi
 Parallel	Parallelo
@@ -92,17 +109,23 @@ Projection	Proiezione
 Purge	Epura
 Redo	Ripeti
 Reference	Riferimento
+Refresh	Aggiorna
 Relation	Relazione
 Relations	Relazioni
 Reload	Ricarica
 Reload from file	Ricarica da file
 Remove	Elimina
+Rename layer	Rinomina livello
+Reopen	Riaprire
 Reopen note	Riapri la nota
 Reset	Azzera
+Resolve	Risolvi
 Restart	Riavvia
 Restore	Ripristina
+Restore selected tags	Ripristina le etichette selezionate
 Reverse	Inverti
 Role	Ruolo
+Routes	Itinerari
 Save	Salva
 Save OSM file	Salva file OSM
 Search	Cerca
@@ -113,6 +136,7 @@ Select shared child objects	Seleziona oggetti figlio condivisi
 Selection	Selezione
 Selection must consist only of ways and nodes.	La selezione deve comprendere solamente percorsi e nodi.
 Show	Visualizza
+Show tile info	Mostra informazioni dei tasselli
 Simplify	Semplifica
 Simplify way	Semplifica percorso
 Source	Fonte
@@ -120,6 +144,8 @@ Split mode	Modalità suddivisione
 Tag checker rules	Regole controllo etichette
 Tags	Etichette
 Toolbar	Barra degli strumenti
+Track	Strada sterrata
+Type	Tipo
 URL:	Indirizzo URL:
 Undo	Annulla
 Unsaved changes	Modifiche non salvate
@@ -132,8 +158,10 @@ Validating	Validazione
 Value	Valore
 View	Visualizza
 Warning	Attenzione
+Waypoints	Punti del percorso
 Ways	Percorsi
 Zoom to selection	Ingrandisci visuale sulla selezione
+anonymous	anonimo
 closed	chiuso
 default	predefinito
 disabled	Disabilitato

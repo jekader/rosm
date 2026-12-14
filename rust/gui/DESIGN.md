@@ -494,7 +494,8 @@ ship.
   `LANGUAGE`, maps `de_DE.UTF-8`/`pt-BR` style tags to a shipped code and falls
   back to English. `system` is the default for a fresh config.
 - Coverage shown in the picker is `translated msgids / English msgids`; the
-  generator writes the same figure to `lang/COVERAGE.md`.
+  `report` command writes the same figure to `lang/COVERAGE.md`, and a test
+  keeps the two in sync.
 - Enum labels (`DownloadTab`, `UploadStrategy`, `ConflictChoice`, layer and
   media kinds) are looked up at render time like literals, so the English
   inventory carries their labels too. The file selector is third-party: the
@@ -504,12 +505,16 @@ ship.
   after generation. It exists for ambiguous JOSM msgids (German `Open` as a
   verb rather than `Offen`); regeneration never drops those corrections.
 
-`tools/josm-translations` reads JOSM's paired binary `.lang` files (Big-endian
-`u16` length + UTF-8, `0` missing, `0xFFFE` identical, `0xFFFF` end of the
-single-string block), keeps only exact msgid matches with a non-empty value
-that differs from English, and writes deterministic sorted catalogs. JOSM's
-`nodist/trans` directory only contains plugin descriptions; the core catalog is
-under `resources/data`.
+`tools/josm-translations` has three subcommands. `import` reads JOSM's paired
+binary `.lang` files (Big-endian `u16` length + UTF-8, `0` missing, `0xFFFE`
+identical, `0xFFFF` end of the single-string block), keeps only exact msgid
+matches with a non-empty value that differs from English, and adds them to a
+catalog without overwriting a hand translation. `report` compares every
+catalog with `en.lang` and writes `lang/COVERAGE.md` (msgids, translated,
+percent, missing, stale, and the JOSM catalog); `--emit-missing de` prints one
+language's missing msgids. `merge` folds a hand-written batch into a catalog.
+JOSM's `nodist/trans` directory only contains plugin descriptions; the core
+catalog is under `resources/data`.
 
 ## Durability: autosave, crash recovery and sessions
 

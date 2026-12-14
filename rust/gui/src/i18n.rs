@@ -7,8 +7,8 @@
 //!
 //! Catalogs live in `lang/<code>.lang`, one `msgid<TAB>msgstr` line per entry
 //! (see [`Catalog::parse`]). `lang/en.lang` is the canonical list of msgids;
-//! the other files are generated from JOSM's `.lang` files by
-//! `tools/josm-translations` and may be edited by hand afterwards.
+//! the other files are imported from JOSM's `.lang` files by
+//! `tools/josm-translations` and translated by hand afterwards.
 //!
 //! The catalogs are compiled into the binary with `include_str!` and parsed on
 //! first use into a static [`OnceLock`]. A [`Language`] is therefore a copyable
@@ -230,9 +230,18 @@ impl Language {
         fill(self.t(msgid), values)
     }
 
-    /// The translated entry count.
+    /// The translated entry count: catalog entries whose msgid is in the
+    /// English inventory and whose text is not empty. Identical-to-English
+    /// entries (numbers, paths, examples) count, as in `COVERAGE.md`.
     pub fn translated(self) -> usize {
-        self.catalog().len()
+        let english = Language::english().catalog();
+        self.catalog()
+            .entries
+            .iter()
+            .filter(|(msgid, msgstr)| {
+                english.entries.contains_key(*msgid) && !msgstr.trim().is_empty()
+            })
+            .count()
     }
 
     /// How much of the English msgid list this catalog carries, in percent.
@@ -301,6 +310,37 @@ pub fn fill(template: &str, values: &[&dyn std::fmt::Display]) -> String {
             out.push_str(&digits);
             if closed {
                 out.push('}');
+            }
+        }
+    }
+    out
+}
+
+/// The `{n}` placeholder indexes a template uses, in a stable order.
+fn placeholder_indexes(template: &str) -> std::collections::BTreeSet<usize> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut chars = template.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '{' {
+            continue;
+        }
+        let mut digits = String::new();
+        let mut closed = false;
+        while let Some(&next) = chars.peek() {
+            if next.is_ascii_digit() {
+                digits.push(next);
+                chars.next();
+            } else if next == '}' {
+                chars.next();
+                closed = true;
+                break;
+            } else {
+                break;
+            }
+        }
+        if closed && !digits.is_empty() {
+            if let Ok(index) = digits.parse() {
+                out.insert(index);
             }
         }
     }
@@ -437,6 +477,65 @@ mod tests {
                     language.code()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn every_translation_keeps_the_english_placeholders_and_is_not_empty() {
+        let english = Language::english().catalog();
+        for language in Language::all().skip(1) {
+            for (msgid, msgstr) in &language.catalog().entries {
+                let source = english.get(msgid).unwrap_or(msgid);
+                assert!(
+                    !msgstr.trim().is_empty(),
+                    "{} has an empty translation for {msgid:?}",
+                    language.code()
+                );
+                assert_eq!(
+                    placeholder_indexes(msgstr),
+                    placeholder_indexes(source),
+                    "{} translates {msgid:?} with different {{n}} placeholders: {msgstr:?}",
+                    language.code()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn coverage_report_matches_the_shipped_catalogs() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang/COVERAGE.md");
+        let report = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        let total = Language::english().catalog().len();
+        for language in Language::all() {
+            let code = format!("`{}`", language.code());
+            let row = report
+                .lines()
+                .filter(|line| line.starts_with("| "))
+                .find(|line| {
+                    let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                    cells.len() == 8 && cells[2] == code
+                })
+                .unwrap_or_else(|| panic!("COVERAGE.md has no row for {}", language.code()));
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            assert_eq!(
+                cells[3],
+                total.to_string(),
+                "{}: msgid total in COVERAGE.md",
+                language.code()
+            );
+            assert_eq!(
+                cells[4],
+                language.translated().to_string(),
+                "{}: translated count in COVERAGE.md",
+                language.code()
+            );
+            assert_eq!(
+                cells[5],
+                format!("{:.0}%", language.coverage()),
+                "{}: coverage in COVERAGE.md",
+                language.code()
+            );
         }
     }
 

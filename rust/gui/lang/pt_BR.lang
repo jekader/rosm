@@ -1,12 +1,12 @@
 # ROSM language catalog: pt_BR
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# Generated from JOSM's .lang files by tools/josm-translations.
-# 142 of 1335 English msgids matched (11%); the rest fall back to English.
-# Hand edits are welcome; regenerating replaces this file.
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 171 of 1715 English msgids translated (10%); the rest fall back to English.
 Action	Ação
 Add	Adicionar
 Add tag	Adicionar etiqueta
 Add to selection	Adicionar à seleção
+Adjust imagery offset	Ajustar o deslocamento das imagens
 Advanced	Avançado
 Advanced info	Informações avançadas
 Advanced info (web)	Informações avançadas (web)
@@ -15,6 +15,8 @@ All Files	Todos os arquivos
 Apply	Aplicar
 Areas around places	Áreas em volta de lugares
 Audio	Áudio
+Bookmarks	Favoritos
+Bounds	Limites
 Cancel	Cancelar
 Changeset	Conjunto de alterações
 Changeset tags:	Etiquetas do conjunto de alterações:
@@ -26,10 +28,14 @@ Comment	Comentário
 Convert	Converter
 Copy	Copiar
 Copy server URLs	Copiar URLs do servidor
+Create	Criar
 Create note	Criar nota
 Created	Criado
+Current zoom	Aproximação atual
+Custom	Personalizado
 Default	Padrão
 Delete	Excluir
+Details	Detalhes
 Discard	Descartar
 Discussion	Discussão
 Dock	Doca
@@ -44,6 +50,7 @@ Error	Erro
 Extrude	Extrudar
 Filter	Filtro
 Fix	Corrigir
+GPX layer	Camada GPX
 Gamma	Gama
 Geometry	Geometria
 Grid	Grade
@@ -51,11 +58,14 @@ Help	Ajuda
 History (web)	Histórico (web)
 Ignore	Ignorar
 Imagery	Imagens
+Imagery offset	Deslocamento de camada
 Info	Informações
 Keep	Manter
 Key	Chave
 Language	Idioma
 Lasso	Laço
+Layer	Camada
+Layer name	Nome da camada
 Layers	Camadas
 Map	Mapa
 Merge	Combinar
@@ -65,6 +75,9 @@ Mine	Minha
 Mirror	Espelhar
 Move down	Mover para baixo
 Move up	Mover para cima
+Name	Nome
+New changeset	Novo conjunto de alterações
+New relation	Nova relação
 Next	Próximo
 No proxy for	Nenhum proxy para
 No tags	Sem etiquetas
@@ -73,11 +86,15 @@ Nodes	Nós
 Non-branching way sequences	Sequências de linhas não ramificadas
 Note	Nota
 Notes	Notas
+Notes layer	Camada de notas
+OK	Aceitar
 OSM API	API OSM
+Offset	Deslocamento
 Opacity	Opacidade
 Open	Abrir
 Open OSM file	Abrir arquivo OSM
 Open file	Abrir arquivo
+Open in browser	Abrir no navegador
 Other	Outro
 Overwrite	Sobrescrever
 Parallel	Paralela
@@ -93,17 +110,23 @@ Projection	Projeção
 Purge	Expurgar
 Redo	Refazer
 Reference	Referência
+Refresh	Atualizar
 Relation	Relação
 Relations	Relações
 Reload	Recarregar
 Reload from file	Atualizar a partir do arquivo
 Remove	Remover
+Rename layer	Renomear camada
+Reopen	Reabrir
 Reopen note	Reabrir nota
 Reset	Reiniciar
+Resolve	Resolver
 Restart	Reiniciar
 Restore	Restaurar
+Restore selected tags	Restaurar etiquetas selecionadas
 Reverse	Inverter
 Role	Função
+Routes	Rotas
 Save	Salvar
 Save OSM file	Salvar arquivo OSM
 Search	Buscar
@@ -114,6 +137,7 @@ Select shared child objects	Selecionar objetos filhos
 Selection	Seleção
 Selection must consist only of ways and nodes.	A seleção deve consistir apenas em lihnas e nós.
 Show	Mostrar
+Show tile info	Mostrar informações da tile
 Simplify	Simplificar
 Simplify way	Simplificar linha
 Slippy map	Mapa deslizante
@@ -122,6 +146,8 @@ Split mode	Modo de divisão
 Tag checker rules	Regras de verificação
 Tags	Etiquetas
 Toolbar	Barra de ferramentas
+Track	Trilha
+Type	Tipo
 Undo	Desfazer
 Unsaved changes	Alterações não salvas
 Up	Acima
@@ -133,8 +159,10 @@ Validating	Validando
 Value	Valor
 View	Visualizar
 Warning	Aviso
+Waypoints	Pontos da via
 Ways	Vias
 Zoom to selection	Zoom para seleção
+anonymous	anônimo
 audio	áudio
 closed	fechado
 default	padrão

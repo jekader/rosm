@@ -1,75 +1,893 @@
 # ROSM language catalog: fr
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# Generated from JOSM's .lang files by tools/josm-translations.
-# 130 of 1335 English msgids matched (10%); the rest fall back to English.
-# Hand edits are welcome; regenerating replaces this file.
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 959 of 1715 English msgids translated (56%); the rest fall back to English.
+  (closed)	  (fermé)
+ (moved onto it)	 (déplacé dessus)
+ (not downloaded yet)	 (pas encore téléchargé)
+ (uid {0})	 (uid {0})
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# Dessin et édition\n\n- **Ajouter** est un seul mode : cliquer sur un espace vide ajoute un nœud, cliquer sur un chemin\n  insère un nœud au point le plus proche et crée une bifurcation du nouveau chemin à partir de là, et\n  cliquer sur un nœud continue le chemin qui s'y termine (ou commence un nouveau chemin).\n  Cliquer sur le premier nœud pour fermer un chemin.\n- Entrée ou un double-clic termine un chemin ; Échap le termine et conserve le dessin.\n- Cliquer sur un segment avec l'outil Insérer pour y ajouter un nœud.\n- **P** scinde un chemin aux nœuds sélectionnés, **C** combine des chemins, **R** les inverse,\n  **M** fusionne des nœuds et **Q** redresse une forme à angle droit.\n- Maj-clic avec l'outil Supprimer ne retire qu'un segment.\n- Ctrl+Suppr supprime l'objet sélectionné et tout ce qui s'y réfère.\n\nSurvoler un bouton de la barre d'outils pour voir son nom et son raccourci. La liste complète est dans\nAide -> Raccourcis clavier.
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# Premiers pas\n\n1. Ouvrir un fichier avec Ctrl+O, ou télécharger une zone avec Fichier -> Télécharger depuis OSM…\n2. Déplacer la carte en la faisant glisser, zoomer avec la molette et appuyer sur **F** pour ajuster les\n   données ou **3** pour cadrer la sélection.\n3. En mode Sélectionner/déplacer, cliquer sur un chemin ou un nœud. Maj-clic complète la\n   sélection, faire glisser un objet le déplace, faire glisser un espace vide sélectionne\n   tout ce qui est entièrement dans le cadre, glisser avec le bouton droit déplace la carte et le clic du milieu affiche\n   les propriétés. Cliquer à nouveau au même endroit fait défiler les objets superposés (après le dernier, on recommence) ; déplacer le pointeur, la carte, zoomer, appuyer sur Échap, changer la sélection ailleurs ou changer la visibilité d'une couche ou le filtre redémarre le cycle. S/A/W/T passent entre les quatre modes d'édition.\n   Le pointeur est le curseur propre à JOSM : une boîte pointillée sur un espace vide, un marqueur de nœud\n   ou de chemin sur un objet (Maj montre la variante ajout ; Ctrl ajoute un objet\n   non sélectionné et en retire un sélectionné), une main de déplacement pendant le glissement\n   et une corde pendant le lasso. En mode Ajouter, un réticule gagne le glyphe de jonction\n   sur un nœud ou un chemin.\n4. Modifier les attributs dans le panneau Attributs à droite. F3 cherche les préréglages.\n5. Appuyer sur Ctrl+S pour enregistrer, ou Fichier -> Téléverser les modifications… pour envoyer un groupe de modifications.\n\nUn nouvel objet n'est pas téléversé tant qu'il n'est pas sélectionné et téléversé ; les nouveaux objets\nont des identifiants négatifs jusque-là.
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# Imagerie, GPX et photos\n\nLe panneau Couches liste les couches de données OSM, d'imagerie et GPX. Le menu Imagerie\nest la porte d'entrée : Ajouter une imagerie… ouvre le sélecteur de fournisseurs avec les fournisseurs\nsuggérés pour l'emplacement actuel en premier, chaque catégorie est un sous-menu, les préférences\nd'imagerie gèrent les fournisseurs et Mettre à jour la liste d'imagerie rafraîchit le\ncatalogue en cache de JOSM (Afficher la source de la liste d'imagerie montre le cache). La boîte\nAjouter une imagerie du dock des couches accepte toujours une URL personnalisée. Importer des traces GPX depuis\nFichier -> Importer GPX…. Une couche nouvellement ajoutée rejoint la pile à sa place habituelle :\nles couches de données en haut, l'imagerie au-dessus de l'imagerie existante (donc sous les données) et\nle GPX sous la ligne de données la plus basse ; faire glisser une ligne pour réordonner la pile. Le menu ...\nd'une ligne a un curseur d'Opacité pour chaque type de couche (0 % masque le\ndessin, la ligne reste visible). Les fournisseurs hors de leur plage de zoom (ou\ninutilisables) sont masqués au zoom actuel, avec une ligne de comptage indiquant\ncombien ; Afficher quand même tous les fournisseurs les révèle grisés avec la raison. Imagerie -> Ajuster\nle décalage de l'imagerie ne déplace que la couche d'imagerie active : Entrée valide, Échap remet\nl'ancien décalage, et la fenêtre de décalage le réinitialise ou enregistre, applique et\nsupprime des marque-pages par fournisseur.\n\nImagerie -> Afficher les infos de tuile (conservé comme `[imagery] tile_info`) affiche la tuile\nsous le pointeur dans une superposition en coin : zoom et x/y, la taille en pixels de la tuile,\nle modèle d'URL avec les nombres remplis et la ligne d'attribution. Il\nne dessine que tant que le pointeur est sur la carte et qu'une couche d'imagerie est\nvisible. Afficher les limites de tuiles (conservé comme `[imagery] tile_bounds`, désactivé par\ndéfaut) trace les bords des tuiles visibles au zoom actuel et ajoute\nle nombre de tuiles visibles à la même superposition ; seule la plage de tuiles à l'écran est\nparcourue, donc cela reste peu coûteux. Imagerie -> Cache d'imagerie… (aussi dans Préférences ->\nImagerie) rapporte le cache sur disque : son répertoire, le nombre de tuiles en cache et\nla taille totale, avec Rafraîchir, Vider le cache (confirmé, et il ne retire que les\nfichiers de tuiles en cache, jamais la configuration ou les extensions) et Effacer les tuiles de la vue\nactuelle (la disposition `<z>/<x>/<y>-<hash>.tile` fait les colonnes d'un niveau de zoom). Une tuile\neffacée pendant un téléchargement est simplement retéléchargée à la\nrequête suivante.\n\nFichier -> Exporter GPX… écrit la couche de données active (chaque nœud comme point de passage,\nchaque chemin comme trace) ou une couche GPX choisie dans un fichier GPX 1.1 avec les limites,\nle créateur ROSM et les attributs conservés dans les extensions ; Exporter GPX… de l'éditeur de relations\nécrit les chemins membres d'une relation comme une seule trace. Enregistrer dans un fichier\nde la couche GPX utilise le même écrivain.\n\nFichier -> Photos/audio… importe des photos JPEG géolocalisées et des enregistrements audio. Les positions\ndes photos viennent d'EXIF ; un fichier sans position peut être placé sur une trace GPX\npar le temps avec Corréler avec GPX. Les marqueurs de photo affichent une vignette et ouvrent\nla photo au clic. Les fichiers audio sont lus par le lecteur système (paplay pour\nWAV, FLAC et OGG ; aplay pour WAV uniquement) depuis la fenêtre audio, qui a aussi un\ndécalage de synchronisation et une tête de lecture qui suit la trace GPX. MP3 et les autres formats\nque les lecteurs externes ne peuvent pas décoder sont rejetés avec un message ; il n'y a pas\nd'affichage de forme d'onde ni d'enregistrement.
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# Raccourcis clavier\n\nLe tableau complet est dans Aide -> Raccourcis clavier. Les plus courants :\n\n- `Ctrl+O` / `Ctrl+S` ouvrent et enregistrent ; `Ctrl+Q` quitte.\n- `Ctrl+Z` / `Ctrl+Y` annulent et rétablissent ; `Ctrl+F` cherche.\n- `F` ajuste les données, `3` cadre la sélection, `F11` bascule le plein écran.\n- `Ctrl+I` affiche les infos avancées ; `Ctrl+H` ouvre l'historique de l'objet.\n- `Ctrl+Maj+I` et `Ctrl+Maj+H` ouvrent l'objet sélectionné dans le navigateur.\n- `F1` ouvre cette aide ; `Ctrl+Alt+F` cherche dans les commandes du menu.\n\nRelier n'importe quelle commande dans Préférences -> Raccourcis.
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# Préréglages et attributs\n\nAppuyer sur **F3** (Modifier -> Préréglages…) pour chercher dans les préréglages\nd'attributs fournis et installés par nom, groupe, attribut ou valeur de champ. Appliquer un préréglage\nattribue à chaque objet sélectionné ses attributs en une étape annulable.\n\nLe panneau Attributs est un tableur : cliquer sur une ligne pour modifier la valeur, appuyer sur Entrée pour\nvalider, et vider la valeur pour retirer l'attribut. Plusieurs objets sélectionnés affichent\nl'union de leurs clés ; une valeur affichée en gris est partagée.\n\nLes champs de clé et de valeur se complètent depuis le jeu de données et les attributs récemment utilisés.\nLes préréglages avec champs ouvrent un petit formulaire avant d'être appliqués.\n\nAvec un historique d'objet ouvert (Ctrl+H), cocher des lignes d'attributs dans la fenêtre d'historique et\nappuyer sur Restaurer les attributs sélectionnés dans l'inspecteur pour copier exactement ces attributs sur\nl'objet en une étape annulable.
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# Aperçu de ROSM\n\nROSM est un éditeur OpenStreetMap entièrement en Rust. Le canevas de la carte, l'inspecteur d'attributs\net chaque fenêtre pilotent le même `rosm_core::Editor`, donc **chaque modification est une\ncommande annulable** et Ctrl+Z est toujours exact.\n\n- Fichier -> Ouvrir ouvre les fichiers OSM XML ou PBF ; Fichier -> Enregistrer écrit l'OSM XML.\n- Fichier -> Télécharger depuis OSM… récupère la vue actuelle depuis l'API.\n- Modifier -> Préférences (F12) change le thème, le style de carte, le serveur et les raccourcis.\n- Affichage -> Style -> Opacité du remplissage des surfaces met à l'échelle les remplissages de polygones (0,6 par défaut) pour\n  que l'imagerie transparaisse ; les lignes, libellés et sélections restent pleinement opaques.\n- Affichage -> Suivre le pointeur déplace la carte vers le pointeur tant qu'il reste près d'un\n  bord de la carte ; Affichage -> Limites des données téléchargées affiche ou masque les hachures\n  hors des zones téléchargées. Les deux sont enregistrés dans le fichier de configuration.\n- Aide -> Rechercher dans les menus (Ctrl+Alt+F) trouve n'importe quelle commande par nom ou raccourci.\n\nLa barre d'état affiche l'action en cours et la position du curseur. Appuyer sur Échap pour\nannuler un brouillon, puis encore pour effacer la sélection.
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# Relations\n\nModifier -> Relations… liste chaque relation avec un filtre, en crée une à partir de la\nsélection et ouvre l'éditeur.\n\nL'éditeur peut ajouter la sélection, définir et réordonner les rôles des membres, filtrer le\ntableau des membres et télécharger les membres manquants en une étape annulable. Un arbre de relations\nmontre les relations imbriquées ; cliquer sur une ligne pour la sélectionner sur la carte.\n\nCtrl+B crée un multipolygone à partir des chemins fermés sélectionnés et Maj+J réunit\nles surfaces sélectionnées en leur union.
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# Recherche et filtre\n\nCtrl+F ouvre la boîte de recherche. Les termes se combinent avec des espaces (et) ou `or`,\npeuvent être niés avec `-` et groupés avec des parenthèses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (n'importe quelle valeur), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Maj+F modifie les filtres. Un filtre peut masquer ou désactiver (griser) les objets\ncorrespondants ; les filtres « afficher seulement » gardent le reste. Ctrl+Alt+E et Ctrl+Alt+H suivis d'un\nnuméro de ligne basculent un filtre et son mode de masquage.
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# Téléversement et conflits\n\nFichier -> Téléverser les modifications… envoie les créations, modifications et suppressions en attente\ncomme une seule requête osmChange. Ajouter un commentaire et une source de groupe de modifications, puis choisir\nune requête unique, des téléversements par blocs ou une requête par objet.\n\nUn 409 garde le groupe de modifications ouvert et ouvre la fenêtre de fusion. Chaque\nprimitive en conflit garde trois versions : la mienne, celle du serveur et le résultat fusionné. La\nfusion par défaut suit les règles de JOSM : un attribut que j'ai modifié garde ma valeur, un attribut que seul\nle serveur a est repris, les nœuds de chemin et les membres de relation sont fusionnés, et une\nprimitive supprimée par le serveur est un conflit suppression-contre-modification. Décider par\nprimitive avec Conserver la mienne, Conserver la leur ou Utiliser la fusion (ou par attribut et pour la\ngéométrie), appliquer la même décision aux cas identiques, puis réessayer le téléversement\ndans le même groupe de modifications. Un second 409 rouvre la fenêtre avec l'état frais.\nChaque décision est une commande annulable.\n\nLe téléversement a besoin d'un jeton OAuth depuis Préférences -> Serveur ou de la\nvariable d'environnement `ROSM_OSM_TOKEN`.
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# Validation\n\nModifier -> Validateur… exécute chaque contrôle sur les données et liste les erreurs et avertissements\npar gravité et par test. Cliquer sur une entrée pour sélectionner l'objet ; les entrées avec un correctif\nproposent Corriger, et Tout corriger répare chaque entrée réparable.\n\nPréférences -> Validateur active ou désactive les contrôles, change leur gravité et\ngère le vérificateur d'attributs MapCSS. Modifier -> Gestion de la liste du validateur modifie les\nerreurs ignorées et les mêmes commutateurs par contrôle.
+(empty)	(vide)
+(no data layers)	(aucune couche de données)
+(previous version)	(version précédente)
++ Data	+ Données
++ GPX	+ GPX
++ Imagery	+ Imagerie
+, 	, 
+, {0} conflict(s) kept	, {0} conflit(s) conservé(s)
+, {0} skipped	, {0} ignoré(s)
+-1 includes every closed note, 0 only open ones	-1 inclut toutes les notes fermées, 0 seulement les ouvertes
+/path/to/editor.rosmsession	/path/to/editor.rosmsession
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/path/to/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	; {0} n'est plus sur le serveur
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	Une réponse 409 ouvre la fenêtre de conflit ; le groupe de modifications reste ouvert jusqu'à ce que tous les conflits soient résolus.
+A closed way cannot be followed	Impossible de suivre un chemin fermé
+A directory with the name already exists	Un répertoire portant ce nom existe déjà
+A file with the name already exists	Un fichier portant ce nom existe déjà
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	Une extension peut ajouter des contrôles de validation, des calques de carte et des modes de carte. Voir DESIGN.md, section Plugins, pour le trait, l'ABI WASM et la façon de compiler un invité.
+A pure-Rust OpenStreetMap editor and validator.	Un éditeur et validateur OpenStreetMap entièrement écrit en Rust.
+A relation cannot contain itself	Une relation ne peut pas se contenir elle-même
+A token is required to download from OSM.	Un jeton est nécessaire pour télécharger depuis OSM.
+A way needs at least two nodes (Esc keeps the node)	Un chemin a besoin d'au moins deux nœuds (Échap conserve le nœud)
+About ROSM	À propos de ROSM
+Action	Action
+Active data layer	Couche de données active
+Active layer: {0}	Couche active : {0}
+Active style	Style actif
+Active styles	Styles actifs
+Adaptive detail	Détail adaptatif
 Add	Ajouter
+Add a JOSM preset XML file to the catalog	Ajouter un fichier XML de préréglages JOSM au catalogue
+Add a filter	Ajouter un filtre
+Add a tile background	Ajouter un fond de tuiles
+Add an empty OSM data layer	Ajouter une couche de données OSM vide
+Add another data layer before merging the selection	Ajouter une autre couche de données avant de fusionner la sélection
+Add by id	Ajouter par identifiant
+Add default layer now	Ajouter la couche par défaut maintenant
+Add even when the object is not downloaded	Ajouter même si l'objet n'est pas téléchargé
+Add imagery	Ajouter une imagerie
+Add imagery layer	Ajouter une couche d'imagerie
+Add imagery…	Ajouter une imagerie…
+Add member	Ajouter un membre
+Add mode	Mode ajout
+Add selected primitives	Ajouter les primitives sélectionnées
+Add selection to relation…	Ajouter la sélection à la relation…
 Add tag	Ajouter un attribut
+Add the changeset's objects as a new data layer	Ajouter les objets du groupe de modifications comme nouvelle couche de données
+Add the changeset's primitives to the edited data as one undoable step	Ajouter les primitives du groupe de modifications aux données éditées en une étape annulable
+Add the key and value above (Enter in the value does the same)	Ajouter la clé et la valeur ci-dessus (Entrée dans la valeur fait de même)
+Add the selected default provider as a background layer	Ajouter le fournisseur par défaut sélectionné comme couche de fond
+Add the text as a comment	Ajouter le texte comme commentaire
+Add this error to the ignore list	Ajouter cette erreur à la liste d'ignorés
+Add this module's SHA-256 to the config allow-list and rescan	Ajouter le SHA-256 de ce module à la liste d'autorisation de la configuration et relancer l'analyse
+Add to all	Ajouter à tous
+Add to relation	Ajouter à la relation
+Add to relation…	Ajouter à la relation…
 Add to selection	Ajouter à la sélection
+Added	Ajouté
+Added imagery layer	Couche d'imagerie ajoutée
+Added imagery layer {0}	Couche d'imagerie {0} ajoutée
+Added node {0}	Nœud {0} ajouté
+Added node {0} - Enter finishes, Esc ends and keeps the way	Nœud {0} ajouté - Entrée termine, Échap termine et conserve le chemin
+Added the default imagery layer	La couche d'imagerie par défaut a été ajoutée
+Added {0}	{0} ajouté
+Added {0} by internal point	{0} ajouté par point interne
+Added {0} imagery layer(s) from {1}	{0} couche(s) d'imagerie ajoutée(s) depuis {1}
+Added {0} member(s) to relation {1}	{0} membre(s) ajouté(s) à la relation {1}
+Added {0} way(s) to the non-branching sequence	{0} chemin(s) ajouté(s) à la séquence non ramifiée
+Added {0} {1} to relation {2}{3}	{0} {1} ajouté(s) à la relation {2}{3}
+Adjust	Ajuster
+Adjust imagery offset	Ajuster le décalage de l’imagerie
+Adjust imagery offset…	Ajuster le décalage de l'imagerie…
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	Ajustement du décalage de l'imagerie : faire glisser la carte, Entrée valide, Échap annule
 Advanced	Avancé
 Advanced info	Infos avancées
 Advanced info (web)	Infos avancées (web)
+Advanced info for the current selection	Informations avancées pour la sélection actuelle
+Advanced info…	Informations avancées…
+Align grid rotation to selection	Aligner la rotation de la grille sur la sélection
+Align selected nodes in a circle	Aligner les nœuds sélectionnés en cercle
+Align selected nodes in a line	Aligner les nœuds sélectionnés en ligne
+Aligned	Aligné
 All	Tous
 All Files	Tous les fichiers
+Allow once	Autoriser une fois
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	Alpha des remplissages de polygones uniquement ; les bordures, contours, libellés et sélections restent pleinement opaques
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Maj+T rouvre cette liste ; 3 zoome aussi sur la sélection.
+Always allowed features	Fonctionnalités toujours autorisées
+Always for this feature	Toujours pour cette fonctionnalité
+Always restore	Toujours restaurer
+Any	N'importe lequel
+Appearance	Apparence
+Append the current selection with that role	Ajouter la sélection actuelle avec ce rôle
+Append the selection to an existing relation	Ajouter la sélection à une relation existante
+Applied offset bookmark {0}	Marque-page de décalage {0} appliqué
+Applied preset {0} to {1} primitive(s)	Préréglage {0} appliqué à {1} primitive(s)
 Apply	Appliquer
+Apply and retry upload	Appliquer et réessayer le téléversement
+Apply colours	Appliquer les couleurs
+Apply font size	Appliquer la taille de police
+Apply grid	Appliquer la grille
+Apply scale	Appliquer l'échelle
+Apply text	Appliquer le texte
+Apply to all identical cases	Appliquer à tous les cas identiques
+Apply to the selection	Appliquer à la sélection
+Area fill opacity	Opacité du remplissage des surfaces
+Area size:	Taille de la zone :
 Areas around places	Rechercher un lieu
+Ask	Demander
+At least one style must stay enabled	Au moins un style doit rester activé
+Audio	Audio
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	L'audio est lu par le lecteur système (paplay gère WAV, FLAC et OGG ; aplay gère uniquement WAV). MP3 et les autres formats ont besoin d'un décodeur que le lecteur externe n'a pas ; les convertir en WAV. Le déplacement ne bouge que la tête de lecture et l'horloge, car les lecteurs externes ne peuvent pas démarrer au milieu du fichier. Il n'y a pas d'affichage de forme d'onde ni d'enregistrement.
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	Audio {0} ({1}) ; le lecteur externe décode WAV, FLAC et OGG (WAV uniquement pour aplay)
+Audio {0} ({1}); use the audio window to play it	Audio {0} ({1}) ; utiliser la fenêtre audio pour le lire
+Authentication	Authentification
+Authorization code	Code d'autorisation
+Authorize URL	URL d'autorisation
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	Autorisez dans le navigateur, recollez le code et échangez-le ; le jeton d'accès remplace alors le jeton actuel pour cette session. Le jeton de rafraîchissement le renouvellera plus tard.
+Auto	Automatique
+Autocomplete tag keys and values	Compléter les clés et valeurs des attributs
+Automatic (first installed)	Automatique (premier installé)
+Autosave	Sauvegarde automatique
+Autosave directory	Répertoire de sauvegarde automatique
+Autosave failed: {0}	Échec de la sauvegarde automatique : {0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	La sauvegarde automatique conserve un fichier OSM XML par couche modifiée plus un manifeste. En cas de plantage, la boîte de récupération les propose ; après une sauvegarde ou un abandon normal, ils sont supprimés.
+Autosaved	Sauvegardé automatiquement
+Available styles	Styles disponibles
+Avg	Moy.
+Background	Arrière-plan
+Backup	Sauvegarde
+Bare ids are nodes; add a type for ways and relations.	Les identifiants nus sont des nœuds ; ajoutez un type pour les chemins et relations.
+Base URL	URL de base
+Bookmarks	Signets
+Bookmarks / Coordinates	Marque-pages / Coordonnées
+Bottom	Bas
+Bounding box to download (degrees):	Zone de délimitation à télécharger (degrés) :
+Bounds	Limites :
+Box…	Boîte…
+Brightness	Luminosité
+Browse…	Parcourir…
+Built with egui and wgpu.	Construit avec egui et wgpu.
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Modules Rust intégrés et extensions WASM chargés depuis le répertoire des extensions. Une modification ici est enregistrée immédiatement ; Recharger les extensions l'applique sans redémarrer ROSM.
+Built-in service list (no cached JOSM catalogue)	Liste de services intégrée (aucun catalogue JOSM en cache)
+By elevation	Par altitude
+By speed	Par vitesse
+By time gap	Par écart temporel
+CRS	CRS
+Cache directory	Répertoire du cache
+Cache file	Fichier du cache
+Cached tiles	Tuiles en cache
 Cancel	Annuler
+Cancel drawing / clear selection	Annuler le dessin / effacer la sélection
+Categories	Catégories
+Centre the map on a latitude/longitude without moving the zoom.	Centrer la carte sur une latitude/longitude sans changer le zoom.
+Centre the map on the note	Centrer la carte sur la note
+Centred on {0}	Centré sur {0}
+Changes are saved in the config file; plugin enable choices apply at the next start.	Les modifications sont enregistrées dans le fichier de configuration ; les choix d'activation des extensions s'appliquent au prochain démarrage.
 Changeset	Groupe de modifications
+Changeset manager	Gestionnaire de groupes de modifications
+Changeset manager: load a changeset by id	Gestionnaire de groupes de modifications : charger un groupe par identifiant
+Changeset manager…	Gestionnaire de groupes de modifications…
 Changeset tags:	Attributs du groupe de modifications :
 Changesets	Groupes de modifications
+Changing the projection re-renders the same geographic data; the centre stays put.	Changer de projection redessine les mêmes données géographiques ; le centre reste en place.
+Checked	Vérifié
+Choose a .mapcss file	Choisir un fichier .mapcss
+Choose a GPX layer to convert	Choisir une couche GPX à convertir
+Choose an OSM file to open	Choisir un fichier OSM à ouvrir
+Choose an imagery provider	Choisir un fournisseur d'imagerie
+Choose where to save a copy before restarting	Choisir où enregistrer une copie avant de redémarrer
+Choose where to save the OSM file	Choisir où enregistrer le fichier OSM
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	Choisir les couches de données à écrire et leur destination. Un chemin source existant est prérempli ; modifiez-le pour Enregistrer sous.
+Chunk size	Taille des blocs
+Chunked	Par blocs
 Clear	Effacer
+Clear all	Tout effacer
+Clear cache	Vider le cache
+Clear proxy	Effacer le proxy
+Clear recent	Effacer les récents
+Clear the ignore list	Vider la liste des ignorés
+Clear the search to list every topic again.	Effacer la recherche pour afficher à nouveau tous les sujets.
+Clear the selection (Esc)	Effacer la sélection (Échap)
+Clear tile cache	Vider le cache des tuiles
+Clear tiles in current view	Effacer les tuiles de la vue actuelle
+Cleared the recent tags	Attributs récents effacés
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	Cliquer sur Relier puis appuyer sur la nouvelle combinaison. Les liaisons sont enregistrées dans le fichier de configuration et les menus et la fenêtre des raccourcis les suivent.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	Cliquer sur un nœud ou un chemin sur la carte, ou choisir une primitive dans le dock des couches, pour inspecter et modifier ses attributs.
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	Cliquer sur un préréglage (ou appuyer sur Entrée) pour l'appliquer à la sélection. Les préréglages avec champs ouvrent d'abord un formulaire. Chaque primitive reçoit les attributs en une commande annulable.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	Cliquer sur une primitive pour la supprimer ; Maj-clic sur un segment, Ctrl-clic supprime les référents
+Click a segment to insert a node	Cliquer sur un segment pour insérer un nœud
+Click a way or a node to split it	Cliquer sur un chemin ou un nœud pour le scinder
+Click a way or a node to split the way there	Cliquer sur un chemin ou un nœud pour scinder le chemin à cet endroit
+Click a way or node to split	Cliquer sur un chemin ou un nœud à scinder
+Click a way segment to insert a node	Cliquer sur un segment de chemin pour insérer un nœud
+Click a way segment to insert a node into it	Cliquer sur un segment de chemin pour y insérer un nœud
+Click an entry to select the primitive it is about.	Cliquer sur une entrée pour sélectionner la primitive concernée.
+Click another node to continue the way	Cliquer sur un autre nœud pour continuer le chemin
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	Cliquer sur un espace vide pour ajouter un nœud ; cliquer sur un chemin pour insérer un nœud et bifurquer ; cliquer sur un nœud pour continuer le chemin qui s'y termine ; Entrée termine, Échap conserve le dessin
+Click or drag on the GPX track to move the play head; Esc restores	Cliquer ou faire glisser sur la trace GPX pour déplacer la tête de lecture ; Échap restaure
+Click or drag on the track to move the play head · Esc restores	Cliquer ou faire glisser sur la trace pour déplacer la tête de lecture · Échap restaure
+Click or drag to select · drag an object to move · right-drag pans	Cliquer ou faire glisser pour sélectionner · faire glisser un objet pour le déplacer · glisser avec le bouton droit déplace la carte
+Click the map to place a new OSM note there	Cliquer sur la carte pour y placer une nouvelle note OSM
+Click to add a node	Cliquer pour ajouter un nœud
+Click to add a node · click a way or node to continue a way	Cliquer pour ajouter un nœud · cliquer sur un chemin ou un nœud pour continuer un chemin
+Click to add an OSM note	Cliquer pour ajouter une note OSM
+Click to add way nodes · Enter finishes	Cliquer pour ajouter des nœuds de chemin · Entrée termine
+Click to delete · Shift deletes a segment	Cliquer pour supprimer · Maj supprime un segment
+Click to make this the active layer	Cliquer pour faire de ceci la couche active
+Click to select · drag a node to move	Cliquer pour sélectionner · faire glisser un nœud pour le déplacer
+Click, then press the new key combination	Cliquer, puis appuyer sur la nouvelle combinaison de touches
+Client id	Identifiant client
+Client secret	Secret client
+Clipboard	Presse-papiers
 Close	Fermer
+Close an open changeset so its changes are visible to everyone.	Fermer un groupe de modifications ouvert pour que ses changements soient visibles par tous.
+Close changeset	Fermer le groupe de modifications
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	Fermer le groupe de modifications {0} avec {1} primitive(s) modifiée(s) ? Cela ne peut pas être annulé.
+Close changeset {0}? This cannot be undone.	Fermer le groupe de modifications {0} ? Cela ne peut pas être annulé.
+Close changeset: load an id or find open changesets	Fermer le groupe de modifications : charger un identifiant ou trouver des groupes ouverts
+Close changeset?	Fermer le groupe de modifications ?
+Close changeset…	Fermer le groupe de modifications…
 Close note	Fermer une note
+Close the note as resolved	Fermer la note comme résolue
+Close the selected open way	Fermer le chemin ouvert sélectionné
+Close the selected open way (Shift+C)	Fermer le chemin ouvert sélectionné (Maj+C)
+Close without saving the edits	Fermer sans enregistrer les modifications
+Closed	Fermé
+Closed changeset {0}	Groupe de modifications {0} fermé
+Closed days	Jours fermés
+Closed note {0}	Note {0} fermée
+Closed way {0}	Chemin {0} fermé
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	Fermer un groupe de modifications demande un jeton : définir ROSM_OSM_TOKEN ou utiliser le flux OAuth dans Préférences -> Serveur.
+Colour	Couleur
+Combine	Combiner
+Combine selected ways	Combiner les chemins sélectionnés
+Combine the selected ways	Combiner les chemins sélectionnés
+Combine the selected ways (C)	Combiner les chemins sélectionnés (C)
+Combine ways	Combiner des chemins
+Combined {0} ways into way {1}	{0} chemins combinés en chemin {1}
+Command history	Historique des commandes
+Command history - click a command to undo/redo to it	Historique des commandes - cliquer sur une commande pour annuler/rétablir jusqu'à elle
+Commands	Commandes
 Comment	Commentaire
+Comment on this changeset	Commenter ce groupe de modifications
+Comment or resolution text	Texte de commentaire ou de résolution
+Commented by me	Commenté par moi
+Commented on changeset {0}	Groupe de modifications {0} commenté
+Commented on note {0}	Note {0} commentée
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	Commenter demande un jeton OSM (ROSM_OSM_TOKEN ou OAuth dans les préférences).
+Comments, resolve and reopen	Commentaires, résoudre et rouvrir
+Compare with:	Comparer avec :
+Config file	Fichier de configuration
+Configuration saved.	Configuration enregistrée.
+Configuration text applied.	Texte de configuration appliqué.
+Conflicts resolved: nothing left to upload	Conflits résolus : plus rien à téléverser
+Constant east/north lines at a spacing in metres, optionally rotated	Lignes est/nord constantes à un espacement en mètres, éventuellement tournées
+Continue the draft along a selected way	Continuer le brouillon le long d'un chemin sélectionné
+Contrast	Contraste
 Convert	Convertir
+Convert the GPX layer into OSM data	Convertir la couche GPX en données OSM
+Convert this GPX layer into OSM data	Convertir cette couche GPX en données OSM
+Convert to OSM data	Convertir en données OSM
+Converted {0}: {1} node(s), {2} way(s)	{0} converti : {1} nœud(s), {2} chemin(s)
+Copied {0} coordinate(s)	{0} coordonnée(s) copiée(s)
+Copied {0} id(s)	{0} identifiant(s) copié(s)
+Copied {0} primitive(s)	{0} primitive(s) copiée(s)
+Copied {0} server URL(s)	{0} URL de serveur copiée(s)
 Copy	Copier
+Copy coordinates	Copier les coordonnées
+Copy ids	Copier les identifiants
+Copy selection	Copier la sélection
 Copy server URLs	Copier les URLs des serveurs
+Copy the result ids to the clipboard	Copier les identifiants du résultat dans le presse-papiers
+Copy the selected nodes' coordinates	Copier les coordonnées des nœuds sélectionnés
+Copy the selection's server URLs	Copier les URL de serveur de la sélection
+Copy the ticked history tags onto this primitive as one undoable command.	Copier les attributs cochés de l'historique sur cette primitive comme une commande annulable.
+Copy the whole report to the clipboard	Copier tout le rapport dans le presse-papiers
+Copy this relation's tags and members	Copier les attributs et membres de cette relation
+Correlate with GPX	Corréler avec GPX
+Correlated {0} photo/audio marker(s) with the GPX track	{0} marqueur(s) photo/audio corrélé(s) avec la trace GPX
+Could not open {0}: {1}	Impossible d'ouvrir {0} : {1}
+Could not write {0}: {1}	Impossible d'écrire {0} : {1}
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	La couverture est la part des chaînes anglaises que porte le catalogue ; les chaînes manquantes restent en anglais. Une modification s'applique immédiatement.
+Create	Créer
+Create a changeset and send the changes	Créer un groupe de modifications et envoyer les changements
+Create a circle through the selection	Créer un cercle passant par la sélection
+Create a multipolygon from the selected ways	Créer un multipolygone à partir des chemins sélectionnés
+Create a new OSM data layer for the download instead of merging into the active one	Créer une nouvelle couche de données OSM pour le téléchargement au lieu de fusionner dans l'active
+Create a relation from the selection	Créer une relation à partir de la sélection
+Create an empty relation, or one from the selection with a role	Créer une relation vide, ou une à partir de la sélection avec un rôle
 Create note	Créer une note
+Create relation from selection	Créer une relation à partir de la sélection
 Created	Créé
+Created circle way {0} with {1} nodes	Chemin circulaire {0} créé avec {1} nœuds
+Created empty relation {0}	Relation vide {0} créée
+Created multipolygon relation {0} with {1} member(s)	Relation multipolygone {0} créée avec {1} membre(s)
+Created note {0}	Note {0} créée
+Created parallel way {0} of way {1}	Chemin parallèle {0} du chemin {1} créé
+Created relation {0} ({1}) with {2} member(s)	Relation {0} ({1}) créée avec {2} membre(s)
+Created way {0} with {1} nodes - set its tags	Chemin {0} créé avec {1} nœuds - définir ses attributs
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	Créer, commenter, fermer et rouvrir demandent un jeton OSM (ROSM_OSM_TOKEN ou ROSM_OSM_TOKEN_FILE).
+Credentials are kept in the owner-only config file, one account for this installation.	Les identifiants sont conservés dans le fichier de configuration lisible par le propriétaire uniquement, un compte pour cette installation.
+Ctrl+I reopens this window for the current selection.	Ctrl+I rouvre cette fenêtre pour la sélection actuelle.
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J rouvre cette boîte de dialogue ; le zoom actuel est conservé.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+glisser la carte pour ne déplacer que cette imagerie ; Maj décale de 10 m
+Current view	Vue actuelle
+Current zoom	Zoom actuel
+Custom	Personnalisé
+Custom URL…	URL personnalisée…
+Customize the toolbar	Personnaliser la barre d'outils
+Customize the toolbar: reorder or hide buttons	Personnaliser la barre d'outils : réordonner ou masquer les boutons
+Dark	Sombre
+Data	Données
+Data browser	Navigateur de données
+Data layer	Couche de données
 Default	Par défaut
+Default imagery layer	Couche d'imagerie par défaut
+Default imagery provider cleared	Fournisseur d'imagerie par défaut effacé
+Default imagery provider saved	Fournisseur d'imagerie par défaut enregistré
+Default sync offset	Décalage de synchronisation par défaut
+Default:	Par défaut :
 Delete	Supprimer
+Delete anyway	Supprimer quand même
+Delete cancelled	Suppression annulée
+Delete every cached tile file? The config and plugins are not touched.	Supprimer tous les fichiers de tuiles en cache ? La configuration et les extensions ne sont pas touchées.
+Delete from relations	Supprimer des relations
+Delete layer	Supprimer la couche
+Delete points	Supprimer les points
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	Supprimer les retire tous. Cliquer sur une seule primitive (ou Maj-clic pour restreindre la sélection) pour modifier ses attributs un par un.
+Delete selection	Supprimer la sélection
+Delete selection and its referrers	Supprimer la sélection et ses référents
+Delete the objects and remove their members	Supprimer les objets et retirer leurs membres
+Delete the relation and detach it from its parents	Supprimer la relation et la détacher de ses parents
+Delete track	Supprimer la trace
+Deleted offset bookmark {0}	Marque-page de décalage {0} supprimé
+Deleted relation {0} ({1} primitive(s) removed)	Relation {0} supprimée ({1} primitive(s) retirée(s))
+Deleted {0} primitive(s) starting at {1}	{0} primitive(s) supprimée(s) à partir de {1}
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	La suppression retire les objets et leur appartenance de ces relations ; les relations elles-mêmes restent.
+Deny	Refuser
+Desktop	Bureau
+Details	Détails
+Detected players	Lecteurs détectés
+Devices	Périphériques
+Dialogs panel (Tab)	Panneau des dialogues (Tab)
+Disable all	Tout désactiver
+Disable this style	Désactiver ce style
+Disabled in Imagery preferences	Désactivé dans les préférences d'imagerie
+Disabled this session	Désactivé pour cette session
 Discard	Abandonner
+Discard all	Tout abandonner
+Discarded the autosaved layers	Les couches sauvegardées automatiquement ont été abandonnées
+Disconnect node from way	Détacher le nœud du chemin
+Disconnected {0} node(s) from way {1}	{0} nœud(s) détaché(s) du chemin {1}
+Discussion	Discussion
+Display	Affichage
+Distance	Distance
+Distribute the selected nodes evenly	Répartir uniformément les nœuds sélectionnés
+Distributed {0} node(s) evenly	{0} nœud(s) réparti(s) uniformément
+Dock	Dock
+Dock sections	Sections du dock
+Documents	Documents
+Done	Terminé
 Down	Descendre
 Download	Télécharger
+Download JOSM's imagery index again	Télécharger à nouveau l'index d'imagerie de JOSM
+Download along the selected ways: set the distance around them	Télécharger le long des chemins sélectionnés : définir la distance autour d'eux
+Download along way	Télécharger le long du chemin
+Download along way…	Télécharger le long du chemin…
+Download an area to see local providers	Télécharger une zone pour voir les fournisseurs locaux
+Download anyway	Télécharger quand même
+Download failed: {0}	Échec du téléchargement : {0}
 Download from OSM	Télécharger depuis OSM
+Download from OSM: choose the area and download	Télécharger depuis OSM : choisir la zone et télécharger
+Download from OSM: the box is centred on the map click	Télécharger depuis OSM : la boîte est centrée sur le clic de la carte
+Download from OSM…	Télécharger depuis OSM…
+Download here	Télécharger ici
+Download into a layer	Télécharger dans une couche
+Download missing members	Télécharger les membres manquants
+Download notes in view	Télécharger les notes de la vue
 Download object	Télécharger un objet
+Download one object by id:	Télécharger un objet par identifiant :
+Download parent ways and relations	Télécharger les chemins et relations parents
+Download parent ways/relations…	Télécharger les chemins/relations parents…
+Download primitive: enter a node, way or relation id, or select one first	Télécharger une primitive : saisir un identifiant de nœud, de chemin ou de relation, ou en sélectionner une d'abord
+Download primitive…	Télécharger une primitive…
+Download the area around the selected ways	Télécharger la zone autour des chemins sélectionnés
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	Télécharger la zone couverte par les chemins sélectionnés, avec une marge des deux côtés. Le résultat est fusionné dans la couche active.
+Download the ways and relations that refer to the selection	Télécharger les chemins et relations qui se réfèrent à la sélection
+Download to new layer	Télécharger dans une nouvelle couche
+Download, list and comment on OSM notes	Télécharger, lister et commenter les notes OSM
+Downloaded changeset {0} into a new layer ({1} primitive(s))	Groupe de modifications {0} téléchargé dans une nouvelle couche ({1} primitive(s))
+Downloaded data boundaries	Limites des données téléchargées
+Downloaded relation {0} members: {1} added, {2} updated{3}	Membres de la relation {0} téléchargés : {1} ajouté(s), {2} mis à jour{3}
+Downloaded {0} note(s)	{0} note(s) téléchargée(s)
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	{0} objet(s) parent(s) téléchargé(s) : {1} ajouté(s), {2} mis à jour, {3} avec les modifications locales conservées
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	{0} primitive(s) téléchargée(s) le long de la sélection : {1} ajoutée(s), {2} mise(s) à jour
+Downloaded {0} primitive(s) into a new layer	{0} primitive(s) téléchargée(s) dans une nouvelle couche
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	{0} primitive(s) téléchargée(s) : {1} ajoutée(s), {2} mise(s) à jour, {3} avec les modifications locales conservées
+Downloading referrers of {0} failed: {1}	Échec du téléchargement des référents de {0} : {1}
+Downloading relation {0} members failed: {1}	Échec du téléchargement des membres de la relation {0} : {1}
+Downloads	Téléchargements
+Drag a box on the map and download its notes	Faire glisser un cadre sur la carte et télécharger ses notes
+Drag a box on the map to download its notes	Faire glisser un cadre sur la carte pour télécharger ses notes
+Drag a box to zoom	Faire glisser un cadre pour zoomer
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	Faire glisser un cadre pour zoomer dedans (Affichage a aussi Zoom avant et Zoom arrière)
+Drag a node to move the selection	Faire glisser un nœud pour déplacer la sélection
+Drag a node to place it precisely	Faire glisser un nœud pour le placer précisément
+Drag a segment to extrude	Faire glisser un segment pour l'extruder
+Drag a segment to extrude · Ctrl frees the angle	Faire glisser un segment pour l'extruder · Ctrl libère l'angle
+Drag a selected object to move it	Faire glisser un objet sélectionné pour le déplacer
+Drag a way node to place it precisely	Faire glisser un nœud de chemin pour le placer précisément
+Drag a way node to place it precisely (snaps to nodes and segments)	Faire glisser un nœud de chemin pour le placer précisément (s'accroche aux nœuds et segments)
+Drag a way segment to extrude it	Faire glisser un segment de chemin pour l'extruder
+Drag a way segment to extrude it into a rectangle	Faire glisser un segment de chemin pour l'extruder en rectangle
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	Faire glisser un segment de chemin pour l'extruder en rectangle à angle droit ; Ctrl ou Maj libère l'angle
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	Faire glisser un segment de chemin pour l'extruder ; Ctrl ou Maj libère l'angle
+Drag a way segment to extrude it; hold Shift for 90°	Faire glisser un segment de chemin pour l'extruder ; maintenir Maj pour 90°
+Drag a way sideways to copy it	Faire glisser un chemin latéralement pour le copier
+Drag a way sideways to create a parallel copy	Faire glisser un chemin latéralement pour créer une copie parallèle
+Drag around primitives to select	Faire glisser autour des primitives pour sélectionner
+Drag around primitives to select them	Faire glisser autour des primitives pour les sélectionner
+Drag around primitives to select them (Shift adds)	Faire glisser autour des primitives pour les sélectionner (Maj ajoute)
+Drag around the selection to rotate or scale it	Faire glisser autour de la sélection pour la tourner ou l'échelle
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	Faire glisser la carte pour ne déplacer que la couche d'imagerie active ; Entrée valide, Échap annule
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	Faire glisser la carte pour ne déplacer que cette couche d'imagerie. Entrée valide, Échap annule.
+Drag to extrude; Ctrl or Shift frees the angle	Faire glisser pour extruder ; Ctrl ou Maj libère l'angle
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	Faire glisser pour déplacer la carte (le bouton droit aussi) et utiliser la molette pour zoomer. Maj+glisser dessine une nouvelle boîte, faire glisser un coin la redimensionne et Alt+glisser dans la boîte la déplace. Un téléchargement réussi cadre la zone téléchargée.
+Drag to pan · wheel to zoom · F to fit	Faire glisser pour déplacer · molette pour zoomer · F pour ajuster
+Drag to reorder	Faire glisser pour réordonner
+Draw the imagery tile edges and the visible tile count	Dessiner les bords des tuiles d'imagerie et le nombre de tuiles visibles
+Drawing and editing	Dessin et édition
+Drawing cancelled - nodes already created stay in the data	Dessin annulé - les nœuds déjà créés restent dans les données
+Drawing ended - {0} node(s) kept in the data	Dessin terminé - {0} nœud(s) conservé(s) dans les données
+Drop a level when the smoothed frame time is above	Réduire d'un niveau quand le temps d'image lissé dépasse
+Drop files to open	Déposer des fichiers pour les ouvrir
+Drop the memberships but keep the objects	Retirer les appartenances mais garder les objets
 Duplicate	Dupliquer
+Duplicate selection	Dupliquer la sélection
+Duplicated layer as {0}	Couche dupliquée en {0}
+Duplicated relation {0} as {1}	Relation {0} dupliquée en {1}
+Duration	Durée
+ETag	ETag
 Edit	Modifier
+Edit relation tags	Modifier les attributs de la relation
+Edit relation…	Modifier la relation…
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	Modifier le fichier de configuration comme texte. Appliquer valide le fichier, l'écrit et recharge chaque réglage ; un fichier rejeté ne change rien.
+Edit the ignore list and the enabled validator rules	Modifier la liste des ignorés et les règles de validation activées
+Editing relation {0}	Relation {0} en cours de modification
+Editing tags of relation {0}	Attributs de la relation {0} en cours de modification
+Elevation profile	Profil d'altitude
 Enable	Activer
+Enable all	Tout activer
+Enable exactly the providers JOSM enables by default	Activer exactement les fournisseurs que JOSM active par défaut
+Enable it in Imagery preferences first	L'activer d'abord dans les préférences d'imagerie
+Enable the remote-control HTTP endpoint	Activer le point de terminaison HTTP de télécommande
+Enable/disable a filter by its number	Activer/désactiver un filtre par son numéro
+Engineering grid	Grille technique
+Engineering grid (east/north, metres)	Grille technique (est/nord, mètres)
+Engineering grid on	Grille technique activée
+Enter a GPX file path	Saisir un chemin de fichier GPX
+Enter runs the highlighted item; up/down move the highlight.	Entrée exécute l'élément en surbrillance ; haut/bas déplacent la surbrillance.
+Enter the coordinates of the first selected node	Saisir les coordonnées du premier nœud sélectionné
+Enter the maximum error in meters and simplify	Saisir l'erreur maximale en mètres et simplifier
 Error	Erreur
+Every	Chaque
+Every member of the relation is already downloaded	Chaque membre de la relation est déjà téléchargé
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	Chaque action de menu avec sa liaison actuelle ; relier les touches dans Préférences > Raccourcis.
+Exchange code	Échanger le code
+Existing open changeset	Groupe de modifications ouvert existant
+Export	Exporter
+Export GPX	Exporter GPX
+Export GPX…	Exporter GPX…
+Export the active layer or a GPX layer	Exporter la couche active ou une couche GPX
+Export the result list to a file	Exporter la liste des résultats dans un fichier
+Exported GPX to {0}	GPX exporté vers {0}
+Exported {0} search result(s) to {1}	{0} résultat(s) de recherche exporté(s) vers {1}
+Export…	Exporter…
+Extend the selected ways along their unambiguous continuations	Étendre les chemins sélectionnés le long de leurs continuations non ambiguës
+Extended way {0} with {1} node(s)	Chemin {0} étendu avec {1} nœud(s)
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	Extension du chemin {0} - cliquer sur les nœuds, Entrée termine, Échap termine et conserve le chemin
+Extending way {0} from its {1}	Extension du chemin {0} depuis son {1}
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	Extension du chemin {0} depuis son {1} - cliquer sur les nœuds, Entrée termine, Échap termine et conserve le chemin
+Extent	Étendue
 Extrude	Extruder
+Extrude mode	Mode extrusion
+Extruded segment {0} of way {1} (new nodes {2}, {3})	Segment {0} du chemin {1} extrudé (nouveaux nœuds {2}, {3})
+Feature	Fonctionnalité
+Fetch member objects that are not in the data set	Récupérer les objets membres qui ne sont pas dans le jeu de données
+Fetch the OSM notes of the visible map	Récupérer les notes OSM de la carte visible
+Fetch the buffered area from the OSM API	Récupérer la zone avec marge depuis l'API OSM
+Fetch this note again, including new comments	Récupérer à nouveau cette note, avec les nouveaux commentaires
+Fetched	Récupéré
+File	Fichier
+File name	Nom du fichier
+File or folder:	Fichier ou dossier :
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	Les fichiers sont découverts dans ROSM_PRESETS_DIR (par défaut ~/.config/rosm/presets) au démarrage et au rechargement ; F3 cherche dans le même catalogue.
+Fill the box from the visible map	Remplir la boîte depuis la carte visible
 Filter	Filtrer
+Filter action cancelled	Action de filtre annulée
+Filter by action, key or menu	Filtrer par action, touche ou menu
+Filter members	Filtrer les membres
+Filter objects: hide, disable or show only	Filtrer les objets : masquer, désactiver ou afficher seulement
+Filter, hide or disable objects	Filtrer, masquer ou désactiver des objets
+Filter: {0} hidden, {1} disabled	Filtre : {0} masqués, {1} désactivés
+Filters are saved in the config file.	Les filtres sont enregistrés dans le fichier de configuration.
+Filter…	Filtre…
+Find	Chercher
+Find open changesets	Trouver les groupes de modifications ouverts
+Finish drawing a way	Terminer le dessin d'un chemin
+Fit map to data	Ajuster la carte aux données
+Fit map to data (F)	Ajuster la carte aux données (F)
+Fit to data	Ajuster aux données
 Fix	Réparer
+Fix all	Tout corriger
+Fix all of this class	Tout corriger de cette classe
+Follow the desktop locale when a shipped language matches	Suivre la locale du bureau quand une langue fournie correspond
+Follow the pointer	Suivre le pointeur
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	Chemin {0} suivi avec {1} nœud(s) - Entrée termine, Échap termine et conserve le chemin
+Font size	Taille de police
+Forget the cached tiles and fetch them again	Oublier les tuiles en cache et les récupérer à nouveau
+Format	Format
+Found {0} changeset(s)	{0} groupe(s) de modifications trouvé(s)
+Found {0} place(s)	{0} lieu(x) trouvé(s)
+Frame HUD	Cadrer le HUD
+Frame all loaded data (F)	Cadrer toutes les données chargées (F)
+Frame every downloaded member	Cadrer chaque membre téléchargé
+Frame statistics	Statistiques d'image
+Frame this member on the map	Cadrer ce membre sur la carte
+Frame this object	Cadrer cet objet
+Frame time, fps, UI build time, drawn vertices and the adaptive level	Temps d'image, fps, temps de construction de l'UI, sommets dessinés et niveau adaptatif
+Fullscreen	Plein écran
+Fullscreen off	Plein écran désactivé
+Fullscreen on (F11 leaves it)	Plein écran activé (F11 le quitte)
+GPX	GPX
+GPX layer	Calque GPX
+Gamma	Gamma
 Geometry	Géométrie
+Getting started	Premiers pas
+Go to place	Aller à un lieu
+Go to place…	Aller à un lieu…
+Go to working directory	Aller au répertoire de travail
 Grid	Grille
+Grid off	Grille désactivée
+Grid on	Grille activée
+Grid rotation aligned to the selection	Rotation de la grille alignée sur la sélection
+Grid spacing, origin, rotation and colour updated	Espacement, origine, rotation et couleur de la grille mis à jour
+Hatch the area outside the downloaded extent of each visible layer	Hachurer la zone hors de l'étendue téléchargée de chaque couche visible
 Help	Aide
+Hide closed	Masquer les fermés
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	Masquer les objets correspondants ou les désactiver (affichés en gris et non sélectionnables). Inverse garde les correspondances et filtre le reste.
+Hide the dock (View -> Panels -> Right dock)	Masquer le dock (Affichage -> Panneaux -> Dock droit)
+Hide the dock and the tool strip so the map fills the window	Masquer le dock et la barre d'outils pour que la carte remplisse la fenêtre
 History (web)	Historique (web)
+History of {0}: {1} version(s)	Historique de {0} : {1} version(s)
+History: {0} command(s) applied	Historique : {0} commande(s) appliquée(s)
+History…	Historique…
 Home	Accueil
+Host	Hôte
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	Survoler met en évidence, faire glisser déplace l'objet, faire glisser un espace vide sélectionne dans une boîte, glisser avec le bouton droit déplace la carte, le clic du milieu affiche les propriétés ; Maj ajoute, Ctrl retire, Maj-glisser tourne et Alt-glisser met à l'échelle une sélection
+Hover the profile for distance, elevation and speed	Survoler le profil pour la distance, l'altitude et la vitesse
+Identity recorded by the trust allow-list	Identité enregistrée par la liste de confiance
 Ignore	Ignorer
+Ignored errors	Erreurs ignorées
+Ignored errors stay out of every validation run until they are removed here.	Les erreurs ignorées restent hors de chaque exécution de validation jusqu'à leur suppression ici.
+Ignored: {0}	Ignoré : {0}
 Imagery	Imagerie
+Imagery cache	Cache d'imagerie
+Imagery cache…	Cache d'imagerie…
+Imagery file warnings	Avertissements de fichiers d'imagerie
+Imagery layer	Couche d'imagerie
+Imagery list source	Source de la liste d'imagerie
+Imagery offset	Décalage de l’imagerie
+Imagery offset bookmarks…	Marque-pages de décalage d'imagerie…
+Imagery offset committed: E {0} m, N {1} m	Décalage d'imagerie validé : E {0} m, N {1} m
+Imagery offset reset	Décalage d'imagerie réinitialisé
+Imagery offset restored	Décalage d'imagerie restauré
+Imagery preferences	Préférences d'imagerie
+Imagery provider list reloaded	Liste des fournisseurs d'imagerie rechargée
+Imagery providers reset to JOSM defaults	Fournisseurs d'imagerie réinitialisés aux valeurs par défaut de JOSM
+Imagery tile caches cleared	Caches de tuiles d'imagerie vidés
+Imagery, GPX and photos	Imagerie, GPX et photos
+Import	Importer
+Import GPX	Importer GPX
+Import a GPX track	Importer une trace GPX
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Importer des photos JPEG géolocalisées ou des fichiers audio WAV/FLAC/OGG. Les photos tirent leur position d'EXIF ; chaque fichier horodaté est placé sur une trace GPX par le temps lors de la corrélation.
+Imported {0}	{0} importé
+Imported {0} as a GPX layer	{0} importé comme couche GPX
+Imported {0} photo/audio file(s)	{0} fichier(s) photo/audio importé(s)
+Improve geometry	Améliorer la géométrie
+Improve geometry mode	Mode amélioration de la géométrie
+Individual objects	Objets individuels
 Info	Informations
+Insert	Insérer
+Inserted node {0} into way {1}	Nœud {0} inséré dans le chemin {1}
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	Nœud {0} inséré dans le chemin {1} - Entrée termine, Échap termine et conserve le chemin
+Interface scale	Échelle de l'interface
+Invert selection	Inverser la sélection
+Inverted selection: {0} primitive(s) selected	Sélection inversée : {0} primitive(s) sélectionnée(s)
+JOSM catalogue providers	Fournisseurs du catalogue JOSM
+JOSM default	Par défaut JOSM
+JOSM imagery index (cached)	Index d'imagerie JOSM (en cache)
+Join node to nearest way	Joindre le nœud au chemin le plus proche
+Join node to way	Joindre le nœud au chemin
+Join the selected areas into their union	Réunir les surfaces sélectionnées en leur union
+Joined areas into {0} way(s){1}	Surfaces réunies en {0} chemin(s){1}
+Joined node {0} to way {1}{2}	Nœud {0} joint au chemin {1}{2}
+Jump	Sauter
+Jump to a latitude/longitude	Sauter à une latitude/longitude
+Jump to position	Sauter à la position
+Jump to position…	Sauter à la position…
+Jumped to	Sauté à
 Keep	Conserver
+Keep mine	Conserver la mienne
+Keep mine for all	Conserver la mienne pour tout
+Keep the objects and drop their memberships	Garder les objets et retirer leurs appartenances
+Keep the ordinary tool pointer; no sprites are painted	Garder le pointeur d'outil ordinaire ; aucun sprite n'est dessiné
+Keep theirs	Conserver la leur
+Keep theirs for all	Conserver la leur pour tout
 Key	Clé
+Keyboard shortcuts	Raccourcis clavier
+Keys	Touches
 Language	Langue
+Lasso	Lasso
+Lasso cancelled	Lasso annulé
+Lasso selected {0} primitive(s)	Lasso a sélectionné {0} primitive(s)
+Last-Modified	Dernière modification
+Later	Plus tard
+Latitude	Latitude
+Latitude and longitude must be numbers	La latitude et la longitude doivent être des nombres
+Latitude and longitude of the first selected node:	Latitude et longitude du premier nœud sélectionné :
+Latitude must be -90..90 and longitude -180..180	La latitude doit être -90..90 et la longitude -180..180
+Latitude/longitude grid on	Grille latitude/longitude activée
+Latitude/longitude grid overlay	Superposition de la grille latitude/longitude
+Layer	Couche
+Layer actions	Actions de couche
+Layer info	Infos de couche
+Layer name	Nom du calque
+Layer transparency: 0% hides the painting without hiding the layer	Transparence de la couche : 0 % masque le dessin sans masquer la couche
 Layers	Calques
+Leave the tag untouched	Laisser l'attribut inchangé
+Light	Clair
+Limit	Limite
+List every primitive; hidden by default for large data sets	Lister chaque primitive ; masqué par défaut pour les grands jeux de données
+List relations that contain any selected object as a member	Lister les relations qui contiennent un objet sélectionné comme membre
+Listening on the redirect URI for the authorization code…	En attente du code d'autorisation sur l'URI de redirection…
+Load	Charger
+Load URL	Charger l'URL
+Load a stylesheet	Charger une feuille de style
+Load a stylesheet…	Charger une feuille de style…
+Load preset file…	Charger un fichier de préréglages…
+Load style settings…	Charger les réglages de style…
+Load, search or comment on changesets	Charger, chercher ou commenter des groupes de modifications
+Loaded map style {0} from {1}	Style de carte {0} chargé depuis {1}
+Loaded preset sources	Sources de préréglages chargées
+Loaded session {0}	Session {0} chargée
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	Le chargement rouvre le fichier OSM et restaure le centre, le zoom, le thème, la visibilité des couches, les couches GPX et les URL d'imagerie.
+Longitude	Longitude
+Look and feel	Apparence
+Make active	Rendre actif
+Manage ignored…	Gérer les ignorés…
 Map	Carte
+Map colours	Couleurs de la carte
+Map colours updated	Couleurs de la carte mises à jour
+Map cursor	Curseur de carte
+Map projection	Projection de la carte
+Map style	Style de carte
+Map style disabled	Style de carte désactivé
+Map style enabled	Style de carte activé
+Map style id	Identifiant du style de carte
+Map style order	Ordre des styles de carte
+Map style settings	Réglages du style de carte
+Map style settings…	Réglages du style de carte…
+Map style…	Style de carte…
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	Feuilles de style MapCSS peintes sur le canevas de la carte, la plus basse d'abord ; un style ultérieur recouvre ceux en dessous.
+Max	Max
+Max lat	Lat. max
+Max lon	Lon. max
+Maximum error in meters (larger removes more nodes):	Erreur maximale en mètres (plus grande retire plus de nœuds) :
+Member	Membre
+Member {0} is now a {1}	Le membre {0} est maintenant un {1}
+Member {0} role is now '{1}'	Le rôle du membre {0} est maintenant '{1}'
+Memberships	Appartenances
+Menu path	Chemin du menu
 Merge	Fusionner
+Merge GPX layer	Fusionner la couche GPX
+Merge into data	Fusionner dans les données
+Merge into previous	Fusionner dans le précédent
+Merge into the active layer	Fusionner dans la couche active
+Merge nodes	Fusionner les nœuds
+Merge selected nodes	Fusionner les nœuds sélectionnés
 Merge selection	Fusionner la sélection
+Merge selection failed: {0}	Échec de la fusion de la sélection : {0}
+Merge the selection into another data layer	Fusionner la sélection dans une autre couche de données
+Merge the selection into another layer	Fusionner la sélection dans une autre couche
+Merge the two versions with JOSM's rules	Fusionner les deux versions avec les règles de JOSM
+Merge this layer into the active one	Fusionner cette couche dans l'active
+Merged	Fusionné
+Merged changeset contents: {0} added, {1} updated, {2} kept	Contenu du groupe de modifications fusionné : {0} ajouté(s), {1} mis à jour, {2} conservé(s)
+Merged layer: {0} added, {1} updated{2}	Couche fusionnée : {0} ajouté(s), {1} mis à jour{2}
+Merged membership	Appartenance fusionnée
+Merged {0} nodes into node {1}	{0} nœuds fusionnés dans le nœud {1}
 Method	Méthode
+Min lat	Lat. min
+Min lon	Lon. min
+Mine	La mienne
+Minimal	Minimal
+Minimap	Mini-carte
+Minimize the dock (View -> Panels -> Right dock)	Réduire le dock (Affichage -> Panneaux -> Dock droit)
 Mirror	Miroir
+Mirror the selection east-west	Miroir de la sélection est-ouest
+Mirror the selection east-west (Shift+M)	Miroir de la sélection est-ouest (Maj+M)
+Mirrored {0} node(s)	{0} nœud(s) mis en miroir
+Mode	Mode
+More information	Plus d'informations
+Move	Déplacer
 Move down	Déplacer vers le bas
+Move imagery east	Déplacer l'imagerie vers l'est
+Move imagery north	Déplacer l'imagerie vers le nord
+Move imagery south	Déplacer l'imagerie vers le sud
+Move imagery west	Déplacer l'imagerie vers l'ouest
+Move node onto nearest way	Déplacer le nœud sur le chemin le plus proche
+Move node onto way	Déplacer le nœud sur le chemin
+Move selection	Déplacer la sélection
+Move selection to coordinates…	Déplacer la sélection vers des coordonnées…
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	Déplacer la tête de lecture audio : cliquer ou faire glisser sur la trace GPX, Échap restaure la position précédente ; elle suit l'horloge de lecture pendant la lecture
+Move to the bottom	Déplacer tout en bas
+Move to the top	Déplacer tout en haut
 Move up	Déplacer vers le haut
+Moved member {0} to position {1}	Membre {0} déplacé à la position {1}
+Moved node {0}	Nœud {0} déplacé
+Moved {0} in the layer list	{0} déplacé dans la liste des couches
+Moved {0} node(s)	{0} nœud(s) déplacé(s)
+Moved {0} {1}	{0} {1} déplacé(s)
+Moving	Déplacement
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Numéro multicolonne pour Ctrl+Alt+E / Ctrl+Alt+H
+Name	Nom
+Name of the folder cannot be empty	Le nom du dossier ne peut pas être vide
+Navigate	Naviguer
+Never restore	Ne jamais restaurer
+New changeset	Nouveau groupe de modifications
+New member role	Nouveau rôle de membre
+New note at	Nouvelle note à
+New note at the map centre	Nouvelle note au centre de la carte
+New note at {0}: type the note and press Create note	Nouvelle note à {0} : saisir la note et appuyer sur Créer la note
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	Les nouveaux enregistrements commencent avec ce décalage par rapport à l'horloge GPX ; le décalage de chaque enregistrement reste modifiable dans la fenêtre audio.
+New relation	Nouvelle relation
+New relation from selection	Nouvelle relation à partir de la sélection
+New relation…	Nouvelle relation…
 Next	Suivant
+Next page	Page suivante
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	Aucun lecteur audio trouvé : installer paplay (PulseAudio) ou aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	Aucune liste d'imagerie en cache : les fournisseurs intégrés sont affichés. Mettre à jour la liste en ligne.
+No changeset loaded	Aucun groupe de modifications chargé
+No closed way or multipolygon contains this point	Aucun chemin fermé ni multipolygone ne contient ce point
+No commands yet	Aucune commande pour l'instant
+No conflict matches the filter.	Aucun conflit ne correspond au filtre.
+No country under the map centre	Aucun pays sous le centre de la carte
+No default layer	Aucune couche par défaut
+No default provider is configured, or it is already open	Aucun fournisseur par défaut n'est configuré, ou il est déjà ouvert
+No dialog is open	Aucune boîte de dialogue ouverte
+No downloaded area - showing worldwide coverage only	Aucune zone téléchargée - seule la couverture mondiale est affichée
+No filters.	Aucun filtre.
+No local suggestion	Aucune suggestion locale
+No matching presets.	Aucun préréglage correspondant.
+No matching relations in the data.	Aucune relation correspondante dans les données.
+No member matches the filter.	Aucun membre ne correspond au filtre.
+No menu item matches.	Aucun élément de menu ne correspond.
+No modified layer to autosave	Aucune couche modifiée à sauvegarder automatiquement
+No next zoom to go forward to	Aucun zoom suivant vers lequel avancer
+No non-branching way to add to the selection	Aucun chemin non ramifié à ajouter à la sélection
+No notes loaded yet.	Aucune note chargée pour l'instant.
+No notes match the filter.	Aucune note ne correspond au filtre.
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	Aucun historique d'objet chargé. Ouvrir d'abord Modifier -> Historique de l'objet… (Ctrl+H).
+No parent relation contains this one.	Aucune relation parente ne contient celle-ci.
+No plugin commands	Aucune commande d'extension
+No preference tab matches	Aucun onglet de préférences ne correspond
+No previous zoom to go back to	Aucun zoom précédent vers lequel revenir
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	Aucune primitive de ce jeu de données n'a d'utilisateur ; les données OSM téléchargées portent le dernier éditeur.
+No problems found.	Aucun problème trouvé.
+No provider is available for the downloaded area	Aucun fournisseur n'est disponible pour la zone téléchargée
+No provider is suggested here	Aucun fournisseur n'est suggéré ici
+No provider matches	Aucun fournisseur ne correspond
 No proxy for	Pas de proxy pour
+No saved offsets	Aucun décalage enregistré
+No saved {0} to update	Aucun {0} enregistré à mettre à jour
+No shortcut matches the filter	Aucun raccourci ne correspond au filtre
 No tags	Aucun attribut
+No tags on the selection.	Aucun attribut sur la sélection.
+No tags on this primitive.	Aucun attribut sur cette primitive.
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	Aucun jeton : définir ROSM_OSM_TOKEN ou ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL change le serveur).
+No topic matches the search.	Aucun sujet ne correspond à la recherche.
+No tracks left	Aucune trace restante
+No user matches the filter.	Aucun utilisateur ne correspond au filtre.
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	Aucune version chargée. Sélectionner une primitive et ouvrir Modifier -> Historique de l'objet… (Ctrl+H).
+No way segment near the node (select the way to restrict)	Aucun segment de chemin près du nœud (sélectionner le chemin pour restreindre)
+No way segment under the cursor	Aucun segment de chemin sous le curseur
 Node	Nœud
+Node {0} is not in the data	Le nœud {0} n'est pas dans les données
+Node {0} is not in the middle of an open way	Le nœud {0} n'est pas au milieu d'un chemin ouvert
 Nodes	Nœuds
+Nodes · ways · relations in the active layer	Nœuds · chemins · relations dans la couche active
 Non-branching way sequences	Suite de chemins sans branches
+Not a member of any relation	Membre d'aucune relation
+Not in the edited data: merge the changeset or download it into a layer first	Pas dans les données éditées : fusionner d'abord le groupe de modifications ou le télécharger dans une couche
+Not now	Pas maintenant
+Note	Note
+Note {0}	Note {0}
+Note {0}: {1}	Note {0} : {1}
+Notes	Notes
+Notes layer	Calque des notes
+Notes: download them for the current view	Notes : les télécharger pour la vue actuelle
+Notes…	Notes…
+Nothing is selected.	Rien n'est sélectionné.
+Nothing selected	Rien de sélectionné
+Nothing selected to copy	Rien de sélectionné à copier
+Nothing selected to delete	Rien de sélectionné à supprimer
+Nothing selected to duplicate	Rien de sélectionné à dupliquer
+Nothing selected to paste tags onto	Rien de sélectionné où coller des attributs
+Nothing to cancel	Rien à annuler
+Nothing to purge	Rien à purger
+Nothing to redo	Rien à rétablir
+Nothing to undo	Rien à annuler
+Nothing under the cursor	Rien sous le curseur
+OAuth2	OAuth2
+OAuth2 keeps the token below; no password is stored.	OAuth2 conserve le jeton ci-dessous ; aucun mot de passe n'est stocké.
+OK	Valider
 OSM API	API OSM
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF ouvre une couche de données · GPX et XML d'imagerie ajoutent des couches de superposition
+OSM account	Compte OSM
+OSM data	Données OSM
+Object history	Historique de l'objet
+Object history…	Historique de l'objet…
+Objects to upload	Objets à téléverser
+Off	Désactivé
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	Aide hors ligne fournie avec ROSM {0} · le wiki JOSM contient le manuel complet
+Offset	Décalage
+Offset to the nearest track point	Décalage vers le point de trace le plus proche
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	Seuls les fournisseurs que JOSM marque par défaut sont activés au départ ; les autres restent listés mais désactivés jusqu'à leur activation ici.
+Only relations with the selection	Seulement les relations avec la sélection
+Only the memberships are removed; the selected objects stay in the data.	Seules les appartenances sont retirées ; les objets sélectionnés restent dans les données.
+Only unresolved	Seulement les non résolus
 Opacity	Opacité
 Open	Ouvrir
 Open OSM file	Ouvrir un fichier OSM
+Open Preferences	Ouvrir les préférences
+Open a relation first	Ouvrir d'abord une relation
+Open an OSM file	Ouvrir un fichier OSM
+Open an OSM file (Ctrl+O)	Ouvrir un fichier OSM (Ctrl+O)
+Open an imagery layer first	Ouvrir d'abord une couche d'imagerie
+Open authorization page	Ouvrir la page d'autorisation
 Open file	Ouvrir un fichier
+Open folder	Ouvrir le dossier
+Open in browser	Ouvrir dans le navigateur
+Open notes…	Ouvrir les notes…
+Open photo	Ouvrir la photo
+Open recent	Ouvrir récent
+Open the active style's setting::* toggles	Ouvrir les bascules setting::* du style actif
+Open the command history	Ouvrir l'historique des commandes
+Open the download dialog	Ouvrir la boîte de téléchargement
+Open the help browser	Ouvrir le navigateur d'aide
+Open the member table	Ouvrir le tableau des membres
+Open the note detail	Ouvrir le détail de la note
+Open the object history of the selection	Ouvrir l'historique de l'objet de la sélection
+Open the per-plugin log panel	Ouvrir le panneau de journal par extension
+Open the preset directory in the file manager	Ouvrir le répertoire des préréglages dans le gestionnaire de fichiers
 Other	Autre
 Overwrite	Écraser
 Parallel	Parallèle
@@ -84,15 +902,21 @@ Previous	Précédent
 Purge	Purger
 Redo	Répéter
 Reference	Référence
+Refresh	Actualiser
 Reload	Actualiser
 Reload from file	Mettre à jour depuis un fichier
 Remove	Supprimer
+Rename layer	Renommer le calque
+Reopen	Réouvrir
 Reopen note	Réouvrir une note
 Reset	Rétablir
+Resolve	Résoudre
 Restart	Redémarrer
 Restore	Restaurer
+Restore selected tags	Restaurer les attributs sélectionnés
 Reverse	Inverser
 Role	Rôle
+Routes	Itinéraires
 Save	Enregistrer
 Save OSM file	Enregistrer le fichier OSM
 Search	Rechercher
@@ -103,6 +927,7 @@ Select shared child objects	Sélectionner les objets enfant partagés
 Selection	Sélection
 Selection must consist only of ways and nodes.	La sélection ne peut contenir que des chemins et des nœuds.
 Show	Afficher
+Show tile info	Afficher les informations de la tuile
 Simplify	Simplifier
 Simplify way	Simplifier le chemin
 Slippy map	Carte glissante
@@ -110,6 +935,7 @@ Split mode	Mode découper
 Tag checker rules	Règles du vérificateur d’attributs
 Tags	Attributs
 Toolbar	Barre d’outils
+Track	Piste
 URL:	Adresse web :
 Undo	Annuler
 Unsaved changes	Modifications non enregistrées
@@ -122,8 +948,10 @@ Validating	Validation…
 Value	Valeur
 View	Affichage
 Warning	Avertissement
+Waypoints	Balises
 Ways	Chemins
 Zoom to selection	Zoomer sur la sélection
+anonymous	anonyme
 closed	fermé
 default	défaut
 disabled	Désactivé

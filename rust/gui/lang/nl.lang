@@ -1,12 +1,12 @@
 # ROSM language catalog: nl
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# Generated from JOSM's .lang files by tools/josm-translations.
-# 137 of 1335 English msgids matched (10%); the rest fall back to English.
-# Hand edits are welcome; regenerating replaces this file.
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 163 of 1715 English msgids translated (10%); the rest fall back to English.
 Action	Opdracht
 Add	Toevoegen
 Add tag	Tag toevoegen
 Add to selection	Aan selectie toevoegen
+Adjust imagery offset	Verschuiving van deze afbeeldingslaag aanpassen
 Advanced	Geavanceerd
 Advanced info	Uitgebreide info
 Advanced info (web)	Uitgebreide info (web)
@@ -15,6 +15,8 @@ All Files	Alle bestanden
 Apply	Toepassen
 Areas around places	Gebieden rond plaatsen
 Audio	Geluid
+Bookmarks	Bladwijzers
+Bounds	Grenzen
 Cancel	Annuleren
 Changeset	Wijzigingenset
 Changeset tags:	Tags wijzigingenset:
@@ -26,8 +28,11 @@ Comment	Commentaar
 Convert	Converteren
 Copy	Kopiëren
 Copy server URLs	Server URL’s kopiëren
+Create	Maken
 Create note	Maak notitie
 Created	Gemaakt
+Current zoom	Huidig zoomniveau
+Custom	Aangepast
 Default	Standaard
 Delete	Verwijderen
 Discard	Negeren
@@ -44,15 +49,19 @@ Error	Fout
 Extrude	Uittrekken
 Filter	Filteren
 Fix	Herstellen
+GPX layer	GPX-laag
 Geometry	Geometrie
 Grid	Raster
 History (web)	Geschiedenis (web)
 Ignore	Negeren
 Imagery	Afbeeldingen
+Imagery offset	Verschuiving van afbeeldingslaag
 Keep	Behouden
 Key	Sleutel
 Language	Taal
 Latitude	Breedtegraad
+Layer	Laag
+Layer name	Laagnaam
 Layers	Lagen
 Longitude	Lengtegraad
 Map	Kaart
@@ -63,6 +72,9 @@ Mine	Mijn
 Mirror	Spiegelen
 Move down	Omlaag verplaatsen
 Move up	Omhoog verplaatsen
+Name	Naam
+New changeset	Nieuwe wijzigingenset
+New relation	Nieuwe relatie
 Next	Volgende
 No proxy for	Geen proxy voor
 No tags	Geen tags
@@ -71,10 +83,13 @@ Nodes	Knopen
 Non-branching way sequences	Reeksen niet-aftakkende weg
 Note	Notitie
 Notes	Notities
+Notes layer	Laag met opmerkingen
+Offset	Verschuiving
 Opacity	Dekking
 Open	Openen
 Open OSM file	Open OSM-bestand
 Open file	Bestand openen
+Open in browser	In browser openen
 Other	Andere
 Overwrite	Overschrijven
 Password	Wachtwoord
@@ -90,15 +105,20 @@ Projection	Projectie
 Purge	Afvoeren
 Redo	Opnieuw uitvoeren
 Reference	Referentie
+Refresh	Vernieuwen
 Relation	Relatie
 Relations	Relaties
 Reload	Herladen
 Reload from file	Opnieuw laden uit bestand
 Remove	Verwijderen
+Rename layer	Laag hernoemen
+Reopen	Heropenen
 Reopen note	Notitie heropenen
 Reset	Herstellen
+Resolve	Oplossen
 Restart	Opnieuw opstarten
 Restore	Herstellen
+Restore selected tags	Geselecteerde tags herstellen
 Reverse	Omkeren
 Role	Rol
 Save	Opslaan
@@ -111,6 +131,7 @@ Select shared child objects	Gedeelde kind-objecten selecteren
 Selection	Selectie
 Selection must consist only of ways and nodes.	De selectie mag uitsluitend bestaan uit wegen en knopen.
 Show	Weergeven
+Show tile info	Informatie over tegel weergeven
 Simplify	Vereenvoudigen
 Simplify way	Weg vereenvoudigen
 Slippy map	Slippy-kaart
@@ -118,6 +139,8 @@ Source	Bron
 Split mode	Modus Splitsen
 Tag checker rules	Regels voor tagcontrole
 Toolbar	Werkbalk
+Track	Spoor
+Type	Soort
 Undo	Ongedaan maken
 Unsaved changes	Niet-opgeslagen wijzigingen
 Up	Omhoog
@@ -129,8 +152,10 @@ Validating	Valideren
 Value	Waarde
 View	Beeld
 Warning	Waarschuwing
+Waypoints	Wegpunten
 Ways	Wegen
 Zoom to selection	Op selectie inzoomen
+anonymous	anoniem
 closed	gesloten
 default	standaard
 disabled	Uitgeschakeld

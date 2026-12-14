@@ -115,6 +115,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .weak()
                             .size(10.5),
                         );
+                        ui.label(
+                            RichText::new(format!(
+                                "{}: {}",
+                                tr.t("Language"),
+                                tr.label()
+                            ))
+                            .weak()
+                            .size(10.5),
+                        );
                     });
                 });
             });

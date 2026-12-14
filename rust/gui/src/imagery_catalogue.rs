@@ -732,7 +732,9 @@ fn entry_from_preset(preset: &ImageryPreset) -> Entry {
         bounds: None,
         coverage: Coverage::default(),
         subdomains: Vec::new(),
-        default: false,
+        // ROSM's own fallback services are always enabled; the JOSM
+        // catalogue's `default` flag only governs its entries.
+        default: true,
         best: false,
     }
 }

@@ -918,6 +918,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.open_imagery_menu = true;
         }
         "imagery-picker" => app.open_imagery_picker(),
+        "imagery-enable-all" => {
+            // Screenshot hook: every catalogue provider enabled, so the
+            // picker shows the full list instead of only JOSM's defaults.
+            let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+            app.layers.enable_all_catalogue_imagery(&entries);
+        }
         "imagery-picker-show-all" => {
             // Screenshot hook: the coverage override in the picker.
             app.layers.imagery_catalogue.picker_show_all = true;

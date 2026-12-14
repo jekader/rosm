@@ -127,6 +127,8 @@ pub struct SavedSettings {
     pub imagery_cache_tiles: usize,
     /// Provider names hidden from the Add imagery dialog.
     pub disabled_imagery: Vec<String>,
+    /// Provider names explicitly enabled over JOSM's non-default entries.
+    pub enabled_imagery: Vec<String>,
     /// Map background as `#rrggbb`.
     pub map_background: String,
     /// Selection highlight as `#rrggbb`.
@@ -252,6 +254,7 @@ impl Default for SavedSettings {
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
             disabled_imagery: Vec::new(),
+            enabled_imagery: Vec::new(),
             map_background: String::new(),
             selection_color: String::new(),
             audio_player: String::new(),
@@ -653,6 +656,7 @@ impl SavedSettings {
         if !self.imagery_default.is_empty()
             || self.imagery_cache_tiles != 1024
             || !self.disabled_imagery.is_empty()
+            || !self.enabled_imagery.is_empty()
         {
             out.push_str("\n[imagery]\n");
             if !self.imagery_default.is_empty() {
@@ -667,6 +671,12 @@ impl SavedSettings {
             for (index, name) in self.disabled_imagery.iter().enumerate() {
                 out.push_str(&format!(
                     "\"disabled_{index}\" = \"{}\"\n",
+                    toml_escape(name)
+                ));
+            }
+            for (index, name) in self.enabled_imagery.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"enabled_{index}\" = \"{}\"\n",
                     toml_escape(name)
                 ));
             }
@@ -1305,6 +1315,10 @@ impl SavedSettings {
                             && let Some(value) = toml_string(value)
                         {
                             settings.disabled_imagery.push(value);
+                        } else if key.starts_with("enabled_")
+                            && let Some(value) = toml_string(value)
+                        {
+                            settings.enabled_imagery.push(value);
                         }
                     }
                 },
@@ -2063,6 +2077,7 @@ mod tests {
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,
             disabled_imagery: vec!["CyclOSM".to_owned()],
+            enabled_imagery: vec!["Bing aerial imagery".to_owned()],
             map_background: "#102030".to_owned(),
             selection_color: "#ff8800".to_owned(),
             audio_player: "paplay".to_owned(),
@@ -2126,6 +2141,7 @@ mod tests {
         assert!(text.contains("\"hidden_0\" = \"mirror\""), "{text}");
         assert!(text.contains("[imagery]"), "{text}");
         assert!(text.contains("cache_tiles = 512"), "{text}");
+        assert!(text.contains("\"enabled_0\" = \"Bing aerial imagery\""), "{text}");
         assert!(text.contains("[display]"), "{text}");
         assert!(text.contains("grid_spacing = 0.02"), "{text}");
         assert!(text.contains("grid_color = \"#ffcc00\""), "{text}");

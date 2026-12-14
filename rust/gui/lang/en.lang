@@ -1631,8 +1631,15 @@ No downloaded area - showing worldwide coverage only	No downloaded area - showin
 Download an area to see local providers	Download an area to see local providers
 Show all providers anyway	Show all providers anyway
 Showing all providers, including ones with no downloaded area	Showing all providers, including ones with no downloaded area
+Disabled in Imagery preferences	Disabled in Imagery preferences
+Enable it in Imagery preferences first	Enable it in Imagery preferences first
 No provider is available for the downloaded area	No provider is available for the downloaded area
 {0} of {1} providers available for this area	{0} of {1} providers available for this area
+JOSM catalogue providers	JOSM catalogue providers
+Reset to JOSM defaults	Reset to JOSM defaults
+Enable exactly the providers JOSM enables by default	Enable exactly the providers JOSM enables by default
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.
+Imagery providers reset to JOSM defaults	Imagery providers reset to JOSM defaults
 Custom URL…	Custom URL…
 Update imagery list	Update imagery list
 Imagery list source	Imagery list source

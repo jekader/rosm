@@ -681,6 +681,8 @@ pub struct Layers {
     pub imagery_warnings: Vec<String>,
     /// Providers hidden from the Add imagery dialog, by preset name.
     pub disabled_imagery: std::collections::BTreeSet<String>,
+    /// Providers explicitly turned on that JOSM does not enable by default.
+    pub enabled_imagery: std::collections::BTreeSet<String>,
     /// The provider URL added automatically when the app starts, if any.
     pub default_imagery: Option<String>,
     /// Tile cache entries kept per imagery layer.
@@ -713,6 +715,7 @@ impl Default for Layers {
             imagery_catalogue: crate::imagery_catalogue::CatalogueState::default(),
             imagery_warnings: Vec::new(),
             disabled_imagery: std::collections::BTreeSet::new(),
+            enabled_imagery: std::collections::BTreeSet::new(),
             default_imagery: None,
             imagery_cache_tiles: 1024,
             imagery_drag: false,
@@ -829,12 +832,58 @@ impl Layers {
     }
 
     pub fn set_imagery_enabled(&mut self, name: &str, enabled: bool) {
-        if enabled {
-            self.disabled_imagery.remove(name);
+        self.set_catalogue_imagery_enabled(name, true, enabled);
+    }
+
+    /// Whether a provider is enabled: an explicit user choice wins, then the
+    /// provider's own default. JOSM enables only the entries flagged
+    /// `default`; the built-in/XML presets have no flag and stay enabled.
+    pub fn imagery_provider_enabled(&self, name: &str, default: bool) -> bool {
+        if self.enabled_imagery.contains(name) {
+            true
+        } else if self.disabled_imagery.contains(name) {
+            false
         } else {
-            self.disabled_imagery.insert(name.to_owned());
+            default
         }
     }
+
+    /// Records one explicit provider checkbox choice. The two sets keep only
+    /// the choices that differ from the default, so a reset is a clear.
+    pub fn set_catalogue_imagery_enabled(&mut self, name: &str, default: bool, enabled: bool) {
+        match (enabled, default) {
+            (true, true) | (false, false) => {
+                self.enabled_imagery.remove(name);
+                self.disabled_imagery.remove(name);
+            }
+            (true, false) => {
+                self.disabled_imagery.remove(name);
+                self.enabled_imagery.insert(name.to_owned());
+            }
+            (false, true) => {
+                self.enabled_imagery.remove(name);
+                self.disabled_imagery.insert(name.to_owned());
+            }
+        }
+    }
+
+    /// Clears the explicit choices for the JOSM catalogue providers so their
+    /// `default` flags apply again. Choices for the XML/built-in presets stay.
+    pub fn reset_imagery_defaults(&mut self, entries: &[crate::imagery_catalogue::Entry]) {
+        for entry in entries {
+            self.disabled_imagery.remove(&entry.name);
+            self.enabled_imagery.remove(&entry.name);
+        }
+    }
+
+    /// Enables every catalogue provider (screenshot hook for the dense
+    /// "every provider" layout case).
+    pub fn enable_all_catalogue_imagery(&mut self, entries: &[crate::imagery_catalogue::Entry]) {
+        for entry in entries {
+            self.set_catalogue_imagery_enabled(&entry.name, entry.default, true);
+        }
+    }
+
 
     /// Sets the provider added at startup (by URL).
     pub fn set_default_imagery(&mut self, url: Option<&str>) {
@@ -1120,6 +1169,18 @@ impl RosmApp {
             return;
         };
         if let Err(reason) = entry.availability() {
+            self.layers.error = Some(reason.clone());
+            self.shell.set_status(reason);
+            return;
+        }
+        if !self
+            .layers
+            .imagery_provider_enabled(&entry.name, entry.default)
+        {
+            let reason = self
+                .shell
+                .t("Enable it in Imagery preferences first")
+                .to_owned();
             self.layers.error = Some(reason.clone());
             self.shell.set_status(reason);
             return;
@@ -2050,6 +2111,52 @@ mod tests {
         assert!(wms.validate().is_ok());
         wms.crs = "EPSG:9999".to_owned();
         assert!(wms.validate().is_err());
+    }
+
+    #[test]
+    fn only_josm_defaults_are_enabled_at_first_and_reset_restores_them() {
+        const DEFAULTS_FIXTURE: &str = r#"{"type":"FeatureCollection","features":[
+          {"type":"Feature","properties":{"id":"d1","name":"Default one","type":"tms","url":"https://d1.test/{z}/{x}/{y}.png","default":true}},
+          {"type":"Feature","properties":{"id":"d2","name":"Default two","type":"tms","url":"https://d2.test/{z}/{x}/{y}.png","default":"true"}},
+          {"type":"Feature","properties":{"id":"n1","name":"Normal one","type":"tms","url":"https://n1.test/{z}/{x}/{y}.png"}},
+          {"type":"Feature","properties":{"id":"n2","name":"Normal two","type":"tms","url":"https://n2.test/{z}/{x}/{y}.png"}},
+          {"type":"Feature","properties":{"id":"n3","name":"Normal three","type":"tms","url":"https://n3.test/{z}/{x}/{y}.png"}}
+        ]}"#;
+        let catalogue = crate::imagery_catalogue::Catalogue::from_body(
+            DEFAULTS_FIXTURE,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let entries = &catalogue.entries;
+        let mut layers = Layers::default();
+        let enabled = |layers: &Layers| {
+            entries
+                .iter()
+                .filter(|entry| layers.imagery_provider_enabled(&entry.name, entry.default))
+                .count()
+        };
+        assert_eq!(enabled(&layers), 2, "only JOSM's defaults start enabled");
+
+        // A user toggle of a non-default provider survives.
+        layers.set_catalogue_imagery_enabled("Normal one", false, true);
+        assert!(layers.imagery_provider_enabled("Normal one", false));
+        assert_eq!(enabled(&layers), 3);
+
+        // A user toggle of a default provider survives too.
+        layers.set_catalogue_imagery_enabled("Default one", true, false);
+        assert!(!layers.imagery_provider_enabled("Default one", true));
+        assert_eq!(enabled(&layers), 2);
+
+        // Reset goes back to JOSM's defaults.
+        layers.reset_imagery_defaults(entries);
+        assert_eq!(enabled(&layers), 2);
+        assert!(layers.imagery_provider_enabled("Default two", true));
+        assert!(!layers.imagery_provider_enabled("Normal one", false));
+
+        // The built-in presets have no JOSM flag and stay enabled.
+        assert!(layers.imagery_provider_enabled("OpenStreetMap Standard", true));
     }
 
     #[test]

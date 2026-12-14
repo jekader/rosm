@@ -1271,6 +1271,73 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.horizontal(|ui| {
+        ui.label(RichText::new(tr.t("JOSM catalogue providers")).strong());
+        if ui
+            .button(tr.t("Reset to JOSM defaults"))
+            .on_hover_text(tr.t("Enable exactly the providers JOSM enables by default"))
+            .clicked()
+        {
+            let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+            app.layers.reset_imagery_defaults(&entries);
+            if let Err(error) = app.persist_settings() {
+                app.shell.preferences.error = Some(error);
+            } else {
+                app.shell.preferences.message =
+                    Some(tr.t("Imagery providers reset to JOSM defaults").to_owned());
+            }
+        }
+    });
+    ui.label(
+        RichText::new(tr.t(
+            "Only providers JOSM marks as default start enabled; the others \
+             stay listed but disabled until you enable them here.",
+        ))
+        .weak()
+        .size(11.0),
+    );
+    let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+    let enabled: Vec<bool> = entries
+        .iter()
+        .map(|entry| {
+            app.layers
+                .imagery_provider_enabled(&entry.name, entry.default)
+        })
+        .collect();
+    let mut toggle: Option<(String, bool, bool)> = None;
+    let row_height =
+        ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_imagery_catalogue")
+        .max_height(180.0)
+        .auto_shrink([false, true])
+        .show_rows(ui, row_height, entries.len(), |ui, range| {
+            for index in range {
+                let entry = &entries[index];
+                let mut checked = enabled[index];
+                let label = if entry.default {
+                    format!("{} ({})", entry.name, tr.t("JOSM default"))
+                } else {
+                    entry.name.clone()
+                };
+                if ui
+                    .checkbox(&mut checked, label)
+                    .on_hover_text(entry.rosm_url())
+                    .changed()
+                {
+                    toggle = Some((entry.name.clone(), entry.default, checked));
+                }
+            }
+        });
+    if let Some((name, default, enabled)) = toggle {
+        app.layers
+            .set_catalogue_imagery_enabled(&name, default, enabled);
+        if let Err(error) = app.persist_settings() {
+            app.shell.preferences.error = Some(error);
+        }
+    }
+
+    ui.separator();
+    ui.horizontal(|ui| {
         ui.label(tr.t("Tile cache per layer"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.imagery_cache)

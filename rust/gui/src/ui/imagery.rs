@@ -20,6 +20,13 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let extent = app.downloaded_extent_rects();
     // The menu has no override toggle: it follows the downloaded area.
     let groups = imagery_catalogue::available_groups(&entries, &extent, false);
+    let enabled: Vec<bool> = entries
+        .iter()
+        .map(|entry| {
+            app.layers
+                .imagery_provider_enabled(&entry.name, entry.default)
+        })
+        .collect();
     let response = ui.menu_button(tr.t("Imagery"), |ui| {
         if ui.button(tr.t("Add imagery…")).clicked() {
             app.open_imagery_picker();
@@ -39,13 +46,17 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                 for &index in indices {
                     let entry = &entries[index];
                     let available = entry.availability();
+                    let is_enabled = enabled[index];
                     let mut button = ui.add_enabled(
-                        available.is_ok(),
+                        available.is_ok() && is_enabled,
                         Button::new(&entry.name).min_size(egui::vec2(220.0, 0.0)),
                     );
-                    button = match &available {
-                        Ok(()) => button.on_hover_text(entry_hover(entry)),
-                        Err(reason) => button.on_hover_text(reason),
+                    button = match (&available, is_enabled) {
+                        (Err(reason), _) => button.on_hover_text(reason),
+                        (Ok(()), false) => {
+                            button.on_hover_text(tr.t("Disabled in Imagery preferences"))
+                        }
+                        (Ok(()), true) => button.on_hover_text(entry_hover(entry)),
                     };
                     if button.clicked() {
                         app.add_imagery_catalogue_entry(index);
@@ -134,6 +145,13 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let country = app.layers.imagery_catalogue.picker_country.clone();
     let extent = app.layers.imagery_catalogue.picker_extent.clone();
     let show_all = app.layers.imagery_catalogue.picker_show_all;
+    let enabled: Vec<bool> = entries
+        .iter()
+        .map(|entry| {
+            app.layers
+                .imagery_provider_enabled(&entry.name, entry.default)
+        })
+        .collect();
     let groups = imagery_catalogue::available_groups(&entries, &extent, show_all);
     let categories: Vec<String> = groups.iter().map(|(category, _)| category.clone()).collect();
     let available_count = entries
@@ -186,14 +204,18 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     for index in &suggested {
                         let entry = &entries[*index];
                         let available = entry.availability();
+                        let is_enabled = enabled[*index];
                         let mut button = ui.add_enabled(
-                            available.is_ok(),
+                            available.is_ok() && is_enabled,
                             Button::new(&entry.name)
                                 .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
                         );
-                        button = match &available {
-                            Ok(()) => button.on_hover_text(entry_hover(entry)),
-                            Err(reason) => button.on_hover_text(reason),
+                        button = match (&available, is_enabled) {
+                            (Err(reason), _) => button.on_hover_text(reason),
+                            (Ok(()), false) => {
+                                button.on_hover_text(tr.t("Disabled in Imagery preferences"))
+                            }
+                            (Ok(()), true) => button.on_hover_text(entry_hover(entry)),
                         };
                         if button.clicked() {
                             chosen = Some(*index);
@@ -294,14 +316,18 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         for index in matching {
                             let entry = &entries[index];
                             let available = entry.availability();
+                            let is_enabled = enabled[index];
                             let mut button = ui.add_enabled(
-                                available.is_ok(),
+                                available.is_ok() && is_enabled,
                                 Button::new(&entry.name)
                                     .min_size(egui::vec2(ui.available_width() - 8.0, 0.0)),
                             );
-                            button = match &available {
-                                Ok(()) => button.on_hover_text(entry_hover(entry)),
-                                Err(reason) => button.on_hover_text(reason),
+                            button = match (&available, is_enabled) {
+                                (Err(reason), _) => button.on_hover_text(reason),
+                                (Ok(()), false) => {
+                                    button.on_hover_text(tr.t("Disabled in Imagery preferences"))
+                                }
+                                (Ok(()), true) => button.on_hover_text(entry_hover(entry)),
                             };
                             if button.clicked() {
                                 chosen = Some(index);

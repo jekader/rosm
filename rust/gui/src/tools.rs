@@ -364,6 +364,11 @@ pub struct DrawState {
     pub nodes: Vec<i64>,
     /// Set when the draft grows an existing way instead of creating one.
     pub extension: Option<WayExtension>,
+    /// The next click starts a new way instead of continuing the selected
+    /// one. Esc sets it so the finished way stays selected for tagging but
+    /// the next click does not extend it again; the next draw click consumes
+    /// it.
+    pub start_fresh: bool,
 }
 
 impl DrawState {
@@ -388,6 +393,7 @@ impl DrawState {
         };
         self.nodes = vec![endpoint];
         self.extension = Some(WayExtension { way: way.id, at_start });
+        self.start_fresh = false;
         true
     }
 
@@ -418,12 +424,14 @@ impl DrawState {
             return None;
         }
         self.extension = None;
+        self.start_fresh = false;
         Some(std::mem::take(&mut self.nodes))
     }
 
     /// Abandons the draft and returns the nodes it referenced.
     pub fn cancel(&mut self) -> Vec<i64> {
         self.extension = None;
+        self.start_fresh = false;
         std::mem::take(&mut self.nodes)
     }
 }

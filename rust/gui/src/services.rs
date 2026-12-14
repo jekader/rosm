@@ -2480,6 +2480,9 @@ impl RosmApp {
 
     /// Starts the map mode that downloads the notes of a drawn box.
     pub fn start_notes_box(&mut self) {
+        // The notes box owns the map drags: a half-drawn way must not keep a
+        // green preview under it (its nodes and ways stay in the data).
+        self.draft.cancel();
         self.services.notes.drawing_box = true;
         self.services.notes.open = true;
         self.shell
@@ -7214,7 +7217,14 @@ mod tests {
     #[test]
     fn a_drawn_box_downloads_its_notes() {
         let (mut app, transport) = app_with(vec![HttpResponse::ok("<osm/>")]);
+        // The notes box owns the drags: a half-drawn way is abandoned (its
+        // node stays in the data) so no green preview survives under it.
+        app.shell.tool = crate::ui::Tool::Add;
+        app.draw_way_add(52.92, 8.42, None);
+        let nodes = app.data().nodes.len();
         app.start_notes_box();
+        assert!(!app.draft.is_active());
+        assert_eq!(app.data().nodes.len(), nodes);
         assert!(app.services.notes.drawing_box);
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         let screen = egui::Rect::from_min_max(egui::pos2(100.0, 100.0), egui::pos2(300.0, 250.0));

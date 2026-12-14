@@ -1042,6 +1042,16 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
         }
         return;
     }
+    // While a widget has keyboard focus, Escape leaves it first: the field
+    // gives up focus and the next Escape reaches the map commands (end the
+    // draft, clear the selection) instead of being swallowed forever.
+    if typing && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        ctx.memory_mut(|memory| {
+            if let Some(focused) = memory.focused() {
+                memory.surrender_focus(focused);
+            }
+        });
+    }
     // A plugin map mode owns Escape and its own shortcut while it is active,
     // so the built-in Escape command does not also clear the selection.
     if !typing

@@ -256,6 +256,11 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.scale_selection(factor);
         }
         "draw-cancel" => app.cancel_draw(),
+        // The Escape key's command, for screenshots of the post-Esc state.
+        "escape" => app.run_command(
+            crate::ui::shortcuts::Command::Escape,
+            &egui::Context::default(),
+        ),
         "lasso" => {
             // lasso LAT LON LAT LON ...
             let mut parts = rest.split_whitespace();

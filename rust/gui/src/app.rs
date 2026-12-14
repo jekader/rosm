@@ -5097,11 +5097,15 @@ impl RosmApp {
     /// again also finishes.
     pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
         if !self.draft.is_active() {
-            match snap {
-                // Clicking an existing way's first or last node continues that
-                // way (JOSM's `findNodeToContinueFrom`).
-                Some(id) if self.begin_extension_at_node(id) => {}
-                _ => self.begin_way_extension(),
+            // Esc ended the previous draft: the next click starts a new way
+            // instead of continuing the way Esc left selected.
+            if !std::mem::take(&mut self.draft.start_fresh) {
+                match snap {
+                    // Clicking an existing way's first or last node continues that
+                    // way (JOSM's `findNodeToContinueFrom`).
+                    Some(id) if self.begin_extension_at_node(id) => {}
+                    _ => self.begin_way_extension(),
+                }
             }
         }
         if let Some(id) = snap {
@@ -5221,10 +5225,14 @@ impl RosmApp {
         }
         if self.draft.nodes.len() >= 2 {
             self.finish_way();
-            return;
+        } else {
+            let nodes = self.draft.cancel();
+            self.shell
+                .set_status(self.shell.tf("Drawing ended - {0} node(s) kept in the data", &[&nodes.len()]));
         }
-        let nodes = self.draft.cancel();
-        self.shell.set_status(self.shell.tf("Drawing ended - {0} node(s) kept in the data", &[&nodes.len()]));
+        // The finished way stays selected for tagging, but the next click
+        // starts a fresh way instead of extending it again.
+        self.draft.start_fresh = true;
     }
 
     /// Opens the exact-coordinate dialog for the selection, prefilled with the
@@ -6096,6 +6104,11 @@ impl RosmApp {
         if self.plugin_mode.is_some() {
             self.deactivate_plugin_map_mode();
         }
+        // A draft belongs to the draw tool: switching tools abandons the
+        // preview but keeps the nodes and ways it already created.
+        if self.shell.tool != tool {
+            self.draft.cancel();
+        }
         self.click_cycle.reset();
         self.shell.tool = tool;
         self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label(self.shell.language)]));
@@ -6659,7 +6672,7 @@ impl RosmApp {
                         self.shell.set_status(self.shell.t("Play head position restored"));
                     } else if self.lasso.is_active() {
                         self.lasso_cancel();
-                    } else if self.shell.tool == crate::ui::Tool::Add {
+                    } else if self.shell.tool == crate::ui::Tool::Add || self.draft.is_active() {
                         self.end_draw_gracefully();
                     } else if self.shell.selection.is_empty() {
                         self.shell.set_status(self.shell.t("Ready"));
@@ -9494,6 +9507,103 @@ mod tests {
         assert!(!app.draft.is_active());
         assert!(app.data().node(node).is_some());
         assert_eq!(app.data().ways.len(), ways_before, "one node cannot form a way");
+    }
+
+    #[test]
+    fn escape_keeps_the_way_and_the_next_click_starts_a_new_one() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.activate_tool(Tool::Add);
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        app.draw_way_add(52.94, 8.44, None);
+        let node_count = app.data().nodes.len();
+        let way_count = app.data().ways.len();
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert!(!app.draft.is_active(), "Esc ended the draft");
+        assert_eq!(app.data().nodes.len(), node_count, "the nodes stay");
+        assert_eq!(app.data().ways.len(), way_count + 1, "the open way stays");
+        let Some(PrimitiveRef::Way(finished)) = app.shell.selection.single() else {
+            panic!("the finished way is selected");
+        };
+        assert_eq!(app.data().way(finished).unwrap().nodes.len(), 3);
+        // A second Esc is a no-op and keeps that selection.
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Way(finished))
+        );
+        // The next click starts a fresh way instead of extending it again.
+        app.draw_way_add(52.95, 8.45, None);
+        assert_eq!(app.draft.extension(), None, "no continuation anchor");
+        assert_eq!(app.draft.nodes.len(), 1);
+        assert_eq!(app.data().way(finished).unwrap().nodes.len(), 3);
+    }
+
+    #[test]
+    fn switching_tools_abandons_the_draft_preview_but_keeps_the_data() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.activate_tool(Tool::Add);
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        let nodes = app.data().nodes.len();
+        let ways = app.data().ways.len();
+        app.run_command(Command::ToolSelect, &egui::Context::default());
+        assert_eq!(app.shell.tool, Tool::Select);
+        assert!(!app.draft.is_active(), "the green preview is gone");
+        assert_eq!(app.data().nodes.len(), nodes, "no node was deleted");
+        assert_eq!(app.data().ways.len(), ways, "no way was deleted");
+        // activate_tool is the same path the tool strip uses.
+        app.activate_tool(Tool::Add);
+        app.draw_way_add(52.94, 8.44, None);
+        app.activate_tool(Tool::Extrude);
+        assert!(!app.draft.is_active());
+        assert_eq!(app.data().nodes.len(), nodes + 1);
+    }
+
+    #[test]
+    fn switching_layers_mid_draw_abandons_the_preview() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.activate_tool(Tool::Add);
+        app.add_data_layer();
+        app.draw_way_add(52.92, 8.42, None);
+        assert!(app.draft.is_active());
+        app.switch_data_layer(0);
+        assert!(!app.draft.is_active(), "the draft belongs to the old layer");
+    }
+
+    #[test]
+    fn escape_leaves_a_focused_tag_editor_before_ending_the_draw() {
+        use crate::ui::Tool;
+        fn press_escape(ctx: &egui::Context) {
+            ctx.input_mut(|input| {
+                input.events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            });
+        }
+        let mut app = app();
+        app.activate_tool(Tool::Add);
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        let ctx = egui::Context::default();
+        let field = egui::Id::new("inline-tag-editor");
+        ctx.memory_mut(|memory| memory.request_focus(field));
+        // The first Esc only leaves the focused field.
+        press_escape(&ctx);
+        crate::ui::shortcuts::handle(&mut app, &ctx);
+        assert_eq!(ctx.memory(|memory| memory.focused()), None);
+        assert!(app.draft.is_active(), "the draw survives the first Esc");
+        // The second Esc reaches the map and ends the draw.
+        press_escape(&ctx);
+        crate::ui::shortcuts::handle(&mut app, &ctx);
+        assert!(!app.draft.is_active());
     }
 
     #[test]

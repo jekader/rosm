@@ -408,12 +408,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             )
         };
 
-        if let Some(pos) = hover_pos {
-            let snap = if app.shell.tool == Tool::Add {
-                hovered
-            } else {
-                None
-            };
+        // The draft preview belongs to the Add tool: a tool switch ends the
+        // draft, and this guard keeps a stale one from painting a green
+        // segment over another tool (notes boxes and plugin modes included).
+        if app.shell.tool == Tool::Add && !drawing_notes && !plugin_mode_active
+            && let Some(pos) = hover_pos
+        {
+            let snap = hovered;
             app.map
                 .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }

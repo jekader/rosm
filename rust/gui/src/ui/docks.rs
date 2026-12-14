@@ -643,14 +643,6 @@ fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.add_data_layer();
         }
         if ui
-            .small_button(tr.t("+ Imagery"))
-            .on_hover_text(tr.t("Add a tile background"))
-            .clicked()
-        {
-            app.layers.imagery_dialog = true;
-            app.layers.error = None;
-        }
-        if ui
             .small_button(tr.t("+ GPX"))
             .on_hover_text(tr.t("Import a GPX track"))
             .clicked()
@@ -2405,7 +2397,7 @@ mod tests {
         }
     }
 
-    fn run_dock_frame(app: &mut RosmApp) {
+    fn run_dock_frame(app: &mut RosmApp) -> Vec<String> {
         let ctx = egui::Context::default();
         let mut input = egui::RawInput::default();
         input.screen_rect = Some(egui::Rect::from_min_size(
@@ -2416,6 +2408,27 @@ mod tests {
             egui::ScrollArea::vertical().show(ui, |ui| layer_list(app, ui));
         });
         output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn the_dock_toolbar_has_no_imagery_button() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='0' lon='0'/></osm>",
+        ));
+        let texts = run_dock_frame(&mut app);
+        assert!(texts.iter().any(|text| text == "+ Data"), "{texts:?}");
+        assert!(texts.iter().any(|text| text == "+ GPX"), "{texts:?}");
+        assert!(
+            !texts.iter().any(|text| text == "+ Imagery"),
+            "the + Imagery button is gone from the dock toolbar: {texts:?}"
+        );
+        // The imagery menu and the Add imagery dialog remain the entry points.
+        assert!(!app.layers.imagery_dialog);
     }
 
     #[test]

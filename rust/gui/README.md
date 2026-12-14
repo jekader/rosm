@@ -405,8 +405,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `×` to remove it. Click a data layer's name to make it active: it owns the
   tools, the inspector and its own undo stack, while the other layers keep
   their data and history. `+ Data` adds
-  an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
-  `{z}/{x}/{y}` tile background (optionally with `{s}` subdomains) or a WMS
+  an empty layer, the open dialog adds a file as a new layer, and the Imagery
+  menu or the Add imagery dialog adds a `{z}/{x}/{y}` tile background (optionally with `{s}` subdomains) or a WMS
   `GetMap` layer (`{bbox}`, `{width}`, `{height}`, `{proj}`), picked from the
   built-in service presets or from JOSM imagery XML files (`ROSM_IMAGERY`, else
   `~/.config/rosm/imagery.xml` and `~/.josm/imagery.xml`). Tiles are fetched on
@@ -535,8 +535,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
 ## Imagery sources
 
-`+ Imagery` (and the Add imagery dialog) offers three kinds, remembered with the
-layer and saved in a session:
+The Add imagery dialog (and the Imagery menu's provider picker) offers three
+kinds, remembered with the layer and saved in a session:
 
 - **Slippy tiles** – `https://tile.openstreetmap.org/{z}/{x}/{y}.png`; `{s}`
   picks an `a`/`b`/`c` host, e.g.

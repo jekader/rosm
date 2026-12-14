@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- A handful of tagged nodes so the default style paints POI icons, plus a
+     named way: the bare-copy render test compares this frame with and without
+     the resources/images tree next to the binary. -->
+<osm version="0.6" generator="hand-written">
+  <bounds minlat="52.8995" minlon="8.3995" maxlat="52.9005" maxlon="8.4005"/>
+  <node id="1" lat="52.9000" lon="8.4000" version="1"/>
+  <node id="2" lat="52.9002" lon="8.3997" version="1">
+    <tag k="tourism" v="viewpoint"/>
+    <tag k="name" v="Viewpoint"/>
+  </node>
+  <node id="3" lat="52.8998" lon="8.4003" version="1">
+    <tag k="amenity" v="restaurant"/>
+    <tag k="name" v="Restaurant"/>
+  </node>
+  <node id="4" lat="52.9003" lon="8.4004" version="1">
+    <tag k="shop" v="supermarket"/>
+    <tag k="name" v="Supermarket"/>
+  </node>
+  <node id="5" lat="52.8997" lon="8.3996" version="1">
+    <tag k="amenity" v="pharmacy"/>
+    <tag k="name" v="Pharmacy"/>
+  </node>
+  <way id="10" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <nd ref="1"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Test street"/>
+  </way>
+</osm>

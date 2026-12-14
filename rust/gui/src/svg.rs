@@ -232,33 +232,41 @@ pub fn embedded_bytes(name: &str) -> Option<&'static [u8]> {
 }
 
 /// The external directories searched for a style image, highest priority
-/// first. `ROSM_STYLE_IMAGES` is the documented override; the next entries are
-/// the old working-tree roots.
+/// first. `ROSM_STYLE_IMAGES` is the documented override and, when set, the
+/// only external root: an explicit override must not silently fall back to the
+/// working tree. Without it the old working-tree roots are searched.
+///
+/// Precedence overall: an absolute path named by the style, then these roots,
+/// then the embedded table.
 fn external_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
     if let Ok(dir) = std::env::var("ROSM_STYLE_IMAGES")
         && !dir.trim().is_empty()
     {
-        roots.push(PathBuf::from(dir));
+        return vec![PathBuf::from(dir)];
     }
-    roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/images"));
-    roots.push(PathBuf::from("resources/images"));
-    roots.push(PathBuf::from("."));
-    roots
+    vec![
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/images"),
+        PathBuf::from("resources/images"),
+        PathBuf::from("."),
+    ]
 }
 
 /// The external style-image directory this run can see, for the startup
 /// banner: `ROSM_STYLE_IMAGES` when set, otherwise the working tree's
 /// resources directory when it exists.
 pub fn external_root() -> Option<PathBuf> {
-    if let Some(first) = external_roots().first()
+    let root = if let Some(first) = external_roots().first()
         && std::env::var("ROSM_STYLE_IMAGES").is_ok_and(|dir| !dir.trim().is_empty())
     {
-        return Some(first.clone());
-    }
-    external_roots()
-        .into_iter()
-        .find(|root| root.join("cursor/normal.svg").is_file())
+        Some(first.clone())
+    } else {
+        external_roots()
+            .into_iter()
+            .find(|root| root.join("cursor/normal.svg").is_file())
+    };
+    // The repository root is spelled with `..` from the crate directory; show
+    // the resolved path in the banner when it exists.
+    root.map(|root| std::fs::canonicalize(&root).unwrap_or(root))
 }
 
 /// Resolves an `icon-image` name to a file on disk. Absolute paths win, then

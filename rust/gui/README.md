@@ -105,6 +105,14 @@ changes the logical size the UI lays out in, exactly like a HiDPI window.
 `tests/hidpi.rs` renders the main window, the Add imagery picker, the map
 cursor and the tile overlays at 1.25, 1.5 and 2.0 with `--check-layout`.
 
+This development box is X11-only, so a real compositor, its fractional-scale
+events and the native Wayland cursor surface can only be confirmed by the
+owner. Three-line check on the Plasma 6.7/Wayland machine:
+
+1. Run `ROSM_CURSOR_DEBUG=1 ./rosm-gui` (the installed binary, or `cargo run -- fixtures/crossingWays.osm`) from a terminal in the Wayland session.
+2. The startup banner should say `session=wayland backend=wayland xwayland=no`; at 125% scaling the cursor-debug line should show `scale=1.25 ppp=1.25` (without `wp_fractional_scale_v1` the compositor's integer `wl_output.scale` is all winit can report).
+3. Look at the map pointer (sharp and anchored at the pointer), the dock and dialogs (no clipped text at 125%), and the tile info/bounds overlays (grid lines matching the imagery).
+
 ## The shell
 
 - **System theme by default** (tuned accent, rounded corners, comfortable

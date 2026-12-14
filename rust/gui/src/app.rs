@@ -3186,6 +3186,16 @@ impl RosmApp {
             .set_status(self.shell.t(if visible { "Tile info on" } else { "Tile info off" }));
     }
 
+    /// Shows or hides the imagery tile boundaries (Imagery → Show tile bounds).
+    pub fn set_tile_bounds_visible(&mut self, visible: bool) {
+        self.layers.tile_bounds_visible = visible;
+        self.remember_ui_settings();
+        self.shell.set_status(
+            self.shell
+                .t(if visible { "Tile bounds on" } else { "Tile bounds off" }),
+        );
+    }
+
     /// Sets the grid spacing in degrees.
     pub fn set_grid_spacing(&mut self, spacing_deg: f64) {
         self.shell.grid.set_spacing(spacing_deg);
@@ -7202,7 +7212,7 @@ fn preset_kind_accepts(
 
 /// Adds a dashed polyline to `painter`, walking it in screen space so the dash
 /// pattern stays even across segment boundaries.
-fn dashed_polyline(
+pub(crate) fn dashed_polyline(
     painter: &egui::Painter,
     points: &[egui::Pos2],
     stroke: egui::Stroke,
@@ -8831,6 +8841,30 @@ mod tests {
 
         let saved = std::fs::read_to_string(&path).expect("config still readable");
         assert!(!saved.contains("map_background"), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chosen_tile_bounds_toggle_is_persisted() {
+        let dir = std::env::temp_dir().join("rosm-tile-bounds-persist-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "").expect("initial config");
+
+        let mut editor = app();
+        editor.settings_path = Some(path.clone());
+        assert!(!editor.layers.tile_bounds_visible, "off by default");
+        assert!(
+            !std::fs::read_to_string(&path).unwrap().contains("tile_bounds"),
+            "the default stays out of the config"
+        );
+        editor.set_tile_bounds_visible(true);
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(saved.contains("tile_bounds = true"), "{saved}");
+
+        let mut loaded = app();
+        loaded.load_settings_from(&path).expect("settings load");
+        assert!(loaded.layers.tile_bounds_visible);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

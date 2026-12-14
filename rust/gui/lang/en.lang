@@ -450,6 +450,7 @@ Drag to extrude; Ctrl or Shift frees the angle	Drag to extrude; Ctrl or Shift fr
 Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.
 Drag to pan · wheel to zoom · F to fit	Drag to pan · wheel to zoom · F to fit
 Drag to reorder	Drag to reorder
+Draw the imagery tile edges and the visible tile count	Draw the imagery tile edges and the visible tile count
 Drawing and editing	Drawing and editing
 Drawing cancelled - nodes already created stay in the data	Drawing cancelled - nodes already created stay in the data
 Drawing ended - {0} node(s) kept in the data	Drawing ended - {0} node(s) kept in the data
@@ -1264,6 +1265,7 @@ Show or hide this dock section	Show or hide this dock section
 Show or hide this layer on the map	Show or hide this layer on the map
 Show system files	Show system files
 Show tags	Show tags
+Show tile bounds	Show tile bounds
 Show tile info	Show tile info
 Show the frame HUD	Show the frame HUD
 Show the grid	Show the grid
@@ -1405,6 +1407,8 @@ Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, 
 Tile cache per layer	Tile cache per layer
 Tile cache:	Tile cache:
 Tile failed	Tile failed
+Tile bounds off	Tile bounds off
+Tile bounds on	Tile bounds on
 Tile info off	Tile info off
 Tile info on	Tile info on
 Tiles are fetched on demand and cached; 4 requests per frame at most.	Tiles are fetched on demand and cached; 4 requests per frame at most.

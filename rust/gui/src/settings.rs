@@ -130,6 +130,8 @@ pub struct SavedSettings {
     pub imagery_cache_tiles: usize,
     /// Show the tile under the pointer in the corner overlay.
     pub imagery_tile_info: bool,
+    /// Draw the tile boundaries of the visible imagery.
+    pub imagery_tile_bounds: bool,
     /// Provider names hidden from the Add imagery dialog.
     pub disabled_imagery: Vec<String>,
     /// Provider names explicitly enabled over JOSM's non-default entries.
@@ -262,6 +264,7 @@ impl Default for SavedSettings {
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
             imagery_tile_info: false,
+            imagery_tile_bounds: false,
             disabled_imagery: Vec::new(),
             enabled_imagery: Vec::new(),
             imagery_offsets: BTreeMap::new(),
@@ -669,6 +672,7 @@ impl SavedSettings {
         if !self.imagery_default.is_empty()
             || self.imagery_cache_tiles != 1024
             || self.imagery_tile_info
+            || self.imagery_tile_bounds
             || !self.disabled_imagery.is_empty()
             || !self.enabled_imagery.is_empty()
             || !self.imagery_offsets.is_empty()
@@ -685,6 +689,9 @@ impl SavedSettings {
             }
             if self.imagery_tile_info {
                 out.push_str("tile_info = true\n");
+            }
+            if self.imagery_tile_bounds {
+                out.push_str("tile_bounds = true\n");
             }
             for (index, name) in self.disabled_imagery.iter().enumerate() {
                 out.push_str(&format!(
@@ -1344,6 +1351,11 @@ impl SavedSettings {
                     "tile_info" => {
                         if let Some(value) = toml_bool(value) {
                             settings.imagery_tile_info = value;
+                        }
+                    }
+                    "tile_bounds" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.imagery_tile_bounds = value;
                         }
                     }
                     _ => {
@@ -2121,6 +2133,7 @@ mod tests {
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,
             imagery_tile_info: true,
+            imagery_tile_bounds: true,
             disabled_imagery: vec!["CyclOSM".to_owned()],
             enabled_imagery: vec!["Bing aerial imagery".to_owned()],
             imagery_offsets: BTreeMap::from([("standard".to_owned(), "12.5 -3".to_owned())]),
@@ -2190,6 +2203,7 @@ mod tests {
         assert!(text.contains("[imagery]"), "{text}");
         assert!(text.contains("cache_tiles = 512"), "{text}");
         assert!(text.contains("tile_info = true"), "{text}");
+        assert!(text.contains("tile_bounds = true"), "{text}");
         assert!(text.contains("\"enabled_0\" = \"Bing aerial imagery\""), "{text}");
         assert!(text.contains("[display]"), "{text}");
         assert!(text.contains("grid_spacing = 0.02"), "{text}");

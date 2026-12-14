@@ -311,26 +311,17 @@ impl ImageryLayer {
             return;
         }
         let z = tile_zoom(map.zoom);
-        let n = 2u32.pow(z);
-        let (min_lat, min_lon) = map.lat_lon_at(rect, Pos2::new(rect.min.x, rect.max.y));
-        let (max_lat, max_lon) = map.lat_lon_at(rect, Pos2::new(rect.max.x, rect.min.y));
-        let (left, top) = tile_coords(max_lat, min_lon, z);
-        let (right, bottom) = tile_coords(min_lat, max_lon, z);
-        let x0 = left.floor().max(0.0) as u32;
-        let y0 = top.floor().max(0.0) as u32;
-        let x1 = (right.floor() as u32).min(n.saturating_sub(1));
-        let y1 = (bottom.floor() as u32).min(n.saturating_sub(1));
-        if x0 > x1 || y0 > y1 {
+        let Some(range) = crate::tile_info::visible_tile_range(map, rect, z) else {
             return;
-        }
+        };
 
         let fetcher = self.fetcher.clone();
         let adjustment = self.adjustment;
         let opacity = self.opacity.clamp(0.0, 1.0);
         let mut fetches = 0;
         let mut pending = false;
-        for y in y0..=y1 {
-            for x in x0..=x1 {
+        for y in range.y0..=range.y1 {
+            for x in range.x0..=range.x1 {
                 let key = (z, x, y);
                 if !self.tiles.contains_key(&key) {
                     if fetches >= max_fetches {
@@ -734,6 +725,8 @@ pub struct Layers {
     pub imagery_cache_tiles: usize,
     /// Show the tile under the pointer in a corner overlay.
     pub tile_info_visible: bool,
+    /// Draw the tile boundaries of the visible imagery.
+    pub tile_bounds_visible: bool,
     /// True while a Ctrl+drag moves the imagery instead of the map or a tool.
     pub imagery_drag: bool,
     /// The explicit "Adjust imagery offset" drag mode, if one is running.
@@ -773,6 +766,7 @@ impl Default for Layers {
             default_imagery: None,
             imagery_cache_tiles: 1024,
             tile_info_visible: false,
+            tile_bounds_visible: false,
             imagery_drag: false,
             imagery_adjust: None,
             imagery_bookmarks: std::collections::BTreeMap::new(),

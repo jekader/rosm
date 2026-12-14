@@ -116,6 +116,15 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.set_tile_info_visible(tile_info);
             ui.close();
         }
+        let mut tile_bounds = app.layers.tile_bounds_visible;
+        if ui
+            .checkbox(&mut tile_bounds, tr.t("Show tile bounds"))
+            .on_hover_text(tr.t("Draw the imagery tile edges and the visible tile count"))
+            .changed()
+        {
+            app.set_tile_bounds_visible(tile_bounds);
+            ui.close();
+        }
         if ui.button(tr.t("Imagery preferences")).clicked() {
             app.open_imagery_preferences();
             ui.close();

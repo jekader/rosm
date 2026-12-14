@@ -402,6 +402,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // One interleaved pass: the dock stack is the paint order for every
         // layer kind, bottom row first, sharing one vertex budget.
         app.paint_map_layers(ui.ctx(), &painter, rect, preview.as_ref(), hovered);
+        paint_tile_bounds(app, &painter, rect);
         paint_select_hover(app, &painter, rect, hover_pos);
         app.paint_grid(&painter, rect);
         app.paint_plugin_overlays(&painter, rect);
@@ -1125,15 +1126,57 @@ fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {
     );
 }
 
-/// The tile under the pointer, in a small corner frame, while tile info is on
-/// and the pointer is over the map. Nothing is drawn without an imagery layer.
-fn tile_info_overlay(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
-    if !app.layers.tile_info_visible {
+/// Dashed tile edges over the imagery at the current zoom. Only the visible
+/// tile range is walked, and nothing is drawn without a visible imagery layer.
+fn paint_tile_bounds(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    if !app.layers.tile_bounds_visible || app.layers.topmost_imagery().is_none() {
         return;
     }
-    let Some(lines) = crate::tile_info::hover_info(&app.layers, &app.map, rect, hover) else {
+    let z = crate::layers::tile_zoom(app.map.zoom);
+    let stroke = egui::Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.75));
+    for (_, tile_rect) in crate::tile_info::tile_grid(&app.map, rect, z) {
+        let visible = tile_rect.intersect(rect);
+        if visible.width() <= 0.0 || visible.height() <= 0.0 {
+            continue;
+        }
+        crate::app::dashed_polyline(
+            painter,
+            &[
+                visible.left_top(),
+                visible.right_top(),
+                visible.right_bottom(),
+                visible.left_bottom(),
+                visible.left_top(),
+            ],
+            stroke,
+            6.0,
+            4.0,
+        );
+    }
+}
+
+/// The corner text overlays: tile info under the pointer and the tile-bounds
+/// count. Both toggles are persisted; neither draws without imagery.
+fn tile_overlays(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
+    let mut lines: Vec<String> = Vec::new();
+    let mut first_is_heading = false;
+    if app.layers.tile_info_visible
+        && let Some(info) = crate::tile_info::hover_info(&app.layers, &app.map, rect, hover)
+    {
+        first_is_heading = true;
+        lines.extend(info);
+    }
+    if app.layers.tile_bounds_visible
+        && let Some(label) = crate::tile_info::bounds_label_for(&app.layers, &app.map, rect)
+    {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.push(label);
+    }
+    if lines.is_empty() {
         return;
-    };
+    }
     egui::Area::new(egui::Id::unique("tile_info_overlay"))
         .fixed_pos(rect.min + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
         .order(egui::Order::Foreground)
@@ -1146,8 +1189,12 @@ fn tile_info_overlay(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egu
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
                         for (index, line) in lines.iter().enumerate() {
+                            if line.is_empty() {
+                                ui.add_space(2.0);
+                                continue;
+                            }
                             let text = egui::RichText::new(line).size(11.0);
-                            ui.label(if index == 0 {
+                            ui.label(if index == 0 && first_is_heading {
                                 text.strong()
                             } else {
                                 text.monospace()
@@ -1162,7 +1209,7 @@ fn tile_info_overlay(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egu
 /// bottom-right of the canvas.
 fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
     let tr = app.shell.language;
-    tile_info_overlay(app, ctx, rect, hover);
+    tile_overlays(app, ctx, rect, hover);
     let metres =
         crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
     let (_, pixels) = crate::ui::status::nice_scale(

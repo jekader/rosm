@@ -335,6 +335,9 @@ pub struct Shell {
     pub selection: Selection,
     /// The whole right dock.
     pub right_dock_open: bool,
+    /// Tab hid the right dock and the left tool strip so the map owns the
+    /// window (JOSM's dialogs panel). Persisted as a preference.
+    pub dialogs_hidden: bool,
     /// Right-dock sections, in JOSM order: layers, tags, then the rest.
     pub layers_section_open: bool,
     pub tags_section_open: bool,
@@ -472,6 +475,7 @@ impl Default for Shell {
             tool: Tool::Select,
             selection: Selection::default(),
             right_dock_open: true,
+            dialogs_hidden: false,
             layers_section_open: true,
             tags_section_open: true,
             relations_section_open: true,
@@ -588,6 +592,12 @@ impl Shell {
 
     pub fn toggle_right_dock(&mut self) {
         self.right_dock_open = !self.right_dock_open;
+    }
+
+    /// Tab / View → Panels → Dialogs panel: hide both side panels so the map
+    /// fills the window, or bring them back.
+    pub fn toggle_dialogs(&mut self) {
+        self.dialogs_hidden = !self.dialogs_hidden;
     }
 
     /// A close request (window X or Ctrl+Q) is only allowed through when

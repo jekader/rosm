@@ -575,6 +575,15 @@ fn view_zoom_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// View → Panels: the right dock and its sections.
 fn view_panels_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
+    let mut hidden = app.shell.dialogs_hidden;
+    if ui
+        .checkbox(&mut hidden, tr.t("Dialogs panel (Tab)"))
+        .on_hover_text(tr.t("Hide the dock and the tool strip so the map fills the window"))
+        .changed()
+    {
+        app.shell.dialogs_hidden = hidden;
+        app.remember_ui_settings();
+    }
     let mut right_open = app.shell.right_dock_open;
     if ui
         .checkbox(&mut right_open, tr.t("Right dock"))
@@ -777,7 +786,7 @@ pub fn command_menu_path(command: Command) -> &'static str {
         "view zoom"
     } else if matches!(command, Command::Inspect | Command::InfoWeb | Command::HistoryWeb | Command::Filter) {
         "view data"
-    } else if matches!(command, Command::Fullscreen | Command::ToolbarPreferences) {
+    } else if matches!(command, Command::Fullscreen | Command::ToolbarPreferences | Command::ToggleDialogs) {
         "view panels"
     } else if matches!(command, Command::JumpToPosition) {
         "view navigate"

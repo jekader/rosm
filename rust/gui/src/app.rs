@@ -6411,6 +6411,14 @@ impl RosmApp {
             Command::ZoomNext => self.zoom_next(),
             Command::JumpToPosition => self.open_jump_dialog(),
             Command::Fullscreen => self.toggle_fullscreen(ctx),
+            Command::ToggleDialogs => {
+                // Tab belongs to a text field or to the modal window on top;
+                // only the plain map shell toggles the panel.
+                if !self.modal_open() {
+                    self.shell.toggle_dialogs();
+                    self.remember_ui_settings();
+                }
+            }
             Command::Copy => self.copy_selection(),
             Command::CopyCoordinates => self.copy_coordinates(ctx),
             Command::CopyUrl => self.copy_urls(ctx),
@@ -6487,6 +6495,47 @@ impl RosmApp {
                 }
             }
         }
+    }
+
+    /// Whether a modal window is on top of the shell. Tab must not hide the
+    /// dialogs panel behind one; this mirrors the dialogs [`Self::close_dialog`]
+    /// closes, plus the file selector.
+    pub fn modal_open(&self) -> bool {
+        self.shell.confirm_close
+            || self.preset_form.is_some()
+            || self.history.open
+            || self.shell.relation_editor.is_open()
+            || self.shell.delete_confirm.is_some()
+            || self.media.viewer.is_some()
+            || self.shell.help.open
+            || self.shell.presets_dialog
+            || self.shell.search_dialog
+            || self.services.download.open
+            || self.services.upload.open
+            || self.services.notes.detail_open
+            || self.services.notes.open
+            || self.services.changesets.open
+            || self.services.conflicts.open
+            || self.session.dialog
+            || self.validator.open
+            || self.validator.management_open
+            || self.shell.open_dialog
+            || self.shell.save_dialog
+            || self.shell.save_layers_dialog
+            || self.shell.move_dialog
+            || self.shell.jump_dialog
+            || self.shell.simplify_dialog
+            || self.shell.about_dialog
+            || self.shell.shortcuts_dialog
+            || self.shell.history_dialog
+            || self.shell.inspect_dialog
+            || self.shell.selection_list
+            || self.shell.menu_search
+            || self.shell.user_list
+            || self.filters.open
+            || self.shell.preferences.open
+            || self.remote_control.dialog
+            || self.file_dialog.state() == &egui_file_dialog::DialogState::Open
     }
 
     /// Closes the top-most shell dialog; returns whether one was open.
@@ -6586,6 +6635,15 @@ impl RosmApp {
                 .send_viewport_cmd(egui::ViewportCommand::Title(title.to_owned()));
             self.applied_title = Some(title.to_owned());
         }
+        // While the side panels are hidden nothing in them may keep keyboard
+        // focus: a stray focus would make the next Tab look like typing.
+        if self.shell.dialogs_hidden && !self.modal_open() {
+            ui.ctx().memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            });
+        }
         shortcuts::handle(self, ui.ctx());
         drop_target::handle_dropped(self, ui.ctx());
         self.handle_close_request(ui.ctx());
@@ -6597,8 +6655,12 @@ impl RosmApp {
         menu::show(self, ui);
         toolbar::show(self, ui);
         status::show(self, ui);
-        tool_strip::show(self, ui);
-        docks::show_right(self, ui);
+        // Tab hides both side panels (JOSM's dialogs panel) so the map gets
+        // the whole window.
+        if !self.shell.dialogs_hidden {
+            tool_strip::show(self, ui);
+            docks::show_right(self, ui);
+        }
         crate::ui::media::prepare(self, ui.ctx());
         canvas::show(self, ui);
         // After the canvas, so a floating window already knows the map area.
@@ -11555,5 +11617,80 @@ mod tests {
             Modifiers::default(),
         );
         assert_eq!(app.shell.status, "seen");
+    }
+
+    fn tab_event() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn tab_hides_and_restores_the_side_panels_and_the_map_grows() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        let mut frame = |app: &mut RosmApp, events: Vec<egui::Event>| {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            input.events = events;
+            let mut output = ctx.run_ui(input, |ui| app.show(ui));
+            output.textures_delta.clear();
+        };
+        frame(&mut app, Vec::new());
+        let docked = app.last_map_rect.expect("the map is drawn");
+        frame(&mut app, vec![tab_event()]);
+        assert!(app.shell.dialogs_hidden, "Tab hides the panels");
+        frame(&mut app, Vec::new());
+        let full = app.last_map_rect.expect("the map is drawn");
+        assert!(
+            full.width() > docked.width() + 100.0,
+            "the map takes the dock's width: {} -> {}",
+            docked.width(),
+            full.width()
+        );
+        assert!(
+            full.height() + 10.0 >= docked.height(),
+            "the map keeps its height: {} -> {}",
+            docked.height(),
+            full.height()
+        );
+        frame(&mut app, vec![tab_event()]);
+        assert!(!app.shell.dialogs_hidden, "Tab restores the panels");
+        let restored = app.last_map_rect.expect("the map is drawn");
+        assert!((restored.width() - docked.width()).abs() < 1.0);
+    }
+
+    #[test]
+    fn tab_in_a_text_field_or_a_modal_does_not_hide_the_dock() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let mut text = String::new();
+        let mut focused = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.text_edit_singleline(&mut text).request_focus();
+        });
+        focused.textures_delta.clear();
+        let mut input = egui::RawInput::default();
+        input.events.push(tab_event());
+        let mut output =
+            ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(
+            !app.shell.dialogs_hidden,
+            "a Tab typed (or moved) in a text field keeps the dock"
+        );
+
+        // A modal owns Tab even when no text field has focus.
+        app.shell.about_dialog = true;
+        let mut input = egui::RawInput::default();
+        input.events.push(tab_event());
+        let mut output =
+            ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(!app.shell.dialogs_hidden, "a modal blocks the Tab toggle");
     }
 }

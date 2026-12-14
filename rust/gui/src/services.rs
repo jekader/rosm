@@ -3504,6 +3504,7 @@ impl RosmApp {
         self.shell.theme = crate::ui::ThemeMode::from_key(&saved.theme);
         self.shell.layers_section_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
+        self.shell.dialogs_hidden = saved.dialogs_hidden;
         self.shell.tags_section_open = saved.tags_section_open;
         self.shell.relations_section_open = saved.relations_section_open;
         self.shell.changesets_section_open = saved.changesets_section_open;
@@ -3685,6 +3686,7 @@ impl RosmApp {
         saved.theme = self.shell.theme.key().to_owned();
         saved.left_dock_open = self.shell.layers_section_open;
         saved.right_dock_open = self.shell.right_dock_open;
+        saved.dialogs_hidden = self.shell.dialogs_hidden;
         saved.tags_section_open = self.shell.tags_section_open;
         saved.relations_section_open = self.shell.relations_section_open;
         saved.changesets_section_open = self.shell.changesets_section_open;

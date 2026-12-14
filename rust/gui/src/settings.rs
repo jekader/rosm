@@ -174,6 +174,8 @@ pub struct SavedSettings {
     /// Legacy name; now the Layers section of the right dock.
     pub left_dock_open: bool,
     pub right_dock_open: bool,
+    /// Tab hid both side panels (JOSM's `draw.dialogspanel`).
+    pub dialogs_hidden: bool,
     pub tags_section_open: bool,
     pub relations_section_open: bool,
     pub changesets_section_open: bool,
@@ -271,6 +273,7 @@ impl Default for SavedSettings {
             theme: "system".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
+            dialogs_hidden: false,
             tags_section_open: true,
             relations_section_open: true,
             changesets_section_open: false,
@@ -443,6 +446,7 @@ impl SavedSettings {
         out.push_str(&format!("theme = \"{}\"\n", toml_escape(theme)));
         out.push_str(&format!("left_dock_open = {}\n", self.left_dock_open));
         out.push_str(&format!("right_dock_open = {}\n", self.right_dock_open));
+        out.push_str(&format!("dialogs_hidden = {}\n", self.dialogs_hidden));
         out.push_str(&format!(
             "tags_section_open = {}\n",
             self.tags_section_open
@@ -957,6 +961,11 @@ impl SavedSettings {
                     "right_dock_open" => {
                         if let Some(value) = toml_bool(value) {
                             settings.right_dock_open = value;
+                        }
+                    }
+                    "dialogs_hidden" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.dialogs_hidden = value;
                         }
                     }
                     "tags_section_open" => {
@@ -1981,6 +1990,7 @@ mod tests {
             theme: "light".to_owned(),
             left_dock_open: false,
             right_dock_open: true,
+            dialogs_hidden: true,
             tags_section_open: false,
             relations_section_open: false,
             changesets_section_open: true,

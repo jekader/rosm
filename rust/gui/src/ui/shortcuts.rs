@@ -32,6 +32,7 @@ pub enum Command {
     ZoomNext,
     JumpToPosition,
     Fullscreen,
+    ToggleDialogs,
     Copy,
     CopyCoordinates,
     CopyUrl,
@@ -89,7 +90,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 75] = [
+    pub const ALL: [Self; 76] = [
         Self::Open,
         Self::Save,
         Self::DownloadReferrers,
@@ -111,6 +112,7 @@ impl Command {
         Self::ZoomNext,
         Self::JumpToPosition,
         Self::Fullscreen,
+        Self::ToggleDialogs,
         Self::Copy,
         Self::CopyCoordinates,
         Self::CopyUrl,
@@ -195,6 +197,7 @@ impl Command {
             Self::ZoomNext => "zoom_next",
             Self::JumpToPosition => "jump_to_position",
             Self::Fullscreen => "fullscreen",
+            Self::ToggleDialogs => "toggle_dialogs",
             Self::Copy => "copy",
             Self::CopyCoordinates => "copy_coordinates",
             Self::CopyUrl => "copy_url",
@@ -323,6 +326,7 @@ impl Command {
             Self::ZoomNext => KeyboardShortcut::new(Modifiers::NONE, Key::Num9),
             Self::JumpToPosition => KeyboardShortcut::new(Modifiers::CTRL, Key::J),
             Self::Fullscreen => KeyboardShortcut::new(Modifiers::NONE, Key::F11),
+            Self::ToggleDialogs => KeyboardShortcut::new(Modifiers::NONE, Key::Tab),
             Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
             Self::CopyCoordinates => KeyboardShortcut::new(
                 Modifiers {
@@ -562,6 +566,7 @@ impl Command {
             Self::ZoomNext => "9",
             Self::JumpToPosition => "Ctrl+J",
             Self::Fullscreen => "F11",
+            Self::ToggleDialogs => "Tab",
             Self::Copy => "Ctrl+C",
             Self::CopyCoordinates => "Ctrl+Shift+C",
             Self::CopyUrl => "Ctrl+Shift+U",
@@ -647,6 +652,7 @@ impl Command {
             | Self::ZoomIn
             | Self::ZoomOut
             | Self::ToolbarPreferences
+            | Self::ToggleDialogs
             | Self::ToolSelect
             | Self::ToolAdd
             | Self::ToolImprove
@@ -680,6 +686,7 @@ impl Command {
             Self::ZoomNext => "Zoom to the next view",
             Self::JumpToPosition => "Jump to position",
             Self::Fullscreen => "Toggle fullscreen",
+            Self::ToggleDialogs => "Toggle the dialogs panel",
             Self::Copy => "Copy selection",
             Self::CopyCoordinates => "Copy the selected nodes' coordinates",
             Self::CopyUrl => "Copy the selection's server URLs",
@@ -1095,6 +1102,11 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
     }
     for command in Command::ALL {
         if typing && command != Command::Quit {
+            continue;
+        }
+        // Tab would toggle the dialogs panel behind a modal window; leave it
+        // to the modal's own focus handling instead.
+        if command == Command::ToggleDialogs && app.modal_open() {
             continue;
         }
         if ctx.input_mut(|input| input.consume_shortcut(&app.shell.shortcuts.shortcut(command))) {

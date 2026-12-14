@@ -145,6 +145,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let country = app.layers.imagery_catalogue.picker_country.clone();
     let extent = app.layers.imagery_catalogue.picker_extent.clone();
     let show_all = app.layers.imagery_catalogue.picker_show_all;
+    let scroll_end = app.layers.imagery_catalogue.picker_scroll_end;
     let enabled: Vec<bool> = entries
         .iter()
         .map(|entry| {
@@ -165,6 +166,9 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open_custom = false;
     let mut update = false;
     let mut preferences = false;
+    // The footer (separator, action row and count line) is reserved first so
+    // the provider list, not the action row, is what scrolls away.
+    const FOOTER_HEIGHT: f32 = 78.0;
     crate::ui::windows::window(
         app,
         ui.ctx(),
@@ -173,6 +177,9 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::vec2(620.0, 640.0),
     )
     .resizable(true)
+    // The list scrolls inside the window; the window itself never does, so
+    // the action row stays visible.
+    .scroll([false, false])
     .open(&mut open)
     .show(ui.ctx(), |ui| {
         ui.label(RichText::new(tr.t("Suggested for this location")).strong());
@@ -196,9 +203,10 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         if suggested.is_empty() {
             ui.label(RichText::new(tr.t("No provider is suggested here")).weak());
         } else {
+            let suggested_height = (ui.available_height() * 0.25).clamp(60.0, 110.0);
             egui::ScrollArea::vertical()
                 .id_salt("imagery_suggested")
-                .max_height(120.0)
+                .max_height(suggested_height)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for index in &suggested {
@@ -292,11 +300,18 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.separator();
         let query = app.layers.imagery_catalogue.picker_query.clone();
         let filter = app.layers.imagery_catalogue.picker_category.clone();
-        egui::ScrollArea::vertical()
+        let list_height = (ui.available_height() - FOOTER_HEIGHT).max(40.0);
+        let mut list = egui::ScrollArea::vertical()
             .id_salt("imagery_picker_list")
-            .max_height(340.0)
+            .max_height(list_height)
             .auto_shrink([false, true])
-            .show(ui, |ui| {
+            // A scrollbar the user can see and grab, not one that only
+            // appears on hover.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+        if scroll_end {
+            list = list.vertical_scroll_offset(f32::MAX);
+        }
+        list.show(ui, |ui| {
             let mut shown = 0;
             for (category, indices) in &groups {
                 if filter.as_deref().is_some_and(|filter| filter != category) {
@@ -650,4 +665,146 @@ mod tests {
         assert_eq!(app.layers.imagery_catalogue.picker_center, cached);
     }
 
+    /// One text shape of a frame: its clip rectangle, its text and the tight
+    /// rectangle around the painted glyphs.
+    type TextShape = (egui::Rect, String, egui::Rect);
+
+    fn collect_texts(shapes: &[egui::epaint::ClippedShape], out: &mut Vec<TextShape>) {
+        fn walk(shape: &egui::epaint::Shape, clip: egui::Rect, out: &mut Vec<TextShape>) {
+            match shape {
+                egui::epaint::Shape::Text(text) => {
+                    let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                    out.push((clip, text.galley.text().to_owned(), rect));
+                }
+                egui::epaint::Shape::Vec(items) => {
+                    for item in items {
+                        walk(item, clip, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for clipped in shapes {
+            walk(&clipped.shape, clipped.clip_rect, out);
+        }
+    }
+
+    /// Runs the whole shell for three frames at one size, with the picker
+    /// open, and returns the context and the second frame's text shapes.
+    fn run_picker(
+        width: f32,
+        height: f32,
+        every_provider: bool,
+        extent: Option<[f64; 4]>,
+    ) -> (egui::Context, Vec<TextShape>) {
+        let mut app = crate::app::RosmApp::new(rosm_core::model::DataSet::default());
+        app.layers
+            .imagery_catalogue
+            .install_body(FIXTURE, 1_700_000_000)
+            .unwrap();
+        if let Some([min_lat, min_lon, max_lat, max_lon]) = extent {
+            app.data_layers.items[0]
+                .extent
+                .add(rosm_core::model::Bounds {
+                    min_lat,
+                    min_lon,
+                    max_lat,
+                    max_lon,
+                });
+        } else {
+            // A fresh empty layer: no downloaded area at all.
+            app.add_data_layer();
+        }
+        if every_provider {
+            let entries = app.layers.imagery_catalogue.catalogue.entries.clone();
+            app.layers.enable_all_catalogue_imagery(&entries);
+        }
+        app.open_imagery_picker();
+        if every_provider {
+            app.layers.imagery_catalogue.picker_show_all = true;
+            app.layers.imagery_catalogue.picker_scroll_end = true;
+        }
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            let mut output = ctx.run_ui(input, |ui| app.show(ui));
+            output.textures_delta.clear();
+            texts.clear();
+            collect_texts(&output.shapes, &mut texts);
+        }
+        (ctx, texts)
+    }
+
+    fn has_text(texts: &[TextShape], wanted: &str) -> bool {
+        texts.iter().any(|(_, text, _)| text == wanted)
+    }
+
+    #[test]
+    fn the_picker_keeps_its_action_row_visible_at_desktop_sizes() {
+        // Bremen-sized downloaded area: only worldwide providers cover it in
+        // the fixture, so 3 of 13 remain.
+        let extent = [52.8, 8.3, 53.0, 8.5];
+        let cases = [
+            (1280.0_f32, 800.0_f32, false, Some(extent)),
+            (1024.0, 700.0, false, Some(extent)),
+            (1280.0, 800.0, true, Some(extent)),
+            (1024.0, 700.0, true, Some(extent)),
+            // No downloaded area: the worldwide-only note and the override.
+            (1280.0, 800.0, false, None),
+            (1024.0, 700.0, false, None),
+        ];
+        for (width, height, every_provider, extent) in cases {
+            let (ctx, texts) = run_picker(width, height, every_provider, extent);
+            let window = ctx
+                .memory(|memory| {
+                    memory.area_rect(egui::Id::new(("floating-window", "imagery_picker")))
+                })
+                .unwrap_or_else(|| panic!("the picker window is shown at {width}x{height}"));
+            assert!(
+                window.bottom() <= height + 1.0,
+                "{window:?} is outside {width}x{height}"
+            );
+            for label in ["Custom URL…", "Update imagery list", "Imagery preferences"] {
+                let (_, _, rect) = texts
+                    .iter()
+                    .find(|(_, text, _)| text == label)
+                    .unwrap_or_else(|| {
+                        panic!("{label:?} is not painted at {width}x{height}")
+                    });
+                assert!(
+                    rect.bottom() <= window.bottom() + 1.0,
+                    "{label:?} at {rect:?} is below the window {window:?} at {width}x{height} \
+                     (every provider: {every_provider})"
+                );
+                assert!(rect.top() >= window.top() - 1.0, "{label:?} above the window");
+                assert!(rect.bottom() <= height + 1.0, "{label:?} below the screen");
+            }
+            if every_provider {
+                assert!(
+                    texts.iter().any(|(_, text, _)| text.starts_with("13 provider(s)")),
+                    "the count line with the override on at {width}x{height}"
+                );
+            } else {
+                assert!(
+                    has_text(&texts, "3 of 13 providers available for this area"),
+                    "the filtered count line at {width}x{height}"
+                );
+            }
+            if extent.is_none() {
+                assert!(has_text(
+                    &texts,
+                    "No downloaded area - showing worldwide coverage only"
+                ));
+                assert!(has_text(&texts, "Show all providers anyway"));
+            } else {
+                assert!(!has_text(
+                    &texts,
+                    "No downloaded area - showing worldwide coverage only"
+                ));
+            }
+        }
+    }
 }

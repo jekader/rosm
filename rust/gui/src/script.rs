@@ -930,6 +930,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_catalogue.picker_center = None;
             app.refresh_imagery_suggestions();
         }
+        "imagery-picker-end" => {
+            // Screenshot hook: scroll the provider list to its end.
+            app.layers.imagery_catalogue.picker_scroll_end = true;
+        }
         "imagery-list-source" => {
             app.layers.imagery_catalogue.source_dialog = true;
         }

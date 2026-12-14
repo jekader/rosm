@@ -1,0 +1,9 @@
+# Every provider enabled and the list scrolled to its end
+# (docs/imagery-picker-scrolled.png at 1024x700): the action row must stay
+# visible while the provider list scrolls.
+imagery-catalogue fixtures/imagery-catalogue.json
+view 52.52 13.405 12
+imagery-enable-all
+imagery-picker
+imagery-picker-show-all
+imagery-picker-end

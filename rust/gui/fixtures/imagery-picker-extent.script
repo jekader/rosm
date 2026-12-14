@@ -1,0 +1,8 @@
+# The picker limited to a downloaded area (docs/imagery-picker-extent.png):
+# the Brandenburg polygon is kept with the worldwide providers, the rest of
+# the fixture is filtered out and the count line says so.
+imagery-catalogue fixtures/imagery-catalogue.json
+view 53.41 14.02 12
+layer-extent 53.40 14.00 53.42 14.05
+imagery-enable-all
+imagery-picker

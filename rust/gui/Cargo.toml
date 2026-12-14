@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 # The GUI is the only binary that ships the third-party WASM plugin host.
 rosm-core = { path = "../rosm-core", features = ["wasm"] }
-eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "default_fonts"] }
 egui = "0.38"
 egui-wgpu = { version = "0.38", default-features = false }
 wgpu = "30"

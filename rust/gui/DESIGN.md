@@ -827,21 +827,28 @@ tool icon, so the pointer can never disappear. Preferences → Display → Map
 cursor chooses Custom or System (persisted as `[display] map_cursor`), and
 `ROSM_MAP_CURSOR=custom|system` or `--map-cursor` overrides it for one run.
 
-**XWayland.** The GUI links eframe with the `x11` feature only, so on a Wayland
-session winit runs through XWayland. There, hiding the cursor goes through
-winit's X11 backend: `CursorIcon::None` calls `set_cursor_visible(false)`, which
-defines a 1x1 transparent pixmap cursor on the X11 window. The Wayland
-compositor draws that window's cursor, so the request is normally honored, but
-a blank pointer over X11/XWayland surfaces has been reported upstream
-(XWayland's transparent default cursor). Item 113's owner saw no pointer at all
-over the map on Plasma 6.7/Wayland (100% scale) while the menus and dock were
-fine: the sprite was requested, so the system pointer was hidden, and nothing
-visible replaced it. Item 117 confirmed the painted sprite works there on
-Plasma/Wayland, so the default is now Custom on every platform, XWayland
-included; an explicit System preference or `ROSM_MAP_CURSOR=system` still
-selects the platform cursor. The only remaining no-cursor safety is the paint
-gating: the system pointer is hidden only while the sprite actually reached the
-painter, so a failed artwork lookup keeps the ordinary tool icon.
+**Wayland and XWayland.** The GUI links eframe with both the `wayland` and
+`x11` features. Winit picks Wayland when `WAYLAND_DISPLAY` is set and X11 when
+only `DISPLAY` is, so a Plasma 6.7 Wayland desktop runs the app natively;
+`WINIT_UNIX_BACKEND=wayland|x11` forces one backend for a manual comparison.
+The startup banner reports the session, the chosen backend and whether it is
+XWayland (`session=wayland backend=wayland xwayland=no` is native Wayland;
+`session=wayland backend=x11 xwayland=yes` is XWayland).
+
+Under XWayland, hiding the cursor goes through winit's X11 backend:
+`CursorIcon::None` calls `set_cursor_visible(false)`, which defines a 1x1
+transparent pixmap cursor on the X11 window. The Wayland compositor draws that
+window's cursor, so the request is normally honored, but a blank pointer over
+X11/XWayland surfaces has been reported upstream (XWayland's transparent
+default cursor). Item 113's owner saw no pointer at all over the map on
+Plasma 6.7/Wayland (100% scale) while the menus and dock were fine: the sprite
+was requested, so the system pointer was hidden, and nothing visible replaced
+it. Item 117 confirmed the painted sprite works there on Plasma/Wayland, so the
+default is now Custom on every platform, XWayland included; an explicit System
+preference or `ROSM_MAP_CURSOR=system` still selects the platform cursor. The
+only remaining no-cursor safety is the paint gating: the system pointer is
+hidden only while the sprite actually reached the painter, so a failed artwork
+lookup keeps the ordinary tool icon.
 
 `ROSM_CURSOR_DEBUG=1` (or `--cursor-debug`) prints one stable key=value line per
 second while the pointer is in the window, and immediately on a state change:
@@ -852,10 +859,9 @@ the requested cursor icon and whether the pointer is over the map. The owner's
 output of that line is what distinguishes a failed paint from a sprite that
 paints off-screen.
 
-Adding eframe's `wayland` feature would let winit talk to the compositor
-directly and take the compositor's per-output scale (fractional scaling) and
-cursor surface instead of XWayland's; it is a follow-up, not part of this
-round.
+On Wayland the compositor also supplies the per-output scale factor through
+winit, which egui turns into `pixels_per_point` (see **HiDPI and fractional
+scale** below).
 
 ### Imagery sources
 

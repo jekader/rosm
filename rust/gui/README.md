@@ -64,6 +64,19 @@ cargo run -- --script fixtures/editing.script fixtures/crossingWays.osm
 
 The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
+### Wayland
+
+The binary links winit's Wayland and X11 backends. Winit uses Wayland when
+`WAYLAND_DISPLAY` is set and X11 when only `DISPLAY` is, so a Plasma/GNOME
+Wayland desktop runs the app natively instead of through XWayland;
+`WINIT_UNIX_BACKEND=wayland` or `WINIT_UNIX_BACKEND=x11` forces one backend for
+a manual comparison. The startup banner names the session, the chosen backend
+and whether it is XWayland:
+
+```
+rosm-gui 0.1.0 · debug: cursor=on map-cursor=custom (source=default) session=wayland backend=wayland xwayland=no ...
+```
+
 ## The shell
 
 - **System theme by default** (tuned accent, rounded corners, comfortable

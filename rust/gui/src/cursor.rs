@@ -305,6 +305,8 @@ pub struct MapCursorSettings {
     pub cli_override: Option<MapCursorMode>,
     /// Whether the X11 connection is XWayland.
     pub xwayland: bool,
+    /// The winit backend this run will use on Unix, for the banner.
+    pub backend: UnixBackend,
 }
 
 /// Where the effective map-cursor choice came from, highest priority first.
@@ -369,30 +371,95 @@ pub fn session_type() -> String {
         .unwrap_or_else(|| "-".to_owned())
 }
 
-/// Whether this process reaches X11 through XWayland: a Wayland session with
-/// an X display. The GUI is built with eframe's `x11` feature only, so on a
-/// Wayland session winit always talks to XWayland.
+/// The Unix windowing backend winit picks, reported by the banner.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnixBackend {
+    Wayland,
+    X11,
+    /// Neither display variable is set, or this is not a Unix session.
+    #[default]
+    Unknown,
+}
+
+impl UnixBackend {
+    /// The banner spelling: `wayland`, `x11` or `-`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Wayland => "wayland",
+            Self::X11 => "x11",
+            Self::Unknown => "-",
+        }
+    }
+}
+
+/// The backend winit will use for this process.
+///
+/// Since eframe is built with both the `wayland` and `x11` features, winit
+/// picks Wayland when `WAYLAND_DISPLAY` is set and X11 when only `DISPLAY` is.
+/// `WINIT_UNIX_BACKEND=x11|wayland` forces one for a manual comparison.
+pub fn unix_backend() -> UnixBackend {
+    unix_backend_from(
+        std::env::var("WINIT_UNIX_BACKEND").ok().as_deref(),
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+        std::env::var("DISPLAY").ok().as_deref(),
+    )
+}
+
+/// The pure part of [`unix_backend`], for tests.
+pub fn unix_backend_from(
+    winit_backend: Option<&str>,
+    wayland_display: Option<&str>,
+    display: Option<&str>,
+) -> UnixBackend {
+    let non_empty = |value: Option<&str>| value.is_some_and(|value| !value.trim().is_empty());
+    match winit_backend.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) if value.eq_ignore_ascii_case("wayland") => return UnixBackend::Wayland,
+        Some(value) if value.eq_ignore_ascii_case("x11") => return UnixBackend::X11,
+        _ => {}
+    }
+    if non_empty(wayland_display) {
+        UnixBackend::Wayland
+    } else if non_empty(display) {
+        UnixBackend::X11
+    } else {
+        UnixBackend::Unknown
+    }
+}
+
+/// Whether this process reaches X11 through XWayland: a Wayland session that
+/// winit serves through the X11 backend (no `WAYLAND_DISPLAY`, or
+/// `WINIT_UNIX_BACKEND=x11`).
 pub fn runs_under_xwayland() -> bool {
     let session = std::env::var("XDG_SESSION_TYPE").ok();
+    let winit = std::env::var("WINIT_UNIX_BACKEND").ok();
     let wayland = std::env::var("WAYLAND_DISPLAY").ok();
     let display = std::env::var("DISPLAY").ok();
-    is_xwayland(session.as_deref(), wayland.as_deref(), display.as_deref())
+    is_xwayland(
+        session.as_deref(),
+        winit.as_deref(),
+        wayland.as_deref(),
+        display.as_deref(),
+    )
 }
 
 /// The pure part of [`runs_under_xwayland`], for tests.
 pub fn is_xwayland(
     session_type: Option<&str>,
+    winit_backend: Option<&str>,
     wayland_display: Option<&str>,
     display: Option<&str>,
 ) -> bool {
-    // The session type is authoritative when set; WAYLAND_DISPLAY covers
-    // stripped environments. Either way there must be an X display to reach.
+    // The backend is what decides whether XWayland is actually in the path;
+    // the session type (or WAYLAND_DISPLAY when it is stripped) says whether
+    // the desktop around it is Wayland. There must be an X display to reach.
     let wayland_session = match session_type.map(str::trim).filter(|value| !value.is_empty()) {
         Some(value) => value.eq_ignore_ascii_case("wayland"),
         None => wayland_display.is_some_and(|value| !value.trim().is_empty()),
     };
     let x11_display = display.is_some_and(|value| !value.trim().is_empty());
-    wayland_session && x11_display
+    wayland_session
+        && x11_display
+        && unix_backend_from(winit_backend, wayland_display, display) == UnixBackend::X11
 }
 
 /// One frame's map-cursor facts, formatted into the `ROSM_CURSOR_DEBUG` line.
@@ -924,13 +991,70 @@ mod tests {
     }
 
     #[test]
-    fn xwayland_is_a_wayland_session_with_an_x_display() {
-        assert!(is_xwayland(Some("wayland"), Some("wayland-0"), Some(":1")));
-        assert!(is_xwayland(None, Some("wayland-0"), Some(":1")));
-        assert!(is_xwayland(Some("wayland"), None, Some(":1")));
-        assert!(!is_xwayland(Some("x11"), Some("wayland-0"), Some(":0")));
-        assert!(!is_xwayland(Some("wayland"), Some("wayland-0"), None));
-        assert!(!is_xwayland(None, None, Some(":0")));
+    fn a_wayland_display_selects_the_native_backend() {
+        assert_eq!(
+            unix_backend_from(None, Some("wayland-0"), Some(":1")),
+            UnixBackend::Wayland,
+            "WAYLAND_DISPLAY wins over DISPLAY in winit"
+        );
+        assert_eq!(
+            unix_backend_from(None, None, Some(":0")),
+            UnixBackend::X11
+        );
+        assert_eq!(unix_backend_from(None, None, None), UnixBackend::Unknown);
+        assert_eq!(
+            unix_backend_from(None, Some("  "), Some(":0")),
+            UnixBackend::X11,
+            "an empty WAYLAND_DISPLAY is not a Wayland display"
+        );
+        // WINIT_UNIX_BACKEND forces either backend for a manual comparison.
+        assert_eq!(
+            unix_backend_from(Some("x11"), Some("wayland-0"), Some(":1")),
+            UnixBackend::X11
+        );
+        assert_eq!(
+            unix_backend_from(Some("wayland"), None, Some(":0")),
+            UnixBackend::Wayland
+        );
+        assert_eq!(
+            unix_backend_from(Some("bogus"), None, Some(":0")),
+            UnixBackend::X11,
+            "an unknown override is ignored, like winit does"
+        );
+        assert_eq!(UnixBackend::Wayland.key(), "wayland");
+        assert_eq!(UnixBackend::X11.key(), "x11");
+        assert_eq!(UnixBackend::Unknown.key(), "-");
+    }
+
+    #[test]
+    fn xwayland_is_a_wayland_session_running_the_x11_backend() {
+        // Native Wayland: both displays are set but winit uses Wayland.
+        assert!(!is_xwayland(
+            Some("wayland"),
+            None,
+            Some("wayland-0"),
+            Some(":1")
+        ));
+        // A Wayland session with only an X display is XWayland.
+        assert!(is_xwayland(Some("wayland"), None, None, Some(":1")));
+        // Without any Wayland evidence, an X display is a plain X11 session.
+        assert!(!is_xwayland(None, None, None, Some(":1")));
+        // WINIT_UNIX_BACKEND=x11 on a Wayland desktop is XWayland.
+        assert!(is_xwayland(
+            Some("wayland"),
+            Some("x11"),
+            Some("wayland-0"),
+            Some(":1")
+        ));
+        // An X11 session is not XWayland even with a stray Wayland display.
+        assert!(!is_xwayland(
+            Some("x11"),
+            None,
+            Some("wayland-0"),
+            Some(":0")
+        ));
+        assert!(!is_xwayland(Some("wayland"), None, Some("wayland-0"), None));
+        assert!(!is_xwayland(None, None, None, Some(":0")));
     }
 
     #[test]

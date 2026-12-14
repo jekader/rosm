@@ -398,6 +398,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.map_cursor.env_override = cursor::MapCursorMode::from_env();
     app.map_cursor.cli_override = map_cursor;
     app.map_cursor.xwayland = cursor::runs_under_xwayland();
+    app.map_cursor.backend = cursor::unix_backend();
     app.cursor_debug.enabled =
         cursor_debug || std::env::var("ROSM_CURSOR_DEBUG").as_deref() == Ok("1");
     // One startup block: the build, the cursor/style sources and the artwork

@@ -9,7 +9,7 @@
 //! a test can assert the keys without timestamps. The map-cursor fields are
 //! documented in [`crate::cursor::MapCursorSettings`].
 
-use crate::cursor::{self, MapCursorMode, MapCursorSettings};
+use crate::cursor::{self, MapCursorMode, MapCursorSettings, UnixBackend};
 use crate::svg;
 
 /// Icons the banner resolves to prove the artwork is reachable: both cursor
@@ -42,7 +42,7 @@ pub fn banner(settings: MapCursorSettings, cursor_debug: bool) -> String {
         })
         .collect();
     format!(
-        "rosm-gui {} · debug: cursor={} map-cursor={} (source={}) session={} xwayland={} fallback={} cursor-debug={} · assets: embedded={} external={} · self-test: {}",
+        "rosm-gui {} · debug: cursor={} map-cursor={} (source={}) session={} backend={} xwayland={} fallback={} cursor-debug={} · assets: embedded={} external={} · self-test: {}",
         env!("CARGO_PKG_VERSION"),
         if mode == MapCursorMode::Custom {
             "on"
@@ -52,6 +52,7 @@ pub fn banner(settings: MapCursorSettings, cursor_debug: bool) -> String {
         mode.key(),
         settings.source().label(),
         cursor::session_type(),
+        settings.backend.key(),
         if xwayland { "yes" } else { "no" },
         // The default that applies when nothing else chose: Custom everywhere;
         // the paint gating keeps the pointer visible if the sprite cannot paint.
@@ -87,7 +88,7 @@ mod tests {
         assert!(!line.contains('\n'), "{line}");
         assert!(line.starts_with("rosm-gui 0.1.0 · debug: cursor=on map-cursor=custom (source=env:ROSM_MAP_CURSOR)"), "{line}");
         assert!(line.contains("session="), "{line}");
-        assert!(line.contains("xwayland=no fallback=custom"), "{line}");
+        assert!(line.contains("backend=- xwayland=no fallback=custom"), "{line}");
         assert!(line.contains("cursor-debug=on"), "{line}");
         assert!(
             line.contains(&format!("assets: embedded={}", svg::EMBEDDED_IMAGE_COUNT)),
@@ -104,6 +105,7 @@ mod tests {
         let line = banner(
             MapCursorSettings {
                 xwayland: true,
+                backend: UnixBackend::X11,
                 ..MapCursorSettings::default()
             },
             false,
@@ -112,9 +114,29 @@ mod tests {
             line.contains("map-cursor=custom (source=default)"),
             "{line}"
         );
-        assert!(line.contains("xwayland=yes fallback=custom"), "{line}");
+        assert!(line.contains("backend=x11 xwayland=yes fallback=custom"), "{line}");
         assert!(line.contains("cursor=on"), "{line}");
         assert!(line.contains("cursor-debug=off"), "{line}");
+    }
+
+    #[test]
+    fn the_banner_names_the_winit_backend() {
+        let native = banner(
+            MapCursorSettings {
+                backend: UnixBackend::Wayland,
+                ..MapCursorSettings::default()
+            },
+            false,
+        );
+        assert!(native.contains("backend=wayland xwayland=no"), "{native}");
+        let x11 = banner(
+            MapCursorSettings {
+                backend: UnixBackend::X11,
+                ..MapCursorSettings::default()
+            },
+            false,
+        );
+        assert!(x11.contains("backend=x11 xwayland=no"), "{x11}");
     }
 
     #[test]

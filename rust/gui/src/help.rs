@@ -168,6 +168,21 @@ imagery offset drags only the active imagery layer: Enter commits, Esc puts
 the old offset back, and the offset window resets it or saves, applies and
 deletes per-provider bookmarks.
 
+Imagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile
+under the pointer in a corner overlay: zoom and x/y, the tile's pixel size,
+the URL template with the numbers filled in and the attribution line. It
+draws only while the pointer is over the map and an imagery layer is
+visible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by
+default) dashes the edges of the visible tiles at the current zoom and adds
+the visible tile count to the same overlay; only the on-screen tile range is
+walked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->
+Imagery) reports the on-disk cache: its directory, cached tile count and
+total size, with Refresh, Clear cache (confirmed, and it removes only the
+cached tile files, never the config or plugins) and Clear tiles in current
+view (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's
+columns). A tile cleared while a fetch runs is simply fetched again on the
+next request.
+
 File -> Export GPX… writes the active data layer (every node as a waypoint,
 every way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,
 creator ROSM and the tags kept in extensions; the relation editor's Export

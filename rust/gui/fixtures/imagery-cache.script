@@ -1,0 +1,5 @@
+# The on-disk imagery cache dialog with counts (docs/imagery-cache.png).
+# The cache lives under target/ so the shot is reproducible from the repo.
+tile-cache target/docs-tile-cache
+tile-cache-fill 12
+tile-cache-dialog

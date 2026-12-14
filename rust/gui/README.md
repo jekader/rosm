@@ -1040,6 +1040,9 @@ cargo run -- --screenshot docs/presets-custom-group.png --script fixtures/preset
 cargo run -- --screenshot docs/presets-custom-form.png --script fixtures/preset-custom-form.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-source-dialog.png --script fixtures/imagery-source.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/tile-info.png --script fixtures/tile-info.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/tile-bounds.png --script fixtures/tile-bounds.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-cache.png --script fixtures/imagery-cache.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/shortcut-preferences.png --script fixtures/shortcuts.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator-preferences.png --script fixtures/validator-preferences.script fixtures/validation.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm

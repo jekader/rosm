@@ -1,0 +1,6 @@
+# The tile-info overlay under the pointer (docs/tile-info.png).
+# A synthetic local tile source keeps the shot offline.
+imagery-solid #7fa8c9
+view 52.5 13.4 11
+tile-info on
+cursor-at 640 400

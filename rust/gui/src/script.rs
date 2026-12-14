@@ -721,6 +721,61 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher))?;
             crate::layer_dock::place_new_layer(app, crate::layer_dock::LayerRef::Extra(index));
         }
+        "imagery-solid" => {
+            // imagery-solid [#rrggbb]: a local synthetic tile layer for docs
+            // shots, so the tile info and grid render without a network.
+            let rgba = parse_hex_rgba(rest.trim()).unwrap_or([90, 130, 170, 255]);
+            let index = app.layers.add_imagery_with(
+                "https://synthetic.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(SolidTileFetcher::new(rgba)),
+            )?;
+            if let crate::layers::Layer::Imagery(imagery) = &mut app.layers.items[index] {
+                imagery.attribution = "© Synthetic tile source".to_owned();
+            }
+            crate::layer_dock::place_new_layer(app, crate::layer_dock::LayerRef::Extra(index));
+        }
+        "tile-info" => match rest.trim() {
+            "on" => app.set_tile_info_visible(true),
+            "off" => app.set_tile_info_visible(false),
+            other => return Err(format!("tile-info needs on or off, got {other:?}")),
+        },
+        "tile-bounds" => match rest.trim() {
+            "on" => app.set_tile_bounds_visible(true),
+            "off" => app.set_tile_bounds_visible(false),
+            other => return Err(format!("tile-bounds needs on or off, got {other:?}")),
+        },
+        "tile-cache" => {
+            // tile-cache DIR: install an on-disk tile cache for this run.
+            let path = rest.trim();
+            if path.is_empty() {
+                return Err("tile-cache needs a directory".to_owned());
+            }
+            app.layers.init_tile_cache(std::path::PathBuf::from(path));
+        }
+        "tile-cache-fill" => {
+            // tile-cache-fill N: write N small synthetic tiles into the cache.
+            let count: u32 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "tile-cache-fill needs a tile count".to_owned())?;
+            let Some(cache) = app.layers.tile_cache.clone() else {
+                return Err("tile-cache-fill needs tile-cache DIR first".to_owned());
+            };
+            for index in 0..count {
+                let x = index % 4;
+                let y = index / 4;
+                let url = format!("https://synthetic.test/12/{x}/{y}.png");
+                cache
+                    .put(12, x, y, &url, &vec![index as u8; 2048])
+                    .map_err(|error| format!("tile-cache-fill: {error}"))?;
+            }
+            app.layers.refresh_tile_cache_stats();
+        }
+        "tile-cache-dialog" => {
+            app.layers.refresh_tile_cache_stats();
+            app.layers.imagery_cache_message = None;
+            app.layers.imagery_cache_dialog = true;
+        }
         "imagery-offset" => {
             // imagery-offset EAST NORTH (metres) on the topmost imagery layer.
             let mut parts = rest.split_whitespace();
@@ -2270,6 +2325,47 @@ impl crate::layers::TileFetcher for NoTileFetcher {
     }
 }
 
+/// A solid-colour tile as a pre-encoded PNG: the docs shots draw real imagery
+/// without a tile server.
+struct SolidTileFetcher {
+    png: Vec<u8>,
+}
+
+impl SolidTileFetcher {
+    fn new(rgba: [u8; 4]) -> Self {
+        let image = image::RgbaImage::from_pixel(256, 256, image::Rgba(rgba));
+        let mut png = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                image::ImageFormat::Png,
+            )
+            .expect("a solid PNG encodes");
+        Self { png }
+    }
+}
+
+impl crate::layers::TileFetcher for SolidTileFetcher {
+    fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+        Ok(self.png.clone())
+    }
+}
+
+/// `#rgb`, `#rrggbb` or a bare hex triplet, opaque.
+fn parse_hex_rgba(text: &str) -> Option<[u8; 4]> {
+    let hex = text.trim().trim_start_matches('#');
+    let hex: String = if hex.len() == 3 {
+        hex.chars().flat_map(|ch| [ch, ch]).collect()
+    } else {
+        hex.to_owned()
+    };
+    if hex.len() != 6 {
+        return None;
+    }
+    let value = u32::from_str_radix(&hex, 16).ok()?;
+    Some([(value >> 16) as u8, (value >> 8) as u8, value as u8, 255])
+}
+
 /// Whether a validator finding's test, message or description contains
 /// `needle` (already lower-cased).
 fn finding_matches(
@@ -2878,5 +2974,31 @@ mod tests {
         .unwrap();
         assert_eq!(app.data_layer_count(), 1);
         assert!(run_script(&mut app, "expect-counts 9 9 9\n").is_err());
+    }
+
+    #[test]
+    fn tile_overlay_and_cache_script_commands_drive_the_layers() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-script-tile-cache-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app = app();
+        run_script(
+            &mut app,
+            &format!(
+                "imagery-solid #336699\ntile-info on\ntile-bounds on\n\
+                 tile-cache {}\ntile-cache-fill 3\ntile-cache-dialog\n",
+                dir.join("cache").display()
+            ),
+        )
+        .unwrap();
+        assert!(app.layers.tile_info_visible);
+        assert!(app.layers.tile_bounds_visible);
+        assert_eq!(app.layers.tile_cache_stats.files, 3);
+        assert!(app.layers.imagery_cache_dialog);
+        let imagery = app.layers.topmost_imagery().expect("the solid layer is open");
+        assert_eq!(imagery.attribution, "© Synthetic tile source");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

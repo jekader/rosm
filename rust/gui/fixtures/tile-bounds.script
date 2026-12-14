@@ -1,0 +1,4 @@
+# The imagery tile-bounds grid and count (docs/tile-bounds.png).
+imagery-solid #7fa8c9
+view 52.5 13.4 10
+tile-bounds on

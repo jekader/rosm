@@ -165,6 +165,8 @@ pub struct ImageryLayer {
     /// Alignment offset applied to every tile's placement (never to the tile
     /// cache key, so a pure offset change reuses the fetched textures).
     pub offset: ImageryOffset,
+    /// The provider's attribution line, shown by the tile-info overlay.
+    pub attribution: String,
     /// The last fetch or decode problem, shown in the Layers dock so a tile
     /// failure is not silently blank.
     pub last_error: Option<String>,
@@ -214,6 +216,7 @@ impl ImageryLayer {
             opacity: 1.0,
             adjustment: ImageryAdjustment::default(),
             offset: ImageryOffset::default(),
+            attribution: String::new(),
             last_error: None,
             max_tiles: 1024,
             tile_order: std::collections::VecDeque::new(),
@@ -241,6 +244,14 @@ impl ImageryLayer {
     /// How many tiles have been fetched (successfully or not), for tests.
     pub fn cached_tiles(&self) -> usize {
         self.tiles.len()
+    }
+
+    /// The decoded pixel size of one cached tile, if it has been fetched.
+    pub fn tile_size_of(&self, z: u32, x: u32, y: u32) -> Option<[usize; 2]> {
+        match self.tiles.get(&(z, x, y)) {
+            Some(Some(tile)) => Some(tile.size),
+            _ => None,
+        }
     }
 
     /// The adjustment baked into one cached tile, for tests.
@@ -721,6 +732,8 @@ pub struct Layers {
     pub default_imagery: Option<String>,
     /// Tile cache entries kept per imagery layer.
     pub imagery_cache_tiles: usize,
+    /// Show the tile under the pointer in a corner overlay.
+    pub tile_info_visible: bool,
     /// True while a Ctrl+drag moves the imagery instead of the map or a tool.
     pub imagery_drag: bool,
     /// The explicit "Adjust imagery offset" drag mode, if one is running.
@@ -759,6 +772,7 @@ impl Default for Layers {
             enabled_imagery: std::collections::BTreeSet::new(),
             default_imagery: None,
             imagery_cache_tiles: 1024,
+            tile_info_visible: false,
             imagery_drag: false,
             imagery_adjust: None,
             imagery_bookmarks: std::collections::BTreeMap::new(),
@@ -998,6 +1012,14 @@ impl Layers {
         })
     }
 
+    /// The topmost visible imagery layer, read-only.
+    pub fn topmost_imagery(&self) -> Option<&ImageryLayer> {
+        self.items.iter().rev().find_map(|layer| match layer {
+            Layer::Imagery(imagery) if imagery.visible => Some(imagery),
+            _ => None,
+        })
+    }
+
     /// The index of the topmost visible imagery layer.
     pub fn topmost_imagery_index(&self) -> Option<usize> {
         self.items.iter().enumerate().rev().find_map(|(index, layer)| {
@@ -1052,7 +1074,17 @@ impl Layers {
     /// Adds an imagery layer with a preset name and the real HTTP fetcher.
     pub fn add_imagery_named(&mut self, name: &str, url: &str) -> Result<usize, String> {
         let source = ImagerySource::from_url(url)?;
-        Ok(self.add_imagery_source(name, source, Rc::new(HttpTileFetcher)))
+        let attribution = self
+            .imagery_presets
+            .iter()
+            .find(|preset| preset.name == name && preset.url == url)
+            .and_then(|preset| preset.attribution.clone())
+            .unwrap_or_default();
+        let index = self.add_imagery_source(name, source, Rc::new(HttpTileFetcher));
+        if let Some(Layer::Imagery(layer)) = self.items.get_mut(index) {
+            layer.attribution = attribution;
+        }
+        Ok(index)
     }
 
     /// Adds an imagery layer with an injected fetcher (tests).
@@ -1418,6 +1450,7 @@ impl RosmApp {
                     self.layers.items.get_mut(index)
                 {
                     layer.provider_id = entry.id.clone();
+                    layer.attribution = entry.attribution.clone().unwrap_or_default();
                     if !entry.subdomains.is_empty() {
                         layer.subdomains = entry.subdomains.clone();
                     }

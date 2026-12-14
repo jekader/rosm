@@ -105,6 +105,17 @@ pub fn menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.close();
         }
+        let mut tile_info = app.layers.tile_info_visible;
+        if ui
+            .checkbox(&mut tile_info, tr.t("Show tile info"))
+            .on_hover_text(tr.t(
+                "While the pointer is over the map, show the imagery tile under it",
+            ))
+            .changed()
+        {
+            app.set_tile_info_visible(tile_info);
+            ui.close();
+        }
         if ui.button(tr.t("Imagery preferences")).clicked() {
             app.open_imagery_preferences();
             ui.close();
@@ -867,6 +878,16 @@ mod tests {
                 .iter()
                 .any(|layer| matches!(layer, crate::layers::Layer::Imagery(imagery) if imagery.name == "OpenStreetMap Carto (Standard)"))
         );
+        let imagery = app
+            .layers
+            .items
+            .iter()
+            .find_map(|layer| match layer {
+                crate::layers::Layer::Imagery(imagery) => Some(imagery),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(imagery.attribution, "© OpenStreetMap contributors");
     }
 
     #[test]

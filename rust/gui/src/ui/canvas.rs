@@ -518,7 +518,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
 
         let ctx = ui.ctx().clone();
-        overlay(app, &ctx, rect);
+        overlay(app, &ctx, rect, hover_pos);
         context_menu::show(app, ui, rect);
     });
 }
@@ -1125,10 +1125,44 @@ fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {
     );
 }
 
+/// The tile under the pointer, in a small corner frame, while tile info is on
+/// and the pointer is over the map. Nothing is drawn without an imagery layer.
+fn tile_info_overlay(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
+    if !app.layers.tile_info_visible {
+        return;
+    }
+    let Some(lines) = crate::tile_info::hover_info(&app.layers, &app.map, rect, hover) else {
+        return;
+    };
+    egui::Area::new(egui::Id::unique("tile_info_overlay"))
+        .fixed_pos(rect.min + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            Frame::new()
+                .fill(theme::section_bg(true))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::same(6))
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        for (index, line) in lines.iter().enumerate() {
+                            let text = egui::RichText::new(line).size(11.0);
+                            ui.label(if index == 0 {
+                                text.strong()
+                            } else {
+                                text.monospace()
+                            });
+                        }
+                    });
+                });
+        });
+}
+
 /// Zoom in / out / fit buttons and the scale ruler floating over the
 /// bottom-right of the canvas.
-fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
+fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
     let tr = app.shell.language;
+    tile_info_overlay(app, ctx, rect, hover);
     let metres =
         crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
     let (_, pixels) = crate::ui::status::nice_scale(

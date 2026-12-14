@@ -3449,6 +3449,7 @@ impl RosmApp {
         self.refresh_plugin_modes();
         self.windows.restore(&saved.window_geometry);
         self.layers.imagery_cache_tiles = saved.imagery_cache_tiles.max(16);
+        self.layers.tile_info_visible = saved.imagery_tile_info;
         self.layers.disabled_imagery = saved.disabled_imagery.iter().cloned().collect();
         self.layers.enabled_imagery = saved.enabled_imagery.iter().cloned().collect();
         self.layers.imagery_bookmarks = saved
@@ -3680,6 +3681,7 @@ impl RosmApp {
         saved.window_geometry = self.windows.encode();
         saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;
+        saved.imagery_tile_info = self.layers.tile_info_visible;
         saved.disabled_imagery = self.layers.disabled_imagery.iter().cloned().collect();
         saved.enabled_imagery = self.layers.enabled_imagery.iter().cloned().collect();
         saved.imagery_offsets = self

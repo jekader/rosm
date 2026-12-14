@@ -3178,6 +3178,14 @@ impl RosmApp {
             .set_status(self.shell.t(if visible { "Grid on" } else { "Grid off" }));
     }
 
+    /// Shows or hides the tile under the pointer (Imagery → Show tile info).
+    pub fn set_tile_info_visible(&mut self, visible: bool) {
+        self.layers.tile_info_visible = visible;
+        self.remember_ui_settings();
+        self.shell
+            .set_status(self.shell.t(if visible { "Tile info on" } else { "Tile info off" }));
+    }
+
     /// Sets the grid spacing in degrees.
     pub fn set_grid_spacing(&mut self, spacing_deg: f64) {
         self.shell.grid.set_spacing(spacing_deg);
@@ -8840,6 +8848,31 @@ mod tests {
 
         let saved = std::fs::read_to_string(&path).expect("config written");
         assert!(saved.contains("map_background = \"#ff0000\""), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chosen_tile_info_toggle_is_persisted() {
+        let dir = std::env::temp_dir().join("rosm-tile-info-persist-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "").expect("initial config");
+
+        let mut editor = app();
+        editor.settings_path = Some(path.clone());
+        assert!(!editor.layers.tile_info_visible, "off by default");
+        editor.set_tile_info_visible(true);
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(saved.contains("tile_info = true"), "{saved}");
+
+        let mut loaded = app();
+        loaded.load_settings_from(&path).expect("settings load");
+        assert!(loaded.layers.tile_info_visible);
+
+        loaded.settings_path = Some(path.clone());
+        loaded.set_tile_info_visible(false);
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(!saved.contains("tile_info"), "the default stays out: {saved}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

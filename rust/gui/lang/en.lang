@@ -1264,6 +1264,7 @@ Show or hide this dock section	Show or hide this dock section
 Show or hide this layer on the map	Show or hide this layer on the map
 Show system files	Show system files
 Show tags	Show tags
+Show tile info	Show tile info
 Show the frame HUD	Show the frame HUD
 Show the grid	Show the grid
 Show the right dock	Show the right dock
@@ -1404,6 +1405,8 @@ Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, 
 Tile cache per layer	Tile cache per layer
 Tile cache:	Tile cache:
 Tile failed	Tile failed
+Tile info off	Tile info off
+Tile info on	Tile info on
 Tiles are fetched on demand and cached; 4 requests per frame at most.	Tiles are fetched on demand and cached; 4 requests per frame at most.
 Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.
 Time	Time
@@ -1511,6 +1514,7 @@ Ways	Ways
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?	What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	Wheel over the profile to zoom; the marker follows the hovered point on the map
+While the pointer is over the map, show the imagery tile under it	While the pointer is over the map, show the imagery tile under it
 When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
 Write the active data layer or a GPX layer as GPX	Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks	Write the relation's member ways as GPX tracks

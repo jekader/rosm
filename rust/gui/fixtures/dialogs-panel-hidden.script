@@ -1,0 +1,4 @@
+# Evidence for Tab / View → Panels → Dialogs panel: both side panels hidden,
+# the map takes the whole window.
+view 52.9008 8.4056 17
+dialogs-panel hide

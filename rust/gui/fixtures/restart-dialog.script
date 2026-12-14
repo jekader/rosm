@@ -1,0 +1,8 @@
+# Evidence for File → Restart: the confirmation offered for unsaved edits.
+view 52.9008 8.4056 17
+draw-begin
+draw-at 52.8999 8.4050
+draw-at 52.8995 8.4059
+draw-end
+tag highway residential
+restart-dialog

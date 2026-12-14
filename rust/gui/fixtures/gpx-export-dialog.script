@@ -1,0 +1,5 @@
+# Evidence for File → Export GPX…: the dialog after writing the active data
+# layer, with the destination path and the status line still visible.
+view 52.9008 8.4056 17
+export-gpx-dialog /home/jekader/code/tmp/rosm-export-evidence.gpx
+export-gpx-write

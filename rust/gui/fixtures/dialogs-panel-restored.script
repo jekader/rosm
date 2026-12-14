@@ -1,0 +1,5 @@
+# Evidence for Tab / View → Panels → Dialogs panel: after a second Tab the
+# dock and the tool strip are back.
+view 52.9008 8.4056 17
+dialogs-panel hide
+dialogs-panel show

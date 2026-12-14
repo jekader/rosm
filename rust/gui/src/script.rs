@@ -925,6 +925,32 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             // Screenshot hook: opens the View menu on the rendered frame.
             app.shell.open_view_menu = true;
         }
+        "dialogs-panel" => {
+            // Screenshot hook for Tab / View → Panels → Dialogs panel.
+            match rest.trim() {
+                "hide" | "on" | "true" => app.shell.dialogs_hidden = true,
+                "show" | "off" | "false" => app.shell.dialogs_hidden = false,
+                _ => app.shell.toggle_dialogs(),
+            }
+        }
+        "restart-dialog" => {
+            // Screenshot hook: the unsaved-changes restart prompt.
+            app.shell.restart_dialog = true;
+            app.shell.restart_error = None;
+        }
+        "export-gpx-dialog" => {
+            // Screenshot hook: File → Export GPX… with a path already typed.
+            app.open_gpx_export();
+            if !rest.trim().is_empty() {
+                app.gpx_export.path = rest.trim().to_owned();
+            }
+        }
+        "export-gpx-write" => {
+            // Screenshot hook: writes the dialog's source, then keeps the
+            // dialog open so the frame shows the path and the status line.
+            app.export_gpx()?;
+            app.gpx_export.open = true;
+        }
         "downloaded-boundaries" => {
             // Screenshot hook for View → Downloaded data boundaries.
             app.map.show_downloaded_boundaries =

@@ -270,8 +270,8 @@ The remaining gap in this audit is now low-value only. Non-branching way
 sequences, shared child objects, updating an existing multipolygon,
 select-by-internal-point double-click, the download-refresh actions and
 relation-list management are ported; the rows still missing are the separate
-select-in-list command (a duplicate of clicking a row), the GPX export and the
-shell/preferences toggles listed below.
+select-in-list command (a duplicate of clicking a row) and the shell/preferences
+toggles listed below.
 
 ## Commands added to the core for the GUI
 

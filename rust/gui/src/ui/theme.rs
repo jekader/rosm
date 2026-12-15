@@ -77,14 +77,15 @@ pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
     ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
 }
 
-/// Adds the bundled Hebrew and Arabic faces as fallbacks after egui's own
+/// Adds the bundled Hebrew, Arabic and CJK faces as fallbacks after egui's own
 /// fonts. Ubuntu-Light covers none of those scripts, so without this every
-/// Hebrew or Arabic label is a tofu box.
+/// Hebrew, Arabic or Chinese/Japanese/Korean label is a tofu box.
 ///
-/// The two Noto files are variable fonts under the SIL Open Font License
-/// (`fonts/OFL.txt`); the default instance is regular weight. Installed once
-/// per context: `set_fonts` rebuilds the whole atlas, so calling it every
-/// frame would be wasteful.
+/// The Noto files are under the SIL Open Font License (`fonts/OFL.txt`); the
+/// default instance is regular weight. Noto Sans CJK SC is a pan-CJK face: one
+/// file covers the Simplified, Traditional and Japanese glyph sets plus Hangul.
+/// Installed once per context: `set_fonts` rebuilds the whole atlas, so calling
+/// it every frame would be wasteful.
 pub fn install_script_fonts(ctx: &egui::Context) {
     let installed = egui::Id::new("rosm_script_fonts_installed");
     if ctx.data(|data| data.get_temp::<bool>(installed).unwrap_or(false)) {
@@ -103,10 +104,17 @@ pub fn install_script_fonts(ctx: &egui::Context) {
             "../../fonts/NotoSansArabic.ttf"
         ))),
     );
+    fonts.font_data.insert(
+        "noto_cjk".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../fonts/NotoSansCJKsc-Regular.otf"
+        ))),
+    );
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         if let Some(list) = fonts.families.get_mut(&family) {
             list.push("noto_hebrew".to_owned());
             list.push("noto_arabic".to_owned());
+            list.push("noto_cjk".to_owned());
         }
     }
     ctx.set_fonts(fonts);

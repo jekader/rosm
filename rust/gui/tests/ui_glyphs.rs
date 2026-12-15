@@ -1,7 +1,8 @@
 //! Guards the UI text against tofu boxes.
 //!
-//! The bundled fonts are Ubuntu-Light (proportional), Hack (monospace) and a
-//! small icon font. Anything outside their coverage renders as an empty box,
+//! The bundled fonts are Ubuntu-Light (proportional), Hack (monospace), a
+//! small icon font and the Noto fallback faces for Hebrew, Arabic and CJK.
+//! Anything outside their coverage renders as an empty box,
 //! which is how the merge window's `→` arrows once looked. [`ui_strings`]
 //! scans every string literal in the production UI sources and rejects
 //! characters outside [`SAFE`]: printable ASCII plus the documented
@@ -22,7 +23,9 @@ use std::path::{Path, PathBuf};
 ///   quote German names; Ubuntu-Light covers them.
 /// - `עברית العربية`: the Hebrew and Arabic language names in the picker,
 ///   covered by the bundled Noto fallback faces.
-const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية";
+/// - `简体中文 繁體中文 日本語`: the Chinese and Japanese language names in
+///   the picker, covered by the bundled Noto Sans CJK face.
+const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية简体中文繁體日本語";
 
 /// Printable ASCII is always allowed; control characters are not rendered as
 /// glyphs (they only appear in protocol strings such as `Exif\0\0`); everything
@@ -31,8 +34,8 @@ fn is_safe(c: char) -> bool {
     c.is_control() || (' '..='~').contains(&c) || ALLOWED_EXTRA.contains(c)
 }
 
-/// Adds the bundled Hebrew and Arabic faces to an egui context, exactly as
-/// the application's theme does at startup.
+/// Adds the bundled Hebrew, Arabic and CJK faces to an egui context, exactly
+/// as the application's theme does at startup.
 fn install_script_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
@@ -49,10 +52,18 @@ fn install_script_fonts(ctx: &egui::Context) {
             "/fonts/NotoSansArabic.ttf"
         )))),
     );
+    fonts.font_data.insert(
+        "noto_cjk".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fonts/NotoSansCJKsc-Regular.otf"
+        )))),
+    );
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         if let Some(list) = fonts.families.get_mut(&family) {
             list.push("noto_hebrew".to_owned());
             list.push("noto_arabic".to_owned());
+            list.push("noto_cjk".to_owned());
         }
     }
     ctx.set_fonts(fonts);
@@ -111,6 +122,26 @@ fn allowed_extra_renders() {
         missing.is_empty(),
         "ALLOWED_EXTRA lists characters the bundled font does not have: {missing:?}"
     );
+}
+
+#[test]
+fn cjk_place_names_render() {
+    // OSM names are arbitrary: a Chinese, Japanese or Korean place name in a
+    // label must come from the bundled pan-CJK face, never a tofu box.
+    let ctx = egui::Context::default();
+    install_script_fonts(&ctx);
+    let font = egui::FontId::new(14.5, egui::FontFamily::Proportional);
+    for name in ["北京市", "東京都", "서울", "大阪市", "臺北市"] {
+        let missing: String = ctx.fonts_mut(|fonts| {
+            name.chars()
+                .filter(|c| !fonts.has_glyph(&font, *c))
+                .collect()
+        });
+        assert!(
+            missing.is_empty(),
+            "{name:?} has characters the bundled font does not have: {missing:?}"
+        );
+    }
 }
 
 /// One scanned string literal, kept together with its offset in the source so

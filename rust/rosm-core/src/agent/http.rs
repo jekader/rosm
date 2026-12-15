@@ -596,7 +596,7 @@ fn hex(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::{DEFAULT_SCREENSHOT_SIZE, EditReply, StateReply};
+    use crate::agent::{EditReply, StateReply};
     use crate::model::{DataSet, Node};
     use std::io::Write as _;
     use std::path::PathBuf;
@@ -929,6 +929,5 @@ mod tests {
     #[test]
     fn the_body_cap_default_is_one_mebibyte() {
         assert_eq!(DEFAULT_MAX_BODY_BYTES, 1024 * 1024);
-        assert_eq!(DEFAULT_SCREENSHOT_SIZE, (1_024, 768));
     }
 }

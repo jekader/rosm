@@ -329,9 +329,9 @@ impl AgentView {
         let half_lon = (lon_span / 2.0).min(179.0);
         AgentBounds::new(
             (self.center.lat - half_lat).max(-90.0),
-            wrap_lon(self.center.lon - half_lon),
+            (self.center.lon - half_lon).clamp(-180.0, 180.0),
             (self.center.lat + half_lat).min(90.0),
-            wrap_lon(self.center.lon + half_lon),
+            (self.center.lon + half_lon).clamp(-180.0, 180.0),
         )
     }
 
@@ -346,18 +346,6 @@ impl AgentView {
             (360.0 * (VIEW_HEIGHT_POINTS / TILE_POINTS) / lat_span).log2();
         Self::new(center, zoom_lon.min(zoom_lat).clamp(0.0, MAX_ZOOM))
     }
-}
-
-/// Normalizes a longitude into `-180..=180`.
-fn wrap_lon(lon: f64) -> f64 {
-    let mut lon = lon;
-    while lon > 180.0 {
-        lon -= 360.0;
-    }
-    while lon < -180.0 {
-        lon += 360.0;
-    }
-    lon
 }
 
 /// One primitive reference in a reply: `{"type":"node","id":1}`.
@@ -1588,8 +1576,9 @@ impl AgentSession {
         let display = target.display().to_string();
         self.path = Some(target.clone());
         self.opened.insert(target);
-        self.saved_revision = self.revision;
+        self.bump();
         self.record("save", display.clone());
+        self.saved_revision = self.revision;
         Ok(json!(SaveReply {
             path: display,
             bytes,
@@ -1797,7 +1786,7 @@ impl AgentSession {
         let mut by_severity: BTreeMap<String, usize> = BTreeMap::new();
         let mut ids: BTreeSet<AgentPrimitiveId> = BTreeSet::new();
         let mut findings = Vec::new();
-        for error in errors.iter().take(MAX_OBJECT_LIMIT) {
+        for error in &errors {
             let severity = severity_name(error.severity);
             *by_severity.entry(severity.clone()).or_default() += 1;
             let primitives: Vec<AgentPrimitiveId> = error
@@ -1808,14 +1797,16 @@ impl AgentSession {
             for primitive in &primitives {
                 ids.insert(primitive.clone());
             }
-            findings.push(AgentFinding {
-                test: error.test.to_owned(),
-                message: error.message.clone(),
-                description: error.description.clone(),
-                severity,
-                primitives,
-                fixes: error.fixes.len(),
-            });
+            if findings.len() < MAX_OBJECT_LIMIT {
+                findings.push(AgentFinding {
+                    test: error.test.to_owned(),
+                    message: error.message.clone(),
+                    description: error.description.clone(),
+                    severity,
+                    primitives,
+                    fixes: error.fixes.len(),
+                });
+            }
         }
         ValidateReply {
             findings,

@@ -780,6 +780,8 @@ dependencies = [
  "im",
  "miniz_oxide",
  "osm-utils-rs",
+ "serde",
+ "serde_json",
  "ureq",
 ]
 

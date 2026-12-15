@@ -1492,30 +1492,100 @@ fn paint_label(
 ) {
     let font = FontId::proportional(size.clamp(6.0, 40.0));
     let pos = anchor + offset;
-    if let Some(halo) = halo
-        && halo_radius > 0.0
-    {
-        let radius = halo_radius.clamp(0.5, 4.0);
-        for (dx, dy) in [
-            (-radius, 0.0),
-            (radius, 0.0),
-            (0.0, -radius),
-            (0.0, radius),
-            (-radius, -radius),
-            (radius, -radius),
-            (-radius, radius),
-            (radius, radius),
-        ] {
-            painter.text(
-                pos + Vec2::new(dx, dy),
-                align,
-                text,
-                font.clone(),
-                with_opacity(halo, 0.9),
-            );
+    // CJK labels have no spaces, so a long name is split at character-level
+    // break opportunities (kinsoku-aware) instead of running off the map.
+    let lines = wrap_cjk_label(text, size);
+    let line_height = size * 1.2;
+    let middle = (lines.len().saturating_sub(1)) as f32 / 2.0;
+    for (index, line) in lines.iter().enumerate() {
+        let line_pos = pos + Vec2::new(0.0, (index as f32 - middle) * line_height);
+        if let Some(halo) = halo
+            && halo_radius > 0.0
+        {
+            let radius = halo_radius.clamp(0.5, 4.0);
+            for (dx, dy) in [
+                (-radius, 0.0),
+                (radius, 0.0),
+                (0.0, -radius),
+                (0.0, radius),
+                (-radius, -radius),
+                (radius, -radius),
+                (-radius, radius),
+                (radius, radius),
+            ] {
+                painter.text(
+                    line_pos + Vec2::new(dx, dy),
+                    align,
+                    line.clone(),
+                    font.clone(),
+                    with_opacity(halo, 0.9),
+                );
+            }
+        }
+        painter.text(line_pos, align, line.clone(), font.clone(), color);
+    }
+}
+
+/// Splits a long CJK label into lines of at most about `max_chars`
+/// characters, only at [`crate::ui::cjk`] break opportunities; a Latin or
+/// short label is returned whole.
+fn wrap_cjk_label(text: &str, size: f32) -> Vec<String> {
+    if !crate::ui::cjk::contains_cjk(text) {
+        return vec![text.to_owned()];
+    }
+    let max_chars = (160.0 / size.max(1.0)).round().clamp(4.0, 18.0) as usize;
+    if text.chars().count() <= max_chars {
+        return vec![text.to_owned()];
+    }
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut last_break = None;
+    let mut prev: Option<char> = None;
+    let mut count = 0;
+    for (index, c) in text.char_indices() {
+        if let Some(previous) = prev
+            && crate::ui::cjk::can_break_between(previous, c)
+        {
+            last_break = Some(index);
+        }
+        prev = Some(c);
+        count += 1;
+        if count > max_chars {
+            let split = last_break.filter(|at| *at > start).unwrap_or(index);
+            let line = text[start..split].trim();
+            if !line.is_empty() {
+                lines.push(line.to_owned());
+            }
+            start = split;
+            count = text[start..index].chars().count() + 1;
+            last_break = None;
         }
     }
-    painter.text(pos, align, text, font, color);
+    let tail = text[start..].trim();
+    if !tail.is_empty() || lines.is_empty() {
+        lines.push(tail.to_owned());
+    }
+    // A forced split can still leave a closing mark at a line start or an
+    // opening mark at a line end; glue those lines back together.
+    let mut merged: Vec<String> = Vec::new();
+    for line in lines {
+        if let Some(previous) = merged.last_mut() {
+            let starts_bad = line
+                .chars()
+                .next()
+                .is_some_and(|c| !crate::ui::cjk::may_start_line(c));
+            let ends_bad = previous
+                .chars()
+                .next_back()
+                .is_some_and(|c| !crate::ui::cjk::may_end_line(c));
+            if starts_bad || ends_bad {
+                previous.push_str(&line);
+                continue;
+            }
+        }
+        merged.push(line);
+    }
+    merged
 }
 
 /// Parent (referrer) summaries for a primitive, used by `>`/`<` paint
@@ -4158,6 +4228,39 @@ mod tests {
     fn painter() -> Painter {
         let ctx = egui::Context::default();
         Painter::new(ctx, egui::LayerId::background(), rect())
+    }
+
+    #[test]
+    fn cjk_map_labels_wrap_at_break_opportunities() {
+        // A long Chinese name is split into several lines; a short or Latin
+        // label stays one line.
+        let label = "北京市朝阳区建国路88号院";
+        let lines = wrap_cjk_label(label, 20.0);
+        assert!(lines.len() > 1, "{lines:?}");
+        assert_eq!(lines.concat(), label);
+        assert_eq!(
+            wrap_cjk_label("Hauptstraße 12", 20.0),
+            vec!["Hauptstraße 12".to_owned()]
+        );
+        assert_eq!(
+            wrap_cjk_label("北京市", 20.0),
+            vec!["北京市".to_owned()]
+        );
+    }
+
+    #[test]
+    fn cjk_map_labels_never_start_a_line_with_closing_punctuation() {
+        let label = "一二三四五六七八九十。十一二三四";
+        for size in [8.0, 10.0, 14.0, 20.0, 40.0] {
+            let lines = wrap_cjk_label(label, size);
+            for line in &lines {
+                let first = line.chars().next().unwrap();
+                assert!(
+                    crate::ui::cjk::may_start_line(first),
+                    "{first:?} starts a line at size {size}: {lines:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@
 
 pub mod canvas;
 pub mod cheatsheet;
+pub mod cjk;
 pub mod context_menu;
 pub mod docks;
 pub mod drop_target;

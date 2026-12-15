@@ -81,7 +81,6 @@ enum Class {
 }
 
 fn class_of(c: char) -> Class {
-    let cp = c as u32;
     match c {
         '\u{0}'..='\u{8}' | '\u{0E}'..='\u{1B}' => Class::Bn,
         '\u{9}' => Class::S,
@@ -110,15 +109,7 @@ fn class_of(c: char) -> Class {
         // Hebrew: letters are R, combining marks are NSM.
         '\u{0591}'..='\u{05BD}' | '\u{05BF}' | '\u{05C1}'..='\u{05C2}' | '\u{05C4}'..='\u{05C5}'
         | '\u{05C7}' => Class::Nsm,
-        '\u{0590}'..='\u{05FF}' | '\u{FB1D}'..='\u{FB4F}' => {
-            if cp == 0x05BE || cp == 0x05C0 || cp == 0x05C3 || cp == 0x05C6 || cp == 0x05F3
-                || cp == 0x05F4
-            {
-                Class::R
-            } else {
-                Class::R
-            }
-        }
+        '\u{0590}'..='\u{05FF}' | '\u{FB1D}'..='\u{FB4F}' => Class::R,
         // Arabic-Indic digits are AN, Arabic letters AL, marks NSM.
         '\u{0660}'..='\u{0669}' | '\u{06F0}'..='\u{06F9}' => Class::An,
         '\u{0610}'..='\u{061A}' | '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}'
@@ -174,9 +165,7 @@ fn levels(chars: &[char], base: Direction) -> Vec<u8> {
     let mut classes: Vec<Class> = chars.iter().map(|c| class_of(*c)).collect();
     let mut levels = vec![paragraph; chars.len()];
     let mut stack: Vec<(u8, Option<Class>)> = vec![(paragraph, None)];
-    let mut overflow_isolate = 0usize;
     let mut overflow_embedding = 0usize;
-    let mut valid_isolate = 0usize;
 
     for i in 0..classes.len() {
         let class = classes[i];
@@ -188,22 +177,20 @@ fn levels(chars: &[char], base: Direction) -> Vec<u8> {
                     Class::Rle | Class::Rlo => next_odd(level),
                     _ => next_even(level),
                 };
-                if new_level <= 125 && overflow_isolate == 0 && overflow_embedding == 0 {
+                if new_level <= 125 && overflow_embedding == 0 {
                     let override_class = match class {
                         Class::Rlo => Some(Class::R),
                         Class::Lro => Some(Class::L),
                         _ => None,
                     };
                     stack.push((new_level, override_class));
-                } else if overflow_isolate == 0 {
+                } else {
                     overflow_embedding += 1;
                 }
                 classes[i] = Class::Bn;
             }
             Class::Pdf => {
-                if overflow_isolate > 0 {
-                    // nothing
-                } else if overflow_embedding > 0 {
+                if overflow_embedding > 0 {
                     overflow_embedding -= 1;
                 } else if stack.len() > 1 {
                     stack.pop();
@@ -216,7 +203,6 @@ fn levels(chars: &[char], base: Direction) -> Vec<u8> {
                 }
             }
         }
-        let _ = (overflow_isolate, valid_isolate);
     }
 
     // W1: a combining mark takes the class of the character before it.

@@ -513,12 +513,27 @@ ship.
   can force one direction for testing; `Shell::direction` resolves it and
   `src/bidi.rs` exposes it to the text and layout helpers.
 - RTL mirrors the layout, not the geography: the tool strip moves to the right
-  edge and the dock to the left, the menu bar starts at the right, and
-  horizontal rows go through `ui/rtl.rs` (`horizontal`, `horizontal_wrapped`,
-  `horizontal_top`, `top_down`). In LTR mode those are exactly egui's own
-  functions, which is what keeps the English goldens unchanged. The map canvas
-  keeps its projection, pan/zoom and keyboard bindings; only panels and widget
-  order mirror.
+  edge and the dock to the left, the menu bar starts at the right (its
+  background still spans the window), and horizontal rows go through
+  `ui/rtl.rs` (`horizontal`, `horizontal_wrapped`, `horizontal_top`,
+  `top_down`). In LTR mode those are exactly egui's own functions, which is
+  what keeps the English goldens unchanged. In RTL a row reserves egui's own
+  one-line height, so the dock's sections and a Preferences tab body are not
+  pushed below the panel. The map canvas keeps its projection, pan/zoom and
+  keyboard bindings; only panels and widget order mirror. Status-bar segments
+  are added in their logical order and therefore mirror as a whole, while each
+  segment's own text is bidi-ordered.
+- Right alignment in a vertical container is applied to the Preferences
+  Display tab (`ui::rtl::top_down`); elsewhere labels follow their row, which
+  mirrors through `horizontal`.
+- `egui::Grid` keeps its left-to-right row mechanics in egui 0.38. The Server
+  tab's OAuth2, proxy and basic-auth grids mirror their label/field cells
+  through `rtl::field`, and the tag inspector's custom table mirrors its
+  key/value columns. Still left to right: the preset list, the Shortcuts table,
+  the Validator management/checker tables, the user list, the history tag
+  table, the relation member table and the Advanced config grid. The Shortcuts
+  table is the documented example (`docs/rtl-grid-limitation-ar.png`).
+
 - Text: epaint 0.38 shapes with HarfBuzz (`harfrust`), so Arabic joining forms
   and lam-alef ligatures are correct, but it has no Unicode bidi algorithm and
   segments by font rather than by script. `src/bidi.rs` runs a UAX #9 subset

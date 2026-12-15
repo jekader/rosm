@@ -953,7 +953,11 @@ the same Display tab (Automatic / Left to right / Right to left, saved as
 at the string boundary (`src/bidi.rs`, a UAX #9 subset) because epaint 0.38
 shapes with HarfBuzz but has no bidi algorithm of its own: Arabic joins and
 ligates correctly, while numbers, `{n}` placeholders and Latin runs stay LTR
-islands inside an RTL line.
+islands inside an RTL line. `egui::Grid` has no RTL mode in egui 0.38: the
+Server tab's grids mirror cell by cell through `rtl::field`, but the preset
+list, Shortcuts table, validator tables, user list, history tag table,
+relation member table and Advanced config grid keep their LTR column order
+(the tag inspector's custom table does mirror).
 
 ![The Display preferences in German, with the language list and coverage](docs/preferences-language.png)
 
@@ -966,6 +970,8 @@ islands inside an RTL line.
 ![The Display preferences in Arabic](docs/preferences-language-ar.png)
 
 ![Mixed Arabic and Latin text in the Server preferences](docs/mixed-direction-ar.png)
+
+![The Shortcuts grid in Arabic, still ordered left to right](docs/rtl-grid-limitation-ar.png)
 
 The same catalog covers the menus, the docks and inspectors and the main
 dialogs; untranslated entries fall back per string, which is why the mix below
@@ -1093,6 +1099,7 @@ cargo run -- --screenshot docs/language-ar-main.png --script fixtures/language-a
 cargo run -- --screenshot docs/preferences-language-he.png --script fixtures/preferences-language-he.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences-language-ar.png --script fixtures/preferences-language-ar.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mixed-direction-ar.png --script fixtures/mixed-direction-ar.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/rtl-grid-limitation-ar.png --script fixtures/rtl-grid-limitation-ar.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 # example.wat is copied into a throwaway user plugin directory so it is trusted;

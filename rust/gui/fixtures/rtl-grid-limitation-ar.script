@@ -1,0 +1,5 @@
+# Scripted state for docs/rtl-grid-limitation-ar.png: egui's Grid keeps its
+# LTR column mechanics, shown on the Shortcuts table in Arabic.
+language ar
+preferences
+preferences-tab Shortcuts

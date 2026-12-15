@@ -1,0 +1,1724 @@
+# ROSM language catalog: he
+# Hebrew. Imported from JOSM where a matching English string exists;
+# the remaining strings were filled in with machine translation and then
+# reviewed. Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# 1715 of 1715 English msgids translated (100%).
+  (closed)	(סָגוּר)
+ (moved onto it)	(עבר אליו)
+ (not downloaded yet)	(עדיין לא הורד)
+ (uid {0})	(uid {0})
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# ציור ועריכה\n\n- **הוסף** הוא מצב אחד: לחיצה על שטח ריק מוסיפה צומת, לחיצה על דרך\n  מכניס צומת בנקודה הקרובה ומסניף ממנה את הדרך החדשה, ו\n  לחיצה על צומת ממשיכה את הדרך שמסתיימת שם (או מתחילה דרך חדשה).\n  לחץ על הצומת הראשון כדי לסגור דרך.\n- הזן או לחיצה כפולה מסיימת דרך; Esc מסיים אותו ושומר את מה שצויר.\n- לחץ על פלח עם הכלי Insert כדי להוסיף שם צומת.\n- **P** מפצל דרך בצמתים שנבחרו, **C** משלב דרכים, **R** מתהפך\n  אותם, **M** ממזג צמתים ו-**Q** משבצת צורה.\n- לחיצה על Shift עם הכלי Delete מסיר רק קטע.\n- Ctrl+Delete מוחק את האובייקט שנבחר וכל מה שמתייחס אליו.\n\nרחף על לחצן סרגל כלים כדי לראות את שמו וקיצור הדרך שלו. הרשימה המלאה נמצאת\nעזרה -> קיצורי מקשים.
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# תחילת העבודה\n\n1. פתח קובץ עם Ctrl+O, או הורד אזור עם קובץ -> הורד מ-OSM...\n2. פנה על ידי גרירת המפה, התקרב עם הגלגל ולחץ על **F** כדי להתאים את\n   נתונים או **3** כדי למסגר את הבחירה.\n3. במצב בחירה/הזז, לחץ על דרך או צומת. לחיצה על Shift מוסיפה ל-\n   בחירה, גרירת אובייקט מזיזה אותו, גרירת חלל ריק בוחרים\n   הכל במלואו בתוך התיבה, גרירה ימנית והצגות בלחיצה האמצעית\n   הנכסים. לחיצה נוספת על אותה נקודה עוברת דרך האובייקטים החופפים שם (אחרי האחרון היא עוטפת); הזזת המצביע, הזזה, התקרבות, לחיצה על Esc, שינוי הבחירה במקום אחר או שינוי הנראות של שכבה או שהפילטר מפעיל מחדש את המחזור. S/A/W/T עוברים בין ארבעת מצבי העריכה.\n   המצביע הוא הסמן של JOSM עצמו: תיבה מקווקו על שטח ריק, צומת\n   או סמן דרך מעל אובייקט (Shift מציג את וריאנט ההוספה; Ctrl מוסיף\n   אובייקט שלא נבחר ומסיר אובייקט שנבחר), הזזת יד תוך כדי גרירה\n   וחבל תוך כדי לאסו. במצב הוספה, כובע משער זוכה בגליף ההצטרפות\n   מעל צומת או דרך.\n4. ערוך תגים בחלונית Tags בצד ימין. F3 מחפש את הגדרות התיוג המוגדרות מראש.\n5. הקש Ctrl+S כדי לשמור, או קובץ -> העלה שינויים... כדי לשלוח ערכת שינויים.\n\nאובייקט חדש לא מועלה עד שהוא נבחר והעלה; חפצים חדשים\nיש זיהויים שליליים עד אז.
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# תמונות, GPX ותמונות\n\nהחלונית Layers מפרטת את נתוני OSM, תמונות ושכבות GPX. תפריט התמונות\nהיא דלת הכניסה: הוסף תמונות... פותח את בוחר הספקים עם הספקים\nתחילה מוצע עבור המיקום הנוכחי, כל קטגוריה היא תפריט משנה, Imagery\nהעדפות מנהלת את הספקים ועדכון רשימת התמונות מרעננת את ה-JOSM\nקטלוג שמור (הצג מקור רשימת תמונות מציג את המטמון). רציף השכבות\nתיבת הדו-שיח להוספת תמונות עדיין מקבלת כתובת אתר מותאמת אישית. ייבא רצועות GPX מ\nקובץ -> ייבוא GPX…. שכבה חדשה שנוספה מצטרפת לערימה במקומה הרגיל:\nשכבות נתונים למעלה, תמונות מעל התמונות הקיימות (כך מתחת לנתונים) ו\nGPX מתחת לשורת הנתונים הנמוכה ביותר; גרור שורה כדי לסדר מחדש את הערימה. ה...\nלתפריט של שורה יש מחוון אטימות עבור כל סוג שכבה (0% מסתיר את\nציור, השורה נשארת גלויה). ספקים מחוץ לטווח הזום שלהם (או\nלא שמיש בכלל) מוסתרים בזום הנוכחי, עם קו ספירה שאומר\nכמה; הצג את כל הספקים בכל זאת חושף אותם באפור עם הסיבה. תמונות -> התאם\nהיסט התמונות גורר רק את שכבת התמונות הפעילה: Enter commits, Esc puts\nההיסט הישן בחזרה, וחלון ההיסט מאפס אותו או שומר, חל ו\nמוחק סימניות לכל ספק.\n\nתמונות -> הצג מידע על אריח (נמשך כ-`[imagery] tile_info`) מציג את האריח\nמתחת למצביע בשכבת-על בפינה: זום ו-x/y, גודל הפיקסלים של האריח,\nתבנית כתובת האתר עם המספרים המלאים ושורת הייחוס. זה\nמצייר רק כשהמצביע נמצא מעל המפה ושכבת תמונות\nגלוי. הצג את גבולות האריחים (נמשך כ-`[imagery] tile_bounds`, כבוי ב-\nברירת מחדל) מקף את הקצוות של האריחים הגלויים בזום הנוכחי ומוסיף\nספירת האריחים הגלויים לאותה שכבת-על; רק טווח האריחים על המסך הוא\nהלך, אז זה נשאר זול. Imagery -> Imagery cache... (גם בהעדפות ->\nImagery) מדווח על המטמון בדיסק: הספרייה שלו, ספירת האריחים המאוחסנים במטמון ו\nגודל כולל, עם Refresh, Clear cache (אושר, וזה מסיר רק את\nקבצי אריחים מאוחסנים במטמון, אף פעם לא התצורה או התוספים) ונקה אריחים הנוכחיים\nתצוגה (פריסת `<z>/<x>/<y>-<hash>.tile` הופכת את רמת הזום האחת הזו\nעמודות). אריח שנמחק בזמן שליפה פועל פשוט מובא שוב על\nבקשה הבאה.\n\nקובץ -> ייצוא GPX... כותב את שכבת הנתונים הפעילה (כל צומת כנקודת ציון,\nבכל דרך כרצועה) או שכבת GPX שנבחרה כקובץ GPX 1.1 עם הגבולות,\nהיוצר ROSM והתגים שנשמרו בהרחבות; הייצוא של עורך הקשר\nGPX... כותב את דרכי החברים של קשר אחד כרצועה אחת. שכבת ה-GPX\nשמירה לקובץ משתמשת באותו סופר.\n\nקובץ -> תמונות/שמע... מייבא תמונות JPEG מתויגות גיאוגרפיות והקלטות אודיו. תמונה\nעמדות מגיעות מ-EXIF; ניתן למקם קובץ ללא מיקום ב-GPX\nעקוב אחר זמן עם Correlate עם GPX. סמני תמונה מציגים תמונה ממוזערת ופתוחים\nהתמונה בלחיצה. קובצי אודיו פועלים דרך נגן המערכת (paplay עבור\nWAV, FLAC ו- OGG; aplay עבור WAV בלבד) מחלון האודיו, שבו יש גם א\nאופסט סנכרון וראש הפעלה העוקב אחר מסלול ה-GPX. MP3 ופורמטים אחרים\nהשחקנים החיצוניים אינם יכולים לפענח נדחים בהודעה; אין\nתצוגת צורת גל וללא הקלטה.
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# קיצורי מקשים\n\nהטבלה המלאה נמצאת בעזרה -> קיצורי מקשים. הנפוצים שבהם:\n\n- `Ctrl+O` / `Ctrl+S` פתח ושמור; `Ctrl+Q` יוצא.\n- `Ctrl+Z` / `Ctrl+Y` בטל ועשה מחדש; חיפוש 'Ctrl+F'.\n- 'F' מתאים לנתונים, '3' ממסגר את הבחירה, 'F11' מחליף מסך מלא.\n- `Ctrl+I` מציג מידע מתקדם; `Ctrl+H` פותח את היסטוריית האובייקטים.\n- `Ctrl+Shift+I` ו-`Ctrl+Shift+H` פותחים את האובייקט שנבחר בדפדפן.\n- `F1` פותח את העזרה הזו; `Ctrl+Alt+F` מחפש בפקודות התפריט.\n\nקשר מחדש כל פקודה בהעדפות -> קיצורי דרך.
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# סקירה כללית של ROSM\n\nROSM הוא עורך OpenStreetMap טהור חלודה. בד המפה, מפקח התגים\nוכל חלון מפעיל את אותו `rosm_core::Editor`, אז **כל שינוי הוא אחד\nפקודה ניתנת לביטול** ו-Ctrl+Z תמיד מדויקת.\n\n- קובץ -> פתח פותח קבצי OSM XML או PBF; קובץ -> שמור כותב OSM XML.\n- קובץ -> הורד מ-OSM... מביא את התצוגה הנוכחית מה-API.\n- עריכה -> העדפות (F12) משנה את ערכת הנושא, סגנון המפה, השרת וקיצורי הדרך.\n- תצוגה -> סגנון -> סולמות אטימות מילוי שטח מילוי מצולע (0.6 כברירת מחדל) כך\n  דימויים נראים דרך; קווים, תוויות ובחירות נשארים אטומים לחלוטין.\n- תצוגה -> עקוב אחר הסמן מפנה לעבר המצביע בזמן שהוא נשאר ליד\n  קצה המפה; תצוגה -> גבולות נתונים שהורדו מציגים או מסתירים את הצוהר\n  מחוץ לאזורים שהורדו. שניהם נשמרים בקובץ התצורה.\n- עזרה -> חיפוש פריטי תפריט (Ctrl+Alt+F) מוצא כל פקודה לפי שם או קיצור דרך.\n\nשורת המצב מציגה את הפעולה הנוכחית ואת מיקום הסמן. הקש Esc כדי\nבטל טיוטה, ואז שוב כדי למחוק את הבחירה.
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# יחסים\n\nערוך -> קשרים... מפרט כל קשר עם מסנן, יוצר אחד מה-\nבחירה ופותחת את העורך.\n\nהעורך יכול להוסיף את הבחירה, להגדיר ולסדר מחדש תפקידי חבר, לסנן את\nטבלת חברים והורדת חברים חסרים כצעד אחד שניתן לבטל. קשר\nעץ מציג יחסים מקוננים; לחץ על שורה כדי לבחור אותה במפה.\n\nCtrl+B יוצר רב מצולע מהדרכים הסגורות שנבחרו ו-Shift+J מצטרפים\nאזורים נבחרים לאיחוד שלהם.
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# חפש וסנן\n\nCtrl+F פותח את תיבת החיפוש. מונחים משולבים עם רווחים (ו) או `או`,\nוניתן לשלול עם `-` ולקבץ בסוגריים.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `בניין` (כל ערך), `-name`\n- `id:123`, `נבחר`, `שונה`, `לא מתויג`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F עורך מסננים. מסנן יכול להסתיר או להשבית (אפור החוצה) התאמה\nחפצים; מסננים להצגה בלבד שומרים על השאר. Ctrl+Alt+E ו-Ctrl+Alt+H ואחריהם\nמספר שורה מחליף מסנן ומצב הסתרה שלו.
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# העלאות והתנגשויות\n\nקובץ -> העלה שינויים... שולח את היצירה, השינויים והמחיקות הממתינים\nכבקשת osmChange אחת. הוסף הערה ומקור של ערכת שינויים, ולאחר מכן בחר א\nבקשה בודדת, העלאות חתיכות או בקשה אחת לכל אובייקט.\n\nA 409 שומר את ערכת השינויים פתוחה ופותחת את חלון המיזוג. כל מתנגש\nפרימיטיבי שומר על שלוש גרסאות: שלי, של השרת והתוצאה הממוזגת. ה\nברירת המחדל הממוזגת עוקבת אחר הכללים של JOSM: תג ששיניתי שומר על הערך שלי, תג בלבד\nהשתלט על השרת, האופן שבו צמתים וחברי יחס מתמזגים, ו- a\nפרימיטיבי שהשרת נמחק הוא התנגשות מחיקה לעומת שינוי. מחליטים לפי\nפרימיטיבי עם Keep mine, Keep theirs או Use מיזוג (או לכל תג ועבור\nגיאומטריה), החל את אותה החלטה על מקרים זהים, ולאחר מכן נסה שוב להעלות\nבאותו ערכת שינויים. 409 שני פותח מחדש את החלון עם המצב הטרי.\nכל החלטה היא פקודה אחת בלתי ניתנת לביצוע.\n\nלהעלאה צריך אסימון OAuth מהעדפות -> שרת או מה\nמשתנה סביבה `ROSM_OSM_TOKEN`.
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# אימות\n\nערוך -> Validator... מריץ כל בדיקה של הנתונים ומפרט שגיאות ואזהרות\nלפי חומרה ובדיקה. לחץ על ערך כדי לבחור את האובייקט; ערכים עם תיקון\nמציע Fix, ותקן את כל התיקונים כל ערך בר תיקון.\n\nהעדפות -> Validator מפעיל או מכבה בדיקות, משנה את חומרתן ו\nמנהל את בודק התגים של MapCSS. ערוך -> ניהול רשימת האימות עורך את\nהתעלמו משגיאות ואותם מתגים לכל בדיקה.
+(empty)	(רֵיק)
+(no data layers)	(ללא שכבות נתונים)
+(previous version)	(גרסה קודמת)
++ Data	+ נתונים
++ GPX	+ GPX
++ Imagery	+ תמונות
+, 	, 
+, {0} conflict(s) kept	, {0} התנגשויות נשמרו
+, {0} skipped	, {0} דילג
+-1 includes every closed note, 0 only open ones	-1 כולל כל פתק סגור, 0 פתוחים בלבד
+/path/to/editor.rosmsession	/path/to/editor.rosmsession
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos או IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/path/to/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	; {0} כבר לא בשרת
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	תשובה 409 פותחת את חלון ההתנגשות; ערכת השינויים נשארת פתוחה עד שכל עימות ייפתר.
+A closed way cannot be followed	אי אפשר ללכת בדרך סגורה
+A directory with the name already exists	ספרייה עם השם כבר קיימת
+A file with the name already exists	קובץ עם השם כבר קיים
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	תוסף יכול להוסיף בדיקות אימות, שכבות מפה ומצבי מפה. ראה DESIGN.md, סעיף פלאגינים, לתכונה, ה-WASM ABI וכיצד לבנות אורח.
+A pure-Rust OpenStreetMap editor and validator.	עורך ומאמת של OpenStreetMap טהור חלודה.
+A relation cannot contain itself	יחס לא יכול להכיל את עצמו
+A token is required to download from OSM.	נדרש אסימון כדי להוריד מ-OSM.
+A way needs at least two nodes (Esc keeps the node)	דרך צריכה לפחות שני צמתים (Esc שומר על הצומת)
+About ROSM	על ROSM
+Action	פְּעוּלָה
+Active data layer	שכבת נתונים פעילה
+Active layer: {0}	שכבה פעילה: {0}
+Active style	סגנון פעיל
+Active styles	סגנונות פעילים
+Adaptive detail	פירוט מסתגל
+Add	לְהוֹסִיף
+Add a JOSM preset XML file to the catalog	הוסף קובץ XML מוגדר מראש של JOSM לקטלוג
+Add a filter	הוסף מסנן
+Add a tile background	הוסף רקע אריח
+Add an empty OSM data layer	הוסף שכבת נתונים ריקה של OSM
+Add another data layer before merging the selection	הוסף שכבת נתונים נוספת לפני מיזוג הבחירה
+Add by id	הוסף לפי מזהה
+Add default layer now	הוסף שכבת ברירת מחדל כעת
+Add even when the object is not downloaded	הוסף גם כאשר האובייקט לא הורד
+Add imagery	הוסף תמונות
+Add imagery layer	הוסף שכבת תמונות
+Add imagery…	הוסף תמונות...
+Add member	הוסף חבר
+Add mode	מצב הוסף
+Add selected primitives	הוסף פרימיטיבים נבחרים
+Add selection to relation…	הוסף בחירה לקשר...
+Add tag	הוסף תג
+Add the changeset's objects as a new data layer	הוסף את האובייקטים של ערכת השינויים כשכבת נתונים חדשה
+Add the changeset's primitives to the edited data as one undoable step	הוסף את הפרימיטיבים של ערכת השינויים לנתונים הערוכים כצעד אחד שניתן לבטל
+Add the key and value above (Enter in the value does the same)	הוסף את המפתח והערך למעלה (Enter בערך עושה את אותו הדבר)
+Add the selected default provider as a background layer	הוסף את ספק ברירת המחדל שנבחר כשכבת רקע
+Add the text as a comment	הוסף את הטקסט כהערה
+Add this error to the ignore list	הוסף שגיאה זו לרשימת ההתעלמות
+Add this module's SHA-256 to the config allow-list and rescan	הוסף את SHA-256 של מודול זה לרשימת ההיתרים של התצורה וסרוק מחדש
+Add to all	הוסף לכל
+Add to relation	הוסף לקשר
+Add to relation…	הוסף לקשר...
+Add to selection	הוסף לבחירה
+Added	נוסף
+Added imagery layer	נוספה שכבת תמונות
+Added imagery layer {0}	נוספה שכבת תמונות {0}
+Added node {0}	צומת נוסף {0}
+Added node {0} - Enter finishes, Esc ends and keeps the way	צומת נוסף {0} - הזן סיום, Esc מסתיים ושומר על הדרך
+Added the default imagery layer	נוספה את שכבת התמונות המוגדרת כברירת מחדל
+Added {0}	נוסף {0}
+Added {0} by internal point	נוסף {0} לפי נקודה פנימית
+Added {0} imagery layer(s) from {1}	נוספו {0} שכבות תמונות מ-{1}
+Added {0} member(s) to relation {1}	נוספו {0} חברים לקשר {1}
+Added {0} way(s) to the non-branching sequence	נוספו {0} דרכים לרצף הלא מסועף
+Added {0} {1} to relation {2}{3}	נוסף {0} {1} לקשר {2}{3}
+Adjust	לְהַתְאִים
+Adjust imagery offset	התאם את היסט התמונות
+Adjust imagery offset…	התאם את היסט התמונות...
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	התאמת היסט התמונות: גרור את המפה, Enter commits, Esc מבטל
+Advanced	מִתקַדֵם
+Advanced info	מידע מתקדם
+Advanced info (web)	מידע מתקדם (אינטרנט)
+Advanced info for the current selection	מידע מתקדם עבור הבחירה הנוכחית
+Advanced info…	מידע מתקדם...
+Align grid rotation to selection	יישר את סיבוב הרשת לבחירה
+Align selected nodes in a circle	יישר את הצמתים שנבחרו במעגל
+Align selected nodes in a line	יישר צמתים נבחרים בשורה
+Aligned	מיושר
+All	כֹּל
+All Files	כל הקבצים
+Allow once	אפשר פעם אחת
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	אלפא של מילוי מצולע בלבד; מארזים, קווי מתאר, תוויות ובחירות שומרים על חוזק מלא
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T פותח מחדש רשימה זו; 3 גם עושה זום לבחירה.
+Always allowed features	תכונות מותרות תמיד
+Always for this feature	תמיד עבור תכונה זו
+Always restore	שחזר תמיד
+Any	כֹּל
+Appearance	הוֹפָעָה
+Append the current selection with that role	הוסף את הבחירה הנוכחית עם התפקיד הזה
+Append the selection to an existing relation	הוסף את הבחירה לקשר קיים
+Applied offset bookmark {0}	סימניית היסט הוחלה {0}
+Applied preset {0} to {1} primitive(s)	הוחל מראש {0} על {1} פרימיטיביים
+Apply	לִפְנוֹת
+Apply and retry upload	החל ונסה להעלות שוב
+Apply colours	החל צבעים
+Apply font size	החל גודל גופן
+Apply grid	החל רשת
+Apply scale	החל סולם
+Apply text	החל טקסט
+Apply to all identical cases	החל על כל המקרים הזהים
+Apply to the selection	הגש על המבחר
+Area fill opacity	אטימות מילוי האזור
+Area size:	גודל שטח:
+Areas around places	אזורים מסביב למקומות
+Ask	לִשְׁאוֹל
+At least one style must stay enabled	לפחות סגנון אחד חייב להישאר מופעל
+Audio	שֶׁמַע
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	השמע מופעל דרך נגן המערכת (paplay מטפל ב-WAV, FLAC ו-OGG; aplay מטפל ב-WAV בלבד). MP3 ופורמטים אחרים זקוקים למפענח שאין לנגן החיצוני; להמיר אותם ל-WAV. החיפוש מזיז את ראש המשחק והשעון בלבד, מכיוון שהשחקנים החיצוניים אינם יכולים להתחיל באמצע הקובץ. אין תצוגת צורת גל ואין הקלטה.
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	אודיו {0} ({1}); הנגן החיצוני מפענח WAV, FLAC ו- OGG (WAV רק למשחק)
+Audio {0} ({1}); use the audio window to play it	אודיו {0} ({1}); השתמש בחלון האודיו כדי להפעיל אותו
+Authentication	אימות
+Authorization code	קוד הרשאה
+Authorize URL	אישור כתובת אתר
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	אישור בדפדפן, הדבק את הקוד בחזרה והחלף אותו; לאחר מכן, אסימון הגישה מחליף את הנוכחי עבור הפעלה זו. אסימון הרענון מחדש אותו מאוחר יותר.
+Auto	אוטומטי
+Autocomplete tag keys and values	השלמה אוטומטית מפתחות וערכי תג
+Automatic (first installed)	אוטומטי (מותקן לראשונה)
+Autosave	שמירה אוטומטית
+Autosave directory	ספריית שמירה אוטומטית
+Autosave failed: {0}	שמירה אוטומטית נכשלה: {0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	שמירה אוטומטית שומרת קובץ XML של OSM אחד לכל שכבה ששונתה בתוספת מניפסט. בעת קריסה תיבת הדו-שיח לשחזור מציעה להם בחזרה; לאחר שמירה או מחיקה רגילה הם נמחקים.
+Autosaved	נשמר אוטומטית
+Available styles	סגנונות זמינים
+Avg	ממוצע
+Background	רֶקַע
+Backup	גיבוי
+Bare ids are nodes; add a type for ways and relations.	מזהים חשופים הם צמתים; הוסף סוג עבור דרכים ויחסים.
+Base URL	כתובת האתר הבסיסית
+Bookmarks	סימניות
+Bookmarks / Coordinates	סימניות / קואורדינטות
+Bottom	תַחתִית
+Bounding box to download (degrees):	תיבה תוחמת להורדה (מעלות):
+Bounds	גבולות
+Box…	קוּפסָה…
+Brightness	בְּהִירוּת
+Browse…	לְדַפדֵף…
+Built with egui and wgpu.	נבנה עם egui ו-wgpu.
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	מודולי Rust מובנים ותוספי WASM נטענים מספריית התוספים. שינוי כאן נשמר מיד; טען מחדש תוספים מחיל אותו מבלי להפעיל מחדש את ROSM.
+Built-in service list (no cached JOSM catalogue)	רשימת שירותים מובנית (ללא קטלוג JOSM שמור)
+By elevation	לפי גובה
+By speed	לפי מהירות
+By time gap	לפי פער זמן
+CRS	CRS
+Cache directory	ספריית מטמון
+Cache file	קובץ מטמון
+Cached tiles	אריחים בקובץ שמור
+Cancel	לְבַטֵל
+Cancel drawing / clear selection	בטל ציור / נקה בחירה
+Categories	קטגוריות
+Centre the map on a latitude/longitude without moving the zoom.	מרכז את המפה על קו רוחב/קו אורך מבלי להזיז את הזום.
+Centre the map on the note	מרכז את המפה על הפתק
+Centred on {0}	מרוכז ב-{0}
+Changes are saved in the config file; plugin enable choices apply at the next start.	השינויים נשמרים בקובץ התצורה; אפשרויות הפעלת תוסף חלות בהתחלה הבאה.
+Changeset	ערכת שינויים
+Changeset manager	מנהל ערכת שינויים
+Changeset manager: load a changeset by id	מנהל ערכת שינויים: טען ערכת שינויים לפי מזהה
+Changeset manager…	מנהל ערכת שינויים...
+Changeset tags:	תגיות ערכת שינויים:
+Changesets	ערכות שינויים
+Changing the projection re-renders the same geographic data; the centre stays put.	שינוי ההקרנה מעבד מחדש את אותם נתונים גיאוגרפיים; המרכז נשאר במקום.
+Checked	בָּדוּק
+Choose a .mapcss file	בחר קובץ ‎.mapcss
+Choose a GPX layer to convert	בחר שכבת GPX להמרה
+Choose an OSM file to open	בחר קובץ OSM לפתיחה
+Choose an imagery provider	בחר ספק תמונות
+Choose where to save a copy before restarting	בחר היכן לשמור עותק לפני הפעלה מחדש
+Choose where to save the OSM file	בחר היכן לשמור את קובץ ה-OSM
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	בחר אילו שכבות נתונים לכתוב והיכן. נתיב מקור קיים מולא מראש; ערוך אותו עבור שמירה בשם.
+Chunk size	גודל נתח
+Chunked	חתוך
+Clear	בָּרוּר
+Clear all	נקה הכל
+Clear cache	נקה את המטמון
+Clear proxy	נקה פרוקסי
+Clear recent	נקה לאחרונה
+Clear the ignore list	נקה את רשימת ההתעלמות
+Clear the search to list every topic again.	נקה את החיפוש כדי להציג שוב כל נושא.
+Clear the selection (Esc)	נקה את הבחירה (Esc)
+Clear tile cache	נקה את מטמון האריחים
+Clear tiles in current view	נקה אריחים בתצוגה הנוכחית
+Cleared the recent tags	ניקה את התגים האחרונים
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	לחץ על Rebind ולחץ על השילוב החדש. הכריכות נשמרות בקובץ התצורה והתפריטים וחלון הקיצור עוקבים אחריהם.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	לחץ על צומת או דרך במפה, או בחר פרימיטיבי ברציף השכבות, כדי לבדוק ולערוך את התגים שלו.
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	לחץ על הגדרה מראש (או הקש Enter) כדי להחיל אותה על הבחירה. הגדרות קבועות מראש עם שדות פותחות קודם טופס. כל פרימיטיבי מקבל את התגים כפקודה אחת בלתי ניתנת לביצוע.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	לחץ על פרימיטיבי כדי למחוק אותו; הקישו Shift על פלח, לחיצה על Ctrl מוחקת מפנים
+Click a segment to insert a node	לחץ על פלח כדי להוסיף צומת
+Click a way or a node to split it	לחץ על דרך או צומת כדי לפצל אותם
+Click a way or a node to split the way there	לחץ על דרך או צומת כדי לפצל את הדרך לשם
+Click a way or node to split	לחץ על דרך או צומת לפיצול
+Click a way segment to insert a node	לחץ על פלח דרך כדי להוסיף צומת
+Click a way segment to insert a node into it	לחץ על פלח דרך כדי להכניס אליו צומת
+Click an entry to select the primitive it is about.	לחץ על ערך כדי לבחור את הפרימיטיבי שבו הוא עוסק.
+Click another node to continue the way	לחץ על צומת אחר כדי להמשיך בדרך
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	לחץ על שטח ריק כדי להוסיף צומת; לחץ על דרך להכנסת צומת ולהסתעף ממנו; לחץ על צומת כדי להמשיך בדרך שמסתיימת שם; הכנס מסיים, Esc שומר את מה שצויר
+Click or drag on the GPX track to move the play head; Esc restores	לחץ או גרור ברצועת GPX כדי להזיז את ראש ההפעלה; Esc משחזר
+Click or drag on the track to move the play head · Esc restores	לחץ או גרור על הרצועה כדי להזיז את ראש ההפעלה · Esc משחזר
+Click or drag to select · drag an object to move · right-drag pans	לחץ או גרור כדי לבחור · גרור אובייקט להזזה · גרירה ימינה
+Click the map to place a new OSM note there	לחץ על המפה כדי למקם שם הערת OSM חדשה
+Click to add a node	לחץ כדי להוסיף צומת
+Click to add a node · click a way or node to continue a way	לחץ כדי להוסיף צומת · לחץ על דרך או צומת כדי להמשיך בדרך
+Click to add an OSM note	לחץ כדי להוסיף הערת OSM
+Click to add way nodes · Enter finishes	לחץ כדי להוסיף צמתי דרך · הזן גימורים
+Click to delete · Shift deletes a segment	לחץ כדי למחוק · Shift מוחק קטע
+Click to make this the active layer	לחץ כדי להפוך זאת לשכבה הפעילה
+Click to select · drag a node to move	לחץ כדי לבחור · גרור צומת להזזה
+Click, then press the new key combination	לחץ ולאחר מכן הקש על צירוף המקשים החדש
+Client id	מזהה לקוח
+Client secret	סוד הלקוח
+Clipboard	לוח כתיבה
+Close	לִסְגוֹר
+Close an open changeset so its changes are visible to everyone.	סגור ערכת שינויים פתוחה כך שהשינויים שלה יהיו גלויים לכולם.
+Close changeset	סגור ערכת שינויים
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	לסגור את ערכת השינויים {0} עם {1} פרימיטיביים שהשתנו? לא ניתן לבטל זאת.
+Close changeset {0}? This cannot be undone.	לסגור את ערכת השינויים {0}? לא ניתן לבטל זאת.
+Close changeset: load an id or find open changesets	סגור ערכת שינויים: טען מזהה או מצא ערכות שינויים פתוחות
+Close changeset?	לסגור ערכת שינויים?
+Close changeset…	סגור ערכת שינויים...
+Close note	סגור הערה
+Close the note as resolved	סגור את ההערה כפי שנפתרה
+Close the selected open way	סגור את הדרך הפתוחה שנבחרה
+Close the selected open way (Shift+C)	סגור את הדרך הפתוחה שנבחרה (Shift+C)
+Close without saving the edits	סגור מבלי לשמור את העריכות
+Closed	סָגוּר
+Closed changeset {0}	ערכת שינויים סגורה {0}
+Closed days	ימים סגורים
+Closed note {0}	הערה סגורה {0}
+Closed way {0}	דרך סגורה {0}
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	סגירת ערכת שינויים צריכה אסימון: הגדר ROSM_OSM_TOKEN או השתמש בזרימת OAuth ב-Preferences -> Server.
+Colour	צֶבַע
+Combine	לְשַׁלֵב
+Combine selected ways	שלבו דרכים נבחרות
+Combine the selected ways	שלבו את הדרכים שנבחרו
+Combine the selected ways (C)	שלב את הדרכים שנבחרו (C)
+Combine ways	שלבו דרכים
+Combined {0} ways into way {1}	שילבו {0} דרכים לדרך {1}
+Command history	היסטוריית פקודות
+Command history - click a command to undo/redo to it	היסטוריית פקודות - לחץ על פקודה כדי לבטל/לבצע אותה מחדש
+Commands	פקודות
+Comment	הֶעָרָה
+Comment on this changeset	הערה על ערכת השינויים הזו
+Comment or resolution text	הערה או טקסט רזולוציה
+Commented by me	הגיב על ידי
+Commented on changeset {0}	הגיב על ערכת השינויים {0}
+Commented on note {0}	הגיב על הערה {0}
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	להגיב צריך אסימון OSM (ROSM_OSM_TOKEN או OAuth בהגדרות).
+Comments, resolve and reopen	הערות, פתרו ופתחו מחדש
+Compare with:	השווה עם:
+Config file	קובץ תצורה
+Configuration saved.	התצורה נשמרה.
+Configuration text applied.	הוחל טקסט תצורה.
+Conflicts resolved: nothing left to upload	קונפליקטים נפתרו: לא נותר דבר להעלות
+Constant east/north lines at a spacing in metres, optionally rotated	קווי מזרח/צפון קבועים במרווח במטרים, אופציונלי מסובב
+Continue the draft along a selected way	המשך את הטיוטה בדרך נבחרת
+Contrast	לְהַשְׁווֹת
+Convert	לְהַמִיר
+Convert the GPX layer into OSM data	המר את שכבת GPX לנתוני OSM
+Convert this GPX layer into OSM data	המר שכבת GPX זו לנתוני OSM
+Convert to OSM data	המר לנתוני OSM
+Converted {0}: {1} node(s), {2} way(s)	הומר {0}: {1} צמתים, {2} דרכים
+Copied {0} coordinate(s)	הועתקו {0} קואורדינטות
+Copied {0} id(s)	הועתקו {0} מזהים
+Copied {0} primitive(s)	הועתקו {0} פרימיטיביים
+Copied {0} server URL(s)	הועתקו {0} כתובות אתרים של שרת
+Copy	לְהַעְתִיק
+Copy coordinates	העתק קואורדינטות
+Copy ids	העתק מזהים
+Copy selection	העתק את הבחירה
+Copy server URLs	העתק כתובות אתרים של שרתים
+Copy the result ids to the clipboard	Copy the result ids to the clipboard
+Copy the selected nodes' coordinates	העתק את הקואורדינטות של הצמתים שנבחרו
+Copy the selection's server URLs	העתק את כתובות ה-URL של השרת של הבחירה
+Copy the ticked history tags onto this primitive as one undoable command.	העתק את תגי ההיסטוריה המסומנים אל הפרימיטיבי הזה כפקודה אחת בלתי ניתנת לביצוע.
+Copy the whole report to the clipboard	העתק את כל הדוח ללוח
+Copy this relation's tags and members	העתק את התגים והאיברים של קשר זה
+Correlate with GPX	מתאם עם GPX
+Correlated {0} photo/audio marker(s) with the GPX track	מתאם {0} סמני תמונה/שמע עם רצועת ה-GPX
+Could not open {0}: {1}	לא ניתן היה לפתוח את {0}: {1}
+Could not write {0}: {1}	לא ניתן היה לכתוב את {0}: {1}
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	הכיסוי הוא חלקם של המיתרים באנגלית שהקטלוג נושא; מחרוזות חסרות נשארות אנגלית. שינוי חל באופן מיידי.
+Create	לִיצוֹר
+Create a changeset and send the changes	צור ערכת שינויים ושלח את השינויים
+Create a circle through the selection	צור עיגול דרך הבחירה
+Create a multipolygon from the selected ways	צור רב מצולע מהדרכים שנבחרו
+Create a new OSM data layer for the download instead of merging into the active one	Create a new OSM data layer for the download instead of merging into the active one
+Create a relation from the selection	צור קשר מהבחירה
+Create an empty relation, or one from the selection with a role	צור קשר ריק, או אחד מהבחירה עם תפקיד
+Create note	צור הערה
+Create relation from selection	צור קשר מבחירה
+Created	נוצר
+Created circle way {0} with {1} nodes	נוצר דרך מעגל {0} עם {1} צמתים
+Created empty relation {0}	נוצר קשר ריק {0}
+Created multipolygon relation {0} with {1} member(s)	נוצר קשר רב מצולע {0} עם {1} חברים
+Created note {0}	נוצר הערה {0}
+Created parallel way {0} of way {1}	נוצר בדרך מקבילה {0} בדרך {1}
+Created relation {0} ({1}) with {2} member(s)	נוצר קשר {0} ({1}) עם {2} חברים
+Created way {0} with {1} nodes - set its tags	נוצר בדרך {0} עם {1} צמתים - הגדר את התגים שלו
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	יצירה, הערה, סגירה ופתיחה מחדש זקוקה לאסימון OSM (ROSM_OSM_TOKEN או ROSM_OSM_TOKEN_FILE).
+Credentials are kept in the owner-only config file, one account for this installation.	האישורים נשמרים בקובץ התצורה לבעלים בלבד, חשבון אחד עבור התקנה זו.
+Ctrl+I reopens this window for the current selection.	Ctrl+I פותח מחדש חלון זה עבור הבחירה הנוכחית.
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J פותח מחדש את הדו-שיח הזה; הזום הנוכחי נשמר.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+גרור את המפה כדי להזיז רק תמונה זו; דחיפות משמרת 10 מ'
+Current view	תצוגה נוכחית
+Current zoom	זום נוכחי
+Custom	מִנְהָג
+Custom URL…	כתובת אתר מותאמת אישית...
+Customize the toolbar	התאם אישית את סרגל הכלים
+Customize the toolbar: reorder or hide buttons	התאם אישית את סרגל הכלים: סדר מחדש או הסתר כפתורים
+Dark	כֵּהֶה
+Data	נְתוּנִים
+Data browser	דפדפן נתונים
+Data layer	שכבת נתונים
+Default	בְּרִירַת מֶחדָל
+Default imagery layer	שכבת תמונות ברירת מחדל
+Default imagery provider cleared	ספק התמונות המוגדר כברירת מחדל נוקה
+Default imagery provider saved	ספק התמונות המוגדר כברירת מחדל נשמר
+Default sync offset	היסט סנכרון ברירת מחדל
+Default:	בְּרִירַת מֶחדָל:
+Delete	לִמְחוֹק
+Delete anyway	מחק בכל זאת
+Delete cancelled	המחיקה בוטלה
+Delete every cached tile file? The config and plugins are not touched.	למחוק כל קובץ אריח שמור? לא נוגעים בתצורה ובתוספים.
+Delete from relations	מחק מקשרים
+Delete layer	מחק שכבה
+Delete points	מחק נקודות
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	מחק מסיר את כולם. לחץ על פרימיטיבי בודד (או לחץ על Shift כדי לצמצם את הבחירה) כדי לערוך את התגים שלו אחד אחד.
+Delete selection	מחק בחירה
+Delete selection and its referrers	מחק את הבחירה והמפנים שלה
+Delete the objects and remove their members	מחק את האובייקטים והסר את החברים שלהם
+Delete the relation and detach it from its parents	מחק את הקשר ונתק אותו מהוריו
+Delete track	מחק רצועה
+Deleted offset bookmark {0}	סימניית היסט נמחקה {0}
+Deleted relation {0} ({1} primitive(s) removed)	יחס שנמחק {0} ({1} פרימיטיביים הוסרו)
+Deleted {0} primitive(s) starting at {1}	נמחקו {0} פרימיטיביים החל מ-{1}
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	מחיקה מסירה את האובייקטים והחברות בהם מיחסים אלה; היחסים עצמם נשארים.
+Deny	לְהַכּחִישׁ
+Desktop	שולחן עבודה
+Details	פרטים
+Detected players	זוהו שחקנים
+Devices	מכשירים
+Dialogs panel (Tab)	חלונית דיאלוגים (כרטיסייה)
+Disable all	השבת הכל
+Disable this style	השבת את הסגנון הזה
+Disabled in Imagery preferences	מושבת בהעדפות תמונות
+Disabled this session	השבתת הפעלה זו
+Discard	לְהַשְׁלִיך
+Discard all	לזרוק הכל
+Discarded the autosaved layers	נמחק את השכבות שנשמרו אוטומטית
+Disconnect node from way	נתק את הצומת מהדרך
+Disconnected {0} node(s) from way {1}	{0} צמתים מנותקים מהדרך {1}
+Discussion	דִיוּן
+Display	לְהַצִיג
+Distance	מֶרְחָק
+Distribute the selected nodes evenly	הפזר את הצמתים שנבחרו באופן שווה
+Distributed {0} node(s) evenly	הפצת {0} צמתים באופן שווה
+Dock	לַעֲגוֹן
+Dock sections	קטעי רציף
+Documents	מסמכים
+Done	נַעֲשָׂה
+Down	לְמַטָה
+Download	הורד
+Download JOSM's imagery index again	הורד שוב את אינדקס התמונות של JOSM
+Download along the selected ways: set the distance around them	הורד בדרכים שנבחרו: הגדר את המרחק סביבם
+Download along way	הורד בדרך
+Download along way…	הורד בדרך...
+Download an area to see local providers	הורד אזור כדי לראות ספקים מקומיים
+Download anyway	הורד בכל זאת
+Download failed: {0}	ההורדה נכשלה: {0}
+Download from OSM	הורד מ-OSM
+Download from OSM: choose the area and download	הורד מ-OSM: בחר את האזור והורד
+Download from OSM: the box is centred on the map click	הורד מ-OSM: התיבה ממורכזת בלחיצה על המפה
+Download from OSM…	הורד מ-OSM...
+Download here	הורד כאן
+Download into a layer	הורד לשכבה
+Download missing members	הורד חברים חסרים
+Download notes in view	הורד הערות בתצוגה
+Download object	הורד אובייקט
+Download one object by id:	הורד אובייקט אחד לפי מזהה:
+Download parent ways and relations	הורד דרכים ויחסים של ההורים
+Download parent ways/relations…	הורד דרכים/יחסי הורים...
+Download primitive: enter a node, way or relation id, or select one first	הורד פרימיטיבי: הזן צומת, דרך או מזהה קשר, או בחר תחילה אחד
+Download primitive…	הורד פרימיטיבי…
+Download the area around the selected ways	הורד את האזור סביב הדרכים שנבחרו
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	הורד את השטח המכוסה על ידי הדרכים שנבחרו, מאוחסן משני הצדדים. התוצאה מתמזגת לתוך השכבה הפעילה.
+Download the ways and relations that refer to the selection	הורד את הדרכים והיחסים המתייחסים לבחירה
+Download to new layer	הורד לשכבה חדשה
+Download, list and comment on OSM notes	הורד, רשום והגיב על הערות OSM
+Downloaded changeset {0} into a new layer ({1} primitive(s))	הורדת ערכת שינויים {0} לשכבה חדשה ({1} פרימיטיביים)
+Downloaded data boundaries	גבולות נתונים שהורדו
+Downloaded relation {0} members: {1} added, {2} updated{3}	הורדת קשר {0} חברים: {1} נוסף, {2} עודכן{3}
+Downloaded {0} note(s)	הורדת {0} הערות
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	הורדת {0} אובייקט/ים אב: {1} נוספו, {2} עודכנו, {3} עם עריכות מקומיות שנשמרו
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	הורדת {0} פרימיטיביים לאורך הבחירה: {1} נוספו, {2} עודכנו
+Downloaded {0} primitive(s) into a new layer	הורד {0} פרימיטיבי(ים) לשכבה חדשה
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	הורדת {0} פרימיטיביים: {1} נוספו, {2} עודכנו, {3} עם עריכות מקומיות שנשמרו
+Downloading referrers of {0} failed: {1}	הורדת מפנים של {0} נכשלה: {1}
+Downloading relation {0} members failed: {1}	הורדת הקשר {0} חברים נכשלה: {1}
+Downloads	הורדות
+Drag a box on the map and download its notes	גרור תיבה על המפה והורד את ההערות שלה
+Drag a box on the map to download its notes	גרור תיבה על המפה כדי להוריד את ההערות שלה
+Drag a box to zoom	גרור תיבה כדי להתקרב
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	גרור תיבה כדי להתקרב אליה (בתצוגה יש גם הגדלה והקטנה)
+Drag a node to move the selection	גרור צומת כדי להזיז את הבחירה
+Drag a node to place it precisely	גרור צומת כדי למקם אותו במדויק
+Drag a segment to extrude	גרור קטע כדי להוציא אותו
+Drag a segment to extrude · Ctrl frees the angle	גרור קטע לחלץ · Ctrl משחרר את הזווית
+Drag a selected object to move it	גרור אובייקט נבחר כדי להזיז אותו
+Drag a way node to place it precisely	גרור צומת דרך כדי למקם אותו במדויק
+Drag a way node to place it precisely (snaps to nodes and segments)	גרור צומת דרך כדי למקם אותו במדויק (נצמד לצמתים ומקטעים)
+Drag a way segment to extrude it	גרור קטע דרך כדי לחלץ אותו
+Drag a way segment to extrude it into a rectangle	גרור קטע דרך כדי להוציא אותו למלבן
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	גרור קטע דרך כדי להוציא אותו למלבן בזווית ישרה; Ctrl או Shift משחררים את הזווית
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	גרור קטע דרך כדי לחלץ אותו; Ctrl או Shift משחררים את הזווית
+Drag a way segment to extrude it; hold Shift for 90°	גרור קטע דרך כדי לחלץ אותו; החזק את Shift למשך 90°
+Drag a way sideways to copy it	גרור דרך הצידה כדי להעתיק אותה
+Drag a way sideways to create a parallel copy	גרור דרך הצידה כדי ליצור עותק מקביל
+Drag around primitives to select	גרור סביב פרימיטיבים כדי לבחור
+Drag around primitives to select them	גרור סביב פרימיטיבים כדי לבחור אותם
+Drag around primitives to select them (Shift adds)	גרור סביב פרימיטיבים כדי לבחור אותם (Shift מוסיף)
+Drag around the selection to rotate or scale it	גרור סביב הבחירה כדי לסובב או לשנות אותה
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	גרור את המפה כדי להזיז רק את שכבת התמונות הפעילה; הזן commits, Esc מבטל
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	גרור את המפה כדי להזיז רק את שכבת התמונות הזו. הזן commits, Esc מבטל.
+Drag to extrude; Ctrl or Shift frees the angle	גרור כדי לחלץ; Ctrl או Shift משחררים את הזווית
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	גרור כדי להזיז (גם הזזה ימינה) והשתמש בגלגל כדי להגדיל. Shift+גרור מצייר תיבה חדשה, גרור פינה כדי לשנות את גודלה ו-Alt+גרור בתוך התיבה כדי להזיז אותה. הורדה מוצלחת ממסגרת את האזור שהורד.
+Drag to pan · wheel to zoom · F to fit	גרור להזזה · גלגל להגדלה · F כדי להתאים
+Drag to reorder	גרור כדי לסדר מחדש
+Draw the imagery tile edges and the visible tile count	צייר את קצוות אריחי התמונות ואת ספירת האריחים הגלויים
+Drawing and editing	ציור ועריכה
+Drawing cancelled - nodes already created stay in the data	הציור בוטל - צמתים שכבר נוצרו נשארים בנתונים
+Drawing ended - {0} node(s) kept in the data	השרטוט הסתיים - {0} צמתים נשמרו בנתונים
+Drop a level when the smoothed frame time is above	ירידה ברמה כאשר זמן המסגרת המוחלק מעל
+Drop files to open	שחרר קבצים כדי לפתוח
+Drop the memberships but keep the objects	עזוב את החברות אך שמור את החפצים
+Duplicate	לְשַׁכְפֵּל
+Duplicate selection	בחירה כפולה
+Duplicated layer as {0}	שכבה משוכפלת בתור {0}
+Duplicated relation {0} as {1}	יחס משוכפל {0} בתור {1}
+Duration	מֶשֶׁך
+ETag	ETag
+Edit	לַעֲרוֹך
+Edit relation tags	ערוך תגי קשר
+Edit relation…	ערוך קשר...
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	ערוך את קובץ התצורה כטקסט. Apply מאמת את הקובץ, כותב אותו וטוען מחדש כל הגדרה; קובץ שנדחה לא משנה דבר.
+Edit the ignore list and the enabled validator rules	ערוך את רשימת ההתעלמות ואת כללי האימות המופעלים
+Editing relation {0}	עריכת קשר {0}
+Editing tags of relation {0}	עריכת תגים של קשר {0}
+Elevation profile	פרופיל גובה
+Enable	לְאַפשֵׁר
+Enable all	אפשר הכל
+Enable exactly the providers JOSM enables by default	אפשר בדיוק את הספקים ש-JOSM מאפשר כברירת מחדל
+Enable it in Imagery preferences first	תחילה הפעל אותו בהעדפות Imagery
+Enable the remote-control HTTP endpoint	הפעל את נקודת הקצה של HTTP בשלט רחוק
+Enable/disable a filter by its number	הפעל/השבת מסנן לפי מספרו
+Engineering grid	רשת הנדסה
+Engineering grid (east/north, metres)	רשת הנדסה (מזרח/צפון, מטרים)
+Engineering grid on	רשת הנדסה פועלת
+Enter a GPX file path	הזן נתיב לקובץ GPX
+Enter runs the highlighted item; up/down move the highlight.	Enter מפעיל את הפריט המודגש; למעלה/למטה להזיז את הסימון.
+Enter the coordinates of the first selected node	הזן את הקואורדינטות של הצומת הראשון שנבחר
+Enter the maximum error in meters and simplify	הזינו את השגיאה המקסימלית במטרים ופשטו
+Error	שְׁגִיאָה
+Every	כֹּל
+Every member of the relation is already downloaded	כל חבר בקשר כבר הורד
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	כל פעולת תפריט עם כריכת המקשים החיה שלה; כריכה מחדש את המקשים בהעדפות > קיצורי דרך.
+Exchange code	החלפת קוד
+Existing open changeset	ערכת שינויים פתוחים קיימת
+Export	יְצוּא
+Export GPX	ייצוא GPX
+Export GPX…	ייצוא GPX...
+Export the active layer or a GPX layer	ייצא את השכבה הפעילה או שכבת GPX
+Export the result list to a file	ייצא את רשימת התוצאות לקובץ
+Exported GPX to {0}	ייצא GPX אל {0}
+Exported {0} search result(s) to {1}	ייצאו {0} תוצאות חיפוש אל {1}
+Export…	יְצוּא…
+Extend the selected ways along their unambiguous continuations	הרחב את הדרכים הנבחרות לאורך ההמשך החד משמעי שלהן
+Extended way {0} with {1} node(s)	דרך מורחבת {0} עם {1} צמתים
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	הרחבת דרך {0} - לחץ על צמתים, Enter מסתיים, Esc מסתיים ושומר על הדרך
+Extending way {0} from its {1}	מתרחב דרך {0} מה-{1} שלו
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	מרחיב את הדרך {0} מה-{1} שלו - צמתים ללחוץ, Enter מסתיים, Esc מסתיים ושומר על הדרך
+Extent	היקף
+Extrude	שחול
+Extrude mode	מצב אקסטרוד
+Extruded segment {0} of way {1} (new nodes {2}, {3})	פלח משולח {0} של דרך {1} (צמתים חדשים {2}, {3})
+Feature	תכונה
+Fetch member objects that are not in the data set	אחזר אובייקטים איברים שאינם נמצאים במערך הנתונים
+Fetch the OSM notes of the visible map	אחזר את הערות ה-OSM של המפה הגלויה
+Fetch the buffered area from the OSM API	אחזר את האזור המאוחסן מ-OSM API
+Fetch this note again, including new comments	קבל שוב את ההערה הזו, כולל הערות חדשות
+Fetched	הובא
+File	קוֹבֶץ
+File name	שם הקובץ
+File or folder:	קובץ או תיקיה:
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	קבצים מתגלים ב-ROSM_PRESETS_DIR (ברירת מחדל ~/.config/rosm/presets) באתחול ובטעינה מחדש; F3 מחפש באותו קטלוג.
+Fill the box from the visible map	מלא את התיבה מהמפה הגלויה
+Filter	לְסַנֵן
+Filter action cancelled	פעולת הסינון בוטלה
+Filter by action, key or menu	סנן לפי פעולה, מקש או תפריט
+Filter members	סנן חברים
+Filter objects: hide, disable or show only	סנן אובייקטים: הסתר, השבת או הצג בלבד
+Filter, hide or disable objects	סנן, הסתר או השבת אובייקטים
+Filter: {0} hidden, {1} disabled	מסנן: {0} מוסתר, {1} מושבת
+Filters are saved in the config file.	מסננים נשמרים בקובץ התצורה.
+Filter…	לְסַנֵן…
+Find	לִמצוֹא
+Find open changesets	מצא ערכות שינויים פתוחות
+Finish drawing a way	סיים לצייר דרך
+Fit map to data	התאם מפה לנתונים
+Fit map to data (F)	התאמת מפה לנתונים (F)
+Fit to data	התאמה לנתונים
+Fix	לִקְבּוֹעַ
+Fix all	תקן הכל
+Fix all of this class	תקן את כל המחלקה הזו
+Follow the desktop locale when a shipped language matches	עקוב אחר המקום של שולחן העבודה כאשר שפה שנשלחה תואמת
+Follow the pointer	עקוב אחר המצביע
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	המשך הדרך {0} עם {1} צמתים - הזן מסתיים, Esc מסתיים ושומר על הדרך
+Font size	גודל גופן
+Forget the cached tiles and fetch them again	תשכח מהאריחים השמורים והבא אותם שוב
+Format	פוּרמָט
+Found {0} changeset(s)	נמצאו {0} ערכות שינויים
+Found {0} place(s)	נמצאו {0} מקומות
+Frame HUD	מסגרת HUD
+Frame all loaded data (F)	מסגר את כל הנתונים הטעונים (F)
+Frame every downloaded member	מסגרת כל חבר שהורד
+Frame statistics	סטטיסטיקת מסגרות
+Frame this member on the map	מסגרת חבר זה על המפה
+Frame this object	מסגרת אובייקט זה
+Frame time, fps, UI build time, drawn vertices and the adaptive level	זמן פריימים, fps, זמן בניית ממשק משתמש, קודקודים מצוירים ורמת ההסתגלות
+Fullscreen	מסך מלא
+Fullscreen off	מסך מלא כבוי
+Fullscreen on (F11 leaves it)	מסך מלא פועל (F11 משאיר אותו)
+GPX	GPX
+GPX layer	שכבת GPX
+Gamma	גמא
+Geometry	גֵאוֹמֶטרִיָה
+Getting started	מתחילים
+Go to place	לך למקום
+Go to place…	לך למקום…
+Go to working directory	עבור אל ספריית העבודה
+Grid	רֶשֶׁת
+Grid off	כבוי רשת
+Grid on	רשת פועלת
+Grid rotation aligned to the selection	סיבוב רשת מיושר לבחירה
+Grid spacing, origin, rotation and colour updated	מרווח רשת, מוצא, סיבוב וצבע עודכנו
+Hatch the area outside the downloaded extent of each visible layer	בקע את האזור מחוץ להיקף ההורדה של כל שכבה גלויה
+Help	עֶזרָה
+Hide closed	הסתר סגור
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	הסתר אובייקטים תואמים, או השבת אותם (מוצג באפור ולא ניתן לבחירה). הפוך שומר על הגפרורים ומסנן את השאר.
+Hide the dock (View -> Panels -> Right dock)	הסתר את הרציף (תצוגה -> לוחות -> רציף ימני)
+Hide the dock and the tool strip so the map fills the window	הסתר את הרציף ואת רצועת הכלים כך שהמפה תמלא את החלון
+History (web)	היסטוריה (אינטרנט)
+History of {0}: {1} version(s)	היסטוריה של {0}: {1} גרסאות
+History: {0} command(s) applied	היסטוריה: הוחלו {0} פקודות
+History…	הִיסטוֹרִיָה…
+Home	בַּיִת
+Host	מְאָרֵחַ
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	רחף בהדגשות, גרור מזיז את האובייקט, גרור שטח ריק בוחר בתוך תיבה, גרור ימני מחבתות, לחיצה אמצעית מציגה מאפיינים; Shift מוסיף, Ctrl מסיר, Shift-גרור מסתובב ו-Alt-גרור משנה בחירה
+Hover the profile for distance, elevation and speed	העבר את הפרופיל למרחק, גובה ומהירות
+Identity recorded by the trust allow-list	זהות שנרשמה על ידי רשימת ההיתרים לאמון
+Ignore	לְהִתְעַלֵם
+Ignored errors	התעלמו משגיאות
+Ignored errors stay out of every validation run until they are removed here.	שגיאות שהתעלמו נשארות מחוץ לכל הפעלת אימות עד שהן יוסרו כאן.
+Ignored: {0}	התעלמו: {0}
+Imagery	דימויים
+Imagery cache	מטמון תמונות
+Imagery cache…	מטמון תמונות...
+Imagery file warnings	אזהרות על קבצי תמונות
+Imagery layer	שכבת דימויים
+Imagery list source	מקור רשימת תמונות
+Imagery offset	היסט תדמיתי
+Imagery offset bookmarks…	סימניות היסט תמונות...
+Imagery offset committed: E {0} m, N {1} m	היסט התמונות שבוצע: E {0} מ', N {1} מ'
+Imagery offset reset	איפוס היסט התמונות
+Imagery offset restored	היסט התמונות שוחזר
+Imagery preferences	העדפות תדמיתיות
+Imagery provider list reloaded	רשימת ספקי התמונות נטענה מחדש
+Imagery providers reset to JOSM defaults	ספקי התמונות התאפסו לברירות המחדל של JOSM
+Imagery tile caches cleared	מטמון אריחי התמונות נוקו
+Imagery, GPX and photos	תמונות, GPX ותמונות
+Import	יְבוּא
+Import GPX	ייבוא ​​GPX
+Import a GPX track	ייבוא ​​רצועת GPX
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	ייבא תמונות JPEG מתויגות גיאוגרפי או קובצי שמע WAV/FLAC/OG. תמונות מקבלות את עמדתן מ-EXIF; כל קובץ מתוזמן מוצב במסלול GPX לפי הזמן שבו אתה מתאם.
+Imported {0}	מיובא {0}
+Imported {0} as a GPX layer	מיובא {0} כשכבת GPX
+Imported {0} photo/audio file(s)	יובאו {0} קובצי תמונה/אודיו
+Improve geometry	שפר את הגיאומטריה
+Improve geometry mode	שפר את מצב הגיאומטריה
+Individual objects	חפצים בודדים
+Info	מידע
+Insert	לְהַכנִיס
+Inserted node {0} into way {1}	הצומת {0} הוכנס לדרך {1}
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	צומת {0} הוכנס לדרך {1} - הזן מסתיים, Esc מסתיים ושומר על הדרך
+Interface scale	סולם ממשק
+Invert selection	הפוך בחירה
+Inverted selection: {0} primitive(s) selected	בחירה הפוכה: נבחרו {0} פרימיטיביים
+JOSM catalogue providers	ספקי קטלוגים של JOSM
+JOSM default	ברירת המחדל של JOSM
+JOSM imagery index (cached)	אינדקס תמונות JOSM (במטמון)
+Join node to nearest way	הצטרף לצומת לדרך הקרובה ביותר
+Join node to way	הצטרף לצומת לדרך
+Join the selected areas into their union	הצטרף לאזורים שנבחרו לאיגוד שלהם
+Joined areas into {0} way(s){1}	אזורים שהצטרפו ל-{0} דרכים{1}
+Joined node {0} to way {1}{2}	הצטרף לצומת {0} לדרך {1}{2}
+Jump	קְפִיצָה
+Jump to a latitude/longitude	קפוץ לקו רוחב/קו אורך
+Jump to position	קפוץ למיקום
+Jump to position…	קפוץ למיקום...
+Jumped to	קפץ ל
+Keep	לִשְׁמוֹר
+Keep mine	שמור על שלי
+Keep mine for all	שמור את שלי לכולם
+Keep the objects and drop their memberships	שמור על החפצים ושחרר את החברות שלהם
+Keep the ordinary tool pointer; no sprites are painted	שמור את מצביע הכלים הרגיל; אין ספרייטים צבועים
+Keep theirs	שמור את שלהם
+Keep theirs for all	שמור את שלהם לכולם
+Key	מַפְתֵחַ
+Keyboard shortcuts	קיצורי מקלדת
+Keys	מפתחות
+Language	שָׂפָה
+Lasso	פְּלָצוּר
+Lasso cancelled	לאסו ביטל
+Lasso selected {0} primitive(s)	לאסו בחר {0} פרימיטיביים
+Last-Modified	שונה לאחרונה
+Later	מְאוּחָר יוֹתֵר
+Latitude	רוֹחַב
+Latitude and longitude must be numbers	קווי הרוחב והאורך חייבים להיות מספרים
+Latitude and longitude of the first selected node:	קו רוחב וקו אורך של הצומת הראשון שנבחר:
+Latitude must be -90..90 and longitude -180..180	קו הרוחב חייב להיות -90..90 וקו האורך -180..180
+Latitude/longitude grid on	רשת קו רוחב/קו אורך פועלת
+Latitude/longitude grid overlay	שכבת-על של רשת קווי רוחב/קו אורך
+Layer	שִׁכבָה
+Layer actions	פעולות שכבה
+Layer info	מידע על שכבה
+Layer name	שם השכבה
+Layer transparency: 0% hides the painting without hiding the layer	שקיפות שכבה: 0% מסתיר את הציור מבלי להסתיר את השכבה
+Layers	שכבות
+Leave the tag untouched	השאר את התג ללא נגיעה
+Light	אוֹר
+Limit	לְהַגבִּיל
+List every primitive; hidden by default for large data sets	רשום כל פרימיטיבי; מוסתר כברירת מחדל עבור מערכי נתונים גדולים
+List relations that contain any selected object as a member	רשום קשרים המכילים כל אובייקט שנבחר כחבר
+Listening on the redirect URI for the authorization code…	מאזין ב-URI להפניה מחדש עבור קוד ההרשאה...
+Load	לִטעוֹן
+Load URL	טען כתובת אתר
+Load a stylesheet	טען גיליון סגנונות
+Load a stylesheet…	טען גיליון סגנונות...
+Load preset file…	טען קובץ מוגדר מראש...
+Load style settings…	טען הגדרות סגנון...
+Load, search or comment on changesets	טען, חפש או הערה על ערכות שינויים
+Loaded map style {0} from {1}	סגנון המפה נטען {0} מ-{1}
+Loaded preset sources	מקורות מוגדרים מראש טעונים
+Loaded session {0}	סשן נטען {0}
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	טעינה פותחת מחדש את קובץ ה-OSM ומשחזרת את המרכז, הזום, ערכת הנושא, נראות השכבות, שכבות GPX וכתובות URL של תמונות.
+Longitude	קו אורך
+Look and feel	תראה והרגיש
+Make active	הפוך פעיל
+Manage ignored…	ניהול התעלמות...
+Map	מַפָּה
+Map colours	צבעי מפה
+Map colours updated	צבעי המפה עודכנו
+Map cursor	סמן מפה
+Map projection	הקרנת מפה
+Map style	סגנון המפה
+Map style disabled	סגנון המפה מושבת
+Map style enabled	סגנון המפה מופעל
+Map style id	מזהה סגנון המפה
+Map style order	סדר בסגנון המפה
+Map style settings	הגדרות סגנון המפה
+Map style settings…	הגדרות סגנון המפה...
+Map style…	סגנון המפה…
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	גיליונות סגנונות MapCSS מצוירים על בד המפה, התחתון ראשון; סגנון מאוחר יותר מכסה את אלה שמתחתיו.
+Max	מקסימום
+Max lat	מקסימום lat
+Max lon	מקסימום לון
+Maximum error in meters (larger removes more nodes):	שגיאה מקסימלית במטרים (גדול יותר מסיר יותר צמתים):
+Member	חָבֵר
+Member {0} is now a {1}	חבר {0} הוא כעת {1}
+Member {0} role is now '{1}'	תפקיד חבר {0} הוא כעת '{1}'
+Memberships	חברות
+Menu path	נתיב תפריט
+Merge	לְמַזֵג
+Merge GPX layer	מיזוג שכבת GPX
+Merge into data	מיזוג לתוך נתונים
+Merge into previous	התמזג לקודם
+Merge into the active layer	התמזג לתוך השכבה הפעילה
+Merge nodes	מיזוג צמתים
+Merge selected nodes	מיזוג צמתים נבחרים
+Merge selection	מיזוג בחירה
+Merge selection failed: {0}	בחירת המיזוג נכשלה: {0}
+Merge the selection into another data layer	מיזוג את הבחירה לשכבת נתונים אחרת
+Merge the selection into another layer	מיזוג את הבחירה לשכבה אחרת
+Merge the two versions with JOSM's rules	למזג את שתי הגרסאות עם הכללים של JOSM
+Merge this layer into the active one	מיזוג שכבה זו לשכבה הפעילה
+Merged	מוזג
+Merged changeset contents: {0} added, {1} updated, {2} kept	תוכן ערכת שינויים מוזג: {0} נוסף, {1} עודכן, {2} נשמר
+Merged layer: {0} added, {1} updated{2}	שכבה ממוזגת: {0} הוספה, {1} עודכנה{2}
+Merged membership	חברות ממוזגת
+Merged {0} nodes into node {1}	מוזגו {0} צמתים לצומת {1}
+Method	שִׁיטָה
+Min lat	מינימום lat
+Min lon	מינימום לון
+Mine	שֶׁלִי
+Minimal	מִינִימָלִי
+Minimap	מינימפה
+Minimize the dock (View -> Panels -> Right dock)	מזעור הרציף (תצוגה -> לוחות -> רציף ימני)
+Mirror	מַרְאָה
+Mirror the selection east-west	שיקוף את הבחירה מזרח-מערב
+Mirror the selection east-west (Shift+M)	שיקוף את הבחירה מזרח-מערב (Shift+M)
+Mirrored {0} node(s)	שיקוף {0} צמתים
+Mode	מצב
+More information	מידע נוסף
+Move	מַהֲלָך
+Move down	לזוז למטה
+Move imagery east	הזז תמונות מזרחה
+Move imagery north	הזז תמונות צפונה
+Move imagery south	הזז תמונות דרומה
+Move imagery west	הזז תמונות מערבה
+Move node onto nearest way	העבר את הצומת לדרך הקרובה ביותר
+Move node onto way	העבר את הצומת לדרך
+Move selection	הזז את הבחירה
+Move selection to coordinates…	העבר את הבחירה לקואורדינטות...
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	הזז את ראש הפעלת השמע: לחץ או גרור ברצועת ה-GPX, Esc משחזר את המיקום הקודם; הוא עוקב אחר שעון ההשמעה תוך כדי משחק
+Move to the bottom	עברו לתחתית
+Move to the top	עברו לראש
+Move up	לזוז למעלה
+Moved member {0} to position {1}	העביר חבר {0} לעמדה {1}
+Moved node {0}	הצומת {0} הועבר
+Moved {0} in the layer list	העביר את {0} ברשימת השכבות
+Moved {0} node(s)	העבירו {0} צמתים
+Moved {0} {1}	הועבר {0} {1}
+Moving	נָע
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	מספר רב מפתח עבור Ctrl+Alt+E / Ctrl+Alt+H
+Name	שֵׁם
+Name of the folder cannot be empty	שם התיקיה לא יכול להיות ריק
+Navigate	נווט
+Never restore	לעולם אל תשחזר
+New changeset	ערכת שינויים חדשה
+New member role	תפקיד חבר חדש
+New note at	הערה חדשה ב
+New note at the map centre	הערה חדשה במרכז המפה
+New note at {0}: type the note and press Create note	הערה חדשה ב-{0}: הקלד את ההערה ולחץ על צור הערה
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	הקלטות חדשות מתחילות עם קיזוז זה מול שעון ה-GPX; עדיין ניתן לשנות את ההיסט של כל הקלטה בחלון האודיו.
+New relation	קשר חדש
+New relation from selection	קשר חדש מבחירה
+New relation…	קשר חדש…
+Next	הַבָּא
+Next page	העמוד הבא
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	לא נמצא נגן שמע: התקן paplay (PulseAudio) או aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	אין רשימת תמונות שמור: מציג את הספקים המובנים. עדכן את הרשימה במצב מקוון.
+No changeset loaded	לא נטען ערכת שינויים
+No closed way or multipolygon contains this point	שום דרך סגורה או רב מצולע לא מכילים את הנקודה הזו
+No commands yet	עדיין אין פקודות
+No conflict matches the filter.	אין התנגשות שתואמת למסנן.
+No country under the map centre	אין מדינה מתחת למרכז המפה
+No default layer	אין שכבת ברירת מחדל
+No default provider is configured, or it is already open	לא הוגדר ספק ברירת מחדל, או שהוא כבר פתוח
+No dialog is open	אין דו-שיח פתוח
+No downloaded area - showing worldwide coverage only	אין אזור שהורד - מציג כיסוי עולמי בלבד
+No filters.	אין מסננים.
+No local suggestion	אין הצעה מקומית
+No matching presets.	אין הגדרות קבועות מראש תואמות.
+No matching relations in the data.	אין קשרים תואמים בנתונים.
+No member matches the filter.	אין חבר שתואם למסנן.
+No menu item matches.	אין פריט תפריט תואם.
+No modified layer to autosave	אין שכבה שונה לשמירה אוטומטית
+No next zoom to go forward to	אין זום הבא ללכת קדימה
+No non-branching way to add to the selection	אין דרך לא מסועפת להוסיף למבחר
+No notes loaded yet.	עדיין לא נטענו הערות.
+No notes match the filter.	אין הערות תואמות למסנן.
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	לא נטענת היסטוריית אובייקטים. פתח תחילה עריכה -> היסטוריית אובייקט... (Ctrl+H).
+No parent relation contains this one.	שום קשר הורה לא מכיל את זה.
+No plugin commands	אין פקודות תוסף
+No preference tab matches	אין התאמה של כרטיסיית העדפות
+No previous zoom to go back to	אין זום קודם לחזור אליו
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	לאף פרימיטיבי במערך הנתונים הזה אין משתמש; נתוני OSM שהורדו נושאים את העורך האחרון.
+No problems found.	לא נמצאו בעיות.
+No provider is available for the downloaded area	אין ספק זמין עבור האזור שהורדת
+No provider is suggested here	לא מוצע כאן ספק
+No provider matches	אין תואם ספק
+No proxy for	אין פרוקסי עבור
+No saved offsets	אין קיזוזים שמורים
+No saved {0} to update	לא נשמר {0} לעדכון
+No shortcut matches the filter	אין קיצור תואם למסנן
+No tags	אין תגים
+No tags on the selection.	אין תגים בבחירה.
+No tags on this primitive.	אין תגים על הפרימיטיבי הזה.
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	אין אסימון: הגדר ROSM_OSM_TOKEN או ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL משנה את השרת).
+No topic matches the search.	אף נושא לא תואם את החיפוש.
+No tracks left	לא נשארו מסלולים
+No user matches the filter.	אין משתמש שתואם את המסנן.
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	לא טענו גרסאות. בחר פרימיטיבי אחד ופתח את עריכה -> היסטוריית אובייקטים... (Ctrl+H).
+No way segment near the node (select the way to restrict)	קטע אין דרך ליד הצומת (בחר את הדרך להגביל)
+No way segment under the cursor	אין דרך לפלח מתחת לסמן
+Node	צוֹמֶת
+Node {0} is not in the data	הצומת {0} אינו בנתונים
+Node {0} is not in the middle of an open way	הצומת {0} אינו באמצע דרך פתוחה
+Nodes	צמתים
+Nodes · ways · relations in the active layer	צמתים · דרכים · יחסים בשכבה הפעילה
+Non-branching way sequences	רצפי דרך לא מסתעפת
+Not a member of any relation	לא חבר בשום קשר
+Not in the edited data: merge the changeset or download it into a layer first	לא בנתונים הערוכים: למזג את ערכת השינויים או להוריד אותה לשכבה תחילה
+Not now	לא עכשיו
+Note	פֶּתֶק
+Note {0}	הערה {0}
+Note {0}: {1}	הערה {0}: {1}
+Notes	הערות
+Notes layer	שכבת הערות
+Notes: download them for the current view	הערות: הורד אותם לתצוגה הנוכחית
+Notes…	הערות…
+Nothing is selected.	שום דבר לא נבחר.
+Nothing selected	שום דבר לא נבחר
+Nothing selected to copy	שום דבר לא נבחר להעתקה
+Nothing selected to delete	שום דבר לא נבחר למחיקה
+Nothing selected to duplicate	שום דבר לא נבחר לשכפול
+Nothing selected to paste tags onto	לא נבחר שום דבר להדבקת התגים
+Nothing to cancel	אין מה לבטל
+Nothing to purge	אין מה לטהר
+Nothing to redo	אין מה לעשות מחדש
+Nothing to undo	אין מה לבטל
+Nothing under the cursor	שום דבר מתחת לסמן
+OAuth2	OAuth2
+OAuth2 keeps the token below; no password is stored.	OAuth2 שומר את האסימון למטה; לא נשמרת סיסמה.
+OK	בְּסֵדֶר
+OSM API	API של OSM
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF פותח שכבת נתונים · GPX ו-XML של תמונות מוסיפים שכבות שכבות
+OSM account	חשבון OSM
+OSM data	נתוני OSM
+Object history	היסטוריית אובייקטים
+Object history…	היסטוריית אובייקטים...
+Objects to upload	חפצים להעלאה
+Off	כבוי
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	עזרה לא מקוונת מצורפת עם ROSM {0} · ל-JOSM wiki יש את המדריך המלא
+Offset	לְקַזֵז
+Offset to the nearest track point	קיזוז לנקודת המסלול הקרובה ביותר
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	רק ספקים JOSM מסמנים כברירת מחדל של התחלה מופעלת; האחרים נשארים ברשימה אך מושבתים עד שתפעיל אותם כאן.
+Only relations with the selection	רק יחסים עם הבחירה
+Only the memberships are removed; the selected objects stay in the data.	רק החברות מוסרות; האובייקטים שנבחרו נשארים בנתונים.
+Only unresolved	רק לא פתורה
+Opacity	אֲטִימוּת
+Open	לִפְתוֹחַ
+Open OSM file	פתח את קובץ OSM
+Open Preferences	פתח את העדפות
+Open a relation first	פתח קשר קודם
+Open an OSM file	פתח קובץ OSM
+Open an OSM file (Ctrl+O)	פתח קובץ OSM (Ctrl+O)
+Open an imagery layer first	פתח תחילה שכבת תמונות
+Open authorization page	פתח את דף ההרשאות
+Open file	פתח את הקובץ
+Open folder	פתח תיקייה
+Open in browser	פתח בדפדפן
+Open notes…	פתח הערות...
+Open photo	פתח תמונה
+Open recent	פתח לאחרונה
+Open the active style's setting::* toggles	פתח את ההגדרה של הסגנון הפעיל::* מתג
+Open the command history	פתח את היסטוריית הפקודות
+Open the download dialog	פתח את תיבת הדו-שיח להורדה
+Open the help browser	פתח את דפדפן העזרה
+Open the member table	פתח את טבלת החברים
+Open the note detail	פתח את פרטי ההערה
+Open the object history of the selection	פתח את היסטוריית האובייקטים של הבחירה
+Open the per-plugin log panel	פתח את לוח היומן לכל תוסף
+Open the preset directory in the file manager	פתח את הספרייה שנקבעה מראש במנהל הקבצים
+Open the selection list	פתח את רשימת הבחירה
+Open the selection's OSM history in the browser	פתח את היסטוריית ה-OSM של הבחירה בדפדפן
+Open the selection's OSM page in the browser	פתח את דף ה-OSM של הבחירה בדפדפן
+Open this changeset on osm.org	פתח את ערכת השינויים הזו ב-osm.org
+Open this parent relation	פתח את הקשר ההורה הזה
+Open this recently edited relation	פתח את הקשר הזה שנערך לאחרונה
+Open this relation in the editor	פתח את הקשר הזה בעורך
+Opened changeset {0} in the browser	פתח את ערכת השינויים {0} בדפדפן
+Opened the tag inspector	פתח את מפקח התגים
+Opened {0}	נפתח {0}
+Opened {0} {1} page(s) in the browser	פתחו {0} {1} דפים בדפדפן
+Open…	לִפְתוֹחַ…
+Order	לְהַזמִין
+Order the members by type, id and role	סדר את החברים לפי סוג, מזהה ותפקיד
+Origin	מָקוֹר
+Orthogonalized the selection, moved {0} node(s)	עשה אורתוגונל של הבחירה, העביר {0} צמתים
+Other	אַחֵר
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	שכבת-על של זמן המסגרת המוחלק, fps, זמן בניית ממשק משתמש, קודקודים מצוירים ורמת הסתגלות בפינה השמאלית התחתונה של המפה
+Overpass queries use this interpreter endpoint.	שאילתות מעבר משתמשות בנקודת קצה זו של מתורגמן.
+Overpass server	שרת עילי
+Overview map of the data and the current view	מפת סקירה של הנתונים והתצוגה הנוכחית
+Overwrite	החלף
+POST /changeset/{id}/close	POST /changeset/{id}/close
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	צייר את גרפיקת הסמן של JOSM על המפה והסתיר את מצביע המערכת בזמן שהוא מראה
+Paint this style earlier (below)	צייר את הסגנון הזה מוקדם יותר (למטה)
+Paint this style later (on top)	צייר את הסגנון הזה מאוחר יותר (למעלה)
+Pan toward the pointer while it stays in the edge margin of the map	פנה לעבר המצביע בזמן שהוא נשאר בשולי הקצה של המפה
+Panels	פאנלים
+Panned the map	הזיז את המפה
+Parallel	מַקְבִּיל
+Parent relations	יחסי הורים
+Parent relations of the selection	יחסי הורים של הבחירה
+Password	סִיסמָה
+Paste	לְהַדבִּיק
+Paste at source	הדבק במקור
+Paste at the copied objects' source position	הדבק במיקום המקור של האובייקטים שהועתקו
+Paste tags onto the selection	הדבק תגיות על הבחירה
+Pasted {0} primitive(s){1}	הודבקו {0} פרימיטיביים{1}
+Pasted {0} tag(s) onto {1} primitive(s)	הודבקו {0} תגים על {1} פרימיטיביים
+Path	נָתִיב
+Path to a GPX file:	נתיב לקובץ GPX:
+Path to an OSM XML or PBF file:	נתיב לקובץ OSM XML או PBF:
+Path to save the OSM XML file:	נתיב לשמירת קובץ ה-OSM XML:
+Periodically snapshot modified layers	שכבות משתנות מעת לעת
+Photo	תַצלוּם
+Photo {0} ({1})	תמונה {0} ({1})
+Photos and audio	תמונות ואודיו
+Photos without GPS are placed on the track at their EXIF time; files without EXIF time use a timestamp in the file name or the file's modification time.	תמונות ללא GPS ממוקמות על המסלול בזמן ה-EXIF שלהן; קבצים ללא זמן EXIF ​​משתמשים בחותמת זמן בשם הקובץ או בזמן השינוי של הקובץ.
+Photos/audio…	תמונות/שמע...
+Pictures	תמונות
+Pin	פִּין
+Pinned	מוצמד
+Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	חיפוש מקום משתמש ב-Nominatim; הגדר את ROSM_NOMINATIM_URL לשימוש במראה.
+Place selected: {0}	מקום שנבחר: {0}
+Placed node {0} on {1}	הצב את הצומת {0} ב-{1}
+Placed {0} marker(s) at the map centre (no GPX track)	הציב {0} סמנים במרכז המפה (ללא מסלול GPX)
+Places	מקומות
+Play head	משחק ראש
+Play head at {0}	שחק בראש ב-{0}
+Play head position restored	מיקום ראש המשחק שוחזר
+Play-head colour	צבע ראש משחק
+Play-head colour updated	צבע ראש המשחק עודכן
+Plugin map mode closed	מצב המפה של הפלאגין נסגר
+Plugin map mode is no longer available	מצב מפת הפלאגין אינו זמין יותר
+Plugin map mode problems	בעיות במצב מפה של תוסף
+Plugins	תוספים
+Plugins outside the user plugin directory	תוספים מחוץ לספריית הפלאגין של המשתמש
+Policy	מְדִינִיוּת
+Polygon fills fade so imagery shows through; lines, labels, nodes and selection highlights stay opaque.	מילויי מצולע דוהים כך שהתמונות מופיעות; קווים, תוויות, צמתים והדגשות בחירה נשארים אטומים.
+Port	נָמָל
+Position	מַצָב
+Preferences	העדפות
+Preferences -> Backup controls whether this is asked, always restored or never restored.	העדפות -> גיבוי שולט אם זה נשאל, תמיד שוחזר או לעולם לא שוחזר.
+Preferences…	העדפות...
+Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	נבחר מראש מהתצוגה הנוכחית; גרור מחוץ לתיבה כדי לצייר תיבה חדשה, גרור את התיבה כדי להזיז אותה, הקצה שלה כדי לשנות את גודלה, הקש Alt כדי להזיז.
+Preset	מוגדר מראש
+Preset folder	תיקייה מוגדרת מראש
+Preset roles:	תפקידים מוגדרים מראש:
+Presets	הגדרות קבועות מראש
+Presets and tags	הגדרות ותגיות מראש
+Presets…	הגדרות קבועות מראש...
+Press Escape to deny.	לחץ על Escape כדי להכחיש.
+Press the new keys for {0} (Esc cancels)	הקש על המקשים החדשים עבור {0} (Esc מבטל)
+Press the new keys for {0}...	הקש על המקשים החדשים עבור {0}...
+Press…	לִלְחוֹץ…
+Previous	קוֹדֵם
+Previous page	העמוד הקודם
+Projection	הַקרָנָה
+Provider	ספק
+Providers	ספקים
+Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	הספקים מגיעים מהרשימה המובנית בתוספת ROSM_IMAGERY, ~/.config/rosm/imagery.xml ו-~/.josm/imagery.xml.
+Providers outside their zoom range stay greyed with the reason	ספקים מחוץ לטווח הזום שלהם נשארים אפורים עם הסיבה
+Proxy	פרוקסי
+Purge	לְטַהֵר
+Purge deleted objects	נקה אובייקטים שנמחקו
+Purged {0} deleted object(s)	נמחקו {0} אובייקטים שנמחקו
+Put every selected primitive in a new relation	שים כל פרימיטיבי נבחר ביחס חדש
+Put the imagery back at its tile coordinates	החזר את התמונות בקואורדינטות האריחים שלה
+Put the selected primitives in a new relation	שים את הפרימיטיבים שנבחרו ביחס חדש
+Quit	לְהַפְסִיק
+Quit ROSM	צא מ-ROSM
+ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM לא נסגר כרגיל. שכבות ששונו אלה צולמו אוטומטית; שחזורם טוען אותם כשכבות נתונים רגילות.
+ROSM overview	סקירת ROSM
+ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM זכר את שכבות הנתונים הללו ואת נקודת התצוגה שלהן מההפעלה האחרונה. לפתוח אותם מחדש?
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR או --map-cursor עוקפים זאת עבור הריצה הנוכחית.
+Raw configuration	תצורה גולמית
+Re-download the active layer's area and merge the result, keeping local edits	הורד מחדש את אזור השכבה הפעילה ומזג את התוצאה, תוך שמירה על עריכות מקומיות
+Re-download the locally modified saved objects	הורד מחדש את האובייקטים השמורים ששונו באופן מקומי
+Re-download the selected objects from the server	הורד מחדש את האובייקטים שנבחרו מהשרת
+Re-read the preset directory without restarting	קרא שוב את הספרייה המוגדרת מראש מבלי להפעיל מחדש
+Ready	מוּכָן
+Rebind	כריכה מחדש
+Recent:	אחרונים:
+Recompute the selected multipolygon's roles	חשב מחדש את תפקידי הרב-מצולע שנבחר
+Recover selected	שחזר שנבחר
+Recover unsaved work	שחזר עבודה שלא נשמרה
+Recovered {0} autosaved layer(s)	שוחזרו {0} שכבות שנשמרו אוטומטית
+Redid {0}	עשה מחדש את {0}
+Redirect URI	כתובת URL להפניה מחדש
+Redo	לַעֲשׂוֹת שׁוּב
+Redo GPX edit	בצע מחדש את עריכת GPX
+Redo the last undone edit	Redo the last undone edit
+Reference	הַפנָיָה
+Refresh	לְרַעֲנֵן
+Refresh token	רענן אסימון
+Refuse this request	סרב לבקשה זו
+Relation	יַחַס
+Relation {0} is not in the data	הקשר {0} אינו בנתונים
+Relation {0}: {1} ({2} members)	קשר {0}: {1} ({2} חברים)
+Relations	יחסים
+Relations ({0} parent(s), {1} member(s))	יחסים ({0} הורים, {1} חברים)
+Relations - edit one or create a relation from the selection	קשרים - ערוך אחד או צור קשר מהבחירה
+Relations…	יחסים…
+Reload	לִטעוֹן מִחָדָשׁ
+Reload from file	טען מחדש מהקובץ
+Reload installed	טען מחדש מותקן
+Reload plugins	טען מחדש תוספים
+Reload presets	טען מחדש הגדרות קבועות מראש
+Reload providers	טען מחדש ספקים
+Reloaded note {0}	הערה נטענת מחדש {0}
+Reloaded plugins: {0} registered, {1} running	תוספים שנטענו מחדש: {0} רשומים, {1} פועלים
+Remember this feature in the config file	זכור תכונה זו בקובץ התצורה
+Remote control	שְׁלַט רָחוֹק
+Remote control permission	הרשאת שלט רחוק
+Remote control: added imagery {0}	שלט רחוק: הוספת תמונות {0}
+Remote control: added node {0} at {1},{2}	שלט רחוק: צומת {0} נוסף ב-{1},{2}
+Remote control: download failed: {0}	שלט רחוק: ההורדה נכשלה: {0}
+Remote control: downloaded and zoomed to	שלט רחוק: הורדה והגדלה
+Remote control: downloaded {0} object(s)	שלט רחוק: הורדת {0} אובייקט(ים)
+Remote control: downloaded {0} object(s), {1} failed	שלט רחוק: הורדת {0} אובייקט(ים), {1} נכשלה
+Remote control: import failed: {0}	שלט רחוק: הייבוא ​​נכשל: {0}
+Remote control: imported {0} primitive(s) from {1}	שלט רחוק: יובאו {0} פרימיטיביים מ-{1}
+Remote control: loaded {0} object(s)	שלט רחוק: נטען {0} אובייקט(ים)
+Remote control: no such object in the data	שלט רחוק: אין אובייקט כזה בנתונים
+Remote control: the imagery URL needs {z}, {x} and {y}	שלט רחוק: כתובת האתר של התמונה צריכה {z}, {x} ו-{y}
+Remote control: zoomed to	שלט רחוק: מוגדל עד
+Remote control: {0}	שלט רחוק: {0}
+Remote control…	שְׁלַט רָחוֹק…
+Removable Devices	מכשירים נשלפים
+Remove	לְהַסִיר
+Remove from relations only	הסר ממערכות יחסים בלבד
+Remove from the selection	הסר מהבחירה
+Remove selection from relation	הסר בחירה מהקשר
+Remove selection from relation…	הסר בחירה מהקשר...
+Remove the cached tiles of what the map shows now	הסר את האריחים המאוחסנים במטמון של מה שהמפה מציגה כעת
+Remove these memberships	הסר את החברות האלה
+Remove this filter	הסר את המסנן הזה
+Remove this layer	הסר שכבה זו
+Remove this layer (its unsaved edits are discarded)	הסר שכבה זו (העריכות שלא נשמרו נמחקות)
+Remove this member	הסר חבר זה
+Remove this tag	הסר את התג הזה
+Removed	הוסר
+Removed a layer with unsaved changes; active layer: {0}	הוסר שכבה עם שינויים שלא נשמרו; שכבה פעילה: {0}
+Removed the last data layer	הוסר את שכבת הנתונים האחרונה
+Removed {0} member(s) from relation {1}	הוסרו {0} חברים מהקשר {1}
+Removed {0} membership(s) from relation {1}; the objects stay	הוסרו {0} חברות מהקשר {1}; החפצים נשארים
+Removed {0} relation membership(s); the objects stay	הוסרו {0} חברות קשר; החפצים נשארים
+Removed {0} search result(s) from the selection	הוסרו {0} תוצאות חיפוש מהבחירה
+Removed {0} surrounding area(s) from the selection	הוסרו {0} אזור(ים) מסביב מהבחירה
+Rename	שנה שם
+Rename layer	שנה את שם השכבה
+Rename…	שנה שם...
+Rendering	טִיוּחַ
+Reopen	פתח מחדש
+Reopen note	פתח מחדש את ההערה
+Reopen the closed note	פתח מחדש את הפתק הסגור
+Reopened note {0}	פתח מחדש את ההערה {0}
+Reordered {0} members of relation {1} ({2})	סדרו מחדש {0} חברים בקשר {1} ({2})
+Replace the selection with the results	החלף את הבחירה בתוצאות
+Rescan the WASM directory and start or stop the plugins enabled here now	סרוק מחדש את ספריית WASM והתחל או הפסק את התוספים המופעלים כאן כעת
+Reset	אִתחוּל
+Reset adjustment	אפס התאמה
+Reset all	אפס הכל
+Reset colours	אפס צבעים
+Reset offset	אפס היסט
+Reset to JOSM defaults	אפס לברירות המחדל של JOSM
+Reset to defaults	אפס לברירות המחדל
+Reset to the default toolbar	אפס לסרגל הכלים המוגדר כברירת מחדל
+Reset zoom	אפס זום
+Resolve	לִפְתוֹר
+Resolve every conflict first	תחילה פתרו כל קונפליקט
+Resolve upload conflicts	פתרון התנגשויות העלאה
+Restart	הפעל מחדש
+Restart ROSM	הפעל מחדש את ROSM
+Restart ROSM with the same arguments	הפעל מחדש את ROSM עם אותם ארגומנטים
+Restart and keep the session	הפעל מחדש ושמור את ההפעלה
+Restart cancelled	ההפעלה מחדש בוטלה
+Restart without losing them?	להפעיל מחדש מבלי לאבד אותם?
+Restore	לְשַׁחְזֵר
+Restore a level when it stays below	שחזר רמה כשהיא נשארת מתחת
+Restore every default binding	שחזר כל כריכת ברירת מחדל
+Restore previous session	שחזר הפעלה קודמת
+Restore selected tags	שחזר את התגים שנבחרו
+Retry	נסה שוב
+Retry tiles	נסה שוב אריחים
+Retry upload	נסה שוב להעלות
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	חושף ספקים מחוץ לאזור שהורדתם; ספקים מחוץ לטווח הזום שלהם נשארים אפורים עם הסיבה
+Reverse	לַהֲפוֹך
+Reverse selected ways	הפוך דרכים נבחרות
+Reverse the selected ways	הפוך את הדרכים שנבחרו
+Reverse the selected ways (R)	הפוך את הדרכים שנבחרו (R)
+Reverse ways	דרכים הפוכות
+Reversed {0} way(s)	{0} דרכים הפוכה
+Revert to this version	חזור לגרסה זו
+Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	החזרה משחזרת את התגים והגיאומטריה הישנים כפקודה אחת בלתי ניתנת לביצוע; הפרימיטיבי נשאר בגרסת השרת הנוכחית שלו כך שהשינוי עולה כשינוי רגיל.
+Right dock	רציף ימני
+Right-click for the layer menu	לחץ לחיצה ימנית לתפריט השכבות
+Role	תַפְקִיד
+Rotate the grid so its lines are parallel to a selected way or two nodes	סובב את הרשת כך שהקווים שלה יהיו מקבילים לדרך או שני צמתים שנבחרו
+Rotated	סובב
+Rotation	רוֹטַציָה
+Routes	מסלולים
+Routes to ways	מסלולים לדרכים
+Rules	כללים
+Run the data checks and list their findings	הפעל את בדיקות הנתונים ורשום את הממצאים שלהם
+Run this request only	הפעל בקשה זו בלבד
+Run validation	הפעל אימות
+Save	לְהַצִיל
+Save File	שמור קובץ
+Save OSM file	שמור קובץ OSM
+Save a copy…	שמור עותק...
+Save bookmark	שמור סימניה
+Save configuration now	שמור את התצורה כעת
+Save file	שמור קובץ
+Save layers	שמור שכבות
+Save layers: choose the files to write	שמור שכבות: בחר את הקבצים לכתיבה
+Save layers…	שמור שכבות...
+Save now	שמור עכשיו
+Save selected	שמור את הבחירה
+Save settings	שמור הגדרות
+Save the OSM file (Ctrl+S)	שמור את קובץ ה-OSM (Ctrl+S)
+Save the OSM file, then close	שמור את קובץ ה-OSM ולאחר מכן סגור
+Save the active layer	שמור את השכבה הפעילה
+Save the edits to a file, then restart	שמור את העריכות בקובץ ולאחר מכן הפעל מחדש
+Save them before closing?	לשמור אותם לפני הסגירה?
+Save this offset under the provider's catalogue id	שמור קיזוז זה תחת מזהה הקטלוג של הספק
+Save to file…	שמור בקובץ...
+Saved offset bookmark {0}: E {1} m, N {2} m	סימניית אופסט שמורה {0}: E {1} מ', N {2} מ'
+Saved session {0}	הפעלה נשמרה {0}
+Saved {0}	נשמר {0}
+Saved {0} data layer(s)	שמירת {0} שכבות נתונים
+Scaled	בקנה מידה
+Scope	תְחוּם
+Search	לְחַפֵּשׂ
+Search a place, pick it in the list, then set how much area around it to download.	חפש מקום, בחר אותו ברשימה ולאחר מכן הגדר כמה אזור סביבו להוריד.
+Search a preset and click it to tag the selection	חפש הגדרה מראש ולחץ עליה כדי לתייג את הבחירה
+Search and filter	חפש וסנן
+Search menu items	חפש פריטי תפריט
+Search menu items: type to filter, Enter runs the highlighted one	חפש פריטי תפריט: הקלד לסנן, Enter מפעיל את המודגש
+Search menu items…	חפש פריטי תפריט...
+Search tagging presets	חיפוש הגדרות קבועות מראש של תיוג
+Search the changesets of the configured OSM user	חפש בערכות השינויים של משתמש ה-OSM המוגדר
+Search the data set	חפש במערך הנתונים
+Search with JOSM syntax, e.g. highway=residential type:way	חפש עם תחביר JOSM, למשל. כביש מהיר=סוג מגורים:דרך
+Search…	לְחַפֵּשׂ…
+Select	לִבחוֹר
+Select Folder	בחר תיקייה
+Select Multiple	בחר מרובה
+Select a node, way or relation to inspect it.	בחר צומת, דרך או קשר כדי לבדוק אותו.
+Select a validator problem to zoom to	בחר בעיית אימות להגדלה
+Select a way or node to download along first	בחר דרך או צומת להורדה תחילה
+Select all	בחר הכל
+Select an audio recording and load a timed GPX track first	בחר הקלטת שמע וטען תחילה רצועת GPX מתוזמן
+Select and zoom to this object	בחר והגדל לאובייקט זה
+Select at least one closed way to create a multipolygon	בחר לפחות דרך סגורה אחת ליצירת רב מצולע
+Select at least one node first	תחילה בחר לפחות צומת אחד
+Select at least one node to disconnect	בחר לפחות צומת אחד לניתוק
+Select at least one node to move	בחר לפחות צומת אחד להזזה
+Select at least one way to reverse	בחר לפחות דרך אחת להיפוך
+Select at least one way to simplify	בחר לפחות דרך אחת לפשט
+Select at least three nodes to align	בחר לפחות שלושה צמתים ליישור
+Select at least two nodes to merge	בחר לפחות שני צמתים למיזוג
+Select at least two ways to combine	בחר לפחות שתי דרכים לשילוב
+Select closed ways or multipolygons to join	בחר דרכים סגורות או ריבוי מצולעים להצטרפות
+Select every downloaded member	בחר כל חבר שהורד
+Select every downloaded member in the map	בחר כל חבר שהורד במפה
+Select exactly one node to join to a way	בחר צומת אחד בדיוק כדי להצטרף לדרך
+Select exactly one node to unglue	בחר צומת אחד בדיוק לביטול הדבק
+Select exactly one open way to close	בחר בדיוק דרך אחת פתוחה לסגירה
+Select exactly one way and the node(s) to split it at	בחר בדיוק דרך אחת ואת הצומת/ים שבהם יש לפצל אותו
+Select exactly one way to follow	בחר בדיוק דרך אחת לביצוע
+Select exactly two or three nodes, or one way with two or three nodes	בחר בדיוק שניים או שלושה צמתים, או דרך אחת עם שניים או שלושה צמתים
+Select in map	בחר במפה
+Select members	בחר חברים
+Select non-branching way sequences	בחר רצפי דרכים לא מסועפות
+Select one primitive to show its history	בחר פרימיטיבי אחד כדי להציג את ההיסטוריה שלו
+Select one way at most	בחר דרך אחת לכל היותר
+Select one way with at least two nodes, or two nodes, to align the grid	בחר דרך אחת עם לפחות שני צמתים, או שני צמתים, ליישור הרשת
+Select primitives (other than the relation) to add	בחר פרימיטיבים (מלבד היחס) להוספה
+Select saved objects to download their parent ways and relations	בחר אובייקטים שמורים כדי להוריד את הדרכים והיחסים של האב שלהם
+Select shared child objects	בחר אובייקטים צאצאים משותפים
+Select something to zoom to	בחר משהו להתקרב אליו
+Select the node(s) on the way to split at	בחר את הצומת/ים בדרך לפצל
+Select the nodes and members shared by the whole selection	בחר את הצמתים והחברים המשותפים לכל הבחירה
+Select the objects to merge first	תחילה בחר את האובייקטים למיזוג
+Select the objects to update first	בחר את האובייקטים לעדכון תחילה
+Select the primitive(s) to tag first	בחר את הפרימיטיבי/ים לתייג תחילה
+Select the primitive(s) to tag with the preset	בחר את הפרימיטיביים לתיוג עם הקביעה המוגדרת מראש
+Select the primitives to put in the relation first	בחר את הפרימיטיבים להכניס את היחס ראשון
+Select the relation itself so the Tags inspector edits it	בחר את הקשר עצמו כך שמפקח התגים יערוך אותו
+Select the ways of one multipolygon relation to update it	בחר את הדרכים של יחס רב-מצולע אחד כדי לעדכן אותו
+Select this member in the map	בחר חבר זה במפה
+Select this relation	בחר יחס זה
+Select three nodes, or one way with at most two of its nodes	בחר שלושה צמתים, או דרך אחת עם שניים מהצמתים שלו לכל היותר
+Select/move	בחר/הזז
+Select/move mode	מצב בחירה/הזז
+Selected	נִבחָר
+Selected all {0} primitive(s)	בחרו את כל {0} הפרימיטיביים
+Selected directory	ספרייה שנבחרה
+Selected file	קובץ נבחר
+Selected items	פריטים נבחרים
+Selected nodes · ways · relations	צמתים נבחרים · דרכים · יחסים
+Selected {0}	נבחר {0}
+Selected {0} by internal point	נבחר {0} לפי נקודה פנימית
+Selected {0} member(s) of relation {1}	נבחרו {0} חברים בקשר {1}
+Selected {0} node(s) of way {1}	נבחרו {0} צמתים של דרך {1}
+Selected {0} of {1} at this point - click again to cycle	נבחר {0} מתוך {1} בשלב זה - לחץ שוב כדי לעבור במחזוריות
+Selected {0} shared child object(s) (from {1} selected)	נבחרו {0} אובייקטים צאצאים משותפים (מתוך {1} שנבחרו)
+Selection	בְּחִירָה
+Selection cleared	הבחירה נמחקה
+Selection list: zoom to or remove single objects	רשימת בחירה: הגדל או הסר אובייקטים בודדים
+Selection list…	רשימת בחירה…
+Selection must consist only of ways and nodes.	הבחירה חייבת להיות מורכבת רק מדרכים וצמתים.
+Send every change in one osmChange diff.	שלח כל שינוי ב-osmChange diff אחד.
+Send one request per primitive.	שלח בקשה אחת לכל פרימיטיבי.
+Send only the selected primitives and the members they reference	שלח רק את הפרימיטיבים שנבחרו ואת החברים שהם מתייחסים אליהם
+Send the changes into the existing changeset	שלח את השינויים לתוך ערכת השינויים הקיימת
+Server	שרת
+Service presets:	הגדרות מראש של שירות:
+Session	מוֹשָׁב
+Session file (open file, viewport and layers):	קובץ הפעלה (קובץ פתוח, נקודת מבט ושכבות):
+Session restore	שחזור הפעלה
+Session…	מוֹשָׁב…
+Set	מַעֲרֶכֶת
+Set all	הגדר הכל
+Set position on map	קבע מיקום על המפה
+Set tag	הגדר תג
+Set the imagery offset back to zero	החזר את היסט התמונות לאפס
+Set the key and value above on every selected primitive	הגדר את המפתח והערך למעלה בכל פרימיטיבי שנבחר
+Settings declared by the {0} style.	הגדרות המוצהרות על ידי הסגנון {0}.
+Shortcut rebinding cancelled	קיצור קיצור חוזר בוטל
+Shortcuts	קיצורי דרך
+Show	לְהַצִיג
+Show advanced info for the selection	הצג מידע מתקדם עבור הבחירה
+Show all providers anyway	הצג את כל הספקים בכל מקרה
+Show elevation profile	הצג פרופיל גובה
+Show hidden	הצג מוסתר
+Show imagery list source	הצג את מקור רשימת התמונות
+Show log	הצג יומן
+Show markers on the map	הצג סמנים על המפה
+Show nodes	הצג צמתים
+Show notes on the map	הצג הערות על המפה
+Show on map	הצג על המפה
+Show or hide	הצג או הסתר
+Show or hide the whole right dock	הצג או הסתר את כל הרציף הימני
+Show or hide this dock section	הצג או הסתר קטע רציף זה
+Show or hide this layer on the map	הצג או הסתר שכבה זו במפה
+Show system files	הצג קבצי מערכת
+Show tags	הצג תגים
+Show tile bounds	הצג את גבולות האריחים
+Show tile info	הצג מידע על אריחים
+Show the frame HUD	הצג את ה-HUD של המסגרת
+Show the grid	הצג את הרשת
+Show the right dock	הצג את המזגן הנכון
+Show ways	הראה דרכים
+Showing all providers, including ones with no downloaded area	מציג את כל הספקים, כולל אלה ללא אזור שהורד
+Simplified {0} way(s), removed {1} node(s)	{0} דרכים פשוטות, הוסרו {1} צמתים
+Simplify	לְפַשֵׁט
+Simplify the selected ways	פשט את הדרכים שנבחרו
+Simplify way	פשט דרך
+Single colour	צבע יחיד
+Single request	בקשה בודדת
+Skipped WASM plugins	דילגתי על תוספים של WASM
+Skipped entries	דילג על ערכים
+Slippy map	מפה חלקלקה
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	תבנית כתובת אתר של אריח חלקלק ({z}, {x} ו-{y}, {s} אופציונליים):
+Slippy tiles	אריחים חלקלקים
+Snapped to node {0} - Enter finishes, Esc ends and keeps the way	צמוד לצומת {0} - הכנס מסתיים, Esc מסתיים ושומר על הדרך
+Snapshot the edits and reopen the same layers after the restart	צלם בזק את העריכות ופתח מחדש את אותן שכבות לאחר ההפעלה מחדש
+Sort by tag	מיין לפי תג
+Sort by value	מיין לפי ערך
+Sort members	מיין חברים
+Source	מָקוֹר
+Spacing	מרווחים
+Split	לְפַצֵל
+Split at	פיצול ב
+Split mode	מצב פיצול
+Split the selected way	פצל את הדרך שנבחרה
+Split the selected way at the selected nodes (P)	פיצול הדרך שנבחרה בצמתים שנבחרו (P)
+Split the upload into chunks of the given size.	חלקו את ההעלאה לנתחים בגודל הנתון.
+Split way	דרך מפוצלת
+Split way at selected nodes	פיצול דרך בצמתים נבחרים
+Split way {0} at node {1}	פיצול דרך {0} בצומת {1}
+Split way {0} at segment {1} into {2} ways	פצל את הדרך {0} בקטע {1} ל-{2} דרכים
+Split way {0} into {1} ways	פצל את הדרך {0} ל-{1} דרכים
+Split way, download, preferences…	דרך מפוצלת, הורדה, העדפות...
+Splitting closed ways is not supported yet	פיצול דרכים סגורות אינו נתמך עדיין
+Square up the selected ways	ריבוע את הדרכים שנבחרו
+Start drawing before following a line	התחל לצייר לפני ביצוע קו
+Start it when ROSM starts	הפעל אותו כאשר ROSM מתחיל
+Stop and start on the port above	עצור והתחל ביציאה למעלה
+Style	סִגְנוֹן
+Style setting	הגדרת סגנון
+Style setting overrides	הגדרת הסגנון עוקפת
+Style settings reset to defaults	הגדרות הסגנון אופסו לברירות המחדל
+Style settings…	הגדרות סגנון...
+Styles	סגנונות
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	סגנונות מתגלים גם ב-ROSM_STYLES_DIR או $XDG_CONFIG_HOME/rosm/styles. @import נפתר ביחס לקובץ שנטען.
+Styles directory	ספריית סגנונות
+Suggest keys and values from the data, the presets and the recently used tags	הצע מפתחות וערכים מהנתונים, הקביעות המוגדרות מראש והתגים שבהם השתמשת לאחרונה
+Suggest:	לְהַצִיעַ:
+Suggested for this location	מוצע עבור מיקום זה
+Suggestions	הצעות
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	כבה את המחאות או תעקוף את חומרתן; אלו הן אותן אפשרויות כמו העדפות -> Validator.
+Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	בדיקות כבויות נשארות מחוץ לכל הפעלת אימות, כמו העדפות Validator של JOSM. עמודת החומרה עוקפת את רמת השגיאה/אזהרה של המחאה עצמה; ברירת המחדל שומרת את זה.
+System	מַעֲרֶכֶת
+Tag	תָג
+Tag checker rules	כללי בודק תגים
+Tag editing	עריכת תגים
+Tagged {0} primitive(s) with {1}={2}	תייג {0} פרימיטיבי(ים) עם {1}={2}
+Tagging presets	תיוג מוגדרות מראש
+Tags	תגים
+Tags (all selected)	תגים (כולם נבחרו)
+Tags updated	התגים עודכנו
+Tags:	תגיות:
+Template	תבנית
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	כתובת האתר של התבנית עם {bbox} או {minx}/{miny}/{maxx}/{maxy} (גם {width}, {height}, {proj} ו-{srs}):
+The Download button below fetches this box.	כפתור ההורדה למטה מביא את התיבה הזו.
+The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	תחביר החיפוש של JOSM מ-Ctrl+F פועל כאן, כולל סוג:, key=value, key~text, Selected, Changed וסוגריים. Ctrl+Alt+E ואז מספר שורה מחליף מסנן, Ctrl+Alt+H מצב ההסתרה שלו.
+The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	גיליונות הסגנונות של בודק התגים של MapCSS מתוך כללי האימות של JOSM. בטל סימון אחד כדי להשאיר את הכללים שלו מחוץ לכל ריצה.
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	גיליון הסגנונות הפעיל, ההגדרה שלו::* מחליפה וקבצי .mapcss שנטענים הם אותו קטלוג כמו תצוגה -> סגנון -> סגנון מפה...
+The clipboard has no tags to paste	ללוח אין תגים להדבקה
+The data set has unsaved changes.	בערכת הנתונים יש שינויים שלא נשמרו.
+The draft must end on the first or last node of the way to follow	הטיוטה חייבת להסתיים בצומת הראשון או האחרון של הדרך הבאה
+The endpoint listens on 127.0.0.1 only and asks before every request.	נקודת הקצה מאזינה ל-127.0.0.1 בלבד ושואלת לפני כל בקשה.
+The existing changeset stays open and keeps its tags; the diff carries its id.	ערכת השינויים הקיימת נשארת פתוחה ושומרת על התגים שלה; ה-Diff נושא את המזהה שלו.
+The file name cannot be empty	שם הקובץ לא יכול להיות ריק
+The font size must be between 9 and 24 pt	גודל הגופן חייב להיות בין 9 ל-24 נק'
+The ignore list is empty.	רשימת ההתעלמות ריקה.
+The imagery list is already updating	רשימת התמונות כבר מתעדכנת
+The imagery list is not fetched in headless runs	רשימת התמונות אינה נשלפת בריצות ללא ראש
+The interface scale must be between 0.7 and 2.0	סולם הממשק חייב להיות בין 0.7 ל-2.0
+The lasso needs at least three points	לאסו צריך לפחות שלוש נקודות
+The layer has no data to zoom to	לשכבה אין נתונים להגדלה
+The map is not visible yet	המפה עדיין לא נראית
+The map view is not known yet; open a file first	תצוגת המפה אינה ידועה עדיין; פתח קובץ קודם
+The maximum error must be a positive number	השגיאה המקסימלית חייבת להיות מספר חיובי
+The members are already in that order	החברים כבר בסדר הזה
+The multipolygon is already up to date	המולטי-פוליגון כבר מעודכן
+The nodes are in no way or in more than one: select the way	הצמתים אינם בשום אופן או ביותר מאחד: בחר את הדרך
+The notes API returns at most 10,000	ה-API של הערות מחזיר לכל היותר 10,000
+The notes window: download and create notes	חלון ההערות: הורד וצור הערות
+The on-disk tile cache: size, Clear and the current view	מטמון האריחים בדיסק: גודל, נקה והתצוגה הנוכחית
+The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	שכבות הנתונים הפתוחות, המקורות שלהן ונקודת התצוגה נזכרים ביציאה. "שחזר תמיד" פותח אותם מחדש מבלי לשאול, "שאל" מציג את ההנחיה של ההפעלה, "לעולם לא שחזר" שומר על התעלמות מההפעלה האחרונה.
+The photo could not be decoded.	לא ניתן היה לפענח את התמונה.
+The port and this choice are saved in the config file	היציאה והבחירה הזו נשמרות בקובץ התצורה
+The preset does not apply to the selected primitive type(s)	הקביעה מראש אינה חלה על הסוגים הפרימיטיביים שנבחרו
+The relation has no downloaded members to zoom to	לקשר אין חברים שהורדו אליהם ניתן להגדיל
+The relation has no members.	לקשר אין חברים.
+The relation is not in the data	הקשר לא נמצא בנתונים
+The search found nothing	החיפוש לא מצא דבר
+The selection has no primitive saved on the server	לבחירה אין פרימיטיבי שמור בשרת
+The selection is not a member of any relation.	הבחירה אינה חברה בשום קשר.
+The selection is not a member of relation {0}	הבחירה אינה חברה בקשר {0}
+The selection shares no child objects	לבחירה אין אובייקטים צאצאים
+The server deleted it; keep mine or keep theirs.	השרת מחק אותו; לשמור על שלי או לשמור על שלהם.
+The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	לשרת יש גרסאות חדשות יותר של הפרימיטיבים האלה. בחר מה לשמור עבור כל אחד; הרזולוציה עוברת דרך מחסנית הביטול.
+The server no longer has {0}	לשרת אין יותר {0}
+The server returned no parent ways or relations	השרת לא החזיר דרכי אב או קשרים
+The tile cache needs a number of at least 16	מטמון האריחים צריך מספר של 16 לפחות
+The tile layer still fetches Web-Mercator tiles; the viewport maps their corners into the chosen projection.	שכבת האריחים עדיין מביאה אריחי Web-Mercator; נקודת התצוגה ממפה את הפינות שלהם לתוך ההקרנה הנבחרת.
+The validator problem has no primitive to zoom to	לבעיית האימות אין פרימיטיבי לזום
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	הנוף הוא {0} מעלות מרובע; ה-OSM API מאפשר לכל היותר {1}. התקרב או השתמש בתיבת הדו-שיח להורדה.
+The way would be left with fewer than two nodes; delete it instead	הדרך תישאר עם פחות משני צמתים; למחוק אותו במקום
+The {0} tab does not match the search; pick one above.	הכרטיסייה {0} אינה תואמת לחיפוש; בחר אחד למעלה.
+Theme	נוֹשֵׂא
+There are no modified saved objects to update	אין אובייקטים שמורים ששונו לעדכון
+There is no conflict to zoom to	אין שום קונפליקט שאפשר להתקרב אליו
+There is no downloaded area to zoom to	אין אזור שהורד לזום אליו
+There is no filter with that number	אין פילטר עם המספר הזה
+There is no layer to zoom to	אין שכבה להתקרב אליה
+There is no loaded data to update	אין נתונים טעונים לעדכן
+Thin	דַק
+Thin track	מסלול דק
+This build has no plugins registered.	למבנה הזה אין תוספים רשומים.
+This changeset is already closed.	ערכת השינויים הזו כבר סגורה.
+This is not a valid search expression	זה אינו ביטוי חיפוש חוקי
+This is the active layer	זוהי השכבה הפעילה
+This module is outside the user plugin directory	מודול זה נמצא מחוץ לספריית הפלאגין של המשתמש
+This style does not declare any settings.	סגנון זה אינו מצהיר על הגדרות כלשהן.
+This tag does not exist in the selected version	תג זה אינו קיים בגרסה שנבחרה
+This track has no points	למסלול הזה אין נקודות
+Tick tag rows in the object history window first.	סמן תחילה שורות תגים בחלון היסטוריית האובייקטים.
+Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	סמן את הלחצנים שסרגל הכלים מציג והזז אותם למעלה או למטה. הסדר משמאל לימין כאן הוא סדר סרגל הכלים.
+Tick the member rows to remove	סמן את שורות החבר להסרה
+Tick to restore this tag from the selected version	סמן כדי לשחזר תג זה מהגרסה שנבחרה
+Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	תבנית כתובת URL ({z}, {x} ו-{y}) או תבנית WMS GetMap ({bbox}, {width}, {height}, אופציונלי {proj}):
+Tile cache per layer	מטמון אריחים לכל שכבה
+Tile cache:	מטמון אריח:
+Tile failed	אריח נכשל
+Tile bounds off	אריח מתרחק
+Tile bounds on	אריח מתוחם
+Tile info off	מידע אריחים כבוי
+Tile info on	מידע על אריחים
+Tiles are fetched on demand and cached; 4 requests per frame at most.	אריחים מובאים לפי דרישה ונשמרים במטמון; 4 בקשות לכל מסגרת לכל היותר.
+Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	אריחים מובאים לפי דרישה ונשמרים בזיכרון; העתיקים ביותר יורדים כאשר שכבה מגיעה לגבול.
+Time	זְמַן
+Toggle a filter between hide and disable by its number	החלף מסנן בין הסתר והשבת לפי מספרו
+Toggle fullscreen	החלף מסך מלא
+Toggled {0}	החלף את {0}
+Token URL	כתובת אתר אסימון
+Toolbar	סרגל כלים
+Toolbar…	סרגל כלים...
+Tools	כְּלֵי עֲבוֹדָה
+Top	רֹאשׁ
+Total line length	אורך השורה הכולל
+Track	מַסלוּל
+Track position	מיקום מסלול
+Track segments	עקוב אחר קטעים
+Track segments to ways	עקוב אחר קטעים לדרכים
+Tracks	מסלולים
+Tracks, routes and waypoints are drawn over the OSM data.	מסלולים, מסלולים ונקודות ציון מצוירים על נתוני ה-OSM.
+Transparent	שָׁקוּף
+Trust this build	סמוך על המבנה הזה
+Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	מיקום מהימן: {0}. אורח במקום אחר נשאר מושבת עד שה-SHA-256 שלו מופיע ברשימת ההיתרים; זה אף פעם לא פועל בשקט.
+Type	סוּג
+Type a filter number to apply the action	הקלד מספר מסנן כדי להחיל את הפעולה
+URL:	כתובת אתר:
+Undid {0}	ביטל {0}
+Undo	לְבַטֵל
+Undo GPX edit	בטל את עריכת GPX
+Undo the last edit	בטל את העריכה האחרונה
+Unglue node from the ways sharing it	בטל את הצומת מהדרכים לחלוק אותו
+Unglued node {0} into {1} node(s)	צומת {0} לא הוצמד לתוך {1} צמתים
+Unknown types	סוגים לא ידועים
+Unpin	לְהוֹצִיא סִיכָּה
+Unsaved OSM data	נתוני OSM שלא נשמרו
+Unsaved changes	שינויים שלא נשמרו
+Unselect all	בטל את הבחירה בכולם
+Up	לְמַעלָה
+Update data	עדכן נתונים
+Update failed for {0}: {1}	העדכון נכשל עבור {0}: {1}
+Update failed: {0}	העדכון נכשל: {0}
+Update imagery list	עדכן את רשימת התמונות
+Update modified	העדכון השתנה
+Update modified objects from the server	עדכן אובייקטים שהשתנו מהשרת
+Update now	עדכן עכשיו
+Update selection	עדכן את הבחירה
+Update the selection from the server	עדכן את הבחירה מהשרת
+Updated changeset {0}	ערכת השינויים {0} מעודכנת
+Updated multipolygon relation {0} ({1} member(s))	יחס רב מצולע מעודכן {0} ({1} חברים)
+Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	עודכנו {0} {1}(ים): {2} נוספו, {3} עודכנו, {4} עם עריכות מקומיות שנשמרו{5}
+Updating the imagery list…	מעדכן את רשימת התמונות...
+Updating the loaded data from OSM	עדכון הנתונים הטעונים מ-OSM
+Upload	העלה
+Upload changes	העלה שינויים
+Upload changes (no changes yet)	העלה שינויים (עדיין אין שינויים)
+Upload changes…	העלה שינויים...
+Upload conflict: choose keep mine or keep theirs for each primitive	התנגשות העלאה: בחר לשמור את שלי או לשמור את שלהם עבור כל פרימיטיבי
+Upload conflict: merge or choose a version for each primitive	התנגשות העלאה: מיזוג או בחר גרסה עבור כל פרימיטיבי
+Upload into	העלה לתוך
+Upload only the selected primitives and their members	העלה רק את הפרימיטיבים שנבחרו ואת החברים שלהם
+Upload selection only	העלאת מבחר בלבד
+Upload selection: {0} primitive(s) selected	בחירת העלאה: נבחרו {0} פרימיטיביים
+Upload selection…	העלה בחירה...
+Upload strategy	אסטרטגיית העלאה
+Upload the pending changes	העלה את השינויים הממתינים
+Upload the pending changes to OSM	העלה את השינויים הממתינים ל-OSM
+Upload: {0} change(s) to send	העלה: {0} שינויים לשליחה
+Uploaded contents	תוכן שהועלה
+Uploaded {0} primitive(s) in changeset {1}	העלו {0} פרימיטיביים בערכת השינויים {1}
+Uploaded {0} primitive(s) in {1} changeset(s); last {2}	הועלה {0} פרימיטיביים ב-{1} ערכות שינויים; {2} אחרונים
+Uploaded {0} primitive(s) into changeset {1}	העלה {0} פרימיטיביים לערכת השינויים {1}
+Uploading and conflicts	העלאות והתנגשויות
+Use #rrggbb colour values	השתמש בערכי צבע #rrggbb
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	השתמש במרווח חיובי, במקור חוקי, בסיבוב סופי ובצבע #rrggbb עבור הרשת
+Use current view	השתמש בתצוגה הנוכחית
+User list	רשימת משתמשים
+User name	שֵׁם מִשׁתַמֵשׁ
+Users	משתמשים
+Users and counts come from the last-editor metadata of the data set.	משתמשים וספירות מגיעים מהמטא נתונים של העורך האחרון של מערך הנתונים.
+Users…	משתמשים…
+Validating	מאמת
+Validator	מאמת
+Validator fix failed: {0}	תיקון האימות נכשל: {0}
+Validator list management	ניהול רשימת Validator
+Validator list management…	ניהול רשימת אימות...
+Validator rules and the ignore list	כללי האימות ורשימת ההתעלמות
+Validator: {0}	מאמת: {0}
+Validator: {0} error(s), {1} warning(s) in {2} ms	מאמת: {0} שגיאות, {1} אזהרות ב-{2} אלפיות השנייה
+Validator: {0} fix(es) applied{1}	מאמת: {0} תיקונים הוחלו{1}
+Validator…	מאמת…
+Value	עֵרֶך
+Version	גִרְסָה
+Videos	סרטונים
+View	נוֹף
+Visible	נִרְאֶה
+WMS	WMS
+Warning	אַזהָרָה
+Way	דֶרֶך
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	כלי דרך: לחץ על צמתים · הזנת גימורים · Esc שומר על מה שצויר
+Way {0} does not use the selected nodes	הדרך {0} אינה משתמשת בצמתים שנבחרו
+Way {0} is not in the data	הדרך {0} אינה בנתונים
+Way {0} needs at least two nodes	הדרך {0} צריכה לפחות שני צמתים
+Waypoints	נקודות ציון
+Waypoints to nodes	נקודות ציון לצמתים
+Ways	דרכים
+Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	דרכים לשמור על שם המסלול/המסלול ותג gpx:type; נקודות ציון ישמרו על שמם. שכבת GPX מוסרת לאחר המרה מוצלחת.
+What did you change?	מה שינית?
+Wheel over the profile to zoom; the marker follows the hovered point on the map	גלגל מעל הפרופיל כדי להתקרב; הסמן עוקב אחר הנקודה המרחפת במפה
+While the pointer is over the map, show the imagery tile under it	כשהמצביע נמצא מעל המפה, הצג את אריח התמונות מתחתיה
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	כאשר הפריימים נשארים איטיים, שחרר תחילה תוויות, לאחר מכן נקודות צמתים, ולאחר מכן דרכים ואזורים קטנים; לשחזר אותם כאשר המסגרות נשארות מהירות. תקציב הקודקוד נשאר הכובע הקשיח.
+Write the active data layer or a GPX layer as GPX	כתוב את שכבת הנתונים הפעילה או שכבת GPX בתור GPX
+Write the relation's member ways as GPX tracks	כתוב את דרכי החבר של הקשר כרצועות GPX
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: סמן המערכת הוא ברירת המחדל עד שהספרייט המצויר מאומת שם.
+YYYY-MM-DD	YYYY-MM-DD
+Zoom	זום
+Zoom in	לְהִתְמַקֵד
+Zoom level is not a finite number	רמת הזום אינה מספר סופי
+Zoom out	זום החוצה
+Zoom the map to the search results	הגדל את המפה לתוצאות החיפוש
+Zoom to layer	זום לשכבה
+Zoom to layer data	זום לנתוני שכבה
+Zoom to matches	זום להתאמות
+Zoom to relation	זום ליחס
+Zoom to selection	זום לבחירה
+Zoom to the active layer	זום לשכבה הפעילה
+Zoom to the downloaded areas	התקרב לאזורים שהורדת
+Zoom to the first conflict	זום לקונפליקט הראשון
+Zoom to the next view	זום לתצוגה הבאה
+Zoom to the previous view	זום לתצוגה הקודמת
+Zoom to the selected validator problem	התקרב לבעיית האימות שנבחרה
+Zoom to the selection	זום לבחירה
+Zoomed to downloaded area {0} of {1}	התקרב לאזור שהורד {0} מתוך {1}
+Zoomed to the active layer	התקרב לשכבה הפעילה
+Zoomed to the next view	התקרב לתצוגה הבאה
+Zoomed to the previous view	התקרב לתצוגה הקודמת
+Zoomed to {0}	התקרב ל-{0}
+Zoomed to {0} selected object(s)	התקרב ל-{0} אובייקטים נבחרים
+^	^
+a circle	מעגל
+a line	שורה
+already exists. Do you want to overwrite it?	כבר קיים. האם אתה רוצה להחליף אותו?
+anonymous	אֲנוֹנִימִי
+audio	שֶׁמַע
+blocked: untrusted	חסום: לא מהימן
+by	עַל יְדֵי
+by id	לפי תעודת זהות
+by role then id	לפי תפקיד ואז מזהה
+by type, id and role	לפי סוג, מזהה ותפקיד
+changeset	ערכת שינויים
+changeset URL	שינוי כתובת האתר
+city, address or postcode	עיר, כתובת או מיקוד
+clear	בָּרוּר
+closed	סָגוּר
+closed only	סגור בלבד
+collection	גְבִיָה
+command or key	פקודה או מקש
+conflict(s)	התנגשויות
+coordinates	קואורדינטות
+default	בְּרִירַת מֶחדָל
+degrees	מעלות
+disabled	נָכֶה
+empty for the default	ריק עבור ברירת המחדל
+end	סוֹף
+error(s)	שגיאות
+filter	לְסַנֵן
+filter by name or uid	לסנן לפי שם או uid
+filter notes and comments	לסנן הערות והערות
+for	עֲבוּר
+frames	מסגרות
+from	מִן
+from the selection	מתוך המבחר
+has no live objects	אין חפצים חיים
+hidden	מוּסתָר
+highway=track	כביש מהיר=מסלול
+https://overpass-api.de/api/interpreter	https://overpass-api.de/api/interpreter
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	https://tile.openstreetmap.org/{z}/{x}/{y}.png
+id	תְעוּדַת זֶהוּת
+imagery	דימויים
+in view	במבט
+into the active data layer.	לתוך שכבת הנתונים הפעילה.
+inverse	הָפוּך
+is no longer in the data set.	אינו נמצא עוד במערך הנתונים.
+key	מַפְתֵחַ
+kind, id or role	סוג, זיהוי או תפקיד
+km around the place	ק"מ מסביב למקום
+landuse, building, highway=track, type:node …	שימוש קרקע, בניין, כביש מהיר=מסלול, סוג:צומת …
+last edited	נערך לאחרונה
+last edited by	נערך לאחרונה על ידי
+layer	שִׁכבָה
+localhost, 127.0.0.1	localhost, 127.0.0.1
+members	חברים
+metres	מטרים
+mine	שֶׁלִי
+missing	חָסֵר
+n123, w123, r123	n123, w123, r123
+name or id	שם או מזהה
+never	לְעוֹלָם לֹא
+no role	אין תפקיד
+no time	אין זמן
+node 123, way 456 or relation 789	צומת 123, דרך 456 או יחס 789
+nodes	צמתים
+none	אַף לֹא אֶחָד
+none (no config directory)	אין (ללא ספריית הגדרות)
+not configured	לא מוגדר
+not downloaded	לא הורדה
+not known yet	לא ידוע עדיין
+note {0} ({1}, {2} comment(s)): {3}	הערה {0} ({1}, {2} הערות): {3}
+note(s)	הערות
+note(s) in the current view	הערות בתצוגה הנוכחית
+object(s)	חפצים
+of	שֶׁל
+off	כבוי
+on	עַל
+open	לִפְתוֹחַ
+open only	פתוח בלבד
+outer	חִיצוֹנִי
+page {0} of {1} ({2}-{3} of {4})	עמוד {0} מתוך {1} ({2}-{3} מתוך {4})
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay מפענח WAV, FLAC ו- OGG; aplay מפענח WAV בלבד. פורמט שהנגן הנבחר אינו יכול לפענח נופל בחזרה לנגן מותקן אחר.
+pending: Reload plugins	בהמתנה: טען מחדש תוספים
+photo	תַצלוּם
+pick one	לבחור אחד
+place, address or postcode	מקום, כתובת או מיקוד
+plugin map mode	מצב מפת תוסף
+preset name or group	שם או קבוצה מוגדרים מראש
+primitive(s) changed	פרימיטיבי(ים) השתנו
+primitive(s) changed since the last upload.	פרימיטיביים השתנו מאז ההעלאה האחרונה.
+primitive(s) in the changeset	פרימיטיבי(ים) בערכת השינויים
+primitives	פרימיטיבים
+primitives selected	פרימיטיביים שנבחרו
+provider, country or category	ספק, מדינה או קטגוריה
+proxy.example.org	proxy.example.org
+requested by	מתבקש על ידי
+resolved	נפתר
+reverse order	סדר הפוך
+role	תַפְקִיד
+running	רִיצָה
+search comment text or author	חפש טקסט או מחבר
+search presets by name, group or tag	חפש הגדרות מוגדרות מראש לפי שם, קבוצה או תג
+selected change(s)	שינויים שנבחרו
+selected object(s); filtered objects are not listed.	אובייקטים נבחרים; אובייקטים מסוננים אינם מופיעים ברשימה.
+server	שרת
+shortcut(s)	קיצורי דרך
+start	הַתחָלָה
+state: deleted	מצב: נמחק
+state: modified	מצב: שונה
+stays open for the retry.	נשאר פתוח לניסיון חוזר.
+survey, Bing, ... (optional)	סקר, בינג, ... (אופציונלי)
+tab, setting or keyword	כרטיסייה, הגדרה או מילת מפתח
+tags	תגים
+tags: none	תגיות: אין
+tiles per layer	אריחים לכל שכבה
+timestamp	חותמת זמן
+to	אֶל
+too large	גדול מדי
+topic(s)	נושאים
+topic, title or words in the text	נושא, כותרת או מילים בטקסט
+topmost	גָבוֹהַ בִּיוֹתֵר
+type	סוּג
+type:way role:outer n123	סוג:תפקיד דרך: חיצוני n123
+uid	uid
+unknown	לֹא יְדוּעַ
+unnamed relation	קשר ללא שם
+unresolved	לא פתורה
+user	מִשׁתַמֵשׁ
+user(s)	משתמשים
+user(s) in this data set	משתמשים במערך נתונים זה
+v	v
+value	עֵרֶך
+value (empty removes)	ערך (מסיר ריק)
+version	גִרְסָה
+visible: no	גלוי: לא
+warning(s)	אזהרות
+way	דֶרֶך
+{0} ({1} provider(s) outside their zoom range)	{0} ({1} ספקים מחוץ לטווח הזום שלהם)
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
+{0} ({1}):\n	{0} ({1}):\n
+{0} has unsaved changes. Delete it anyway?	ל-{0} יש שינויים שלא נשמרו. למחוק את זה בכל זאת?
+{0} hidden at this zoom	{0} מוסתר בזום זה
+{0} is already used by {1}; press another combination	{0} כבר נמצא בשימוש על ידי {1}; לחץ על שילוב אחר
+{0} is back to {1}	{0} חזר ל-{1}
+{0} is no longer in the data	{0} כבר לא נמצא בנתונים
+{0} is not an OSM XML/PBF, GPX or imagery XML file	{0} אינו קובץ XML/PBF של OSM, GPX או תמונות XML
+{0} is now {1}	{0} הוא כעת {1}
+{0} is still in {1} relation(s); confirm the delete	{0} עדיין ב-{1} יחסים; לאשר את המחיקה
+{0} members - tick rows to remove, edit roles, reorder with the arrows	{0} חברים - סמן שורות להסרה, ערוך תפקידים, סדר מחדש עם החצים
+{0} members: {1}	{0} חברים: {1}
+{0} node(s) as waypoints, {1} way(s) as tracks	{0} צמתים כנקודות ציון, {1} דרכים כמסלולים
+{0} object(s) are still in {1} relation(s); confirm the delete	{0} אובייקט(ים) עדיין נמצאים ב-{1} יחס(ים); לאשר את המחיקה
+{0} of {1} providers available for this area	{0} מתוך {1} ספקים זמינים לאזור זה
+{0} on filter {1}	{0} במסנן {1}
+{0} preset(s) from the built-in catalog and the installed XML files.	{0} קביעות מוגדרות מראש מהקטלוג המובנה ומקובצי ה-XML המותקנים.
+{0} primitives selected	נבחרו {0} פרימיטיבים
+{0} repeated	{0} חזרו
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} תוצאות: {1} צמתים, {2} דרכים, {3} קשרים
+{0} selected object(s) are still members of these relations:	{0} אובייקטים נבחרים עדיין חברים בקשרים אלה:
+{0} selected object(s) become the members of the new relation.	{0} אובייקטים נבחרים הופכים לאיברים של הקשר החדש.
+{0} selected object(s) will be added.	{0} אובייקטים נבחרים יתווספו.
+{0} tool active	כלי {0} פעיל
+{0} track(s), {1} waypoint(s), written unchanged	{0} רצועות, {1} נקודות ציון, נכתבו ללא שינוי
+{0} ways use node {1} - select the one to split	{0} דרכים להשתמש בצומת {1} - בחר את זה לפצל
+{0} {1} node(s) in {2}	{0} {1} צמתים ב-{2}
+{0} {1} on {2} primitive(s)	{0} {1} על {2} פרימיטיביים
+{0} {1} search result(s)	{0} {1} תוצאות חיפוש
+{0}... [type its number]	{0}... [הקלד את המספר שלו]
+{0}: no earlier filter action	{0}: אין פעולת סינון קודמת
+{0}: {1}	{0}: {1}
+{0}: {1} of {2} selected primitives have this key	{0}: ל-{1} מתוך {2} פרימיטיבים שנבחרו יש מפתח זה
+Text direction	כיוון טקסט
+Automatic (follow the language)	אוטומטי (לפי השפה)
+Left to right	משמאל לימין
+Right to left	מימין לשמאל

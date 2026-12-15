@@ -12,6 +12,7 @@ mod area;
 mod audio;
 mod autosave;
 mod bench;
+mod bidi;
 mod budget;
 mod bundled_plugins;
 mod cursor;

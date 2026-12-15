@@ -1727,3 +1727,7 @@ way	way
 {0}: no earlier filter action	{0}: no earlier filter action
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} of {2} selected primitives have this key
+Text direction	Text direction
+Automatic (follow the language)	Automatic (follow the language)
+Left to right	Left to right
+Right to left	Right to left

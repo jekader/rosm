@@ -16,7 +16,76 @@
 //! closure while the rest of the app is mutably borrowed.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+
+/// Text direction of a language or of the whole interface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    /// Left to right, the default for every Latin/Cyrillic catalog.
+    #[default]
+    Ltr,
+    /// Right to left, used by Hebrew and Arabic.
+    Rtl,
+}
+
+impl Direction {
+    /// The visual order for `direction`: right-to-left mirrors a row.
+    pub fn is_rtl(self) -> bool {
+        self == Self::Rtl
+    }
+}
+
+/// The persisted direction preference: follow the language, or force one
+/// direction for testing a layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DirectionPreference {
+    #[default]
+    Auto,
+    Ltr,
+    Rtl,
+}
+
+impl DirectionPreference {
+    /// The choices shown in Preferences, in order.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Ltr, Self::Rtl];
+
+    /// Parses the stored value (`auto`, `ltr`, `rtl`); unknown values follow
+    /// the language.
+    pub fn from_setting(setting: &str) -> Self {
+        match setting.trim().to_ascii_lowercase().as_str() {
+            "ltr" => Self::Ltr,
+            "rtl" => Self::Rtl,
+            _ => Self::Auto,
+        }
+    }
+
+    /// The value written to the config file.
+    pub fn as_setting(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Ltr => "ltr",
+            Self::Rtl => "rtl",
+        }
+    }
+
+    /// The label shown in Preferences.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Automatic (follow the language)",
+            Self::Ltr => "Left to right",
+            Self::Rtl => "Right to left",
+        }
+    }
+
+    /// The direction actually used: the forced one, or the language's own.
+    pub fn resolve(self, language: Language) -> Direction {
+        match self {
+            Self::Auto => language.direction(),
+            Self::Ltr => Direction::Ltr,
+            Self::Rtl => Direction::Rtl,
+        }
+    }
+}
 
 /// One shipped catalog.
 struct Definition {
@@ -24,6 +93,8 @@ struct Definition {
     code: &'static str,
     /// The name shown in the language list, in that language.
     name: &'static str,
+    /// The writing direction of the catalog's script.
+    direction: Direction,
     /// The bundled catalog source.
     raw: &'static str,
 }
@@ -34,42 +105,62 @@ static DEFINITIONS: &[Definition] = &[
     Definition {
         code: "en",
         name: "English",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/en.lang"),
     },
     Definition {
         code: "de",
         name: "Deutsch",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/de.lang"),
     },
     Definition {
         code: "fr",
         name: "Français",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/fr.lang"),
     },
     Definition {
         code: "es",
         name: "Español",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/es.lang"),
     },
     Definition {
         code: "nl",
         name: "Nederlands",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/nl.lang"),
     },
     Definition {
         code: "it",
         name: "Italiano",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/it.lang"),
     },
     Definition {
         code: "pt_BR",
         name: "Português (Brasil)",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/pt_BR.lang"),
     },
     Definition {
         code: "ru",
         name: "Русский",
+        direction: Direction::Ltr,
         raw: include_str!("../lang/ru.lang"),
+    },
+    Definition {
+        code: "he",
+        name: "עברית",
+        direction: Direction::Rtl,
+        raw: include_str!("../lang/he.lang"),
+    },
+    Definition {
+        code: "ar",
+        name: "العربية",
+        direction: Direction::Rtl,
+        raw: include_str!("../lang/ar.lang"),
     },
 ];
 
@@ -218,6 +309,17 @@ impl Language {
         DEFINITIONS[self.index].name
     }
 
+    /// The writing direction of the language's script: Hebrew and Arabic are
+    /// right to left, every other shipped catalog is left to right.
+    pub fn direction(self) -> Direction {
+        DEFINITIONS[self.index].direction
+    }
+
+    /// Whether the language is written right to left.
+    pub fn is_rtl(self) -> bool {
+        self.direction().is_rtl()
+    }
+
     /// The bundled catalog, parsed once.
     pub fn catalog(self) -> &'static Catalog {
         CATALOGS[self.index].get_or_init(|| Catalog::parse(DEFINITIONS[self.index].raw))
@@ -227,12 +329,29 @@ impl Language {
     pub fn t<'a>(self, msgid: &'a str) -> &'a str {
         // The catalog lives in a static; its values coerce to the msgid's
         // lifetime, so callers can keep holding `msgid` (usually a literal).
-        self.catalog().get(msgid).unwrap_or(msgid)
+        let raw = self.catalog().get(msgid).unwrap_or(msgid);
+        if !crate::bidi::base_direction(self).is_rtl() {
+            return raw;
+        }
+        let ordered = crate::bidi::visual(raw, Direction::Rtl);
+        if ordered == raw {
+            return raw;
+        }
+        bidi_cache(ordered)
     }
 
     /// Translates `msgid` and fills its `{0}`, `{1}`, ... placeholders.
+    ///
+    /// The bidi ordering runs after the values are filled, so an inserted
+    /// Latin name, number or path stays an LTR island inside an RTL line.
     pub fn tf(self, msgid: &str, values: &[&dyn std::fmt::Display]) -> String {
-        fill(self.t(msgid), values)
+        let raw = self.catalog().get(msgid).unwrap_or(msgid);
+        let filled = fill(raw, values);
+        if crate::bidi::base_direction(self).is_rtl() {
+            crate::bidi::visual(&filled, Direction::Rtl)
+        } else {
+            filled
+        }
     }
 
     /// The translated entry count: catalog entries whose msgid is in the
@@ -269,6 +388,22 @@ impl Language {
     pub fn is_english(self) -> bool {
         self.index == 0
     }
+}
+
+/// Reordered strings are handed out as `&'static str` so [`Language::t`] can
+/// keep its borrowed return type; the cache bounds the leak to one entry per
+/// distinct displayed string.
+static BIDI_CACHE: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+
+fn bidi_cache(text: String) -> &'static str {
+    let cache = BIDI_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(ordered) = cache.get(&text) {
+        return ordered;
+    }
+    let ordered: &'static str = Box::leak(text.into_boxed_str());
+    cache.insert(ordered.to_owned(), ordered);
+    ordered
 }
 
 /// Fills `{0}`, `{1}`, ... placeholders in a translated template.
@@ -568,6 +703,32 @@ mod tests {
         let de = Language::from_code("de").unwrap();
         assert!((0.0..=100.0).contains(&de.coverage()));
         assert!(de.label().contains("Deutsch (de"));
+    }
+
+    #[test]
+    fn language_direction_follows_the_script_and_the_override() {
+        assert_eq!(Language::english().direction(), Direction::Ltr);
+        assert_eq!(Language::from_code("de").unwrap().direction(), Direction::Ltr);
+        assert_eq!(Language::from_code("ru").unwrap().direction(), Direction::Ltr);
+        let he = Language::from_code("he").unwrap();
+        let ar = Language::from_code("ar").unwrap();
+        assert_eq!(he.direction(), Direction::Rtl);
+        assert_eq!(ar.direction(), Direction::Rtl);
+        assert!(he.is_rtl() && ar.is_rtl());
+        assert!(!Language::english().is_rtl());
+
+        assert_eq!(DirectionPreference::from_setting("auto"), DirectionPreference::Auto);
+        assert_eq!(DirectionPreference::from_setting("LTR"), DirectionPreference::Ltr);
+        assert_eq!(DirectionPreference::from_setting("rtl"), DirectionPreference::Rtl);
+        assert_eq!(DirectionPreference::from_setting("nonsense"), DirectionPreference::Auto);
+        assert_eq!(DirectionPreference::Auto.resolve(he), Direction::Rtl);
+        assert_eq!(DirectionPreference::Auto.resolve(Language::english()), Direction::Ltr);
+        assert_eq!(DirectionPreference::Ltr.resolve(he), Direction::Ltr);
+        assert_eq!(
+            DirectionPreference::Rtl.resolve(Language::english()),
+            Direction::Rtl
+        );
+        assert_eq!(DirectionPreference::Rtl.as_setting(), "rtl");
     }
 
     #[test]

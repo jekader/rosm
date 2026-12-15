@@ -1717,3 +1717,7 @@ way	Linie
 {0}: no earlier filter action	{0}: keine frühere Filteraktion
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} von {2} ausgewählten Primitiven haben diesen Schlüssel
+Text direction	Textrichtung
+Automatic (follow the language)	Automatisch (folgt der Sprache)
+Left to right	Links nach rechts
+Right to left	Rechts nach links

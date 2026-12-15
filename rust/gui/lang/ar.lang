@@ -1,0 +1,1724 @@
+# ROSM language catalog: ar
+# Arabic. Imported from JOSM where a matching English string exists;
+# the remaining strings were filled in with machine translation and then
+# reviewed. Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# 1715 of 1715 English msgids translated (100%).
+  (closed)	(مغلق)
+ (moved onto it)	(انتقل إليه)
+ (not downloaded yet)	(لم يتم تنزيله بعد)
+ (uid {0})	(المعرف الفريد {0})
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	#الرسم والتحرير\n\n- **إضافة** هو أحد الأوضاع: النقر على مساحة فارغة يضيف عقدة، والنقر على طريقة\n  يُدرج عقدة في أقرب نقطة ويتفرع منها في الاتجاه الجديد، و\n  يؤدي النقر فوق عقدة إلى الاستمرار بالطريقة التي تنتهي هناك (أو يبدأ بطريقة جديدة).\n  انقر فوق العقدة الأولى لإغلاق الطريق.\n- أدخل أو انقر نقرا مزدوجا ينتهي بطريقة ما. Esc ينهيها ويحتفظ بما تم رسمه.\n- انقر فوق مقطع باستخدام أداة الإدراج لإضافة عقدة هناك.\n- **P** يقسم الطريق عند العقد المحددة، **C** يجمع الطرق، **R** ينعكس\n  لهم، **M** يدمج العقد و **Q** يربع الشكل.\n- يؤدي النقر مع الضغط على مفتاح Shift باستخدام أداة الحذف إلى إزالة جزء فقط.\n- Ctrl+Delete يحذف الكائن المحدد وكل ما يشير إليه.\n\nقم بتحريك زر شريط الأدوات لرؤية اسمه واختصاره. القائمة الكاملة موجودة\nمساعدة -> اختصارات لوحة المفاتيح.
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	#البدء\n\n1. افتح ملفًا باستخدام Ctrl+O، أو قم بتنزيل المنطقة باستخدام ملف -> تنزيل من OSM...\n2. قم بالتحريك عن طريق سحب الخريطة، وقم بالتكبير باستخدام العجلة، ثم اضغط **F** لملاءمة الصورة\n   البيانات أو **3** لتأطير التحديد.\n3. في وضع التحديد/النقل، انقر فوق طريقة أو عقدة. يضيف النقر مع الضغط على Shift إلى\n   التحديد، وسحب الكائن يحركه، ويحدد سحب المساحة الفارغة\n   كل شيء داخل الصندوق بالكامل، واسحب المقالي بزر الماوس الأيمن، ثم انقر بزر الماوس الأوسط\n   الخصائص. يؤدي النقر فوق نفس النقطة مرة أخرى إلى التنقل عبر الكائنات المتداخلة هناك (بعد التفاف العنصر الأخير)؛ يؤدي تحريك المؤشر، أو التحريك، أو التكبير/التصغير، أو الضغط على Esc، أو تغيير التحديد في مكان آخر، أو تغيير رؤية الطبقة أو الفلتر إلى إعادة تشغيل الدورة. S/A/W/T التبديل بين أوضاع التحرير الأربعة.\n   المؤشر هو مؤشر JOSM الخاص: مربع متقطع فوق مساحة فارغة، عقدة\n   أو علامة طريق فوق كائن (يُظهر Shift متغير الإضافة، بينما يضيف Ctrl علامة\n   كائن غير محدد ويزيل الكائن المحدد)، قم بتحريك اليد أثناء السحب\n   وحبل أثناء التسلق. في وضع الإضافة، تحصل علامة التقاطع على الصورة الرمزية الخاصة بالربط\n   على عقدة أو الطريق.\n4. قم بتحرير العلامات في لوحة العلامات الموجودة على اليمين. يبحث F3 في الإعدادات المسبقة لوضع العلامات.\n5. اضغط على Ctrl+S للحفظ، أو ملف -> تحميل التغييرات... لإرسال مجموعة التغييرات.\n\nلا يتم تحميل كائن جديد حتى يتم تحديده وتحميله؛ كائنات جديدة\nمعرفات سلبية حتى ذلك الحين.
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# الصور، GPX والصور\n\nتسرد لوحة الطبقات بيانات OSM والصور وطبقات GPX. القائمة الصورية\nهو الباب الأمامي: إضافة صور... يفتح منتقي الموفر مع مقدمي الخدمة\nتم اقتراحها للموقع الحالي أولاً، كل فئة عبارة عن قائمة فرعية، صور\nتدير التفضيلات الموفرين وتقوم قائمة تحديث الصور بتحديث JOSM\nالكتالوج المخزن مؤقتًا (إظهار مصدر قائمة الصور يُظهر ذاكرة التخزين المؤقت). رصيف الطبقات\nلا يزال مربع حوار إضافة صور يأخذ عنوان URL مخصصًا. استيراد مسارات GPX من\nملف -> استيراد GPX.... تنضم الطبقة المضافة حديثًا إلى المكدس في مكانه المعتاد:\nطبقات البيانات في الأعلى، والصور فوق الصور الموجودة (حتى أسفل البيانات) و\nGPX ضمن صف البيانات الأدنى؛ اسحب صفًا لإعادة ترتيب المكدس. ...\nتحتوي قائمة الصف على شريط تمرير العتامة لكل نوع طبقة (0% يخفي\nاللوحة، يبقى الصف مرئيا). مقدمو الخدمة خارج نطاق التكبير/التصغير الخاص بهم (أو\nغير قابلة للاستخدام على الإطلاق) تكون مخفية عند التكبير/التصغير الحالي، مع عبارة سطر العد\nكم؛ إظهار جميع مقدمي الخدمة على أي حال يكشف عنهم باللون الرمادي مع السبب. الصور -> ضبط\nتسحب إزاحة الصور طبقة الصور النشطة فقط: أدخل الالتزامات، ويضع Esc\nالإزاحة القديمة مرة أخرى، وتقوم نافذة الإزاحة بإعادة تعيينها أو حفظها وتطبيقها و\nيحذف الإشارات المرجعية لكل مزود.\n\nالصور -> إظهار معلومات المربع (يستمر كـ `[صور] Tile_info`) يُظهر المربع\nأسفل المؤشر في تراكب الزاوية: التكبير/التصغير وx/y، حجم بكسل البلاط،\nقالب URL مع الأرقام المملوءة وسطر الإسناد. ذلك\nيتم الرسم فقط عندما يكون المؤشر فوق الخريطة وتكون طبقة الصور موجودة\nمرئية. إظهار حدود البلاط (تستمر كـ `[صور] حدود_البلاط`، خارجًا\nالافتراضي) يشرط حواف المربعات المرئية عند التكبير/التصغير الحالي ويضيف\nعدد البلاط المرئي لنفس التراكب؛ فقط نطاق البلاط الذي يظهر على الشاشة هو\nمشى، لذلك يبقى رخيصا. الصور -> ذاكرة التخزين المؤقت للصور... (أيضًا في التفضيلات ->\nImagery) تُبلغ عن ذاكرة التخزين المؤقت الموجودة على القرص: الدليل الخاص بها وعدد المربعات المخزنة مؤقتًا و\nالحجم الإجمالي، مع التحديث، ومسح ذاكرة التخزين المؤقت (تم تأكيده، ويزيل فقط الملفات\nملفات التجانب المخزنة مؤقتًا، وليس التكوين أو المكونات الإضافية أبدًا) ومسح التجانبات الحالية\nالعرض (التخطيط `<z>/<x>/<y>-<hash>.tile` يجعل مستوى التكبير/التصغير هذا واحدًا\nالأعمدة). يتم ببساطة جلب البلاط الذي تم مسحه أثناء عملية الجلب مرة أخرى على\nالطلب التالي.\n\nملف -> تصدير GPX... يكتب طبقة البيانات النشطة (كل عقدة كنقطة طريق،\nفي كل اتجاه كمسار) أو طبقة GPX مختارة كملف GPX 1.1 مع الحدود،\nمنشئ ROSM والعلامات المحفوظة في الامتدادات؛ تصدير محرر العلاقة\nGPX... يكتب طرقًا لتفاصيل علاقة واحدة كمسار واحد. طبقة GPX\nيستخدم الحفظ في الملف نفس الكاتب.\n\nملف -> الصور/الصوت... يستورد صور JPEG والتسجيلات الصوتية ذات علامات جغرافية. الصورة\nالمواقف تأتي من EXIF. يمكن وضع ملف بدون موضع على جهاز GPX\nتتبع الوقت مع الارتباط مع GPX. تظهر علامات الصور صورة مصغرة ومفتوحة\nالصورة عند النقر. يتم تشغيل الملفات الصوتية من خلال مشغل النظام (paplay for\nWAV، FLAC وOGG؛ aplay لـ WAV فقط) من نافذة الصوت، والتي تحتوي أيضًا على ملف\nإزاحة المزامنة ورأس التشغيل الذي يتبع مسار GPX. MP3 وغيرها من الأشكال\nيتم رفض اللاعبين الخارجيين الذين لا يمكنهم فك تشفيرهم برسالة؛ لا يوجد\nعرض الموجي وعدم التسجيل.
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# اختصارات لوحة المفاتيح\n\nالجدول الكامل موجود في التعليمات -> اختصارات لوحة المفاتيح. الشائعة:\n\n- `Ctrl+O` / `Ctrl+S` فتح وحفظ؛ `Ctrl+Q' إنهاء.\n- `Ctrl+Z` / `Ctrl+Y` التراجع والإعادة؛ عمليات البحث `Ctrl+F`.\n- `F` يناسب البيانات، `3` يؤطر التحديد، `F11` يقوم بالتبديل إلى وضع ملء الشاشة.\n- `Ctrl+I` يعرض معلومات متقدمة؛ `Ctrl+H` يفتح سجل الكائنات.\n- `Ctrl+Shift+I` و`Ctrl+Shift+H` يفتحان الكائن المحدد في المتصفح.\n- `F1` يفتح هذه المساعدة؛ يقوم `Ctrl+Alt+F` بالبحث في أوامر القائمة.\n\nأعد ربط أي أمر في التفضيلات -> الاختصارات.
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# الإعدادات المسبقة والعلامات\n\nاضغط **F3** (تحرير -> الإعدادات المسبقة...) للبحث في العلامات المجمعة والمثبتة\nالإعدادات المسبقة حسب الاسم أو المجموعة أو العلامة أو قيمة الحقل. تطبيق علامات محددة مسبقا كل\nالكائن المحدد في خطوة واحدة للتراجع.\n\nلوحة العلامات عبارة عن جدول بيانات: انقر فوق صف لتحرير القيمة، ثم اضغط على Enter لـ\nالالتزام، ومسح القيمة لإزالة العلامة. تظهر كائنات متعددة محددة\nاتحاد مفاتيحهم. تتم مشاركة القيمة الموضحة باللون الرمادي.\n\nيتم إكمال حقول المفتاح والقيمة من مجموعة البيانات والعلامات المستخدمة مؤخرًا.\nتفتح الإعدادات المسبقة ذات الحقول نموذجًا صغيرًا قبل تطبيقها.\n\nمع فتح محفوظات الكائنات (Ctrl+H)، حدد صفوف العلامات في نافذة المحفوظات و\nاضغط على استعادة العلامات المحددة في المفتش لنسخ تلك العلامات بالضبط\nالكائن كخطوة واحدة لا يمكن التراجع عنها.
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# نظرة عامة على ROSM\n\nROSM هو محرر Rust OpenStreetMap الخالص. لوحة الخريطة، مفتش العلامة\nوكل نافذة تقود نفس rosm_core::Editor، لذا ** كل تغيير هو واحد\nأمر قابل للتراجع** ويكون Ctrl+Z دقيقًا دائمًا.\n\n- ملف -> فتح يفتح ملفات OSM XML أو PBF؛ ملف -> حفظ يكتب OSM XML.\n- ملف -> تنزيل من OSM... يجلب العرض الحالي من واجهة برمجة التطبيقات.\n- تحرير -> التفضيلات (F12) تغير السمة ونمط الخريطة والخادم والاختصارات.\n- عرض -> النمط -> حجم عتامة ملء المساحة يملأ المضلع (0.6 افتراضيًا).\n  تظهر الصور من خلال؛ تظل الخطوط والتسميات والتحديدات معتمة تمامًا.\n- عرض -> اتبع تحركات المؤشر باتجاه المؤشر أثناء بقائه بالقرب من\n  حافة الخريطة؛ عرض -> تظهر حدود البيانات التي تم تنزيلها أو تخفي الفتحة\n  خارج المناطق التي تم تنزيلها. يتم حفظ كلاهما في ملف التكوين.\n- تعليمات -> البحث عن عناصر القائمة (Ctrl+Alt+F) للعثور على أي أمر بالاسم أو الاختصار.\n\nيعرض شريط الحالة الإجراء الحالي وموضع المؤشر. اضغط على Esc إلى\nإلغاء مسودة، ثم مرة أخرى لمسح التحديد.
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# العلاقات\n\nتحرير -> العلاقات... يسرد كل علاقة باستخدام مرشح، وينشئ واحدة من\nالتحديد ويفتح المحرر.\n\nيمكن للمحرر إضافة التحديد، وتعيين أدوار الأعضاء وإعادة ترتيبها، وتصفية\nجدول الأعضاء وتنزيل الأعضاء المفقودين كخطوة واحدة لا يمكن التراجع عنها. علاقة\nتظهر الشجرة علاقات متداخلة؛ انقر فوق صف لتحديده على الخريطة.\n\nيقوم Ctrl+B بإنشاء مضلع متعدد من الطرق المغلقة المحددة ويربط Shift+J\nالمناطق المختارة في اتحادهم.
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# البحث والتصفية\n\nCtrl+F يفتح مربع حوار البحث. يتم دمج المصطلحات مع المسافات (و) أو `أو`،\nويمكن نفيها باستخدام `-` وتجميعها بين قوسين.\n\n- `النوع: عقدة`، `النوع: الطريق`، `النوع: العلاقة`\n- `الطريق السريع=سكني`، `الاسم~الرئيسي`، `المبنى` (أي قيمة)، `-اسم`\n- `المعرف: 123`، `محدد`، `مُعدل`، `بدون علامة`\n- `المستخدم:الاسم`، `المعرف الفريد:42`، `الدور: الخارجي`\n\nيقوم Alt+Shift+F بتحرير المرشحات. يمكن للمرشح إخفاء المطابقة أو تعطيلها (باللون الرمادي).\nأشياء؛ مرشحات العرض فقط تحتفظ بالباقي. Ctrl+Alt+E ثم Ctrl+Alt+H متبوعًا\nيقوم رقم الصف بتبديل عامل التصفية ووضع الإخفاء الخاص به.
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# التحميل والصراعات\n\nملف -> تحميل التغييرات... يرسل عمليات الإنشاء والتعديلات والحذف المعلقة\nكطلب osmChange واحد. أضف تعليقًا ومصدرًا لمجموعة التغييرات، ثم اختر أ\nطلب واحد، أو تحميلات مقسمة، أو طلب واحد لكل كائن.\n\n409 يبقي مجموعة التغييرات مفتوحة ويفتح نافذة الدمج. كل متعارض\nيحتفظ الإصدار البدائي بثلاثة إصدارات: إصداري وإصدار الخادم والنتيجة المدمجة. ال\nيتبع الإعداد الافتراضي المدمج قواعد JOSM: العلامة التي قمت بتغييرها تحتفظ بقيمتي، وهي علامة فقط\nتم الاستيلاء على الخادم، وطريقة دمج العقد وأعضاء العلاقة، و أ\nالبدائي الذي تم حذفه من الخادم هو تعارض بين الحذف والتعديل. تقرر لكل\nبدائية مع الاحتفاظ بالألغام أو الاحتفاظ بها أو الاستخدام المدمج (أو لكل علامة ولـ\nالهندسة)، قم بتطبيق نفس القرار على الحالات المتطابقة، ثم أعد محاولة التحميل\nفي نفس مجموعة التغييرات يقوم 409 ثانٍ بإعادة فتح النافذة بالحالة الجديدة.\nكل قرار هو أمر واحد لا يمكن التراجع عنه.\n\nيحتاج التحميل إلى رمز OAuth من التفضيلات -> الخادم أو ملف\nمتغير البيئة `ROSM_OSM_TOKEN`.
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# التحقق من الصحة\n\nتحرير -> أداة التحقق... تجري كل عملية فحص للبيانات وتسرد الأخطاء والتحذيرات\nبالشدة والاختبار. انقر فوق إدخال لتحديد الكائن؛ إدخالات مع الإصلاح\nعرض إصلاح وإصلاح جميع الإصلاحات في كل إدخال قابل للإصلاح.\n\nالتفضيلات -> يقوم برنامج التحقق بتشغيل أو إيقاف تشغيل عمليات التحقق وتغيير مدى خطورتها و\nيدير مدقق علامات MapCSS. تحرير -> تقوم إدارة قائمة التحقق بتحرير ملف\nتجاهل الأخطاء ونفس التبديل لكل فحص.
+(empty)	(فارغ)
+(no data layers)	(لا توجد طبقات بيانات)
+(previous version)	(النسخة السابقة)
++ Data	+ البيانات
++ GPX	+ جي بي اكس
++ Imagery	+ الصور
+, 	, 
+, {0} conflict(s) kept	، تم الاحتفاظ بـ {0} من الصراعات
+, {0} skipped	، تم تخطي {0}.
+-1 includes every closed note, 0 only open ones	-1 يشمل كل مذكرة مغلقة، 0 مفتوحة فقط
+/path/to/editor.rosmsession	/path/to/editor.rosmsession
+/path/to/layer.osm	/المسار/إلى/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos أو IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/المسار/إلى/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	; {0} لم يعد موجودًا على الخادم
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	إجابة 409 تفتح نافذة الصراع؛ تظل مجموعة التغييرات مفتوحة حتى يتم حل كل تعارض.
+A closed way cannot be followed	لا يمكن اتباع طريق مغلق
+A directory with the name already exists	يوجد دليل بالاسم بالفعل
+A file with the name already exists	يوجد ملف بالاسم بالفعل
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	يمكن للمكون الإضافي إضافة عمليات التحقق من الصحة وتراكبات الخرائط وأوضاع الخريطة. راجع DESIGN.md، قسم المكونات الإضافية، للتعرف على السمة وWASM ABI وكيفية بناء الضيف.
+A pure-Rust OpenStreetMap editor and validator.	محرر ومدقق OpenStreetMap خالص من Rust.
+A relation cannot contain itself	العلاقة لا يمكن أن تحتوي على نفسها
+A token is required to download from OSM.	مطلوب رمز مميز للتنزيل من OSM.
+A way needs at least two nodes (Esc keeps the node)	تحتاج الطريقة إلى عقدتين على الأقل (يحتفظ Esc بالعقدة)
+About ROSM	حول ROSM
+Action	الإجراء
+Active data layer	طبقة البيانات النشطة
+Active layer: {0}	الطبقة النشطة: {0}
+Active style	أسلوب نشط
+Active styles	الأنماط النشطة
+Adaptive detail	التفاصيل التكيفية
+Add	إضافة
+Add a JOSM preset XML file to the catalog	قم بإضافة ملف XML محدد مسبقًا لـ JOSM إلى الكتالوج
+Add a filter	أضف مرشحًا
+Add a tile background	إضافة خلفية البلاط
+Add an empty OSM data layer	أضف طبقة بيانات OSM فارغة
+Add another data layer before merging the selection	أضف طبقة بيانات أخرى قبل دمج التحديد
+Add by id	إضافة بواسطة معرف
+Add default layer now	أضف الطبقة الافتراضية الآن
+Add even when the object is not downloaded	أضف حتى عندما لا يتم تنزيل الكائن
+Add imagery	أضف الصور
+Add imagery layer	إضافة طبقة الصور
+Add imagery…	إضافة صور...
+Add member	إضافة عضو
+Add mode	إضافة الوضع
+Add selected primitives	إضافة البدائيات المحددة
+Add selection to relation…	إضافة التحديد إلى العلاقة...
+Add tag	إضافة وسم
+Add the changeset's objects as a new data layer	أضف كائنات مجموعة التغييرات كطبقة بيانات جديدة
+Add the changeset's primitives to the edited data as one undoable step	قم بإضافة العناصر الأولية لمجموعة التغييرات إلى البيانات المحررة كخطوة واحدة لا يمكن التراجع عنها
+Add the key and value above (Enter in the value does the same)	أضف المفتاح والقيمة أعلاه (أدخل القيمة يفعل نفس الشيء)
+Add the selected default provider as a background layer	أضف الموفر الافتراضي المحدد كطبقة خلفية
+Add the text as a comment	أضف النص كتعليق
+Add this error to the ignore list	أضف هذا الخطأ إلى قائمة التجاهل
+Add this module's SHA-256 to the config allow-list and rescan	أضف SHA-256 الخاص بهذه الوحدة إلى قائمة التكوين المسموح بها وأعد المسح
+Add to all	أضف إلى الكل
+Add to relation	أضف إلى العلاقة
+Add to relation…	إضافة إلى العلاقة...
+Add to selection	إضافة إلى الاختيار
+Added	تمت الإضافة
+Added imagery layer	تمت إضافة طبقة الصور
+Added imagery layer {0}	تمت إضافة طبقة الصور {0}
+Added node {0}	العقدة المضافة {0}
+Added node {0} - Enter finishes, Esc ends and keeps the way	تمت إضافة العقدة {0} - أدخل التشطيبات، وينتهي Esc ويحافظ على الطريق
+Added the default imagery layer	تمت إضافة طبقة الصور الافتراضية
+Added {0}	تمت الإضافة {0}
+Added {0} by internal point	تمت إضافة {0} بواسطة نقطة داخلية
+Added {0} imagery layer(s) from {1}	تمت إضافة {0} طبقة (طبقات) صور من {1}
+Added {0} member(s) to relation {1}	تمت إضافة {0} عضو (أعضاء) إلى العلاقة {1}
+Added {0} way(s) to the non-branching sequence	تمت إضافة {0} طريقة (طرق) إلى التسلسل غير المتفرع
+Added {0} {1} to relation {2}{3}	تمت إضافة {0} {1} إلى العلاقة {2}{3}
+Adjust	يُعدِّل
+Adjust imagery offset	تعديل إزاحة الصور
+Adjust imagery offset…	ضبط إزاحة الصور...
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	ضبط إزاحة الصور: اسحب الخريطة، وأدخل الالتزامات، وإلغاء Esc
+Advanced	متقدم
+Advanced info	معلومات متقدمة
+Advanced info (web)	معلومات متقدمة (ويب)
+Advanced info for the current selection	معلومات متقدمة للاختيار الحالي
+Advanced info…	معلومات متقدمة…
+Align grid rotation to selection	محاذاة تدوير الشبكة إلى التحديد
+Align selected nodes in a circle	محاذاة العقد المحددة في دائرة
+Align selected nodes in a line	محاذاة العقد المحددة في السطر
+Aligned	محاذاة
+All	الكل
+All Files	كل الملفات
+Allow once	السماح مرة واحدة
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	ألفا المضلع يملأ فقط؛ تحافظ الأغلفة والخطوط العريضة والملصقات والاختيارات على قوتها الكاملة
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	يقوم Alt+Shift+T بإعادة فتح هذه القائمة؛ 3 يقوم أيضًا بتكبير التحديد.
+Always allowed features	الميزات المسموح بها دائمًا
+Always for this feature	دائما لهذه الميزة
+Always restore	استعادة دائما
+Any	أي
+Appearance	مظهر
+Append the current selection with that role	قم بإلحاق التحديد الحالي بهذا الدور
+Append the selection to an existing relation	إلحاق التحديد بعلاقة موجودة
+Applied offset bookmark {0}	تم تطبيق الإشارة المرجعية للإزاحة {0}
+Applied preset {0} to {1} primitive(s)	تم تطبيق الإعداد المسبق {0} على {1} العناصر الأولية
+Apply	تطبيق
+Apply and retry upload	قم بالتطبيق ثم أعد محاولة التحميل
+Apply colours	تطبيق الألوان
+Apply font size	تطبيق حجم الخط
+Apply grid	تطبيق الشبكة
+Apply scale	تطبيق المقياس
+Apply text	تطبيق النص
+Apply to all identical cases	تنطبق على جميع الحالات المماثلة
+Apply to the selection	تنطبق على الاختيار
+Area fill opacity	منطقة ملء العتامة
+Area size:	حجم المنطقة:
+Areas around places	المساحات المحيطة بالأماكن
+Ask	بسأل
+At least one style must stay enabled	يجب أن يظل نمط واحد على الأقل ممكنًا
+Audio	الصوت
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	يتم تشغيل الصوت من خلال مشغل النظام (يتعامل paplay مع WAV وFLAC وOGG؛ ويتعامل aplay مع WAV فقط). تحتاج ملفات MP3 والتنسيقات الأخرى إلى وحدة فك ترميز لا يمتلكها المشغل الخارجي؛ تحويلها إلى WAV. يؤدي البحث إلى تحريك رأس التشغيل والساعة فقط، لأن اللاعبين الخارجيين لا يمكنهم البدء في منتصف الملف. لا يوجد عرض الموجي ولا تسجيل.
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	الصوت {0} ({1})؛ يقوم المشغل الخارجي بفك تشفير WAV وFLAC وOGG (WAV فقط للتشغيل)
+Audio {0} ({1}); use the audio window to play it	الصوت {0} ({1})؛ استخدم نافذة الصوت لتشغيله
+Authentication	المصادقة
+Authorization code	رمز التفويض
+Authorize URL	تفويض URL
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	قم بالتفويض في المتصفح، ثم الصق الرمز مرة أخرى واستبدله؛ ثم يستبدل رمز الوصول الرمز الحالي لهذه الجلسة. يقوم رمز التحديث بتجديده لاحقًا.
+Auto	آلي
+Autocomplete tag keys and values	الإكمال التلقائي لمفاتيح وقيم العلامة
+Automatic (first installed)	تلقائي (تم التثبيت لأول مرة)
+Autosave	الحفظ التلقائي
+Autosave directory	دليل الحفظ التلقائي
+Autosave failed: {0}	فشل الحفظ التلقائي: {0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	يحتفظ الحفظ التلقائي بملف OSM XML واحد لكل طبقة معدلة بالإضافة إلى بيان. في حالة حدوث عطل، يعرضهم مربع حوار الاسترداد مرة أخرى؛ بعد الحفظ العادي أو التجاهل، يتم حذفها.
+Autosaved	تم الحفظ تلقائيًا
+Available styles	الأنماط المتاحة
+Avg	متوسط
+Background	خلفية
+Backup	النسخ الاحتياطي
+Bare ids are nodes; add a type for ways and relations.	المعرفات العارية هي العقد. إضافة نوع للطرق والعلاقات.
+Base URL	عنوان URL الأساسي
+Bookmarks	العلامات المرجعية
+Bookmarks / Coordinates	الإشارات المرجعية / الإحداثيات
+Bottom	قاع
+Bounding box to download (degrees):	المربع المحيط للتحميل (بالدرجات):
+Bounds	الحدود
+Box…	صندوق…
+Brightness	سطوع
+Browse…	تصفح…
+Built with egui and wgpu.	بنيت مع egui وwgpu.
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	تم تحميل وحدات Rust المضمنة ومكونات WASM الإضافية من دليل المكونات الإضافية. يتم حفظ التغيير هنا على الفور؛ يتم تطبيق إعادة تحميل المكونات الإضافية دون إعادة تشغيل ROSM.
+Built-in service list (no cached JOSM catalogue)	قائمة الخدمات المضمنة (لا يوجد كتالوج JOSM مخبأ)
+By elevation	بالارتفاع
+By speed	بالسرعة
+By time gap	بالفجوة الزمنية
+CRS	سي آر إس
+Cache directory	دليل ذاكرة التخزين المؤقت
+Cache file	ملف ذاكرة التخزين المؤقت
+Cached tiles	البلاط المخزن مؤقتا
+Cancel	إلغاء
+Cancel drawing / clear selection	إلغاء الرسم / مسح التحديد
+Categories	فئات
+Centre the map on a latitude/longitude without moving the zoom.	قم بتوسيط الخريطة على خط العرض/خط الطول دون تحريك التكبير/التصغير.
+Centre the map on the note	قم بتوسيط الخريطة على الملاحظة
+Centred on {0}	تم التوسيط على {0}
+Changes are saved in the config file; plugin enable choices apply at the next start.	يتم حفظ التغييرات في ملف التكوين. تنطبق خيارات تمكين البرنامج المساعد في البداية التالية.
+Changeset	مجموعة التغيير
+Changeset manager	مدير التغيير
+Changeset manager: load a changeset by id	مدير مجموعة التغييرات: قم بتحميل مجموعة التغييرات حسب المعرف
+Changeset manager…	مدير التغيير...
+Changeset tags:	وسوم مجموعة التغييرات:
+Changesets	مجموعة التغييرات
+Changing the projection re-renders the same geographic data; the centre stays put.	يؤدي تغيير الإسقاط إلى إعادة عرض نفس البيانات الجغرافية؛ يبقى المركز في مكانه.
+Checked	تم الفحص
+Choose a .mapcss file	اختر ملف .mapcss
+Choose a GPX layer to convert	اختر طبقة GPX للتحويل
+Choose an OSM file to open	اختر ملف OSM لفتحه
+Choose an imagery provider	اختر موفر الصور
+Choose where to save a copy before restarting	اختر مكان حفظ النسخة قبل إعادة التشغيل
+Choose where to save the OSM file	اختر مكان حفظ ملف OSM
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	اختر طبقات البيانات التي تريد كتابتها وأين. يتم تعبئة مسار مصدر موجود مسبقًا؛ تحريره لحفظ باسم.
+Chunk size	حجم القطعة
+Chunked	مقسمة
+Clear	مسح
+Clear all	مسح الكل
+Clear cache	مسح ذاكرة التخزين المؤقت
+Clear proxy	وكيل واضح
+Clear recent	مسح الأخيرة
+Clear the ignore list	امسح قائمة التجاهل
+Clear the search to list every topic again.	امسح البحث لسرد كل موضوع مرة أخرى.
+Clear the selection (Esc)	مسح التحديد (Esc)
+Clear tile cache	مسح ذاكرة التخزين المؤقت للبلاط
+Clear tiles in current view	مسح البلاط في العرض الحالي
+Cleared the recent tags	مسح العلامات الأخيرة
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	انقر فوق Rebind واضغط على المجموعة الجديدة. يتم حفظ الارتباطات في ملف التكوين وتتبعها القوائم ونافذة الاختصارات.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	انقر على عقدة أو طريق على الخريطة، أو اختر نقطة بدائية في شريط الطبقات، لفحص علاماتها وتحريرها.
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	انقر فوق إعداد مسبق (أو اضغط على Enter) لتطبيقه على التحديد. الإعدادات المسبقة مع الحقول تفتح النموذج أولاً. يحصل كل بدائي على العلامات كأمر واحد غير قابل للتراجع.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	انقر فوق بدائية لحذفها؛ انقر مع الضغط على مفتاح Shift على المقطع، بينما يؤدي النقر مع الضغط على مفتاح Ctrl إلى حذف المُحيلين
+Click a segment to insert a node	انقر فوق مقطع لإدراج عقدة
+Click a way or a node to split it	انقر فوق طريقة أو عقدة لتقسيمها
+Click a way or a node to split the way there	انقر فوق طريقة أو عقدة لتقسيم الطريق إلى هناك
+Click a way or node to split	انقر على طريقة أو عقدة للتقسيم
+Click a way segment to insert a node	انقر فوق مقطع الطريق لإدراج عقدة
+Click a way segment to insert a node into it	انقر فوق مقطع الطريق لإدراج عقدة فيه
+Click an entry to select the primitive it is about.	انقر فوق أحد الإدخالات لتحديد العنصر البدائي الذي يتعلق به.
+Click another node to continue the way	انقر فوق عقدة أخرى لمواصلة الطريق
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	انقر فوق مساحة فارغة لإضافة عقدة؛ انقر فوق طريقة لإدراج عقدة وتفرع منها؛ انقر فوق عقدة لمواصلة الطريقة التي تنتهي هناك؛ أدخل التشطيبات، ويحتفظ Esc بما تم رسمه
+Click or drag on the GPX track to move the play head; Esc restores	انقر أو اسحب على مسار GPX لتحريك رأس التشغيل؛ يستعيد Esc
+Click or drag on the track to move the play head · Esc restores	انقر أو اسحب على المسار لتحريك رأس التشغيل · استعادة Esc
+Click or drag to select · drag an object to move · right-drag pans	انقر أو اسحب لتحديد · اسحب كائنًا لتحريكه · اسحب المقالي إلى اليمين
+Click the map to place a new OSM note there	انقر على الخريطة لوضع ملاحظة OSM جديدة هناك
+Click to add a node	انقر لإضافة عقدة
+Click to add a node · click a way or node to continue a way	انقر لإضافة عقدة · انقر على الطريق أو العقدة لمواصلة الطريق
+Click to add an OSM note	انقر لإضافة ملاحظة OSM
+Click to add way nodes · Enter finishes	انقر لإضافة عقد الطريق · أدخل التشطيبات
+Click to delete · Shift deletes a segment	انقر للحذف · يقوم Shift بحذف المقطع
+Click to make this the active layer	انقر لجعل هذه الطبقة النشطة
+Click to select · drag a node to move	انقر لتحديد · اسحب العقدة للتحرك
+Click, then press the new key combination	انقر، ثم اضغط على مجموعة المفاتيح الجديدة
+Client id	معرف العميل
+Client secret	سر العميل
+Clipboard	الحافظة
+Close	إغلاق
+Close an open changeset so its changes are visible to everyone.	قم بإغلاق مجموعة التغييرات المفتوحة بحيث تكون تغييراتها مرئية للجميع.
+Close changeset	إغلاق مجموعة التغييرات
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	هل تريد إغلاق مجموعة التغييرات {0} مع {1} العناصر الأولية التي تم تغييرها؟ لا يمكن التراجع عن هذا.
+Close changeset {0}? This cannot be undone.	هل تريد إغلاق مجموعة التغييرات {0}؟ لا يمكن التراجع عن هذا.
+Close changeset: load an id or find open changesets	إغلاق مجموعة التغييرات: قم بتحميل معرف أو ابحث عن مجموعات التغييرات المفتوحة
+Close changeset?	هل تريد إغلاق مجموعة التغييرات؟
+Close changeset…	إغلاق مجموعة التغييرات...
+Close note	إغلاق الملاحظة
+Close the note as resolved	أغلق الملاحظة كما تم حلها
+Close the selected open way	أغلق الطريقة المفتوحة المحددة
+Close the selected open way (Shift+C)	إغلاق الطريق المفتوح المحدد (Shift+C)
+Close without saving the edits	إغلاق دون حفظ التعديلات
+Closed	مغلق
+Closed changeset {0}	مجموعة التغييرات المغلقة {0}
+Closed days	أيام مغلقة
+Closed note {0}	ملاحظة مغلقة {0}
+Closed way {0}	طريق مغلق {0}
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	يحتاج إغلاق مجموعة التغييرات إلى رمز مميز: قم بتعيين ROSM_OSM_TOKEN أو استخدم تدفق OAuth في التفضيلات -> الخادم.
+Colour	لون
+Combine	يجمع
+Combine selected ways	الجمع بين الطرق المختارة
+Combine the selected ways	الجمع بين الطرق المختارة
+Combine the selected ways (C)	دمج الطرق المحددة (C)
+Combine ways	الجمع بين الطرق
+Combined {0} ways into way {1}	تم دمج {0} من الطرق في الطريق {1}
+Command history	تاريخ الأوامر
+Command history - click a command to undo/redo to it	سجل الأوامر - انقر فوق أمر للتراجع/الإعادة إليه
+Commands	الأوامر
+Comment	تعليق
+Comment on this changeset	التعليق على هذه التغييرات
+Comment or resolution text	تعليق أو نص القرار
+Commented by me	علق بواسطتي
+Commented on changeset {0}	تم التعليق على مجموعة التغييرات {0}
+Commented on note {0}	تم التعليق على الملاحظة {0}
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	يحتاج التعليق إلى رمز OSM المميز (ROSM_OSM_TOKEN أو OAuth في الإعدادات).
+Comments, resolve and reopen	التعليقات وحلها وإعادة فتحها
+Compare with:	قارن مع:
+Config file	ملف التكوين
+Configuration saved.	تم حفظ التكوين.
+Configuration text applied.	تم تطبيق نص التكوين.
+Conflicts resolved: nothing left to upload	تم حل النزاعات: لم يتبق شيء للتحميل
+Constant east/north lines at a spacing in metres, optionally rotated	خطوط شرق/شمال ثابتة على مسافة بالأمتار، يمكن تدويرها اختياريًا
+Continue the draft along a selected way	استمر في المسودة بالطريقة المحددة
+Contrast	مقابلة
+Convert	تحويل
+Convert the GPX layer into OSM data	تحويل طبقة GPX إلى بيانات OSM
+Convert this GPX layer into OSM data	قم بتحويل طبقة GPX هذه إلى بيانات OSM
+Convert to OSM data	تحويل إلى بيانات OSM
+Converted {0}: {1} node(s), {2} way(s)	تم تحويل {0}: {1} عقدة (عقدة)، {2} طريقة (طرق)
+Copied {0} coordinate(s)	تم نسخ {0} إحداثيات
+Copied {0} id(s)	تم نسخ {0} معرف (معرفات)
+Copied {0} primitive(s)	تم نسخ {0} من العناصر الأولية
+Copied {0} server URL(s)	تم نسخ {0} من عناوين URL للخادم
+Copy	نسخ
+Copy coordinates	نسخ الإحداثيات
+Copy ids	نسخ معرفات
+Copy selection	نسخ التحديد
+Copy server URLs	نسخ روابط الخادم
+Copy the result ids to the clipboard	انسخ معرفات النتائج إلى الحافظة
+Copy the selected nodes' coordinates	انسخ إحداثيات العقد المحددة
+Copy the selection's server URLs	انسخ عناوين URL لخادم التحديد
+Copy the ticked history tags onto this primitive as one undoable command.	انسخ علامات السجل المحددة على هذا الأمر البدائي كأمر واحد غير قابل للتراجع.
+Copy the whole report to the clipboard	انسخ التقرير بأكمله إلى الحافظة
+Copy this relation's tags and members	انسخ علامات وأعضاء هذه العلاقة
+Correlate with GPX	ترتبط مع GPX
+Correlated {0} photo/audio marker(s) with the GPX track	تم ربط {0} علامة (علامات) صورة/صوت بمسار GPX
+Could not open {0}: {1}	لا يمكن فتح {0}: {1}
+Could not write {0}: {1}	لا يمكن كتابة {0}: {1}
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	التغطية هي حصة السلاسل الإنجليزية التي يحملها الكتالوج؛ السلاسل المفقودة تبقى باللغة الإنجليزية. ينطبق التغيير على الفور.
+Create	إنشاء
+Create a changeset and send the changes	قم بإنشاء مجموعة تغييرات وأرسل التغييرات
+Create a circle through the selection	قم بإنشاء دائرة من خلال التحديد
+Create a multipolygon from the selected ways	إنشاء متعدد المضلعات من الطرق المحددة
+Create a new OSM data layer for the download instead of merging into the active one	قم بإنشاء طبقة بيانات OSM جديدة للتنزيل بدلاً من دمجها في الطبقة النشطة
+Create a relation from the selection	إنشاء علاقة من التحديد
+Create an empty relation, or one from the selection with a role	قم بإنشاء علاقة فارغة، أو علاقة من التحديد بدور
+Create note	إنشاء ملاحظة
+Create relation from selection	إنشاء علاقة من التحديد
+Created	أنشئت
+Created circle way {0} with {1} nodes	تم إنشاء طريق دائري {0} مع {1} عقدة
+Created empty relation {0}	تم إنشاء علاقة فارغة {0}
+Created multipolygon relation {0} with {1} member(s)	تم إنشاء علاقة متعددة المضلعات {0} مع {1} عضوًا (أعضاء)
+Created note {0}	ملاحظة تم إنشاؤها {0}
+Created parallel way {0} of way {1}	تم إنشاء طريق موازي {0} للطريق {1}
+Created relation {0} ({1}) with {2} member(s)	تم إنشاء العلاقة {0} ({1}) مع {2} عضوًا (أعضاء)
+Created way {0} with {1} nodes - set its tags	الطريقة التي تم إنشاؤها {0} مع {1} عقد - قم بتعيين علاماتها
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	يتطلب الإنشاء والتعليق والإغلاق وإعادة الفتح رمز OSM المميز (ROSM_OSM_TOKEN أو ROSM_OSM_TOKEN_FILE).
+Credentials are kept in the owner-only config file, one account for this installation.	يتم الاحتفاظ ببيانات الاعتماد في ملف التكوين الخاص بالمالك فقط، وهو حساب واحد لهذا التثبيت.
+Ctrl+I reopens this window for the current selection.	يقوم Ctrl+I بإعادة فتح هذه النافذة للتحديد الحالي.
+Ctrl+J reopens this dialog; the current zoom is kept.	يقوم Ctrl+J بإعادة فتح مربع الحوار هذا؛ يتم الاحتفاظ بالتكبير/التصغير الحالي.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+اسحب الخريطة لنقل هذه الصور فقط؛ دفعات التحول 10 م
+Current view	العرض الحالي
+Current zoom	التكبير الحالي
+Custom	تخصيص
+Custom URL…	عنوان URL مخصص...
+Customize the toolbar	تخصيص شريط الأدوات
+Customize the toolbar: reorder or hide buttons	تخصيص شريط الأدوات: إعادة ترتيب الأزرار أو إخفائها
+Dark	مظلم
+Data	بيانات
+Data browser	متصفح البيانات
+Data layer	طبقة البيانات
+Default	الافتراضي
+Default imagery layer	طبقة الصور الافتراضية
+Default imagery provider cleared	تم محو موفر الصور الافتراضي
+Default imagery provider saved	تم حفظ موفر الصور الافتراضي
+Default sync offset	إزاحة المزامنة الافتراضية
+Default:	تقصير:
+Delete	حذف
+Delete anyway	احذف على أي حال
+Delete cancelled	تم إلغاء الحذف
+Delete every cached tile file? The config and plugins are not touched.	هل تريد حذف كل ملف تجانب مخبأ؟ لا يتم لمس التكوين والمكونات الإضافية.
+Delete from relations	حذف من العلاقات
+Delete layer	حذف الطبقة
+Delete points	حذف النقاط
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	حذف يزيل كل منهم. انقر فوق عنصر أساسي واحد (أو انقر مع الضغط على مفتاح Shift لتضييق التحديد) لتحرير علاماته واحدة تلو الأخرى.
+Delete selection	حذف التحديد
+Delete selection and its referrers	حذف التحديد والمحيلين له
+Delete the objects and remove their members	حذف الكائنات وإزالة أعضائها
+Delete the relation and detach it from its parents	احذف العلاقة وافصلها عن والديها
+Delete track	حذف المسار
+Deleted offset bookmark {0}	الإشارة المرجعية المحذوفة {0}
+Deleted relation {0} ({1} primitive(s) removed)	العلاقة المحذوفة {0} (تمت إزالة {1} العناصر الأولية)
+Deleted {0} primitive(s) starting at {1}	تم حذف {0} من العناصر الأولية بدءًا من {1}
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	يؤدي الحذف إلى إزالة الكائنات وعضويتها من هذه العلاقات؛ العلاقات نفسها تبقى.
+Deny	ينكر
+Desktop	سطح المكتب
+Details	تفاصيل
+Detected players	اللاعبين المكتشفين
+Devices	الأجهزة
+Dialogs panel (Tab)	لوحة الحوار (علامة التبويب)
+Disable all	تعطيل الكل
+Disable this style	تعطيل هذا النمط
+Disabled in Imagery preferences	معطل في تفضيلات الصور
+Disabled this session	تم تعطيل هذه الجلسة
+Discard	تجاهل
+Discard all	تجاهل الكل
+Discarded the autosaved layers	تجاهل الطبقات المحفوظة تلقائيا
+Disconnect node from way	افصل العقدة عن الطريق
+Disconnected {0} node(s) from way {1}	تم قطع {0} العقدة (العقد) من الطريق {1}
+Discussion	نقاش
+Display	عرض
+Distance	مسافة
+Distribute the selected nodes evenly	توزيع العقد المحددة بالتساوي
+Distributed {0} node(s) evenly	تم توزيع {0} عقدة (عقد) بالتساوي
+Dock	رصيف
+Dock sections	أقسام قفص الاتهام
+Documents	وثائق
+Done	منتهي
+Down	أسفل
+Download	تنزيل
+Download JOSM's imagery index again	قم بتنزيل فهرس صور JOSM مرة أخرى
+Download along the selected ways: set the distance around them	قم بالتنزيل بالطرق المحددة: اضبط المسافة من حولهم
+Download along way	تحميل على طول الطريق
+Download along way…	تحميل على طول الطريق…
+Download an area to see local providers	قم بتنزيل المنطقة لرؤية مقدمي الخدمة المحليين
+Download anyway	تحميل على أي حال
+Download failed: {0}	فشل التنزيل: {0}
+Download from OSM	تنزيل من OSM
+Download from OSM: choose the area and download	التنزيل من OSM: اختر المنطقة وقم بالتنزيل
+Download from OSM: the box is centred on the map click	التنزيل من OSM: يقع المربع في وسط الخريطة، انقر فوقه
+Download from OSM…	تحميل من OSM...
+Download here	تحميل هنا
+Download into a layer	تحميل في طبقة
+Download missing members	تحميل الأعضاء المفقودين
+Download notes in view	تنزيل الملاحظات في العرض
+Download object	تحميل العنصر
+Download one object by id:	تنزيل كائن واحد حسب المعرف:
+Download parent ways and relations	تحميل طرق وعلاقات الوالدين
+Download parent ways/relations…	تنزيل طرق/علاقات الوالدين...
+Download primitive: enter a node, way or relation id, or select one first	التنزيل البدائي: أدخل معرف العقدة أو الطريق أو العلاقة، أو حدد واحدًا أولاً
+Download primitive…	تحميل بدائية…
+Download the area around the selected ways	قم بتنزيل المنطقة المحيطة بالطرق المحددة
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	قم بتنزيل المنطقة التي تغطيها الطرق المحددة، مخزنة على كلا الجانبين. يتم دمج النتيجة في الطبقة النشطة.
+Download the ways and relations that refer to the selection	قم بتنزيل الطرق والعلاقات التي تشير إلى الاختيار
+Download to new layer	تحميل إلى طبقة جديدة
+Download, list and comment on OSM notes	قم بتنزيل وقائمة والتعليق على ملاحظات OSM
+Downloaded changeset {0} into a new layer ({1} primitive(s))	تم تنزيل مجموعة التغييرات {0} إلى طبقة جديدة ({1} طبقة (طبقات) أولية))
+Downloaded data boundaries	حدود البيانات التي تم تنزيلها
+Downloaded relation {0} members: {1} added, {2} updated{3}	أعضاء العلاقة التي تم تنزيلها {0}: تمت إضافة {1}، {2} تم تحديثها{3}
+Downloaded {0} note(s)	تم تنزيل {0} ملاحظة (ملاحظات)
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	تم تنزيل {0} كائن (كائنات) أصلية: تمت إضافة {1} وتحديث {2} و{3} مع الاحتفاظ بالتحريرات المحلية
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	تم تنزيل {0} من العناصر الأولية مع التحديد: تمت إضافة {1} وتحديث {2}.
+Downloaded {0} primitive(s) into a new layer	تم تنزيل {0} من العناصر الأولية في طبقة جديدة
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	تم تنزيل {0} العناصر الأولية: تمت إضافة {1} وتحديث {2} و{3} مع الاحتفاظ بالتعديلات المحلية
+Downloading referrers of {0} failed: {1}	فشل تنزيل مُحيلي {0}: {1}
+Downloading relation {0} members failed: {1}	فشل تنزيل أعضاء العلاقة {0}: {1}
+Downloads	التنزيلات
+Drag a box on the map and download its notes	اسحب مربعًا على الخريطة وقم بتنزيل ملاحظاته
+Drag a box on the map to download its notes	اسحب مربعًا على الخريطة لتنزيل ملاحظاته
+Drag a box to zoom	اسحب مربعًا للتكبير/التصغير
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	اسحب مربعًا لتكبيره (يحتوي العرض أيضًا على تكبير وتصغير)
+Drag a node to move the selection	اسحب عقدة لتحريك التحديد
+Drag a node to place it precisely	اسحب العقدة لوضعها بدقة
+Drag a segment to extrude	اسحب قطعة لقذف
+Drag a segment to extrude · Ctrl frees the angle	اسحب قطعة لقذفها · Ctrl يحرر الزاوية
+Drag a selected object to move it	اسحب الكائن المحدد لتحريكه
+Drag a way node to place it precisely	اسحب عقدة الطريق لوضعها بدقة
+Drag a way node to place it precisely (snaps to nodes and segments)	اسحب عقدة الطريق لوضعها بدقة (ينطبق على العقد والقطاعات)
+Drag a way segment to extrude it	اسحب مقطع الطريق لقذفه
+Drag a way segment to extrude it into a rectangle	اسحب مقطع الطريق لإخراجه إلى مستطيل
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	اسحب مقطع الطريق ليشكل مستطيلًا بزاوية قائمة؛ Ctrl أو Shift يحرر الزاوية
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	اسحب مقطع الطريق لقذفه؛ Ctrl أو Shift يحرر الزاوية
+Drag a way segment to extrude it; hold Shift for 90°	اسحب مقطع الطريق لقذفه؛ اضغط مع الاستمرار على Shift لمدة 90 درجة
+Drag a way sideways to copy it	اسحب بطريقة جانبية لنسخه
+Drag a way sideways to create a parallel copy	اسحب بطريقة جانبية لإنشاء نسخة متوازية
+Drag around primitives to select	اسحب حول البدائيات لتحديدها
+Drag around primitives to select them	اسحب حول البدائيات لتحديدها
+Drag around primitives to select them (Shift adds)	اسحب حول العناصر الأولية لتحديدها (يضيف Shift)
+Drag around the selection to rotate or scale it	اسحب حول التحديد لتدويره أو تغيير حجمه
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	اسحب الخريطة لتحريك طبقة الصور النشطة فقط؛ أدخل الالتزامات، وإلغاء Esc
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	اسحب الخريطة لتحريك طبقة الصور هذه فقط. أدخل الالتزامات، وإلغاء Esc.
+Drag to extrude; Ctrl or Shift frees the angle	اسحب للقذف؛ Ctrl أو Shift يحرر الزاوية
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	اسحب للتحريك (اسحب المقالي لليمين أيضًا) واستخدم العجلة للتكبير/التصغير. اضغط على Shift+سحب لرسم مربع جديد، واسحب الزاوية لتغيير حجمه، ثم اضغط على Alt+اسحب داخل المربع لتحريكه. التنزيل الناجح يؤطر المنطقة التي تم تنزيلها.
+Drag to pan · wheel to zoom · F to fit	اسحب لعموم · عجلة للتكبير · F لتناسب
+Drag to reorder	اسحب لإعادة الترتيب
+Draw the imagery tile edges and the visible tile count	ارسم حواف تجانب الصور وعدد التجانبات المرئية
+Drawing and editing	الرسم والتحرير
+Drawing cancelled - nodes already created stay in the data	تم إلغاء الرسم - تبقى العقد التي تم إنشاؤها بالفعل في البيانات
+Drawing ended - {0} node(s) kept in the data	انتهى الرسم - تم الاحتفاظ بـ {0} عقدة (عقد) في البيانات
+Drop a level when the smoothed frame time is above	قم بإسقاط المستوى عندما يكون وقت الإطار السلس أعلى
+Drop files to open	قم بإسقاط الملفات لفتحها
+Drop the memberships but keep the objects	أسقط العضويات ولكن احتفظ بالأشياء
+Duplicate	تكرار المحدد
+Duplicate selection	اختيار مكرر
+Duplicated layer as {0}	طبقة مكررة كـ {0}
+Duplicated relation {0} as {1}	علاقة مكررة {0} كـ {1}
+Duration	مدة
+ETag	علامة ETag
+Edit	تحرير
+Edit relation tags	تحرير علامات العلاقة
+Edit relation…	تحرير العلاقة...
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	تحرير ملف التكوين كنص. تطبيق يتحقق من صحة الملف، ويكتبه ويعيد تحميل كل إعداد؛ الملف المرفوض لا يغير شيئا.
+Edit the ignore list and the enabled validator rules	قم بتحرير قائمة التجاهل وقواعد التحقق من الصحة الممكّنة
+Editing relation {0}	تحرير العلاقة {0}
+Editing tags of relation {0}	تحرير علامات العلاقة {0}
+Elevation profile	ملف تعريف الارتفاع
+Enable	ممكن
+Enable all	تمكين الكل
+Enable exactly the providers JOSM enables by default	تمكين الموفرين الذين يمكّنهم JOSM بشكل افتراضي
+Enable it in Imagery preferences first	قم بتمكينه في تفضيلات الصور أولاً
+Enable the remote-control HTTP endpoint	تمكين نقطة نهاية HTTP للتحكم عن بعد
+Enable/disable a filter by its number	تمكين/تعطيل عامل التصفية حسب رقمه
+Engineering grid	الشبكة الهندسية
+Engineering grid (east/north, metres)	الشبكة الهندسية (شرق/شمال، متر)
+Engineering grid on	الشبكة الهندسية على
+Enter a GPX file path	أدخل مسار ملف GPX
+Enter runs the highlighted item; up/down move the highlight.	أدخل يقوم بتشغيل العنصر المميز؛ أعلى/أسفل تحريك التمييز.
+Enter the coordinates of the first selected node	أدخل إحداثيات العقدة الأولى المحددة
+Enter the maximum error in meters and simplify	أدخل الحد الأقصى للخطأ بالمتر وقم بتبسيطه
+Error	خطأ
+Every	كل
+Every member of the relation is already downloaded	تم بالفعل تنزيل كل عضو في العلاقة
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	كل إجراء في القائمة مع ربط المفتاح المباشر الخاص به؛ إعادة ربط المفاتيح في التفضيلات > الاختصارات.
+Exchange code	رمز التبادل
+Existing open changeset	مجموعة التغييرات المفتوحة الموجودة
+Export	يصدّر
+Export GPX	تصدير جي بي اكس
+Export GPX…	تصدير GPX…
+Export the active layer or a GPX layer	قم بتصدير الطبقة النشطة أو طبقة GPX
+Export the result list to a file	تصدير قائمة النتائج إلى ملف
+Exported GPX to {0}	تم تصدير GPX إلى {0}
+Exported {0} search result(s) to {1}	تم تصدير {0} نتيجة (نتائج) بحث إلى {1}
+Export…	يصدّر…
+Extend the selected ways along their unambiguous continuations	قم بتوسيع الطرق المحددة على طول استمراراتها التي لا لبس فيها
+Extended way {0} with {1} node(s)	طريقة ممتدة {0} مع {1} عقدة (عقد)
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	طريقة التوسيع {0} - انقر فوق العقد، وانتهى إدخال، وينتهي Esc ويحافظ على الطريق
+Extending way {0} from its {1}	تمديد الطريق {0} من {1}
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	توسيع الطريق {0} من {1} - انقر فوق العقد، ثم ينتهي Enter، وينتهي Esc ويحافظ على الطريق
+Extent	حد
+Extrude	الانبثاق والتوسع
+Extrude mode	وضع البثق
+Extruded segment {0} of way {1} (new nodes {2}, {3})	الجزء المنبثق {0} من الطريق {1} (العقد الجديدة {2}، {3})
+Feature	ميزة
+Fetch member objects that are not in the data set	جلب كائنات الأعضاء غير الموجودة في مجموعة البيانات
+Fetch the OSM notes of the visible map	قم بإحضار ملاحظات OSM للخريطة المرئية
+Fetch the buffered area from the OSM API	قم بإحضار المنطقة المخزنة مؤقتًا من OSM API
+Fetch this note again, including new comments	جلب هذه المذكرة مرة أخرى، بما في ذلك التعليقات الجديدة
+Fetched	تم جلبه
+File	ملف
+File name	اسم الملف
+File or folder:	الملف أو المجلد:
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	يتم اكتشاف الملفات في ROSM_PRESETS_DIR (الافتراضي ~/.config/rosm/presets) عند بدء التشغيل وعند إعادة التحميل؛ يبحث F3 في نفس الكتالوج.
+Fill the box from the visible map	املأ المربع من الخريطة المرئية
+Filter	تصفية/فلترة
+Filter action cancelled	تم إلغاء إجراء التصفية
+Filter by action, key or menu	التصفية حسب الإجراء أو المفتاح أو القائمة
+Filter members	تصفية الأعضاء
+Filter objects: hide, disable or show only	تصفية الكائنات: إخفاء أو تعطيل أو إظهار فقط
+Filter, hide or disable objects	تصفية أو إخفاء أو تعطيل الكائنات
+Filter: {0} hidden, {1} disabled	عامل التصفية: {0} مخفي، {1} معطل
+Filters are saved in the config file.	يتم حفظ المرشحات في ملف التكوين.
+Filter…	فلتر…
+Find	يجد
+Find open changesets	ابحث عن مجموعات التغييرات المفتوحة
+Finish drawing a way	الانتهاء من رسم الطريق
+Fit map to data	ملاءمة الخريطة للبيانات
+Fit map to data (F)	ملاءمة الخريطة للبيانات (F)
+Fit to data	تناسب البيانات
+Fix	إصلاح
+Fix all	إصلاح الكل
+Fix all of this class	إصلاح كل هذا الفصل
+Follow the desktop locale when a shipped language matches	اتبع لغة سطح المكتب عندما تتطابق اللغة المشحونة
+Follow the pointer	اتبع المؤشر
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	الطريقة المتبعة {0} مع {1} عقدة (عقد) - أدخل ينتهي، وينتهي Esc ويحافظ على الطريق
+Font size	حجم الخط
+Forget the cached tiles and fetch them again	انسَ المربعات المخزنة مؤقتًا وقم بإحضارها مرة أخرى
+Format	شكل
+Found {0} changeset(s)	تم العثور على {0} مجموعة (مجموعات) من التغييرات
+Found {0} place(s)	تم العثور على {0} مكان (أماكن)
+Frame HUD	هود الإطار
+Frame all loaded data (F)	تأطير جميع البيانات المحملة (F)
+Frame every downloaded member	تأطير كل عضو تم تنزيله
+Frame statistics	إحصائيات الإطار
+Frame this member on the map	ضع إطارًا لهذا العضو على الخريطة
+Frame this object	تأطير هذا الكائن
+Frame time, fps, UI build time, drawn vertices and the adaptive level	وقت الإطار، الإطارات في الثانية، وقت بناء واجهة المستخدم، القمم المرسومة والمستوى التكيفي
+Fullscreen	ملء الشاشة
+Fullscreen off	إيقاف ملء الشاشة
+Fullscreen on (F11 leaves it)	تشغيل ملء الشاشة (يتركها F11)
+GPX	جي بي اكس
+GPX layer	طبقة GPX
+Gamma	غاما
+Geometry	الهندسي
+Getting started	ابدء
+Go to place	اذهب إلى المكان
+Go to place…	اذهب إلى المكان…
+Go to working directory	انتقل إلى دليل العمل
+Grid	شبكة
+Grid off	الشبكة معطلة
+Grid on	الشبكة على
+Grid rotation aligned to the selection	تدوير الشبكة محاذاة للتحديد
+Grid spacing, origin, rotation and colour updated	تم تحديث تباعد الشبكة والأصل والتدوير واللون
+Hatch the area outside the downloaded extent of each visible layer	قم بتظليل المنطقة خارج النطاق الذي تم تنزيله لكل طبقة مرئية
+Help	تعليمات
+Hide closed	إخفاء مغلقة
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	إخفاء الكائنات المطابقة، أو تعطيلها (موضح باللون الرمادي وغير قابل للتحديد). Inverse يحتفظ بالمطابقات ويصفي الباقي.
+Hide the dock (View -> Panels -> Right dock)	إخفاء الرصيف (عرض -> اللوحات -> الرصيف الأيمن)
+Hide the dock and the tool strip so the map fills the window	قم بإخفاء المرسى وشريط الأدوات حتى تملأ الخريطة النافذة
+History (web)	السجل التاريخي (من موقع ويب)
+History of {0}: {1} version(s)	تاريخ {0}: {1} إصدار (إصدارات)
+History: {0} command(s) applied	السجل: تم تطبيق {0} من الأوامر
+History…	تاريخ…
+Home	الرئيسية
+Host	يستضيف
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	قم بإبراز التمرير، واسحب لتحريك الكائن، واسحب المساحة الفارغة المحددة داخل مربع، واسحب بالزر الأيمن للتحريك، وانقر بزر الماوس الأوسط لإظهار الخصائص؛ يضيف Shift، ويزيل Ctrl، ويدور مع السحب مع الضغط على Shift، ويسحب السحب مع الضغط على Alt لقياس التحديد
+Hover the profile for distance, elevation and speed	قم بتمرير ملف التعريف لمعرفة المسافة والارتفاع والسرعة
+Identity recorded by the trust allow-list	تم تسجيل الهوية من خلال القائمة المسموح بها للثقة
+Ignore	تجاهل
+Ignored errors	الأخطاء التي تم تجاهلها
+Ignored errors stay out of every validation run until they are removed here.	تظل الأخطاء التي تم تجاهلها خارج كل عملية تحقق من الصحة حتى تتم إزالتها هنا.
+Ignored: {0}	تم التجاهل: {0}
+Imagery	الصور
+Imagery cache	ذاكرة التخزين المؤقت للصور
+Imagery cache…	ذاكرة التخزين المؤقت للصور...
+Imagery file warnings	تحذيرات من ملفات الصور
+Imagery layer	طبقة الصور
+Imagery list source	مصدر قائمة الصور
+Imagery offset	إزاحة الصور
+Imagery offset bookmarks…	إزاحة الإشارات المرجعية للصور...
+Imagery offset committed: E {0} m, N {1} m	إزاحة الصور التي تم الالتزام بها: E {0} m، N {1} m
+Imagery offset reset	إعادة ضبط إزاحة الصور
+Imagery offset restored	تمت استعادة إزاحة الصور
+Imagery preferences	تفضيلات الصور
+Imagery provider list reloaded	تمت إعادة تحميل قائمة موفر الصور
+Imagery providers reset to JOSM defaults	يتم إعادة تعيين موفري الصور إلى إعدادات JOSM الافتراضية
+Imagery tile caches cleared	تم مسح ذاكرة التخزين المؤقت لتجانب الصور
+Imagery, GPX and photos	الصور، GPX والصور
+Import	يستورد
+Import GPX	استيراد جي بي اكس
+Import a GPX track	استيراد مسار GPX
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	استيراد صور JPEG ذات علامات جغرافية أو ملفات صوتية WAV/FLAC/OGG. الصور تحصل على موقعها من EXIF؛ يتم وضع كل ملف محدد بوقت على مسار GPX حسب الوقت الذي يتم فيه الارتباط.
+Imported {0}	مستورد {0}
+Imported {0} as a GPX layer	تم استيراد {0} كطبقة GPX
+Imported {0} photo/audio file(s)	تم استيراد {0} ملف (ملفات) صور/صوت
+Improve geometry	تحسين الهندسة
+Improve geometry mode	تحسين الوضع الهندسي
+Individual objects	كائنات فردية
+Info	معلومات
+Insert	إدراج
+Inserted node {0} into way {1}	تم إدراج العقدة {0} في الطريق {1}
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	تم إدراج العقدة {0} في الطريق {1} - أدخل النهاية، وينتهي Esc ويحافظ على الطريق
+Interface scale	مقياس الواجهة
+Invert selection	عكس التحديد
+Inverted selection: {0} primitive(s) selected	التحديد المقلوب: تم ​​تحديد {0} من العناصر الأولية
+JOSM catalogue providers	مقدمي كتالوج JOSM
+JOSM default	جوسم الافتراضي
+JOSM imagery index (cached)	فهرس صور JOSM (مخزن مؤقتًا)
+Join node to nearest way	انضم إلى العقدة إلى أقرب طريقة
+Join node to way	الانضمام إلى العقدة إلى الطريق
+Join the selected areas into their union	انضم إلى المناطق المحددة في اتحادهم
+Joined areas into {0} way(s){1}	تم ضم المناطق إلى {0} طريقة (طرق){1}
+Joined node {0} to way {1}{2}	تم الانضمام إلى العقدة {0} إلى الطريق {1}{2}
+Jump	القفز
+Jump to a latitude/longitude	انتقل إلى خط العرض/خط الطول
+Jump to position	انتقل إلى الموقف
+Jump to position…	انتقل إلى الموضع...
+Jumped to	قفز إلى
+Keep	حفظ
+Keep mine	احتفظ بالألغام
+Keep mine for all	احتفظ بي للجميع
+Keep the objects and drop their memberships	احتفظ بالأشياء وأسقط عضويتها
+Keep the ordinary tool pointer; no sprites are painted	احتفظ بمؤشر الأداة العادي؛ لم يتم رسم أي نقوش متحركة
+Keep theirs	احتفظ بها
+Keep theirs for all	احتفظ بها للجميع
+Key	المفتاح
+Keyboard shortcuts	اختصارات لوحة المفاتيح
+Keys	مفاتيح
+Language	اللغة
+Lasso	لاسو
+Lasso cancelled	تم إلغاء اللاسو
+Lasso selected {0} primitive(s)	تم تحديد {0} من البدائيات بواسطة لاسو
+Last-Modified	آخر تعديل
+Later	لاحقاً
+Latitude	خط العرض
+Latitude and longitude must be numbers	يجب أن يكون خط الطول وخط العرض أرقامًا
+Latitude and longitude of the first selected node:	خط العرض وخط الطول للعقدة الأولى المحددة:
+Latitude must be -90..90 and longitude -180..180	يجب أن يكون خط العرض -90..90 وخط الطول -180..180
+Latitude/longitude grid on	شبكة خطوط الطول والعرض قيد التشغيل
+Latitude/longitude grid overlay	تراكب شبكة خطوط الطول والعرض
+Layer	الطبقة
+Layer actions	إجراءات الطبقة
+Layer info	معلومات الطبقة
+Layer name	اسم الطبقة
+Layer transparency: 0% hides the painting without hiding the layer	شفافية الطبقة: 0% يخفي اللوحة دون إخفاء الطبقة
+Layers	الطبقات
+Leave the tag untouched	اترك العلامة دون تغيير
+Light	ضوء
+Limit	حد
+List every primitive; hidden by default for large data sets	قائمة كل بدائية. مخفية بشكل افتراضي لمجموعات البيانات الكبيرة
+List relations that contain any selected object as a member	سرد العلاقات التي تحتوي على أي كائن محدد كعضو
+Listening on the redirect URI for the authorization code…	الاستماع إلى URI لإعادة التوجيه لرمز التفويض...
+Load	حمولة
+Load URL	تحميل عنوان URL
+Load a stylesheet	قم بتحميل ورقة الأنماط
+Load a stylesheet…	تحميل ورقة الأنماط...
+Load preset file…	تحميل ملف الإعداد المسبق...
+Load style settings…	تحميل إعدادات النمط...
+Load, search or comment on changesets	قم بتحميل مجموعات التغييرات أو البحث عنها أو التعليق عليها
+Loaded map style {0} from {1}	تم تحميل نمط الخريطة {0} من {1}
+Loaded preset sources	تحميل مصادر محددة مسبقا
+Loaded session {0}	الجلسة المحملة {0}
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	يؤدي التحميل إلى إعادة فتح ملف OSM واستعادة المركز والتكبير/التصغير والموضوع ورؤية الطبقة وطبقات GPX وعناوين URL للصور.
+Longitude	خط الطول
+Look and feel	انظر واشعر
+Make active	اجعله نشطًا
+Manage ignored…	إدارة تجاهل…
+Map	خريطة
+Map colours	ألوان الخريطة
+Map colours updated	تم تحديث ألوان الخريطة
+Map cursor	مؤشر الخريطة
+Map projection	إسقاط الخريطة
+Map style	نمط الخريطة
+Map style disabled	تم تعطيل نمط الخريطة
+Map style enabled	تم تمكين نمط الخريطة
+Map style id	معرف نمط الخريطة
+Map style order	ترتيب نمط الخريطة
+Map style settings	إعدادات نمط الخريطة
+Map style settings…	إعدادات نمط الخريطة...
+Map style…	نمط الخريطة...
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	أوراق أنماط MapCSS مرسومة على لوحة الخريطة، في الأسفل أولاً؛ نمط لاحق يتراكب مع الأنماط الموجودة تحته.
+Max	الأعلى
+Max lat	ماكس لات
+Max lon	ماكس لون
+Maximum error in meters (larger removes more nodes):	الحد الأقصى للخطأ بالأمتار (الأكبر يزيل المزيد من العقد):
+Member	عضو
+Member {0} is now a {1}	العضو {0} أصبح الآن {1}
+Member {0} role is now '{1}'	أصبح دور العضو {0} الآن '{1}'
+Memberships	العضويات
+Menu path	مسار القائمة
+Merge	ادمج
+Merge GPX layer	دمج طبقة GPX
+Merge into data	دمج في البيانات
+Merge into previous	دمج في السابق
+Merge into the active layer	دمج في الطبقة النشطة
+Merge nodes	دمج العقد
+Merge selected nodes	دمج العقد المحددة
+Merge selection	دمج المحدد
+Merge selection failed: {0}	فشل تحديد الدمج: {0}
+Merge the selection into another data layer	دمج التحديد في طبقة بيانات أخرى
+Merge the selection into another layer	دمج التحديد في طبقة أخرى
+Merge the two versions with JOSM's rules	دمج الإصدارين مع قواعد JOSM
+Merge this layer into the active one	دمج هذه الطبقة في الطبقة النشطة
+Merged	تم الدمج
+Merged changeset contents: {0} added, {1} updated, {2} kept	محتويات مجموعة التغييرات المدمجة: تمت إضافة {0}، و{1} تحديث، و{2} الاحتفاظ به
+Merged layer: {0} added, {1} updated{2}	الطبقة المدمجة: تمت إضافة {0}، {1} تحديث{2}
+Merged membership	العضوية المدمجة
+Merged {0} nodes into node {1}	تم دمج {0} عقدة في العقدة {1}
+Method	الطريقة
+Min lat	دقيقة اللات
+Min lon	دقيقة لون
+Mine	منجم
+Minimal	الحد الأدنى
+Minimap	الخريطة المصغرة
+Minimize the dock (View -> Panels -> Right dock)	تصغير الإرساء (عرض -> اللوحات -> الإرساء الأيمن)
+Mirror	انعكاس
+Mirror the selection east-west	قم بعكس التحديد بين الشرق والغرب
+Mirror the selection east-west (Shift+M)	عكس التحديد من الشرق إلى الغرب (Shift+M)
+Mirrored {0} node(s)	معكوسة {0} عقدة (عقدة)
+Mode	وضع
+More information	مزيد من المعلومات
+Move	يتحرك
+Move down	حرّك إلى الأسفل
+Move imagery east	نقل الصور شرقا
+Move imagery north	حرك الصورة شمالًا
+Move imagery south	نقل الصور جنوبا
+Move imagery west	نقل الصور غربًا
+Move node onto nearest way	انقل العقدة إلى أقرب طريقة
+Move node onto way	انقل العقدة إلى الطريق
+Move selection	نقل التحديد
+Move selection to coordinates…	نقل التحديد إلى الإحداثيات...
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	حرك رأس تشغيل الصوت: انقر أو اسحب على مسار GPX، وسيستعيد Esc الموضع السابق؛ فهو يتبع ساعة التشغيل أثناء اللعب
+Move to the bottom	انتقل إلى الأسفل
+Move to the top	الانتقال إلى الأعلى
+Move up	حرّك إلى الأعلى
+Moved member {0} to position {1}	تم نقل العضو {0} إلى الموضع {1}
+Moved node {0}	تم نقل العقدة {0}
+Moved {0} in the layer list	تم نقل {0} في قائمة الطبقات
+Moved {0} node(s)	تم نقل {0} عقدة (عقد)
+Moved {0} {1}	تم النقل {0} {1}
+Moving	تتحرك
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	رقم المفاتيح المتعددة لـ Ctrl+Alt+E / Ctrl+Alt+H
+Name	الاسم
+Name of the folder cannot be empty	لا يمكن أن يكون اسم المجلد فارغًا
+Navigate	انتقل
+Never restore	لا تستعيد أبدًا
+New changeset	تغييرات جديدة
+New member role	دور العضو الجديد
+New note at	مذكرة جديدة في
+New note at the map centre	ملاحظة جديدة في مركز الخريطة
+New note at {0}: type the note and press Create note	ملاحظة جديدة في {0}: اكتب الملاحظة واضغط على إنشاء ملاحظة
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	تبدأ التسجيلات الجديدة بهذا الإزاحة مقابل ساعة GPX؛ لا يزال من الممكن تغيير إزاحة كل تسجيل في نافذة الصوت.
+New relation	علاقة جديدة
+New relation from selection	علاقة جديدة من التحديد
+New relation…	علاقة جديدة…
+Next	التالى
+Next page	الصفحة التالية
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	لم يتم العثور على مشغل صوت: قم بتثبيت paplay (PulseAudio) أو aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	لا توجد قائمة صور مخزنة مؤقتًا: تعرض الموفرين المضمنين. قم بتحديث القائمة عند الاتصال بالإنترنت.
+No changeset loaded	لم يتم تحميل أي تغييرات
+No closed way or multipolygon contains this point	لا توجد طريقة مغلقة أو متعددة الأضلاع تحتوي على هذه النقطة
+No commands yet	لا توجد أوامر حتى الآن
+No conflict matches the filter.	لا يوجد تعارض يطابق عامل التصفية.
+No country under the map centre	لا يوجد بلد تحت مركز الخريطة
+No default layer	لا توجد طبقة افتراضية
+No default provider is configured, or it is already open	لم يتم تكوين أي موفر افتراضي، أو أنه مفتوح بالفعل
+No dialog is open	لا يوجد حوار مفتوح
+No downloaded area - showing worldwide coverage only	لا توجد منطقة تم تنزيلها - تظهر التغطية العالمية فقط
+No filters.	لا مرشحات.
+No local suggestion	لا يوجد اقتراح محلي
+No matching presets.	لا توجد إعدادات مسبقة مطابقة.
+No matching relations in the data.	لا توجد علاقات مطابقة في البيانات.
+No member matches the filter.	لا يوجد عضو يتطابق مع عامل التصفية.
+No menu item matches.	لا يوجد عنصر قائمة مطابق.
+No modified layer to autosave	لا توجد طبقة معدلة للحفظ التلقائي
+No next zoom to go forward to	ليس هناك تكبير/تصغير تالٍ للمضي قدمًا إليه
+No non-branching way to add to the selection	لا توجد طريقة غير متفرعة للإضافة إلى التحديد
+No notes loaded yet.	لم يتم تحميل أي ملاحظات حتى الآن.
+No notes match the filter.	لا توجد ملاحظات تتطابق مع عامل التصفية.
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	لم يتم تحميل محفوظات الكائن. افتح تحرير -> سجل الكائنات... (Ctrl+H) أولاً.
+No parent relation contains this one.	لا توجد علاقة أبوية تحتوي على هذه العلاقة.
+No plugin commands	لا توجد أوامر البرنامج المساعد
+No preference tab matches	لا توجد تطابقات لعلامة تبويب التفضيلات
+No previous zoom to go back to	لا يوجد تكبير/تصغير سابق للرجوع إليه
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	لا يوجد بدائي في مجموعة البيانات هذه لديه مستخدم؛ تحمل بيانات OSM التي تم تنزيلها آخر محرر.
+No problems found.	لم يتم العثور على مشاكل.
+No provider is available for the downloaded area	لا يتوفر أي موفر للمنطقة التي تم تنزيلها
+No provider is suggested here	لم يتم اقتراح أي مزود هنا
+No provider matches	لا يوجد موفر مطابق
+No proxy for	لا يوجد وكيل لـ
+No saved offsets	لا توجد إزاحات محفوظة
+No saved {0} to update	لم يتم حفظ {0} للتحديث
+No shortcut matches the filter	لا يوجد اختصار يطابق عامل التصفية
+No tags	بدون وسوم
+No tags on the selection.	لا توجد علامات على التحديد.
+No tags on this primitive.	لا توجد علامات على هذا البدائي.
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	لا يوجد رمز مميز: قم بتعيين ROSM_OSM_TOKEN أو ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL يغير الخادم).
+No topic matches the search.	لا يوجد موضوع يطابق البحث.
+No tracks left	لم يتبق أي مسارات
+No user matches the filter.	لا يوجد مستخدم يطابق عامل التصفية.
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	لم يتم تحميل أي إصدارات. حدد عنصرًا بدائيًا واحدًا وافتح تحرير -> سجل الكائنات... (Ctrl+H).
+No way segment near the node (select the way to restrict)	لا يوجد مقطع بالقرب من العقدة (حدد طريقة التقييد)
+No way segment under the cursor	لا توجد شريحة الطريق تحت المؤشر
+Node	العقدة
+Node {0} is not in the data	العقدة {0} غير موجودة في البيانات
+Node {0} is not in the middle of an open way	العقدة {0} ليست في منتصف الطريق المفتوح
+Nodes	العقد
+Nodes · ways · relations in the active layer	العقد · الطرق · العلاقات في الطبقة النشطة
+Non-branching way sequences	تسلسل الطرق الغير متفرعة
+Not a member of any relation	ليس عضوا في أي علاقة
+Not in the edited data: merge the changeset or download it into a layer first	ليست موجودة في البيانات المحررة: قم بدمج مجموعة التغييرات أو تنزيلها في طبقة أولاً
+Not now	ليس الآن
+Note	ملاحظة
+Note {0}	ملاحظة {0}
+Note {0}: {1}	ملاحظة {0}: {1}
+Notes	الملاحظات
+Notes layer	طبقة الملاحظات
+Notes: download them for the current view	ملاحظات: قم بتنزيلها للعرض الحالي
+Notes…	ملحوظات…
+Nothing is selected.	لم يتم تحديد أي شيء.
+Nothing selected	لم يتم تحديد أي شيء
+Nothing selected to copy	لم يتم تحديد أي شيء للنسخ
+Nothing selected to delete	لم يتم تحديد أي شيء للحذف
+Nothing selected to duplicate	لم يتم تحديد أي شيء للتكرار
+Nothing selected to paste tags onto	لم يتم تحديد أي شيء للصق العلامات عليه
+Nothing to cancel	لا شيء للإلغاء
+Nothing to purge	لا شيء لتطهير
+Nothing to redo	لا شيء لإعادة
+Nothing to undo	لا يوجد شيء للتراجع عنه
+Nothing under the cursor	لا شيء تحت المؤشر
+OAuth2	OAuth2
+OAuth2 keeps the token below; no password is stored.	يحتفظ OAuth2 بالرمز المميز أدناه؛ لا يتم تخزين كلمة المرور.
+OK	مُوافق
+OSM API	واجهة برمجة تطبيقات OSM
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	يفتح OSM XML/PBF طبقة بيانات. يضيف GPX وصور XML طبقات تراكب
+OSM account	حساب أوسم
+OSM data	بيانات أوسم
+Object history	تاريخ الكائن
+Object history…	تاريخ الكائن...
+Objects to upload	الكائنات المراد تحميلها
+Off	عن
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	مساعدة دون اتصال بالإنترنت مضمنة مع ROSM {0} · يحتوي موقع JOSM wiki على الدليل الكامل
+Offset	إزاحة
+Offset to the nearest track point	إزاحة إلى أقرب نقطة المسار
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	يتم وضع علامة على موفري الخدمة JOSM فقط كبداية افتراضية ممكنة؛ ويظل الآخرون مدرجين ولكن معطلين حتى تقوم بتمكينهم هنا.
+Only relations with the selection	العلاقات فقط مع التحديد
+Only the memberships are removed; the selected objects stay in the data.	تتم إزالة العضويات فقط؛ تبقى الكائنات المحددة في البيانات.
+Only unresolved	فقط دون حل
+Opacity	العتامة
+Open	فتح
+Open OSM file	افتح ملف OSM
+Open Preferences	افتح التفضيلات
+Open a relation first	افتح العلاقة أولاً
+Open an OSM file	افتح ملف OSM
+Open an OSM file (Ctrl+O)	فتح ملف OSM (Ctrl+O)
+Open an imagery layer first	افتح طبقة الصور أولاً
+Open authorization page	افتح صفحة التفويض
+Open file	فتح ملف
+Open folder	افتح المجلد
+Open in browser	افتح عبر المتصفح
+Open notes…	فتح الملاحظات...
+Open photo	افتح الصورة
+Open recent	فتح الأخيرة
+Open the active style's setting::* toggles	افتح إعدادات النمط النشط::* للتبديل
+Open the command history	افتح سجل الأوامر
+Open the download dialog	افتح مربع حوار التنزيل
+Open the help browser	افتح متصفح المساعدة
+Open the member table	افتح جدول الأعضاء
+Open the note detail	افتح تفاصيل الملاحظة
+Open the object history of the selection	افتح سجل الكائن الخاص بالتحديد
+Open the per-plugin log panel	افتح لوحة السجل لكل مكون إضافي
+Open the preset directory in the file manager	افتح الدليل المحدد مسبقًا في مدير الملفات
+Open the selection list	افتح قائمة الاختيار
+Open the selection's OSM history in the browser	افتح سجل OSM الخاص بالتحديد في المتصفح
+Open the selection's OSM page in the browser	افتح صفحة OSM الخاصة بالتحديد في المتصفح
+Open this changeset on osm.org	افتح مجموعة التغييرات هذه على osm.org
+Open this parent relation	افتح هذه العلاقة الأصل
+Open this recently edited relation	افتح هذه العلاقة التي تم تحريرها مؤخرًا
+Open this relation in the editor	افتح هذه العلاقة في المحرر
+Opened changeset {0} in the browser	تم فتح مجموعة التغييرات {0} في المتصفح
+Opened the tag inspector	فتح مفتش العلامة
+Opened {0}	مفتوح {0}
+Opened {0} {1} page(s) in the browser	تم فتح {0} {1} صفحة (صفحات) في المتصفح
+Open…	يفتح…
+Order	طلب
+Order the members by type, id and role	ترتيب الأعضاء حسب النوع والمعرف والدور
+Origin	أصل
+Orthogonalized the selection, moved {0} node(s)	تم تعامد التحديد، ونقل {0} عقدة (عقدة)
+Other	أخرى
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	قم بتراكب وقت الإطار السلس، وعدد الإطارات في الثانية، ووقت إنشاء واجهة المستخدم، والقمم المرسومة، والمستوى التكيفي في الجزء السفلي الأيسر من الخريطة
+Overpass queries use this interpreter endpoint.	تستخدم الاستعلامات التجاوزية نقطة نهاية المترجم الفوري هذه.
+Overpass server	خادم العبور
+Overview map of the data and the current view	خريطة نظرة عامة للبيانات والعرض الحالي
+Overwrite	إستبدال
+POST /changeset/{id}/close	POST /changeset/{id}/إغلاق
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	قم برسم العمل الفني لمؤشر JOSM على الخريطة وقم بإخفاء مؤشر النظام أثناء ظهوره
+Paint this style earlier (below)	قم برسم هذا النمط مسبقًا (أدناه)
+Paint this style later (on top)	قم برسم هذا النمط لاحقًا (في الأعلى)
+Pan toward the pointer while it stays in the edge margin of the map	قم بالتحريك باتجاه المؤشر أثناء بقائه في هامش حافة الخريطة
+Panels	لوحات
+Panned the map	استهدفت الخريطة
+Parallel	إنشاء شكل موازي
+Parent relations	علاقات الوالدين
+Parent relations of the selection	العلاقات الوالدين للاختيار
+Password	كلمة ‌المرور
+Paste	لصق
+Paste at source	لصق في المصدر
+Paste at the copied objects' source position	الصق في موضع مصدر الكائنات المنسوخة
+Paste tags onto the selection	لصق العلامات على التحديد
+Pasted {0} primitive(s){1}	تم لصق {0} من العناصر الأولية{1}
+Pasted {0} tag(s) onto {1} primitive(s)	تم لصق {0} علامة (علامات) على {1} علامة (علامات) أولية
+Path	درب/ممر
+Path to a GPX file:	المسار إلى ملف GPX:
+Path to an OSM XML or PBF file:	المسار إلى ملف OSM XML أو PBF:
+Path to save the OSM XML file:	المسار لحفظ ملف OSM XML:
+Periodically snapshot modified layers	لقطة دورية للطبقات المعدلة
+Photo	صورة
+Photo {0} ({1})	الصورة {0} ({1})
+Photos and audio	الصور والصوت
+Photos without GPS are placed on the track at their EXIF time; files without EXIF time use a timestamp in the file name or the file's modification time.	يتم وضع الصور التي لا تحتوي على نظام تحديد المواقع العالمي (GPS) على المسار في وقت EXIF ​​الخاص بها؛ تستخدم الملفات التي لا تحتوي على وقت EXIF ​​طابعًا زمنيًا في اسم الملف أو وقت تعديل الملف.
+Photos/audio…	صور/صوت…
+Pictures	الصور
+Pin	دبوس
+Pinned	مثبت
+Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	البحث عن الأماكن يستخدم Nominatim؛ اضبط ROSM_NOMINATIM_URL لاستخدام المرآة.
+Place selected: {0}	المكان المحدد: {0}
+Placed node {0} on {1}	تم وضع العقدة {0} على {1}
+Placed {0} marker(s) at the map centre (no GPX track)	تم وضع {0} علامة (علامات) في مركز الخريطة (لا يوجد مسار GPX)
+Places	أماكن
+Play head	لعب الرأس
+Play head at {0}	تشغيل الرأس في {0}
+Play head position restored	تم استعادة موضع رأس اللعب
+Play-head colour	لون رأس اللعب
+Play-head colour updated	تم تحديث لون رأس التشغيل
+Plugin map mode closed	تم إغلاق وضع خريطة البرنامج المساعد
+Plugin map mode is no longer available	لم يعد وضع خريطة البرنامج المساعد متاحا
+Plugin map mode problems	مشاكل وضع خريطة البرنامج المساعد
+Plugins	الإضافات
+Plugins outside the user plugin directory	المكونات الإضافية خارج دليل المكونات الإضافية للمستخدم
+Policy	سياسة
+Polygon fills fade so imagery shows through; lines, labels, nodes and selection highlights stay opaque.	تتلاشى عمليات تعبئة المضلعات بحيث تظهر الصور من خلالها؛ تظل الخطوط والتسميات والعقد وإبرازات التحديد غير شفافة.
+Port	ميناء
+Position	الموضع
+Preferences	التفضيلات
+Preferences -> Backup controls whether this is asked, always restored or never restored.	التفضيلات -> التحكم في النسخ الاحتياطي سواء تم طلب ذلك أو استعادته دائمًا أو عدم استعادته مطلقًا.
+Preferences…	التفضيلات…
+Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	تم تحديده مسبقًا من العرض الحالي؛ اسحب خارج الصندوق لرسم مربع جديد، واسحب الصندوق لتحريكه، واسحب حافته لتغيير حجمه، ثم اضغط على Alt واسحب للتحريك.
+Preset	محددة مسبقا
+Preset folder	المجلد المحدد مسبقا
+Preset roles:	الأدوار المحددة مسبقًا:
+Presets	الإعدادات المسبقة
+Presets and tags	الإعدادات المسبقة والعلامات
+Presets…	الإعدادات المسبقة…
+Press Escape to deny.	اضغط على "هروب" للرفض.
+Press the new keys for {0} (Esc cancels)	اضغط على المفاتيح الجديدة لـ {0} (إلغاء Esc)
+Press the new keys for {0}...	Press the new keys for {0}...
+Press…	يضعط…
+Previous	السابق
+Previous page	الصفحة السابقة
+Projection	الإسقاط
+Provider	مزود
+Providers	مقدمي الخدمات
+Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	يأتي الموفرون من القائمة المضمنة بالإضافة إلى ROSM_IMAGERY و~/.config/rosm/imagery.xml و~/.josm/imagery.xml.
+Providers outside their zoom range stay greyed with the reason	يظل مقدمو الخدمة خارج نطاق التكبير/التصغير باللون الرمادي مع السبب
+Proxy	خادم وكيل
+Purge	تفريغ
+Purge deleted objects	تطهير الكائنات المحذوفة
+Purged {0} deleted object(s)	تمت إزالة {0} من الكائنات المحذوفة
+Put every selected primitive in a new relation	ضع كل بدائي محدد في علاقة جديدة
+Put the imagery back at its tile coordinates	ضع الصور مرة أخرى في إحداثيات البلاط الخاصة بها
+Put the selected primitives in a new relation	ضع البدائيات المحددة في علاقة جديدة
+Quit	يترك
+Quit ROSM	قم بإنهاء ROSM
+ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM لم يغلق بشكل طبيعي. تم التقاط هذه الطبقات المعدلة تلقائيًا؛ يؤدي استعادتها إلى تحميلها كطبقات بيانات عادية.
+ROSM overview	نظرة عامة على ROSM
+ROSM remembered these data layers and their viewport from the last session. Reopen them?	تذكرت ROSM طبقات البيانات هذه وإطار العرض الخاص بها من الجلسة الأخيرة. إعادة فتحها؟
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR أو --map-cursor يتجاوز هذا للتشغيل الحالي.
+Raw configuration	التكوين الخام
+Re-download the active layer's area and merge the result, keeping local edits	أعد تنزيل منطقة الطبقة النشطة وادمج النتيجة، مع الاحتفاظ بالتعديلات المحلية
+Re-download the locally modified saved objects	أعد تنزيل الكائنات المحفوظة المعدلة محليًا
+Re-download the selected objects from the server	أعد تنزيل الكائنات المحددة من الخادم
+Re-read the preset directory without restarting	أعد قراءة الدليل المحدد مسبقًا دون إعادة التشغيل
+Ready	مستعد
+Rebind	إعادة ربط
+Recent:	مؤخرًا:
+Recompute the selected multipolygon's roles	إعادة حساب أدوار المضلعات المتعددة المحددة
+Recover selected	استرداد المحدد
+Recover unsaved work	استعادة العمل غير المحفوظ
+Recovered {0} autosaved layer(s)	تم استرداد {0} من الطبقة (الطبقات) المحفوظة تلقائيًا
+Redid {0}	إعادة {0}
+Redirect URI	إعادة توجيه URI
+Redo	إعادة
+Redo GPX edit	إعادة تحرير GPX
+Redo the last undone edit	إعادة آخر تعديل تم التراجع عنه
+Reference	المرجع
+Refresh	تحديث
+Refresh token	تحديث الرمز المميز
+Refuse this request	رفض هذا الطلب
+Relation	العلاقة
+Relation {0} is not in the data	العلاقة {0} غير موجودة في البيانات
+Relation {0}: {1} ({2} members)	العلاقة {0}: {1} ({2} عضوًا)
+Relations	العلاقات
+Relations ({0} parent(s), {1} member(s))	العلاقات ({0} والد (والدين)، {1} عضو (أعضاء))
+Relations - edit one or create a relation from the selection	العلاقات - قم بتحرير واحدة أو إنشاء علاقة من التحديد
+Relations…	العلاقات…
+Reload	إعادة تحميل
+Reload from file	إعادة التحميل من ملف
+Reload installed	تم تثبيت إعادة التحميل
+Reload plugins	إعادة تحميل المكونات الإضافية
+Reload presets	إعادة تحميل الإعدادات المسبقة
+Reload providers	إعادة تحميل مقدمي الخدمات
+Reloaded note {0}	ملاحظة معاد تحميلها {0}
+Reloaded plugins: {0} registered, {1} running	المكونات الإضافية المعاد تحميلها: {0} مسجلة، {1} قيد التشغيل
+Remember this feature in the config file	تذكر هذه الميزة في ملف التكوين
+Remote control	التحكم عن بعد
+Remote control permission	إذن التحكم عن بعد
+Remote control: added imagery {0}	جهاز التحكم عن بعد: الصور المضافة {0}
+Remote control: added node {0} at {1},{2}	جهاز التحكم عن بعد: تمت إضافة العقدة {0} عند {1}،{2}
+Remote control: download failed: {0}	جهاز التحكم عن بعد: فشل التنزيل: {0}
+Remote control: downloaded and zoomed to	جهاز التحكم عن بعد: تم تنزيله وتكبيره
+Remote control: downloaded {0} object(s)	جهاز التحكم عن بعد: تم تنزيل {0} كائن (كائنات)
+Remote control: downloaded {0} object(s), {1} failed	جهاز التحكم عن بعد: تم تنزيل {0} من الكائنات، وفشل {1}.
+Remote control: import failed: {0}	جهاز التحكم عن بعد: فشل الاستيراد: {0}
+Remote control: imported {0} primitive(s) from {1}	جهاز التحكم عن بعد: تم استيراد {0} من العناصر الأولية من {1}
+Remote control: loaded {0} object(s)	جهاز التحكم عن بعد: تم تحميل {0} كائن (كائنات)
+Remote control: no such object in the data	جهاز التحكم عن بعد: لا يوجد مثل هذا الكائن في البيانات
+Remote control: the imagery URL needs {z}, {x} and {y}	جهاز التحكم عن بعد: يحتاج عنوان URL للصور إلى {z} و{x} و{y}
+Remote control: zoomed to	جهاز التحكم عن بعد: التكبير
+Remote control: {0}	جهاز التحكم عن بعد: {0}
+Remote control…	التحكم عن بعد…
+Removable Devices	الأجهزة القابلة للإزالة
+Remove	إزالة
+Remove from relations only	إزالة من العلاقات فقط
+Remove from the selection	إزالة من التحديد
+Remove selection from relation	إزالة التحديد من العلاقة
+Remove selection from relation…	إزالة التحديد من العلاقة...
+Remove the cached tiles of what the map shows now	قم بإزالة المربعات المخزنة مؤقتًا لما تظهره الخريطة الآن
+Remove these memberships	إزالة هذه العضويات
+Remove this filter	قم بإزالة هذا الفلتر
+Remove this layer	قم بإزالة هذه الطبقة
+Remove this layer (its unsaved edits are discarded)	إزالة هذه الطبقة (يتم تجاهل تعديلاتها غير المحفوظة)
+Remove this member	إزالة هذا العضو
+Remove this tag	قم بإزالة هذه العلامة
+Removed	تمت الإزالة
+Removed a layer with unsaved changes; active layer: {0}	تمت إزالة الطبقة ذات التغييرات غير المحفوظة؛ الطبقة النشطة: {0}
+Removed the last data layer	تمت إزالة طبقة البيانات الأخيرة
+Removed {0} member(s) from relation {1}	تمت إزالة {0} عضو (أعضاء) من العلاقة {1}
+Removed {0} membership(s) from relation {1}; the objects stay	تمت إزالة عضوية (عضويات) {0} من العلاقة {1}؛ تبقى الكائنات
+Removed {0} relation membership(s); the objects stay	تمت إزالة {0} عضوية (عضويات) علاقة؛ تبقى الكائنات
+Removed {0} search result(s) from the selection	تمت إزالة {0} نتيجة (نتائج) بحث من التحديد
+Removed {0} surrounding area(s) from the selection	تمت إزالة {0} منطقة (مناطق) محيطة من التحديد
+Rename	إعادة تسمية
+Rename layer	تغيير اسم الطبقة
+Rename…	إعادة تسمية…
+Rendering	التقديم
+Reopen	إعادة فتح
+Reopen note	أعد فتح الملاحظة
+Reopen the closed note	أعد فتح الملاحظة المغلقة
+Reopened note {0}	إعادة فتح الملاحظة {0}
+Reordered {0} members of relation {1} ({2})	تمت إعادة ترتيب {0} من أعضاء العلاقة {1} ({2})
+Replace the selection with the results	استبدل التحديد بالنتائج
+Rescan the WASM directory and start or stop the plugins enabled here now	أعد فحص دليل WASM وابدأ أو أوقف المكونات الإضافية الممكّنة هنا الآن
+Reset	إعادة تعيين
+Reset adjustment	إعادة ضبط
+Reset all	إعادة ضبط الكل
+Reset colours	إعادة تعيين الألوان
+Reset offset	إعادة تعيين الإزاحة
+Reset to JOSM defaults	إعادة التعيين إلى إعدادات JOSM الافتراضية
+Reset to defaults	إعادة التعيين إلى الإعدادات الافتراضية
+Reset to the default toolbar	إعادة التعيين إلى شريط الأدوات الافتراضي
+Reset zoom	إعادة ضبط التكبير
+Resolve	حل
+Resolve every conflict first	حل كل الصراع أولا
+Resolve upload conflicts	حل تعارضات التحميل
+Restart	إعادة التشغيل
+Restart ROSM	أعد تشغيل ROSM
+Restart ROSM with the same arguments	أعد تشغيل ROSM بنفس الوسائط
+Restart and keep the session	أعد تشغيل الجلسة واحتفظ بها
+Restart cancelled	تم إلغاء إعادة التشغيل
+Restart without losing them?	إعادة التشغيل دون أن تفقدهم؟
+Restore	استعادة
+Restore a level when it stays below	استعادة المستوى عندما يبقى أدناه
+Restore every default binding	استعادة كل الربط الافتراضي
+Restore previous session	استعادة الجلسة السابقة
+Restore selected tags	استعادة الوسوم المحددة
+Retry	أعد المحاولة
+Retry tiles	أعد محاولة البلاط
+Retry upload	أعد محاولة التحميل
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	يكشف عن مقدمي الخدمات خارج المنطقة التي تم تنزيلها؛ يظل مقدمو الخدمة خارج نطاق التكبير/التصغير باللون الرمادي مع السبب
+Reverse	اعكس
+Reverse selected ways	عكس الطرق المحددة
+Reverse the selected ways	عكس الطرق المختارة
+Reverse the selected ways (R)	عكس الطرق المحددة (R)
+Reverse ways	طرق عكسية
+Reversed {0} way(s)	عكس {0} طريقة (طرق)
+Revert to this version	العودة إلى هذا الإصدار
+Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	يؤدي التراجع إلى استعادة العلامات القديمة والهندسة كأمر واحد غير قابل للتراجع؛ يبقى الإصدار الأولي في إصدار الخادم الحالي الخاص به بحيث يتم تحميل التغيير كتعديل عادي.
+Right dock	الرصيف الأيمن
+Right-click for the layer menu	انقر بزر الماوس الأيمن للوصول إلى قائمة الطبقة
+Role	الدور
+Rotate the grid so its lines are parallel to a selected way or two nodes	قم بتدوير الشبكة بحيث تكون خطوطها موازية للطريق المحدد أو العقدتين
+Rotated	استدارة
+Rotation	تناوب
+Routes	المسارات
+Routes to ways	Routes to ways
+Rules	قواعد
+Run the data checks and list their findings	قم بإجراء عمليات التحقق من البيانات وقم بإدراج النتائج التي توصلوا إليها
+Run this request only	قم بتشغيل هذا الطلب فقط
+Run validation	تشغيل التحقق من الصحة
+Save	حفظ
+Save File	حفظ الملف
+Save OSM file	حفظ ملف OSM
+Save a copy…	حفظ نسخة...
+Save bookmark	حفظ الإشارة المرجعية
+Save configuration now	احفظ التكوين الآن
+Save file	احفظ الملف
+Save layers	حفظ الطبقات
+Save layers: choose the files to write	حفظ الطبقات: اختر الملفات المراد كتابتها
+Save layers…	حفظ الطبقات...
+Save now	احفظ الآن
+Save selected	حفظ المحدد
+Save settings	حفظ الإعدادات
+Save the OSM file (Ctrl+S)	احفظ ملف OSM (Ctrl+S)
+Save the OSM file, then close	احفظ ملف OSM، ثم أغلقه
+Save the active layer	احفظ الطبقة النشطة
+Save the edits to a file, then restart	احفظ التعديلات في ملف، ثم أعد تشغيله
+Save them before closing?	حفظها قبل الإغلاق؟
+Save this offset under the provider's catalogue id	احفظ هذه الإزاحة ضمن معرف كتالوج الموفر
+Save to file…	حفظ في ملف...
+Saved offset bookmark {0}: E {1} m, N {2} m	الإشارة المرجعية للإزاحة المحفوظة {0}: E {1} m، N {2} m
+Saved session {0}	الجلسة المحفوظة {0}
+Saved {0}	تم الحفظ {0}
+Saved {0} data layer(s)	تم حفظ {0} من طبقات البيانات
+Scaled	تحجيم
+Scope	نِطَاق
+Search	بحث
+Search a place, pick it in the list, then set how much area around it to download.	ابحث عن مكان ما، واختره من القائمة، ثم قم بتعيين المساحة المحيطة به المراد تنزيلها.
+Search a preset and click it to tag the selection	ابحث عن إعداد مسبق وانقر فوقه لوضع علامة على التحديد
+Search and filter	البحث والتصفية
+Search menu items	بحث في عناصر القائمة
+Search menu items: type to filter, Enter runs the highlighted one	عناصر قائمة البحث: اكتب للتصفية، وسيقوم Enter بتشغيل العنصر المميز
+Search menu items…	عناصر قائمة البحث...
+Search tagging presets	البحث في الإعدادات المسبقة لوضع العلامات
+Search the changesets of the configured OSM user	ابحث في مجموعات التغييرات الخاصة بمستخدم OSM الذي تم تكوينه
+Search the data set	ابحث في مجموعة البيانات
+Search with JOSM syntax, e.g. highway=residential type:way	البحث باستخدام صيغة JOSM، على سبيل المثال. الطريق السريع = النوع السكني: الطريق
+Search…	يبحث…
+Select	إختر
+Select Folder	حدد المجلد
+Select Multiple	حدد متعددة
+Select a node, way or relation to inspect it.	حدد عقدة أو طريقة أو علاقة لفحصها.
+Select a validator problem to zoom to	حدد مشكلة أداة التحقق من الصحة لتكبيرها
+Select a way or node to download along first	حدد طريقة أو عقدة للتنزيل أولاً
+Select all	حدد الكل
+Select an audio recording and load a timed GPX track first	حدد تسجيلًا صوتيًا وقم بتحميل مسار GPX محدد التوقيت أولاً
+Select and zoom to this object	حدد هذا الكائن وقم بتكبيره/تصغيره
+Select at least one closed way to create a multipolygon	حدد طريقة مغلقة واحدة على الأقل لإنشاء مضلع متعدد
+Select at least one node first	حدد عقدة واحدة على الأقل أولاً
+Select at least one node to disconnect	حدد عقدة واحدة على الأقل لقطع الاتصال
+Select at least one node to move	حدد عقدة واحدة على الأقل للتحرك
+Select at least one way to reverse	حدد طريقة واحدة على الأقل للرجوع
+Select at least one way to simplify	حدد طريقة واحدة على الأقل للتبسيط
+Select at least three nodes to align	حدد ثلاث عقد على الأقل للمحاذاة
+Select at least two nodes to merge	حدد عقدتين على الأقل لدمجهما
+Select at least two ways to combine	حدد طريقتين على الأقل للجمع
+Select closed ways or multipolygons to join	حدد طرقًا مغلقة أو مضلعات متعددة للانضمام
+Select every downloaded member	حدد كل عضو تم تنزيله
+Select every downloaded member in the map	حدد كل عضو تم تنزيله في الخريطة
+Select exactly one node to join to a way	حدد عقدة واحدة بالضبط للانضمام إلى طريقة ما
+Select exactly one node to unglue	حدد عقدة واحدة بالضبط لفك لصقها
+Select exactly one open way to close	حدد بالضبط طريقة واحدة مفتوحة للإغلاق
+Select exactly one way and the node(s) to split it at	حدد طريقة واحدة بالضبط والعقدة (العقد) لتقسيمها عليها
+Select exactly one way to follow	حدد طريقة واحدة بالضبط للمتابعة
+Select exactly two or three nodes, or one way with two or three nodes	حدد بالضبط عقدتين أو ثلاث عقد، أو طريقة واحدة بها عقدتين أو ثلاث عقد
+Select in map	اختر في الخريطة
+Select members	اختيار الأعضاء
+Select non-branching way sequences	حدد تسلسلات الطرق غير المتفرعة
+Select one primitive to show its history	حدد بدائية واحدة لإظهار تاريخها
+Select one way at most	اختر طريقة واحدة على الأكثر
+Select one way with at least two nodes, or two nodes, to align the grid	حدد طريقة واحدة تحتوي على عقدتين على الأقل، أو عقدتين، لمحاذاة الشبكة
+Select primitives (other than the relation) to add	حدد العناصر الأولية (بخلاف العلاقة) لإضافتها
+Select saved objects to download their parent ways and relations	حدد الكائنات المحفوظة لتنزيل طرقها وعلاقاتها الأصلية
+Select shared child objects	تحديد العناصر التابعة المشتركة
+Select something to zoom to	حدد شيئًا لتكبيره/تصغيره
+Select the node(s) on the way to split at	حدد العقدة (العقد) التي في طريقها للتقسيم
+Select the nodes and members shared by the whole selection	حدد العقد والأعضاء المشتركين بواسطة التحديد بأكمله
+Select the objects to merge first	حدد الكائنات المراد دمجها أولاً
+Select the objects to update first	حدد الكائنات المراد تحديثها أولاً
+Select the primitive(s) to tag first	حدد العناصر الأولية لوضع علامة عليها أولاً
+Select the primitive(s) to tag with the preset	حدد العناصر الأولية لوضع علامة عليها مع الإعداد المسبق
+Select the primitives to put in the relation first	حدد الأوليات لوضعها في العلاقة أولاً
+Select the relation itself so the Tags inspector edits it	حدد العلاقة نفسها حتى يقوم مفتش العلامات بتحريرها
+Select the ways of one multipolygon relation to update it	حدد طرق علاقة واحدة متعددة الأضلاع لتحديثها
+Select this member in the map	حدد هذا العضو في الخريطة
+Select this relation	حدد هذه العلاقة
+Select three nodes, or one way with at most two of its nodes	حدد ثلاث عقد، أو طريقة واحدة بها عقدتين على الأكثر
+Select/move	اختر/حرك
+Select/move mode	تحديد/نقل الوضع
+Selected	مختارة
+Selected all {0} primitive(s)	تم تحديد جميع العناصر الأولية البالغ عددها {0}
+Selected directory	Selected directory
+Selected file	الملف المحدد
+Selected items	العناصر المختارة
+Selected nodes · ways · relations	العقد المختارة · الطرق · العلاقات
+Selected {0}	تم التحديد {0}
+Selected {0} by internal point	تم تحديد {0} حسب النقطة الداخلية
+Selected {0} member(s) of relation {1}	تم تحديد {0} عضو (أعضاء) العلاقة {1}
+Selected {0} node(s) of way {1}	تم تحديد {0} عقدة (عقد) من الطريق {1}
+Selected {0} of {1} at this point - click again to cycle	تم تحديد {0} من {1} في هذه المرحلة - انقر مرة أخرى للتنقل
+Selected {0} shared child object(s) (from {1} selected)	تم تحديد {0} من الكائنات الفرعية المشتركة (من {1} المحددة)
+Selection	التحديد
+Selection cleared	تم مسح التحديد
+Selection list: zoom to or remove single objects	قائمة التحديد: تكبير أو إزالة كائنات مفردة
+Selection list…	قائمة الاختيار…
+Selection must consist only of ways and nodes.	يجب أن يتكون الاختيار من طرق ونقاط فقط.
+Send every change in one osmChange diff.	إرسال كل تغيير في فرق osmChange واحد.
+Send one request per primitive.	إرسال طلب واحد لكل بدائية.
+Send only the selected primitives and the members they reference	أرسل فقط العناصر الأولية المحددة والأعضاء الذين يشيرون إليهم
+Send the changes into the existing changeset	أرسل التغييرات إلى مجموعة التغييرات الموجودة
+Server	الخادم
+Service presets:	إعدادات الخدمة المسبقة:
+Session	حصة
+Session file (open file, viewport and layers):	ملف الجلسة (ملف مفتوح وإطار العرض والطبقات):
+Session restore	استعادة الجلسة
+Session…	حصة…
+Set	تعيين
+Set all	تعيين الكل
+Set position on map	تحديد الموقع على الخريطة
+Set tag	تعيين العلامة
+Set the imagery offset back to zero	اضبط إزاحة الصور مرة أخرى على الصفر
+Set the key and value above on every selected primitive	قم بتعيين المفتاح والقيمة أعلاه على كل عنصر أساسي محدد
+Settings declared by the {0} style.	الإعدادات المعلنة بواسطة النمط {0}.
+Shortcut rebinding cancelled	تم إلغاء إعادة ربط الاختصار
+Shortcuts	الاختصارات
+Show	أظهر
+Show advanced info for the selection	عرض المعلومات المتقدمة للاختيار
+Show all providers anyway	إظهار جميع مقدمي الخدمة على أي حال
+Show elevation profile	إظهار ملف تعريف الارتفاع
+Show hidden	إظهار مخفي
+Show imagery list source	إظهار مصدر قائمة الصور
+Show log	عرض السجل
+Show markers on the map	إظهار العلامات على الخريطة
+Show nodes	إظهار العقد
+Show notes on the map	إظهار الملاحظات على الخريطة
+Show on map	عرض على الخريطة
+Show or hide	إظهار أو إخفاء
+Show or hide the whole right dock	إظهار أو إخفاء الرصيف الأيمن بالكامل
+Show or hide this dock section	إظهار أو إخفاء قسم الإرساء هذا
+Show or hide this layer on the map	إظهار أو إخفاء هذه الطبقة على الخريطة
+Show system files	إظهار ملفات النظام
+Show tags	إظهار العلامات
+Show tile bounds	إظهار حدود البلاط
+Show tile info	عرض معلومات الخريطة
+Show the frame HUD	إظهار الإطار HUD
+Show the grid	إظهار الشبكة
+Show the right dock	إظهار الرصيف الصحيح
+Show ways	أظهر الطرق
+Showing all providers, including ones with no downloaded area	عرض جميع مقدمي الخدمة، بما في ذلك المزودين الذين ليس لديهم منطقة تم تنزيلها
+Simplified {0} way(s), removed {1} node(s)	تم تبسيط {0} طريقة (طرق)، وإزالة {1} عقدة (عقدة)
+Simplify	تبسيط
+Simplify the selected ways	تبسيط الطرق المختارة
+Simplify way	تبسيط الطريق
+Single colour	لون واحد
+Single request	طلب واحد
+Skipped WASM plugins	تم تخطي ملحقات WASM
+Skipped entries	تم تخطي الإدخالات
+Slippy map	خريطة زلقة
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	قالب عنوان URL المتجانب الزلق ({z} و{x} و{y}، اختياري {s}):
+Slippy tiles	البلاط الزلق
+Snapped to node {0} - Enter finishes, Esc ends and keeps the way	تم الانطباق على العقدة {0} - أدخل التشطيبات، وينتهي Esc ويحافظ على الطريق
+Snapshot the edits and reopen the same layers after the restart	قم بتصوير التعديلات وأعد فتح الطبقات نفسها بعد إعادة التشغيل
+Sort by tag	الترتيب حسب العلامة
+Sort by value	الترتيب حسب القيمة
+Sort members	فرز الأعضاء
+Source	المَصدر
+Spacing	تباعد
+Split	ينقسم
+Split at	انقسام في
+Split mode	وضع التقسيم
+Split the selected way	تقسيم الطريقة المختارة
+Split the selected way at the selected nodes (P)	تقسيم الطريقة المحددة في العقد المحددة (P)
+Split the upload into chunks of the given size.	قم بتقسيم التحميل إلى أجزاء بالحجم المحدد.
+Split way	طريقة الانقسام
+Split way at selected nodes	تقسيم الطريق في العقد المحددة
+Split way {0} at node {1}	طريقة التقسيم {0} عند العقدة {1}
+Split way {0} at segment {1} into {2} ways	قم بتقسيم الطريق {0} عند المقطع {1} إلى {2} طريق
+Split way {0} into {1} ways	قسّم الطريقة {0} إلى {1} طريقة
+Split way, download, preferences…	طريقة الانقسام، التنزيل، التفضيلات...
+Splitting closed ways is not supported yet	تقسيم الطرق المغلقة غير مدعوم بعد
+Square up the selected ways	قم بتسوية الطرق المختارة
+Start drawing before following a line	ابدأ الرسم قبل اتباع الخط
+Start it when ROSM starts	ابدأ تشغيله عند بدء تشغيل ROSM
+Stop and start on the port above	توقف وابدأ على المنفذ أعلاه
+Style	أسلوب
+Style setting	إعداد النمط
+Style setting overrides	يتم تجاوز إعدادات النمط
+Style settings reset to defaults	إعادة تعيين إعدادات النمط إلى الإعدادات الافتراضية
+Style settings…	إعدادات النمط...
+Styles	الأنماط
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	تم اكتشاف الأنماط أيضًا في ROSM_STYLES_DIR أو $XDG_CONFIG_HOME/rosm/styles. تم حل @import بالنسبة إلى الملف الذي تم تحميله.
+Styles directory	دليل الأنماط
+Suggest keys and values from the data, the presets and the recently used tags	اقترح المفاتيح والقيم من البيانات والإعدادات المسبقة والعلامات المستخدمة مؤخرًا
+Suggest:	يقترح:
+Suggested for this location	مقترحة لهذا الموقع
+Suggestions	اقتراحات
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	قم بإيقاف تشغيل عمليات التحقق أو تجاوز مدى خطورتها؛ هذه هي نفس اختيارات التفضيلات -> أداة التحقق.
+Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	يتم استبعاد عمليات التحقق التي تم إيقاف تشغيلها من كل عملية تحقق من الصحة، مثل تفضيلات أداة التحقق من صحة JOSM. يتجاوز عمود الخطورة مستوى الخطأ/التحذير الخاص بالفحص؛ الافتراضي يبقيه.
+System	نظام
+Tag	علامة
+Tag checker rules	قواعد تدقيق الوسم
+Tag editing	تحرير العلامات
+Tagged {0} primitive(s) with {1}={2}	تم وضع علامة على {0} من العناصر الأولية باستخدام {1}={2}
+Tagging presets	وضع علامات على الإعدادات المسبقة
+Tags	الوسوم
+Tags (all selected)	العلامات (كلها محددة)
+Tags updated	تم تحديث العلامات
+Tags:	العلامات:
+Template	نموذج
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	عنوان URL للنموذج الذي يحتوي على {bbox} أو {minx}/{miny}/{maxx}/{maxy} (أيضًا {width} و{height} و{proj} و{srs}):
+The Download button below fetches this box.	يقوم زر التنزيل أدناه بجلب هذا المربع.
+The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	تعمل صيغة بحث JOSM من Ctrl+F هنا، بما في ذلك النوع: والمفتاح=القيمة والمفتاح~النص والمحدد والمعدل والأقواس. Ctrl+Alt+E ثم يقوم رقم الصف بتبديل عامل التصفية، Ctrl+Alt+H وضع الإخفاء الخاص به.
+The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	أوراق أنماط مدقق العلامات MapCSS من قواعد التحقق من صحة JOSM. قم بإلغاء تحديد واحدة لترك قواعدها خارج كل جولة.
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	ورقة الأنماط النشطة وإعداداتها::* التبديل وملفات .mapcss المحملة هي نفس الكتالوج مثل عرض -> النمط -> نمط الخريطة...
+The clipboard has no tags to paste	لا تحتوي الحافظة على علامات للصقها
+The data set has unsaved changes.	تحتوي مجموعة البيانات على تغييرات غير محفوظة.
+The draft must end on the first or last node of the way to follow	يجب أن تنتهي المسودة عند العقدة الأولى أو الأخيرة من الطريق الذي يجب اتباعه
+The endpoint listens on 127.0.0.1 only and asks before every request.	تستمع نقطة النهاية إلى 127.0.0.1 فقط وتسأل قبل كل طلب.
+The existing changeset stays open and keeps its tags; the diff carries its id.	تظل مجموعة التغييرات الحالية مفتوحة وتحتفظ بعلاماتها؛ الفرق يحمل هويته.
+The file name cannot be empty	لا يمكن أن يكون اسم الملف فارغًا
+The font size must be between 9 and 24 pt	يجب أن يكون حجم الخط بين 9 و 24 نقطة
+The ignore list is empty.	قائمة التجاهل فارغة.
+The imagery list is already updating	يتم تحديث قائمة الصور بالفعل
+The imagery list is not fetched in headless runs	لا يتم جلب قائمة الصور في عمليات التشغيل مقطوعة الرأس
+The interface scale must be between 0.7 and 2.0	يجب أن يتراوح مقياس الواجهة بين 0.7 و2.0
+The lasso needs at least three points	يحتاج اللاسو إلى ثلاث نقاط على الأقل
+The layer has no data to zoom to	لا تحتوي الطبقة على بيانات لتكبيرها
+The map is not visible yet	الخريطة ليست مرئية بعد
+The map view is not known yet; open a file first	عرض الخريطة غير معروف بعد؛ افتح ملفًا أولاً
+The maximum error must be a positive number	يجب أن يكون الحد الأقصى للخطأ رقمًا موجبًا
+The members are already in that order	الأعضاء موجودون بالفعل بهذا الترتيب
+The multipolygon is already up to date	المضلع المتعدد محدث بالفعل
+The nodes are in no way or in more than one: select the way	العقد ليست بأي حال من الأحوال أو في أكثر من واحدة: حدد الطريقة
+The notes API returns at most 10,000	تقوم واجهة برمجة تطبيقات الملاحظات بإرجاع 10000 على الأكثر
+The notes window: download and create notes	نافذة الملاحظات: قم بتنزيل الملاحظات وإنشائها
+The on-disk tile cache: size, Clear and the current view	ذاكرة التخزين المؤقت على القرص: الحجم والمسح والعرض الحالي
+The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	يتم تذكر طبقات البيانات المفتوحة ومصادرها وإطار العرض عند الخروج. يؤدي خيار "الاستعادة دائمًا" إلى إعادة فتحها دون طلب ذلك، ويعرض خيار "اسأل" مطالبة الجلسة، بينما يؤدي خيار "عدم الاستعادة مطلقًا" إلى تجاهل الجلسة الأخيرة.
+The photo could not be decoded.	لا يمكن فك تشفير الصورة.
+The port and this choice are saved in the config file	يتم حفظ المنفذ وهذا الاختيار في ملف التكوين
+The preset does not apply to the selected primitive type(s)	لا ينطبق الإعداد المسبق على النوع (الأنواع) البدائية المحددة
+The relation has no downloaded members to zoom to	لا تحتوي العلاقة على أعضاء تم تنزيلهم لتكبيرهم
+The relation has no members.	العلاقة لا يوجد بها أعضاء.
+The relation is not in the data	العلاقة ليست في البيانات
+The search found nothing	لم يجد البحث شيئًا
+The selection has no primitive saved on the server	لا يحتوي التحديد على أي عنصر أساسي محفوظ على الخادم
+The selection is not a member of any relation.	الاختيار ليس عضوا في أي علاقة.
+The selection is not a member of relation {0}	التحديد ليس عضوًا في العلاقة {0}
+The selection shares no child objects	لا يشارك التحديد أي كائنات فرعية
+The server deleted it; keep mine or keep theirs.	قام الخادم بحذفه؛ احتفظوا بي أو احتفظوا بهم.
+The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	يحتوي الخادم على إصدارات أحدث من هذه البدائيات. اختر ما يجب الاحتفاظ به لكل واحد؛ يمر القرار من خلال مكدس التراجع.
+The server no longer has {0}	لم يعد الخادم يحتوي على {0}
+The server returned no parent ways or relations	لم يُرجع الخادم أي طرق أو علاقات أصلية
+The tile cache needs a number of at least 16	تحتاج ذاكرة التخزين المؤقت للبلاط إلى عدد لا يقل عن 16
+The tile layer still fetches Web-Mercator tiles; the viewport maps their corners into the chosen projection.	لا تزال طبقة التجانب تجلب تجانبات Web-Mercator؛ يقوم إطار العرض بتعيين زواياها في العرض المختار.
+The validator problem has no primitive to zoom to	مشكلة المدقق ليس لها بدائية لتكبيرها
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	المنظر هو {0} درجة مربعة؛ تسمح واجهة برمجة تطبيقات OSM بـ {1} على الأكثر. قم بالتكبير أو استخدم مربع حوار التنزيل.
+The way would be left with fewer than two nodes; delete it instead	سيتم ترك الطريق مع أقل من عقدتين؛ حذفه بدلا من ذلك
+The {0} tab does not match the search; pick one above.	علامة التبويب {0} لا تطابق البحث؛ اختر واحدًا أعلاه.
+Theme	سمة
+There are no modified saved objects to update	لا توجد كائنات محفوظة معدلة للتحديث
+There is no conflict to zoom to	لا يوجد تعارض للتكبير
+There is no downloaded area to zoom to	لا توجد منطقة تم تنزيلها لتكبيرها
+There is no filter with that number	لا يوجد مرشح بهذا الرقم
+There is no layer to zoom to	لا توجد طبقة لتكبيرها
+There is no loaded data to update	لا توجد بيانات محملة للتحديث
+Thin	رفيع
+Thin track	المسار رقيقة
+This build has no plugins registered.	لا يحتوي هذا الإصدار على مكونات إضافية مسجلة.
+This changeset is already closed.	مجموعة التغييرات هذه مغلقة بالفعل.
+This is not a valid search expression	هذا ليس تعبير بحث صالح
+This is the active layer	هذه هي الطبقة النشطة
+This module is outside the user plugin directory	هذه الوحدة موجودة خارج دليل البرنامج المساعد للمستخدم
+This style does not declare any settings.	هذا النمط لا يعلن عن أي إعدادات.
+This tag does not exist in the selected version	هذه العلامة غير موجودة في الإصدار المحدد
+This track has no points	هذا المسار ليس لديه نقاط
+Tick tag rows in the object history window first.	حدد صفوف العلامات في نافذة محفوظات الكائنات أولاً.
+Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	حدد الأزرار التي يعرضها شريط الأدوات وحركها لأعلى أو لأسفل. الترتيب من اليسار إلى اليمين هنا هو ترتيب شريط الأدوات.
+Tick the member rows to remove	حدد صفوف الأعضاء المراد إزالتها
+Tick to restore this tag from the selected version	حدد لاستعادة هذه العلامة من الإصدار المحدد
+Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	قالب عنوان URL المتجانب ({z} و{x} و{y}) أو قالب WMS GetMap ({bbox} و{width} و{height} و{proj} اختياري):
+Tile cache per layer	ذاكرة التخزين المؤقت للبلاط لكل طبقة
+Tile cache:	ذاكرة التخزين المؤقت للبلاط:
+Tile failed	فشل البلاط
+Tile bounds off	حدود البلاط قبالة
+Tile bounds on	حدود البلاط على
+Tile info off	معلومات البلاط معطلة
+Tile info on	معلومات البلاط على
+Tiles are fetched on demand and cached; 4 requests per frame at most.	يتم جلب البلاط عند الطلب وتخزينه مؤقتًا؛ 4 طلبات لكل إطار على الأكثر.
+Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	يتم جلب البلاط عند الطلب وحفظه في الذاكرة؛ يتم إسقاط الأقدم عندما تصل الطبقة إلى الحد الأقصى.
+Time	وقت
+Toggle a filter between hide and disable by its number	قم بتبديل الفلتر بين الإخفاء والتعطيل حسب رقمه
+Toggle fullscreen	تبديل ملء الشاشة
+Toggled {0}	تم التبديل {0}
+Token URL	عنوان URL للرمز المميز
+Toolbar	شريط الأدوات
+Toolbar…	شريط الأدوات...
+Tools	أدوات
+Top	قمة
+Total line length	إجمالي طول الخط
+Track	ردمية /طريق بري أو غير معبد
+Track position	موقف المسار
+Track segments	قطاعات المسار
+Track segments to ways	تتبع شرائح إلى طرق
+Tracks	المسارات
+Tracks, routes and waypoints are drawn over the OSM data.	يتم رسم المسارات والطرق ونقاط الطريق عبر بيانات OSM.
+Transparent	شفاف
+Trust this build	ثق بهذا البناء
+Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	الموقع الموثوق به: {0}. ويظل الضيف في مكان آخر معطلاً حتى يتم إدراج SHA-256 الخاص به في القائمة المسموح بها؛ لا يعمل بصمت أبدًا.
+Type	النوع
+Type a filter number to apply the action	اكتب رقم عامل التصفية لتطبيق الإجراء
+URL:	عنوان URL:
+Undid {0}	تم التراجع عن {0}
+Undo	تراجع
+Undo GPX edit	التراجع عن تحرير GPX
+Undo the last edit	التراجع عن التعديل الأخير
+Unglue node from the ways sharing it	قم بإلغاء لصق العقدة من طرق مشاركتها
+Unglued node {0} into {1} node(s)	تم إلغاء لصق العقدة {0} في {1} عقدة (عقد)
+Unknown types	أنواع غير معروفة
+Unpin	إزالة التثبيت
+Unsaved OSM data	بيانات OSM غير المحفوظة
+Unsaved changes	تغييرات غير محفوظة
+Unselect all	قم بإلغاء تحديد الكل
+Up	فوق
+Update data	تحديث البيانات
+Update failed for {0}: {1}	فشل التحديث لـ {0}: {1}
+Update failed: {0}	فشل التحديث: {0}
+Update imagery list	تحديث قائمة الصور
+Update modified	تم تعديل التحديث
+Update modified objects from the server	تحديث الكائنات المعدلة من الخادم
+Update now	قم بالتحديث الآن
+Update selection	تحديث العناصر المحددة
+Update the selection from the server	تحديث التحديد من الخادم
+Updated changeset {0}	مجموعة التغييرات المحدثة {0}
+Updated multipolygon relation {0} ({1} member(s))	تم تحديث العلاقة المتعددة المضلعات {0} ({1} عضوًا (أعضاء))
+Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	تم تحديث {0} {1}(ق): تمت إضافة {2}، {3} تم تحديثه، {4} مع الاحتفاظ بالتعديلات المحلية{5}
+Updating the imagery list…	جارٍ تحديث قائمة الصور…
+Updating the loaded data from OSM	تحديث البيانات المحملة من OSM
+Upload	الرفع
+Upload changes	تحميل التغييرات
+Upload changes (no changes yet)	تحميل التغييرات (لا توجد تغييرات بعد)
+Upload changes…	تحميل التغييرات...
+Upload conflict: choose keep mine or keep theirs for each primitive	تحميل الصراع: اختر الاحتفاظ بالألغام أو الاحتفاظ بها لكل بدائية
+Upload conflict: merge or choose a version for each primitive	تعارض التحميل: دمج أو اختيار إصدار لكل بدائي
+Upload into	تحميل في
+Upload only the selected primitives and their members	قم بتحميل العناصر الأولية المحددة وأعضائها فقط
+Upload selection only	تحميل التحديد فقط
+Upload selection: {0} primitive(s) selected	تحديد التحميل: تم تحديد {0} العناصر الأولية
+Upload selection…	تحميل التحديد...
+Upload strategy	استراتيجية التحميل
+Upload the pending changes	تحميل التغييرات المعلقة
+Upload the pending changes to OSM	قم بتحميل التغييرات المعلقة إلى OSM
+Upload: {0} change(s) to send	تحميل: {0} تغيير (تغييرات) للإرسال
+Uploaded contents	المحتويات التي تم تحميلها
+Uploaded {0} primitive(s) in changeset {1}	تم تحميل {0} العناصر الأولية في مجموعة التغييرات {1}
+Uploaded {0} primitive(s) in {1} changeset(s); last {2}	تم تحميل {0} من العناصر الأولية في {1} مجموعة (مجموعات) من التغييرات؛ آخر {2}
+Uploaded {0} primitive(s) into changeset {1}	تم تحميل {0} العناصر الأولية إلى مجموعة التغييرات {1}
+Uploading and conflicts	التحميل والصراعات
+Use #rrggbb colour values	استخدم قيم الألوان #rrggbb
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	استخدم تباعدًا موجبًا وأصلًا صالحًا ودورانًا محدودًا ولون #rrggbb للشبكة
+Use current view	استخدام العرض الحالي
+User list	قائمة المستخدمين
+User name	اسم المستخدم
+Users	المستخدمين
+Users and counts come from the last-editor metadata of the data set.	يأتي المستخدمون والأعداد من البيانات التعريفية للمحرر الأخير لمجموعة البيانات.
+Users…	المستخدمون…
+Validating	التحقق
+Validator	المدقق
+Validator fix failed: {0}	فشل إصلاح أداة التحقق: {0}
+Validator list management	إدارة قائمة التحقق من الصحة
+Validator list management…	إدارة قائمة التحقق من الصحة...
+Validator rules and the ignore list	قواعد التحقق من الصحة وقائمة التجاهل
+Validator: {0}	أداة التحقق: {0}
+Validator: {0} error(s), {1} warning(s) in {2} ms	أداة التحقق: {0} خطأ (أخطاء)، {1} تحذير (تحذيرات) خلال {2} مللي ثانية
+Validator: {0} fix(es) applied{1}	أداة التحقق: تم تطبيق {0} الإصلاحات{1}
+Validator…	المدقق…
+Value	القيمة
+Version	إصدار
+Videos	فيديوهات
+View	العرض
+Visible	مرئي
+WMS	WMS
+Warning	تحذير
+Way	طريق
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	أداة الطريق: انقر فوق العقد · أدخل التشطيبات · يحتفظ Esc بما تم رسمه
+Way {0} does not use the selected nodes	الطريقة {0} لا تستخدم العقد المحددة
+Way {0} is not in the data	الطريقة {0} غير موجودة في البيانات
+Way {0} needs at least two nodes	تحتاج الطريقة {0} إلى عقدتين على الأقل
+Waypoints	نقاط الطريق
+Waypoints to nodes	نقاط الطريق إلى العقد
+Ways	طرق
+Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	طرق الاحتفاظ باسم المسار/المسار وعلامة gpx:type؛ نقاط الطريق تحتفظ بأسمائها. تتم إزالة طبقة GPX بعد إجراء تحويل ناجح.
+What did you change?	ماذا تغيرت؟
+Wheel over the profile to zoom; the marker follows the hovered point on the map	قم بالتمرير فوق الملف الشخصي للتكبير/التصغير؛ تتبع العلامة النقطة التي تم تحريك الماوس فوقها على الخريطة
+While the pointer is over the map, show the imagery tile under it	عندما يكون المؤشر فوق الخريطة، قم بإظهار مربع الصور الموجود أسفله
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	عندما تظل الإطارات بطيئة، قم بإسقاط التسميات أولاً، ثم نقاط العقدة، ثم الطرق والمساحات الثانوية؛ استعادتها عندما تظل الإطارات سريعة. تظل ميزانية قمة الرأس هي الحد الأقصى الصعب.
+Write the active data layer or a GPX layer as GPX	اكتب طبقة البيانات النشطة أو طبقة GPX كـ GPX
+Write the relation's member ways as GPX tracks	اكتب طرق أعضاء العلاقة كمسارات GPX
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: مؤشر النظام هو المؤشر الافتراضي حتى يتم التحقق من الكائن الملون هناك.
+YYYY-MM-DD	السنة-الشهر-اليوم
+Zoom	تكبير
+Zoom in	تكبير
+Zoom level is not a finite number	مستوى التكبير ليس عددًا محدودًا
+Zoom out	تصغير
+Zoom the map to the search results	تكبير الخريطة لنتائج البحث
+Zoom to layer	التكبير إلى الطبقة
+Zoom to layer data	تكبير بيانات الطبقة
+Zoom to matches	تكبير المباريات
+Zoom to relation	تكبير العلاقة
+Zoom to selection	تكبير للمحدد
+Zoom to the active layer	قم بتكبير الطبقة النشطة
+Zoom to the downloaded areas	تكبير المناطق التي تم تنزيلها
+Zoom to the first conflict	تكبير الصراع الأول
+Zoom to the next view	تكبير إلى العرض التالي
+Zoom to the previous view	تكبير العرض السابق
+Zoom to the selected validator problem	قم بتكبير مشكلة أداة التحقق المحددة
+Zoom to the selection	تكبير التحديد
+Zoomed to downloaded area {0} of {1}	تم تكبير المنطقة التي تم تنزيلها {0} من {1}
+Zoomed to the active layer	تم تكبيره إلى الطبقة النشطة
+Zoomed to the next view	تم التكبير إلى العرض التالي
+Zoomed to the previous view	تم التكبير إلى العرض السابق
+Zoomed to {0}	تم التكبير إلى {0}
+Zoomed to {0} selected object(s)	تم التكبير إلى {0} كائن (كائنات) محددة
+^	^
+a circle	دائرة
+a line	خط
+already exists. Do you want to overwrite it?	موجود بالفعل. هل تريد الكتابة فوقه؟
+anonymous	مجهول
+audio	صوتي
+blocked: untrusted	محظور: غير موثوق به
+by	بواسطة
+by id	بواسطة معرف
+by role then id	حسب الدور ثم المعرف
+by type, id and role	حسب النوع والمعرف والدور
+changeset	التغييرات
+changeset URL	عنوان URL لمجموعة التغييرات
+city, address or postcode	المدينة أو العنوان أو الرمز البريدي
+clear	واضح
+closed	مغلقة
+closed only	مغلق فقط
+collection	مجموعة
+command or key	الأمر أو المفتاح
+conflict(s)	الصراع (الصراعات)
+coordinates	الإحداثيات
+default	إفتراضي
+degrees	درجات
+disabled	معاق
+empty for the default	فارغة للافتراضي
+end	نهاية
+error(s)	خطأ (أخطاء)
+filter	فلتر
+filter by name or uid	التصفية حسب الاسم أو uid
+filter notes and comments	تصفية الملاحظات والتعليقات
+for	ل
+frames	إطارات
+from	من
+from the selection	من الاختيار
+has no live objects	ليس لديه كائنات حية
+hidden	مختفي
+highway=track	الطريق السريع = المسار
+https://overpass-api.de/api/interpreter	https://overpass-api.de/api/interpreter
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	https://tile.openstreetmap.org/{z}/{x}/{y}.png
+id	بطاقة تعريف
+imagery	الصور
+in view	في الرأي
+into the active data layer.	في طبقة البيانات النشطة.
+inverse	معكوس
+is no longer in the data set.	لم يعد في مجموعة البيانات.
+key	مفتاح
+kind, id or role	النوع أو المعرف أو الدور
+km around the place	كم حول المكان
+landuse, building, highway=track, type:node …	استخدام الأرض، المبنى، الطريق السريع = المسار، النوع: عقدة ...
+last edited	تم التعديل الأخير
+last edited by	التعديل الأخير تم بواسطة
+layer	الطبقة
+localhost, 127.0.0.1	المضيف المحلي، 127.0.0.1
+members	أعضاء
+metres	متر
+mine	مِلكِي
+missing	مفتقد
+n123, w123, r123	ن123، ث123، ص123
+name or id	الاسم أو الهوية
+never	أبداً
+no role	لا دور
+no time	لا وقت
+node 123, way 456 or relation 789	العقدة 123، الطريق 456 أو العلاقة 789
+nodes	العقد
+none	لا شيء
+none (no config directory)	لا شيء (لا يوجد دليل التكوين)
+not configured	لم يتم تكوينه
+not downloaded	لم يتم تحميلها
+not known yet	غير معروف بعد
+note {0} ({1}, {2} comment(s)): {3}	ملاحظة {0} ({1}، {2} تعليق (تعليقات): {3}
+note(s)	ملحوظات)
+note(s) in the current view	ملاحظة (ملاحظات) في العرض الحالي
+object(s)	أشياء)
+of	ل
+off	عن
+on	على
+open	مفتوحة
+open only	مفتوح فقط
+outer	الخارجي
+page {0} of {1} ({2}-{3} of {4})	الصفحة {0} من {1} ({2}-{3} من {4})
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	يقوم paplay بفك تشفير WAV وFLAC وOGG؛ يقوم aplay بفك تشفير WAV فقط. يعود التنسيق الذي لا يستطيع المشغل المختار فك تشفيره إلى مشغل آخر مثبت.
+pending: Reload plugins	معلق: إعادة تحميل المكونات الإضافية
+photo	صورة
+pick one	اختر واحدة
+place, address or postcode	المكان أو العنوان أو الرمز البريدي
+plugin map mode	وضع خريطة البرنامج المساعد
+preset name or group	الاسم أو المجموعة المحددة مسبقًا
+primitive(s) changed	البدائية (ق) تغيرت
+primitive(s) changed since the last upload.	تم تغيير العناصر الأولية منذ آخر عملية تحميل.
+primitive(s) in the changeset	البدائية (البدائية) في مجموعة التغييرات
+primitives	البدائيون
+primitives selected	البدائيون المحددون
+provider, country or category	المزود أو البلد أو الفئة
+proxy.example.org	proxy.example.org
+requested by	طلب من
+resolved	حلها
+reverse order	ترتيب عكسي
+role	قاعدة
+running	جري
+search comment text or author	البحث عن نص التعليق أو المؤلف
+search presets by name, group or tag	البحث في الإعدادات المسبقة حسب الاسم أو المجموعة أو العلامة
+selected change(s)	التغيير (التغييرات) المحدد
+selected object(s); filtered objects are not listed.	الكائن (الكائنات) المحددة؛ لم يتم سرد الكائنات التي تمت تصفيتها.
+server	الخادم
+shortcut(s)	الاختصارات
+start	يبدأ
+state: deleted	الحالة: محذوف
+state: modified	الحالة: تم التعديل
+stays open for the retry.	يبقى مفتوحا لإعادة المحاولة.
+survey, Bing, ... (optional)	استطلاع، Bing، ... (اختياري)
+tab, setting or keyword	علامة التبويب أو الإعداد أو الكلمة الرئيسية
+tags	العلامات
+tags: none	العلامات: لا شيء
+tiles per layer	البلاط لكل طبقة
+timestamp	الطابع الزمني
+to	ل
+too large	كبير جدًا
+topic(s)	الموضوع (المواضيع)
+topic, title or words in the text	الموضوع أو العنوان أو الكلمات في النص
+topmost	أعلى
+type	يكتب
+type:way role:outer n123	النوع: دور الطريق: n123 الخارجي
+uid	uid
+unknown	مجهول
+unnamed relation	علاقة غير مسماة
+unresolved	لم يتم حلها
+user	مستخدم
+user(s)	المستخدم (المستخدمين)
+user(s) in this data set	المستخدم (المستخدمين) في مجموعة البيانات هذه
+v	ضد
+value	قيمة
+value (empty removes)	القيمة (عمليات الإزالة الفارغة)
+version	إصدار
+visible: no	مرئية: لا
+warning(s)	تحذير (تحذيرات)
+way	طريق
+{0} ({1} provider(s) outside their zoom range)	{0} ({1} موفر (مزودون) خارج نطاق التكبير/التصغير الخاص بهم)
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
+{0} ({1}):\n	{0} ({1}):\n
+{0} has unsaved changes. Delete it anyway?	يحتوي {0} على تغييرات غير محفوظة. حذفه على أي حال؟
+{0} hidden at this zoom	{0} مخفي عند هذا التكبير/التصغير
+{0} is already used by {1}; press another combination	{0} is already used by {1}; press another combination
+{0} is back to {1}	عاد {0} إلى {1}
+{0} is no longer in the data	{0} لم يعد موجودًا في البيانات
+{0} is not an OSM XML/PBF, GPX or imagery XML file	{0} ليس ملف OSM XML/PBF أو GPX أو ملف XML للصور
+{0} is now {1}	{0} الآن {1}
+{0} is still in {1} relation(s); confirm the delete	{0} لا يزال في {1} علاقة (علاقات)؛ تأكيد الحذف
+{0} members - tick rows to remove, edit roles, reorder with the arrows	{0} أعضاء - حدد الصفوف المراد إزالتها وتحرير الأدوار وإعادة ترتيبها باستخدام الأسهم
+{0} members: {1}	{0} الأعضاء: {1}
+{0} node(s) as waypoints, {1} way(s) as tracks	{0} عقدة (عقدة) كنقاط طريق، {1} طريق (طرق) كمسارات
+{0} object(s) are still in {1} relation(s); confirm the delete	{0} كائن (كائنات) لا تزال في {1} علاقة (علاقات)؛ تأكيد الحذف
+{0} of {1} providers available for this area	{0} من أصل {1} من مقدمي الخدمة المتاحين لهذه المنطقة
+{0} on filter {1}	{0} في الفلتر {1}
+{0} preset(s) from the built-in catalog and the installed XML files.	{0} الإعدادات المسبقة من الكتالوج المدمج وملفات XML المثبتة.
+{0} primitives selected	تم تحديد {0} العناصر الأولية
+{0} repeated	{0} متكرر
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} النتيجة (النتائج): {1} عقدة (عقدة)، {2} طريقة (طرق)، {3} علاقة (علاقات)
+{0} selected object(s) are still members of these relations:	{0} الكائن (الكائنات) المحددة لا تزال أعضاء في هذه العلاقات:
+{0} selected object(s) become the members of the new relation.	{0} يصبح الكائن (الكائنات) المحدد أعضاء في العلاقة الجديدة.
+{0} selected object(s) will be added.	سيتم إضافة {0} الكائن (الكائنات) المحددة.
+{0} tool active	أداة {0} نشطة
+{0} track(s), {1} waypoint(s), written unchanged	{0} track(s), {1} waypoint(s), written unchanged
+{0} ways use node {1} - select the one to split	{0} طرق استخدام العقدة {1} - حدد العقدة المراد تقسيمها
+{0} {1} node(s) in {2}	{0} {1} عقدة (عقدة) في {2}
+{0} {1} on {2} primitive(s)	{0} {1} on {2} primitive(s)
+{0} {1} search result(s)	{0} {1} نتيجة (نتائج) البحث
+{0}... [type its number]	{0}... [اكتب رقمه]
+{0}: no earlier filter action	{0}: لا يوجد إجراء تصفية سابق
+{0}: {1}	{0}: {1}
+{0}: {1} of {2} selected primitives have this key	{0}: {1} من {2} العناصر الأولية المحددة تحتوي على هذا المفتاح
+Text direction	اتجاه النص
+Automatic (follow the language)	تلقائي (حسب اللغة)
+Left to right	من اليسار إلى اليمين
+Right to left	من اليمين إلى اليسار

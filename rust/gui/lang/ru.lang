@@ -1717,3 +1717,7 @@ way	линия
 {0}: no earlier filter action	{0}: нет более раннего действия фильтра
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} из {2} выбранных примитивов имеют этот ключ
+Text direction	Направление текста
+Automatic (follow the language)	Автоматически (по языку)
+Left to right	Слева направо
+Right to left	Справа налево

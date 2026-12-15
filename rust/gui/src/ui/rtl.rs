@@ -69,10 +69,28 @@ fn rtl_scope<R>(ui: &mut Ui, layout: Layout, add: impl FnOnce(&mut Ui) -> R) -> 
     }
 }
 
+/// The size egui's own `horizontal` reserves: full available width, one
+/// interact-size row tall. A right-to-left row must reserve the same, or the
+/// next widget starts below the whole remaining panel and disappears.
+fn horizontal_size(ui: &Ui) -> egui::Vec2 {
+    let mut width = ui.available_width();
+    if !width.is_finite() {
+        width = ui.clip_rect().width();
+    }
+    if !width.is_finite() {
+        width = ui.ctx().content_rect().width();
+    }
+    egui::vec2(width.max(0.0), ui.spacing().interact_size.y)
+}
+
 /// [`Ui::horizontal`] that mirrors in RTL.
 pub fn horizontal<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     if is_rtl() {
-        rtl_scope(ui, Layout::right_to_left(Align::Center), add)
+        ui.allocate_ui_with_layout(
+            horizontal_size(ui),
+            Layout::right_to_left(Align::Center),
+            add,
+        )
     } else {
         ui.horizontal(add)
     }
@@ -81,8 +99,8 @@ pub fn horizontal<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerRespon
 /// [`Ui::horizontal_wrapped`] that mirrors in RTL.
 pub fn horizontal_wrapped<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     if is_rtl() {
-        rtl_scope(
-            ui,
+        ui.allocate_ui_with_layout(
+            horizontal_size(ui),
             Layout::right_to_left(Align::Center).with_main_wrap(true),
             add,
         )
@@ -106,6 +124,19 @@ pub fn top_down<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse
         rtl_scope(ui, Layout::top_down(Align::Max), add)
     } else {
         ui.vertical(add)
+    }
+}
+
+/// A label and its widget in reading order: label first in LTR, field first
+/// in RTL. Inside an `egui::Grid` this mirrors the two cells while the grid
+/// itself keeps its LTR row mechanics.
+pub fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    if is_rtl() {
+        add(ui);
+        ui.label(label);
+    } else {
+        ui.label(label);
+        add(ui);
     }
 }
 
@@ -150,6 +181,36 @@ mod tests {
         bidi::set_current_direction(Direction::Rtl);
         mirror_columns(&mut columns);
         assert_eq!(columns, ["count", "value", "name"]);
+        bidi::set_current_direction(Direction::Ltr);
+    }
+
+    #[test]
+    fn a_row_mirrors_its_segments_in_rtl() {
+        bidi::set_current_direction(Direction::Rtl);
+        let ctx = egui::Context::default();
+        let mut rects = Vec::new();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 200.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                horizontal_wrapped(ui, |ui| {
+                    for label in ["first", "second", "third"] {
+                        rects.push(ui.label(label).rect);
+                    }
+                });
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(rects.len(), 3);
+        // First logical segment is rightmost; the order mirrors left to
+        // right, which is how the status-bar segments are laid out.
+        assert!(rects[0].left() > rects[1].left());
+        assert!(rects[1].left() > rects[2].left());
         bidi::set_current_direction(Direction::Ltr);
     }
 

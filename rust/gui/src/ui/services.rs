@@ -2088,18 +2088,20 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             .num_columns(2)
             .spacing([10.0, 4.0])
             .show(ui, |ui| {
-                ui.label(tr.t("User name"));
-                ui.add(
-                    TextEdit::singleline(&mut app.services.settings.auth_user)
-                        .desired_width(260.0),
-                );
+                crate::ui::rtl::field(ui, tr.t("User name"), |ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.auth_user)
+                            .desired_width(260.0),
+                    );
+                });
                 ui.end_row();
-                ui.label(tr.t("Password"));
-                ui.add(
-                    TextEdit::singleline(&mut app.services.settings.auth_password)
-                        .desired_width(260.0)
-                        .password(true),
-                );
+                crate::ui::rtl::field(ui, tr.t("Password"), |ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.auth_password)
+                            .desired_width(260.0)
+                            .password(true),
+                    );
+                });
                 ui.end_row();
             });
         ui.label(
@@ -2139,38 +2141,43 @@ tr.t(
         .num_columns(2)
         .spacing([10.0, 4.0])
         .show(ui, |ui| {
-            ui.label(tr.t("Host"));
-            ui.add(
-                TextEdit::singleline(&mut app.services.settings.proxy_host)
-                    .desired_width(220.0)
-                    .hint_text(tr.t("proxy.example.org")),
-            );
+            crate::ui::rtl::field(ui, tr.t("Host"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.proxy_host)
+                        .desired_width(220.0)
+                        .hint_text(tr.t("proxy.example.org")),
+                );
+            });
             ui.end_row();
-            ui.label(tr.t("Port"));
-            ui.add(
-                TextEdit::singleline(&mut app.services.settings.proxy_port)
-                    .desired_width(70.0),
-            );
+            crate::ui::rtl::field(ui, tr.t("Port"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.proxy_port)
+                        .desired_width(70.0),
+                );
+            });
             ui.end_row();
-            ui.label(tr.t("User name"));
-            ui.add(
-                TextEdit::singleline(&mut app.services.settings.proxy_user)
-                    .desired_width(220.0),
-            );
+            crate::ui::rtl::field(ui, tr.t("User name"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.proxy_user)
+                        .desired_width(220.0),
+                );
+            });
             ui.end_row();
-            ui.label(tr.t("Password"));
-            ui.add(
-                TextEdit::singleline(&mut app.services.settings.proxy_password)
-                    .desired_width(220.0)
-                    .password(true),
-            );
+            crate::ui::rtl::field(ui, tr.t("Password"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.proxy_password)
+                        .desired_width(220.0)
+                        .password(true),
+                );
+            });
             ui.end_row();
-            ui.label(tr.t("No proxy for"));
-            ui.add(
-                TextEdit::singleline(&mut app.services.settings.proxy_noproxy)
-                    .desired_width(220.0)
-                    .hint_text(tr.t("localhost, 127.0.0.1")),
-            );
+            crate::ui::rtl::field(ui, tr.t("No proxy for"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.proxy_noproxy)
+                        .desired_width(220.0)
+                        .hint_text(tr.t("localhost, 127.0.0.1")),
+                );
+            });
             ui.end_row();
         });
     let proxy = crate::settings::SavedSettings::from_dialog(
@@ -2227,49 +2234,56 @@ tr.t(
                 .num_columns(2)
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label(tr.t("Authorize URL"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.authorize_url)
-                            .desired_width(320.0),
-                    );
+                    crate::ui::rtl::field(ui, tr.t("Authorize URL"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.authorize_url)
+                                .desired_width(320.0),
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Token URL"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.token_url)
-                            .desired_width(320.0),
-                    );
+                    crate::ui::rtl::field(ui, tr.t("Token URL"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.token_url)
+                                .desired_width(320.0),
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Client id"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.client_id)
-                            .desired_width(320.0),
-                    );
+                    crate::ui::rtl::field(ui, tr.t("Client id"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.client_id)
+                                .desired_width(320.0),
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Client secret"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.client_secret)
-                            .desired_width(320.0)
+                    crate::ui::rtl::field(ui, tr.t("Client secret"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.client_secret)
+                                .desired_width(320.0)
                             .password(true),
-                    );
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Redirect URI"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.redirect_uri)
-                            .desired_width(320.0),
-                    );
+                    crate::ui::rtl::field(ui, tr.t("Redirect URI"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.redirect_uri)
+                                .desired_width(320.0),
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Scope"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.scope)
-                            .desired_width(320.0),
-                    );
+                    crate::ui::rtl::field(ui, tr.t("Scope"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.scope)
+                                .desired_width(320.0),
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tr.t("Refresh token"));
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.settings.refresh_token)
-                            .desired_width(320.0)
+                    crate::ui::rtl::field(ui, tr.t("Refresh token"), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut app.services.settings.refresh_token)
+                                .desired_width(320.0)
                             .password(true),
-                    );
+                        );
+                    });
                     ui.end_row();
                 });
             if ui.button(tr.t("Open authorization page")).clicked() {

@@ -32,6 +32,7 @@ mod links;
 mod map;
 mod mapcss;
 mod mappaint;
+mod mcp_renderer;
 mod media;
 mod merge;
 mod osm;
@@ -75,6 +76,8 @@ USAGE:
     rosm-gui --bench-edit [--repeat N] <file.osm>
     rosm-gui --bench-vertices [--zooms Z,Z,...] [--size WxH] [--synthetic NxM] [<file.osm>]
     rosm-gui --validate-dump <out.tsv> <file.osm>
+    rosm-gui --mcp [--allow-write-dir DIR] [<file.osm>]
+    rosm-gui --agent-http <port> --token <token> [--allow-write-dir DIR] [<file.osm>]
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
@@ -87,6 +90,10 @@ OPTIONS:
     --vertex-budget <N>     Vertex allowance for --bench-vertices (default unlimited).
     --synthetic <NxM>       Generate N nodes and M ways instead of reading a file.
     --validate-dump <out>   Run the validator once and write every finding as TSV.
+    --mcp                   Serve the MCP agent API on stdin/stdout (headless).
+    --agent-http <port>     Serve the loopback HTTP agent API on this port (headless).
+    --token <token>         The bearer token the HTTP agent API requires.
+    --allow-write-dir <D>   Let an agent save under this directory.
     --frames <N>            Frames per view for --bench-perf (default 10).
     --repeat <N>            Repeats for the parse/build/validator phases (default 3).
     --skip-validator        Leave the validator phase out of --bench-perf.
@@ -126,6 +133,47 @@ fn unix_backend_hook() -> Option<eframe::EventLoopBuilderHook> {
     }
 }
 
+/// Runs one headless agent transport: MCP on stdio or the loopback HTTP API.
+fn run_agent(
+    file: Option<&std::path::Path>,
+    mcp: bool,
+    http_port: Option<u16>,
+    token: Option<String>,
+    allow_write_dir: Option<PathBuf>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let session = match file {
+        Some(file) => rosm_core::agent::AgentSession::open_path(file)?,
+        None => rosm_core::agent::AgentSession::from_data(osm::DataSet::default()),
+    };
+    let mut session = session.with_renderer(Box::new(mcp_renderer::GuiAgentRenderer::new()));
+    if let Some(dir) = allow_write_dir {
+        session = session.with_write_dir(dir);
+    }
+    if mcp {
+        let stdin = io::stdin();
+        let stdout = io::stdout();
+        rosm_core::agent::mcp::serve(stdin.lock(), stdout.lock(), &mut session)?;
+        return Ok(());
+    }
+    let port = http_port.expect("the caller checked --agent-http");
+    let token = token.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--agent-http needs --token <token>",
+        )
+    })?;
+    let handle = rosm_core::agent::http::AgentHandle::new(session);
+    let server = rosm_core::agent::http::AgentHttpServer::start(handle, port, token)
+        .map_err(io::Error::other)?;
+    eprintln!(
+        "agent HTTP API listening on http://127.0.0.1:{}/api/v1/",
+        server.bound_port()
+    );
+    loop {
+        std::thread::park();
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut file: Option<PathBuf> = None;
     let mut screenshot: Option<PathBuf> = None;
@@ -151,6 +199,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut perf_repeats = 3usize;
     let mut perf_validate = true;
     let mut validate_dump: Option<PathBuf> = None;
+    let mut mcp = false;
+    let mut agent_http: Option<u16> = None;
+    let mut token: Option<String> = None;
+    let mut allow_write_dir: Option<PathBuf> = None;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -289,6 +341,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 pixels_per_point = Some(parsed);
             }
             "--check-layout" => check_layout = true,
+            "--mcp" => mcp = true,
+            "--agent-http" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--agent-http needs a port")
+                })?;
+                agent_http = Some(value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad agent HTTP port")
+                })?);
+            }
+            "--token" => {
+                token = Some(args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--token needs a value")
+                })?);
+            }
+            "--allow-write-dir" => {
+                allow_write_dir = Some(PathBuf::from(args.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--allow-write-dir needs a directory",
+                    )
+                })?));
+            }
             "--select" => {
                 let value = args.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--select needs KIND:ID")
@@ -351,6 +425,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let file = file;
+    if mcp || agent_http.is_some() {
+        return run_agent(file.as_deref(), mcp, agent_http, token, allow_write_dir);
+    }
     if bench_perf {
         let Some(file) = file.as_ref() else {
             return Err(io::Error::new(

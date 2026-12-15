@@ -6,6 +6,17 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard};
+
+/// These tests share this process's file descriptors: while one test copies or writes an
+/// executable, a `fork` in another test inherits the still-open write descriptor, and the
+/// next `exec` of that file fails with `ETXTBSY` ("Text file busy"). Running the tests one
+/// at a time removes the overlap; each test takes milliseconds.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rosm-runjosm-{}-{name}", std::process::id()));
@@ -42,6 +53,7 @@ fn stderr(output: &Output) -> String {
 
 #[test]
 fn gui_on_path_gets_the_file_and_its_exit_code_passes_through() {
+    let _serial = serial();
     let dir = temp_dir("gui");
     let exe = rosm_in(&dir);
     let bin = dir.join("bin");
@@ -70,6 +82,7 @@ fn gui_on_path_gets_the_file_and_its_exit_code_passes_through() {
 
 #[test]
 fn gui_next_to_the_binary_is_used_without_path() {
+    let _serial = serial();
     let dir = temp_dir("same-dir");
     let exe = rosm_in(&dir);
     let log = dir.join("gui-args");
@@ -96,6 +109,7 @@ fn gui_next_to_the_binary_is_used_without_path() {
 
 #[test]
 fn without_gui_one_message_nonzero_exit_and_no_java() {
+    let _serial = serial();
     let dir = temp_dir("no-gui");
     let exe = rosm_in(&dir);
     let bin = dir.join("bin");
@@ -137,6 +151,7 @@ fn without_gui_one_message_nonzero_exit_and_no_java() {
 
 #[test]
 fn unported_render_is_refused_without_starting_the_original() {
+    let _serial = serial();
     let dir = temp_dir("render");
     let exe = rosm_in(&dir);
     let bin = dir.join("bin");

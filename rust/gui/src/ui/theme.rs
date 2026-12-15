@@ -71,9 +71,46 @@ pub fn pixels_per_point(interface_scale: f32, native_scale: Option<f32>) -> f32 
 
 /// Installs both styles and switches the context to `mode`.
 pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
+    install_script_fonts(ctx);
     ctx.set_theme(mode.preference());
     ctx.set_style_of(egui::Theme::Dark, style_scaled(dark_visuals(), font_size));
     ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
+}
+
+/// Adds the bundled Hebrew and Arabic faces as fallbacks after egui's own
+/// fonts. Ubuntu-Light covers none of those scripts, so without this every
+/// Hebrew or Arabic label is a tofu box.
+///
+/// The two Noto files are variable fonts under the SIL Open Font License
+/// (`fonts/OFL.txt`); the default instance is regular weight. Installed once
+/// per context: `set_fonts` rebuilds the whole atlas, so calling it every
+/// frame would be wasteful.
+pub fn install_script_fonts(ctx: &egui::Context) {
+    let installed = egui::Id::new("rosm_script_fonts_installed");
+    if ctx.data(|data| data.get_temp::<bool>(installed).unwrap_or(false)) {
+        return;
+    }
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "noto_hebrew".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../fonts/NotoSansHebrew.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "noto_arabic".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../fonts/NotoSansArabic.ttf"
+        ))),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        if let Some(list) = fonts.families.get_mut(&family) {
+            list.push("noto_hebrew".to_owned());
+            list.push("noto_arabic".to_owned());
+        }
+    }
+    ctx.set_fonts(fonts);
+    ctx.data_mut(|data| data.insert_temp(installed, true));
 }
 
 /// Shared spacing and typography around a given [`Visuals`].

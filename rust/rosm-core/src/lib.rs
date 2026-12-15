@@ -5,6 +5,7 @@
 //! workflow runner used to diff behavior against the Java JOSM oracle.
 
 pub mod align;
+pub mod agent;
 pub mod api;
 pub mod distribute;
 pub mod dump;

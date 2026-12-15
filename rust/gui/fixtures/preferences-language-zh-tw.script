@@ -1,0 +1,5 @@
+# Scripted state for docs/preferences-language-zh-tw.png: the Display tab in
+# Traditional Chinese with the language picker.
+language zh_TW
+preferences
+preferences-tab display

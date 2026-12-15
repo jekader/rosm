@@ -7382,6 +7382,32 @@ mod tests {
     }
 
     #[test]
+    fn the_language_picker_lists_chinese_and_japanese_and_switches_to_them() {
+        let mut app = app();
+        for (code, name) in [("zh_CN", "简体中文"), ("zh_TW", "繁體中文"), ("ja", "日本語")] {
+            let language = crate::i18n::Language::all()
+                .find(|language| language.code() == code)
+                .unwrap_or_else(|| panic!("the language picker lists {code}"));
+            assert_eq!(language.name(), name);
+            assert!(!language.is_rtl(), "{code} is left to right");
+        }
+        // Selecting a CJK catalog switches the UI and inserts the invisible
+        // break opportunities the wrapper uses inside Chinese/Japanese text.
+        app.set_language("zh_CN");
+        assert_eq!(app.shell.language.code(), "zh_CN");
+        let preferences = app.shell.language.t("Preferences");
+        assert_ne!(preferences, "Preferences");
+        assert!(
+            preferences.replace('\u{200B}', "") != "Preferences",
+            "the Chinese catalog translates Preferences"
+        );
+        app.set_language("ja");
+        assert_eq!(app.shell.language.code(), "ja");
+        assert_ne!(app.shell.language.t("Preferences"), "Preferences");
+        app.set_language("en");
+    }
+
+    #[test]
     fn an_untrusted_guest_is_disabled_until_its_hash_is_trusted() {
         const GUEST: &str =
             include_str!("../../rosm-core/tests/plugins/selection-info.wat");

@@ -162,6 +162,24 @@ static DEFINITIONS: &[Definition] = &[
         direction: Direction::Rtl,
         raw: include_str!("../lang/ar.lang"),
     },
+    Definition {
+        code: "zh_CN",
+        name: "简体中文",
+        direction: Direction::Ltr,
+        raw: include_str!("../lang/zh_CN.lang"),
+    },
+    Definition {
+        code: "zh_TW",
+        name: "繁體中文",
+        direction: Direction::Ltr,
+        raw: include_str!("../lang/zh_TW.lang"),
+    },
+    Definition {
+        code: "ja",
+        name: "日本語",
+        direction: Direction::Ltr,
+        raw: include_str!("../lang/ja.lang"),
+    },
 ];
 
 /// The setting that means "follow the desktop locale if a catalog matches".
@@ -326,18 +344,22 @@ impl Language {
     }
 
     /// Translates `msgid`, falling back to the English source on a miss.
+    ///
+    /// Right-to-left catalogs are reordered by [`crate::bidi`]; Chinese,
+    /// Japanese and Korean text gets invisible U+200B break opportunities
+    /// from [`crate::ui::cjk`] so it wraps even though it has no spaces.
     pub fn t<'a>(self, msgid: &'a str) -> &'a str {
         // The catalog lives in a static; its values coerce to the msgid's
         // lifetime, so callers can keep holding `msgid` (usually a literal).
         let raw = self.catalog().get(msgid).unwrap_or(msgid);
         if !crate::bidi::base_direction(self).is_rtl() {
-            return raw;
+            return with_cjk_breaks(raw);
         }
         let ordered = crate::bidi::visual(raw, Direction::Rtl);
         if ordered == raw {
-            return raw;
+            return with_cjk_breaks(raw);
         }
-        bidi_cache(ordered)
+        with_cjk_breaks(display_cache(ordered))
     }
 
     /// Translates `msgid` and fills its `{0}`, `{1}`, ... placeholders.
@@ -347,11 +369,15 @@ impl Language {
     pub fn tf(self, msgid: &str, values: &[&dyn std::fmt::Display]) -> String {
         let raw = self.catalog().get(msgid).unwrap_or(msgid);
         let filled = fill(raw, values);
-        if crate::bidi::base_direction(self).is_rtl() {
+        let mut text = if crate::bidi::base_direction(self).is_rtl() {
             crate::bidi::visual(&filled, Direction::Rtl)
         } else {
             filled
+        };
+        if let std::borrow::Cow::Owned(broken) = crate::ui::cjk::insert_breaks(&text) {
+            text = broken;
         }
+        text
     }
 
     /// The translated entry count: catalog entries whose msgid is in the
@@ -390,13 +416,13 @@ impl Language {
     }
 }
 
-/// Reordered strings are handed out as `&'static str` so [`Language::t`] can
-/// keep its borrowed return type; the cache bounds the leak to one entry per
-/// distinct displayed string.
-static BIDI_CACHE: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+/// Reordered or break-hinted strings are handed out as `&'static str` so
+/// [`Language::t`] can keep its borrowed return type; the cache bounds the leak
+/// to one entry per distinct displayed string.
+static DISPLAY_CACHE: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
 
-fn bidi_cache(text: String) -> &'static str {
-    let cache = BIDI_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+fn display_cache(text: String) -> &'static str {
+    let cache = DISPLAY_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let mut cache = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(ordered) = cache.get(&text) {
         return ordered;
@@ -404,6 +430,14 @@ fn bidi_cache(text: String) -> &'static str {
     let ordered: &'static str = Box::leak(text.into_boxed_str());
     cache.insert(ordered.to_owned(), ordered);
     ordered
+}
+
+/// `text` with CJK break opportunities, cached when one had to be inserted.
+fn with_cjk_breaks(text: &str) -> &str {
+    match crate::ui::cjk::insert_breaks(text) {
+        std::borrow::Cow::Borrowed(text) => text,
+        std::borrow::Cow::Owned(broken) => display_cache(broken),
+    }
 }
 
 /// Fills `{0}`, `{1}`, ... placeholders in a translated template.
@@ -748,9 +782,33 @@ mod tests {
         assert_eq!(locale_to_language("C"), None);
         assert_eq!(locale_to_language("POSIX"), None);
         assert_eq!(locale_to_language(""), None);
-        assert_eq!(locale_to_language("ja_JP.UTF-8"), None);
+        assert_eq!(
+            locale_to_language("ja_JP.UTF-8"),
+            Language::from_code("ja")
+        );
+        assert_eq!(
+            locale_to_language("zh_CN.UTF-8"),
+            Language::from_code("zh_CN")
+        );
+        assert_eq!(locale_to_language("zh-Hant"), None);
         assert_eq!(Language::from_setting("de").code(), "de");
         assert_eq!(Language::from_setting("nonsense").code(), "en");
+    }
+
+    #[test]
+    fn cjk_catalogs_get_break_opportunities() {
+        for code in ["zh_CN", "zh_TW", "ja"] {
+            let language = Language::from_code(code).unwrap();
+            let raw = language.catalog().get("Preferences").unwrap();
+            let shown = language.t("Preferences");
+            assert_eq!(shown.replace('\u{200B}', ""), raw, "{code}");
+            if crate::ui::cjk::contains_cjk(raw) {
+                assert!(shown.contains('\u{200B}'), "{code}: {shown:?}");
+            }
+        }
+        // English and the Latin catalogs are untouched.
+        assert_eq!(Language::english().t("Preferences"), "Preferences");
+        assert_eq!(Language::from_code("de").unwrap().t("Preferences"), "Einstellungen");
     }
 
     #[test]

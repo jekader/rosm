@@ -1,0 +1,5 @@
+# Scripted state for docs/cjk-dock-wrap.png: a long Chinese layer name (no
+# spaces) wraps inside the narrow right dock instead of clipping.
+language zh_CN
+layer-rename data:0 北京市朝阳区建国路88号院东侧超长图层名称
+dock-section layers on

@@ -561,10 +561,21 @@ ship.
   while numbers, `{n}` placeholders, file paths and Latin runs stay LTR islands
   inside an RTL line. The ordered string is cached, one entry per distinct
   string.
-- Fonts: Noto Sans Hebrew and Noto Sans Arabic (variable fonts, SIL OFL,
-  `fonts/OFL.txt`) are appended as fallbacks to the proportional and monospace
-  families. Without them every Hebrew or Arabic label is a tofu box; the glyph
-  test scans all shipped catalogs with the same fonts installed.
+- Fonts: Noto Sans Hebrew, Noto Sans Arabic (variable fonts) and Noto Sans CJK
+  SC (a pan-CJK OpenType face covering Simplified and Traditional Chinese,
+  Japanese kana/kanji and Hangul) are SIL OFL (`fonts/OFL.txt`) and are
+  appended as fallbacks to the proportional and monospace families. Without
+  them every Hebrew, Arabic or CJK label is a tofu box; the glyph test scans
+  all shipped catalogs and sample CJK place names with the same fonts
+  installed.
+- CJK line breaking: `src/ui/cjk.rs` decides break opportunities between
+  characters with a UAX #14 subset plus kinsoku (no line start before
+  `、。，．：；？！）」』】` or small kana, no line end after `（「『【`), keeping
+  Latin words and numbers whole while allowing breaks between CJK and
+  Latin/digits. `Language::t`/`tf` insert the opportunities as U+200B ZERO
+  WIDTH SPACE (invisible to epaint) so every label, menu and tooltip wraps
+  without spaces; map labels use the same rules when a long CJK name is
+  wrapped over several lines.
 
 `tools/josm-translations` has three subcommands. `import` reads JOSM's paired
 binary `.lang` files (Big-endian `u16` length + UTF-8, `0` missing, `0xFFFE`

@@ -649,6 +649,37 @@ mod tests {
     }
 
     #[test]
+    fn a_long_chinese_layer_name_wraps_inside_the_dock() {
+        // The dock is about 300 points wide: a 24-character Chinese layer
+        // name has no spaces, so only character-level break opportunities can
+        // wrap it. --check-layout reports text past its clip rect, which is
+        // exactly the failure this guards at both desktop widths.
+        for (width, height) in [(1280, 800), (1024, 700)] {
+            let _guard = RENDER_LOCK
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+            crate::script::run_script(
+                &mut app,
+                "language zh_CN\n\
+                 layer-rename data:0 北京市朝阳区建国路88号院东侧超长图层名称\n\
+                 dock-section layers on\n",
+            )
+            .expect("Chinese dock script runs");
+            assert_eq!(app.shell.language.code(), "zh_CN");
+            let dir = std::env::temp_dir().join("rosm-gui-screenshot-test");
+            std::fs::create_dir_all(&dir).expect("temp dir");
+            let path = dir.join(format!("cjk-dock-{width}x{height}.png"));
+            let problems = render_frame_report(&mut app, width, height, &path)
+                .expect("headless render");
+            assert!(
+                problems.is_empty(),
+                "{width}x{height} has layout problems: {problems:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn renders_a_scripted_edit_state() {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         crate::script::run_script(&mut app, include_str!("../fixtures/editing.script"))

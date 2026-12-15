@@ -1,0 +1,1727 @@
+# ROSM language catalog: zh_CN
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 简体中文. The strings JOSM does not carry were machine translated and
+# then reviewed against the JOSM terminology.
+# 1721 of 1721 English msgids translated (100%); the rest fall back to English.
+  (closed)	  （已关闭）
+ (moved onto it)	 （移到它上面）
+ (not downloaded yet)	 （还没下载）
+ (uid {0})	 （用户 ID {0}）
+# Agent API (MCP and HTTP)\n\nROSM can be driven by an AI agent, headless, over MCP or HTTP:\n\n- `rosm-gui --mcp [map.osm]` speaks MCP JSON-RPC on stdin/stdout.\n- `rosm-gui --agent-http 8112 --token secret` serves the JSON API on\n  127.0.0.1 only; every request needs `Authorization: Bearer secret`.\n- `--allow-write-dir DIR` lets an agent save under DIR; without it only a\n  file the session opened can be saved.\n\nThe same commands read state and objects, apply one undoable edit batch,\nundo/redo, save/open, set the view, search, validate, screenshot and manage\nimagery. See `rust/gui/AGENT-API.md` for the endpoints, op list, error codes\nand MCP tools.\n	# 智能体 API（MCP 和 HTTP）\n\nROSM 可以由 AI 智能体以无界面方式通过 MCP 或 HTTP 驱动：\n\n- `rosm-gui --mcp [map.osm]` 在 stdin/stdout 上使用 MCP JSON-RPC。\n- `rosm-gui --agent-http 8112 --token secret` 仅在 127.0.0.1 上提供 JSON API；每个请求都需要 `Authorization: Bearer secret`。\n- `--allow-write-dir DIR` 允许智能体保存到 DIR 下；没有它时只能保存会话打开过的文件。\n\n这些命令可以读取状态和对象、应用一批可撤销的编辑、撤销/重做、保存/打开、设置视图、搜索、验证、截图以及管理影像。端点、操作列表、错误码和 MCP 工具见 `rust/gui/AGENT-API.md`。\n
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# 绘图和编辑\n\n- **添加**是一种模式：点击空白处添加一个节点，点击一条路\n  在最近的点插入一个节点并从它开始分支出新的路径，并且\n  单击一个节点将继续该处结束的路线（或开始一条新路线）。\n  单击第一个节点以关闭路径。\n- 输入或双击完成一条路； Esc 结束它并保留绘制的内容。\n- 使用插入工具单击一段以在其中添加节点。\n- **P** 在选定节点处分路，**C** 合并路径，**R** 反转\n  其中，**M** 合并节点，**Q** 形成一个形状。\n- 按住 Shift 键并单击“删除”工具仅删除一个片段。\n- Ctrl+Delete 删除选定的对象以及引用它的所有内容。\n\n将鼠标悬停在工具栏按钮上可查看其名称和快捷路径。完整列表位于\n帮助 -> 键盘快捷键。\n
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# 开始使用\n\n1. 使用 Ctrl+O 打开文件，或使用文件 -> 从 OSM 下载...下载区域\n2. 拖动地图进行平移，使用滚轮进行缩放，然后按 **F** 以适合地图\n   数据或 **3** 来框定选择。\n3. 在选择/移动模式中单击路径或节点。按住 Shift 键并单击添加到\n   选择，拖动对象移动它，拖动空白区域选择\n   所有内容都完全在框内，右键拖动平移并单击中键即可显示\n   的属性。再次单击同一点可循环显示那里的重叠对象（在它包裹的最后一个对象之后）；移动指针、平移、缩放、按 Esc、更改其他位置的选择或更改图层的可见性或过滤器会重新启动循环。 S/A/W/T 四种编辑模式之间切换。\n   指针是 JOSM 自己的光标：空白处的虚线框、节点\n   或对象上的路径标记（Shift 显示添加变体；Ctrl 添加一个\n   未选定的对象并删除选定的对象），拖动时移动手\n   和套索时的绳子。在添加模式下，十字准线获得连接字形\n   通过节点或路径。\n4. 在右侧标签面板中编辑标签。 F3 搜索标记预设。\n5. 按 Ctrl+S 保存，或按文件 -> 上传更改...发送变更集。\n\n新对象只有被选择并上传后才会上传；新对象\n在此之前，ID 为负。\n
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	# 图像、GPX 和照片\n\n图层面板列出了 OSM 数据、图像和 GPX 图层。图像菜单\n是前门：添加图像...打开提供者的提供者选择器\n首先建议当前位置，每个类别是一个子菜单，图像\n首选项管理提供者，更新图像列表刷新 JOSM\n缓存目录（显示图像列表源显示缓存）。 Layers 码头的\n添加图像对话框仍然采用自定义 URL。从以下位置导入 GPX 轨迹\n文件 -> 导入 GPX...。新添加的层在其通常的位置加入堆栈：\n数据层位于顶部，图像位于现有图像之上（因此位于数据下方）以及\n最低数据行下的GPX；拖动一行以重新排序堆栈。该...\n行的菜单对于每个图层类型都有一个不透明度滑块（0% 隐藏\n绘画时，该行保持可见）。提供商超出其缩放范围（或\n根本不可用）在当前缩放下隐藏，并带有一条计数线\n有多少；无论如何，显示所有提供商都会揭示他们的原因。图像 -> 调整\n图像偏移仅拖动活动图像层：输入提交，Esc 放置\n旧的偏移量返回，偏移量窗口重置它或保存，应用并\n删除每个提供者的书签。\n\n图像 -> 显示图块信息（保留为“[imagery]tile_info”）显示图块\n在角落覆盖的指针下：缩放和 x/y，图块的像素大小，\n填写了数字和归属行的 URL 模板。它\n仅当指针位于地图上方并且图像图层处于\n可见。显示图块边界（保留为“[imagery]tile_bounds”，关闭\n默认）在当前缩放下以虚线显示可见图块的边缘并添加\n可见图块计数到同一覆盖层；只有屏幕上的图块范围是\n步行，所以价格便宜。图像 -> 图像缓存...（也在首选项 ->\nImagery）报告磁盘缓存：其目录、缓存的切片计数和\n总大小，刷新，清除缓存（已确认，并且仅删除\n缓存的图块文件，绝不是配置或插件）并清除当前的图块\n视图（`<z>/<x>/<y>-<hash>.tile`布局使该缩放级别的\n列）。在获取运行时清除的图块只需在\n下一个请求。\n\n文件 -> 导出 GPX...写入活动数据层（每个节点作为航路点，\n每种路径作为轨道）或选定的 GPX 图层作为带有边界的 GPX 1.1 文件，\n创建者 ROSM 和保存在扩展中的标签；关系编辑器的导出\nGPX…将一个关系的成员路径写入单个轨道。 GPX 层\n保存到文件使用相同的编写器。\n\n文件 -> 照片/音频…导入带地理标记的 JPEG 照片和录音。照片\n位置来自EXIF；没有位置的文件可以放置在 GPX 上\n通过与 GPX 关联来按时间进行跟踪。照片标记显示缩略图并打开\n单击时的照片。音频文件通过系统播放器播放（paplay for\nWAV、FLAC 和 OGG； aplay for WAV only）从音频窗口，其中也有一个\n同步偏移和跟随 GPX 轨道的播放头。 MP3等格式\n外部播放器无法解码，会被拒绝并显示一条消息；没有\n波形显示，不记录。\n
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	# 键盘快捷键\n\n完整的表格位于“帮助”->“键盘快捷键”中。常见的有：\n\n- `Ctrl+O` / `Ctrl+S` 打开并保存； `Ctrl+Q` 退出。\n- `Ctrl+Z` / `Ctrl+Y` 撤消和重做； `Ctrl+F` 搜索。\n- “F”适合数据，“3”框选框，“F11”切换全屏。\n- `Ctrl+I` 显示高级信息； `Ctrl+H` 打开对象历史记录。\n- `Ctrl+Shift+I` 和 `Ctrl+Shift+H` 在浏览器中打开选定的对象。\n- `F1` 打开此帮助； `Ctrl+Alt+F` 搜索菜单命令。\n\n重新绑定首选项 -> 快捷方式中的任何命令。\n
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# 预设和标签\n\n按 **F3**（编辑 -> 预设...）搜索捆绑并安装的标记\n按名称、组、标签或字段值预设。每隔一段时间应用预设标签\n在一个撤消步骤中选择的对象。\n\n标签面板是一个电子表格：单击一行编辑值，按 Enter 键\n提交，并清除值以删除标签。显示多个选定对象\n他们的钥匙的联合；以灰色显示的值是共享的。\n\n键和值字段由数据集和最近使用的标签完成。\n带有字段的预设在应用之前会打开一个小表单。\n\n打开对象历史记录 (Ctrl+H)，在历史记录窗口中勾选标记行，然后\n按在检查器中恢复选定的标签将这些标签精确复制到\n对象作为一个不可撤消的步骤。\n
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	# ROSM 概述\n\nROSM 是一个纯 Rust OpenStreetMap 编辑器。地图画布、标签检查器\n并且每个窗口驱动相同的“rosm_core::Editor”，所以**每个更改都是一个\n可撤消命令** 和 Ctrl+Z 始终准确。\n\n- 文件 -> 打开打开 OSM XML 或 PBF 文件；文件 -> 保存写入 OSM XML。\n- 文件 -> 从 OSM 下载...从 API 获取当前视图。\n- 编辑 -> 首选项 (F12) 更改主题、地图样式、服务器和快捷方式。\n- 视图 -> 样式 -> 区域填充不透明度缩放多边形填充（默认为 0.6）\n  图像显示出来；线条、标签和选择保持完全不透明。\n- 视图 -> 当指针停留在某个位置附近时，跟随指针向指针平移\n  地图的边缘；查看 -> 下载数据边界显示或隐藏剖面线\n  在下载区域之外。两者都保存在配置文件中。\n- 帮助 -> 搜索菜单项 (Ctrl+Alt+F) 按名称或快捷方式查找任何命令。\n\n状态栏显示当前操作和光标位置。按 Esc 键\n取消草稿，然后再次清除选择。\n
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	# 关系\n\n编辑 -> 关系...用过滤器列出每个关系，从\n选择并打开编辑器。\n\n编辑者可以添加选择、设置和重新排序成员角色、过滤\n成员表并下载缺失的成员作为一个可撤消的步骤。关系\n树显示嵌套关系；单击一行以在地图上选择它。\n\nCtrl+B 从选定的封闭路径创建多边形，然后 Shift+J 连接\n选定的地区加入他们的工会。\n
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# 搜索和过滤\n\nCtrl+F 打开搜索对话框。术语由空格（和）或“或”组合而成，\n可以用“-”否定并用括号分组。\n\n- `类型：节点`、`类型：路径`、`类型：关系`\n- `highway=residential`、`name~Main`、`building`（任何值）、`-name`\n- `id:123`、`选定`、`修改`、`未标记`\n- `用户：名称`，`uid：42`，`角色：外部`\n\nAlt+Shift+F 编辑过滤器。过滤器可以隐藏或禁用（灰显）匹配\n物体；仅显示过滤器保留其余部分。 Ctrl+Alt+E 和 Ctrl+Alt+H，然后\n行号切换过滤器及其隐藏模式。\n
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# 上传和冲突\n\n文件 -> 上传更改...发送待处理的创建、修改和删除\n作为一个 osmChange 请求。添加变更集注释和来源，然后选择\n单个请求、分块上传或每个对象一个请求。\n\n409 使变更集保持打开状态并打开合并窗口。每一个矛盾的\n原语保留三个版本：我的、服务器的和合并的结果。的\n合并后的默认值遵循 JOSM 的规则：我更改的标签保留我的值，仅标签\n服务器已被接管，节点和关系成员被合并，并且\n原始服务器删除是删除与修改冲突。决定每\n原语与保留我的，保留他们的或使用合并（或每个标签和对于\n几何），对相同的情况应用相同的决策，然后重试上传\n在同一个变更集中。第二个 409 重新打开窗口并显示新状态。\n每一个决定都是一个不可撤销的命令。\n\n上传需要来自首选项 -> 服务器的 OAuth 令牌或\n`ROSM_OSM_TOKEN` 环境变量。\n
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# 验证\n\n编辑 -> 验证器...对数据运行每次检查并列出错误和警告\n通过严重程度和测试。单击条目以选择对象；有修复的条目\n提供修复，并修复所有可修复的条目。\n\n首选项 -> 验证器打开或关闭检查，更改其严重性和\n管理 MapCSS 标签检查器。编辑->验证器列表管理编辑\n忽略错误和相同的每次检查开关。\n
+(empty)	（空）
+(no data layers)	（无数据层）
+(previous version)	（以前的版本）
++ Data	+ 数据
++ GPX	+ GPX
++ Imagery	+ 图像
+, 	, 
+, {0} conflict(s) kept	，已保留 {0} 个冲突
+, {0} skipped	, {0} 已跳过
+-1 includes every closed note, 0 only open ones	-1 包括所有已关闭的音符，0 仅包括打开的音符
+/path/to/editor.rosmsession	/path/to/editor.rosmsession
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos 或 IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/path/to/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	; {0} 不再位于服务器上
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	409 答案会打开冲突窗口；变更集保持开放状态，直到所有冲突都得到解决。
+A closed way cannot be followed	封闭的道路不能被遵循
+A directory with the name already exists	具有该名称的目录已存在
+A file with the name already exists	具有该名称的文件已存在
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	插件可以添加验证器检查、地图覆盖和地图模式。请参阅 DESIGN.md 的插件部分，了解特性、WASM ABI 以及如何构建来宾。
+A pure-Rust OpenStreetMap editor and validator.	纯 Rust OpenStreetMap 编辑器和验证器。
+A relation cannot contain itself	关系不能包含自身
+A token is required to download from OSM.	从 OSM 下载需要令牌。
+A way needs at least two nodes (Esc keeps the node)	一条路至少需要两个节点（Esc保留节点）
+About ROSM	关于ROSM
+Action	动作
+Active data layer	活动数据层
+Active layer: {0}	活动层：{0}
+Active style	活跃风格
+Active styles	活跃风格
+Adaptive detail	自适应细节
+Add	添加
+Add a JOSM preset XML file to the catalog	将 JOSM 预设 XML 文件添加到目录
+Add a filter	添加过滤器
+Add a tile background	添加平铺背景
+Add an empty OSM data layer	添加一个空的OSM数据层
+Add another data layer before merging the selection	在合并选区之前添加另一个数据层
+Add by id	按 ID 添加
+Add default layer now	立即添加默认图层
+Add even when the object is not downloaded	即使未下载对象也添加
+Add imagery	添加图像
+Add imagery layer	添加图像层
+Add imagery…	添加图像...
+Add member	添加会员
+Add mode	添加模式
+Add selected primitives	添加选定的图元
+Add selection to relation…	将选择添加到关系...
+Add tag	添加标签
+Add the changeset's objects as a new data layer	将变更集的对象添加为新的数据层
+Add the changeset's primitives to the edited data as one undoable step	将变更集的基元添加到已编辑的数据中，作为一个可撤消的步骤
+Add the key and value above (Enter in the value does the same)	添加上面的键和值（在值中输入相同的效果）
+Add the selected default provider as a background layer	添加选定的默认提供程序作为背景层
+Add the text as a comment	添加文本作为评论
+Add this error to the ignore list	将此错误添加到忽略列表中
+Add this module's SHA-256 to the config allow-list and rescan	将此模块的 SHA-256 添加到配置允许列表并重新扫描
+Add to all	添加到全部
+Add to relation	添加到关系
+Add to relation…	添加到关系...
+Add to selection	添加至选择范围
+Added	已添加
+Added imagery layer	添加图像层
+Added imagery layer {0}	添加了图像层 {0}
+Added node {0}	添加了节点 {0}
+Added node {0} - Enter finishes, Esc ends and keeps the way	添加节点{0} - Enter结束，Esc结束并保持路线
+Added the default imagery layer	添加了默认图像图层
+Added {0}	添加了{0}
+Added {0} by internal point	通过内部点添加了 {0}
+Added {0} imagery layer(s) from {1}	添加了来自 {1} 的 {0} 个图像层
+Added {0} member(s) to relation {1}	已将 {0} 个成员添加到关系 {1}
+Added {0} way(s) to the non-branching sequence	向非分支序列添加了 {0} 条路
+Added {0} {1} to relation {2}{3}	将 {0} {1} 添加到关系 {2}{3}
+Adjust	调整
+Adjust imagery offset	调整影像偏移
+Adjust imagery offset…	调整图像偏移...
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	调整图像偏移：拖动地图，Enter 提交，Esc 取消
+Advanced	高级
+Advanced info	高级信息
+Advanced info (web)	高级信息(网页)
+Advanced info for the current selection	当前选择的高级信息
+Advanced info…	高级信息...
+Agent API (MCP and HTTP)	智能体 API（MCP 和 HTTP）
+Align grid rotation to selection	将网格旋转与选择对齐
+Align selected nodes in a circle	将选定的节点对齐在一个圆圈中
+Align selected nodes in a line	将选定的节点对齐在一条线上
+Aligned	对齐
+All	全部
+All Files	所有文件
+Allow once	允许一次
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	仅填充多边形的 Alpha；外壳、轮廓、标签和选择保持全部强度
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T 重新打开此列表； 3 还会缩放到所选内容。
+Always allowed features	始终允许的功能
+Always for this feature	一直都是为了这个功能
+Always restore	始终恢复
+Any	任意
+Appearance	外观
+Append the current selection with that role	将当前选择附加到该角色
+Append the selection to an existing relation	将选择附加到现有关系
+Applied offset bookmark {0}	应用的偏移书签 {0}
+Applied preset {0} to {1} primitive(s)	将预设 {0} 应用到 {1} 个基元
+Apply	应用
+Apply and retry upload	应用并重试上传
+Apply colours	应用颜色
+Apply font size	应用字体大小
+Apply grid	应用网格
+Apply scale	应用规模
+Apply text	应用文字
+Apply to all identical cases	适用于所有相同的情况
+Apply to the selection	适用于选择
+Area fill opacity	区域填充不透明度
+Area size:	面积大小：
+Areas around places	在位置附近的区域
+Ask	询问
+At least one style must stay enabled	至少一种样式必须保持启用状态
+Audio	音频
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	音频通过系统播放器播放（paplay 处理 WAV、FLAC 和 OGG；aplay 仅处理 WAV）。 MP3等格式需要解码器，外接播放器没有；将它们转换为 WAV。查找仅移动播放头和时钟，因为外部播放器无法在中间文件中启动。没有波形显示，也没有录音。
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	音频 {0} ({1})；外部播放器解码 WAV、FLAC 和 OGG（WAV 仅适用于 aplay）
+Audio {0} ({1}); use the audio window to play it	音频 {0} ({1})；使用音频窗口来播放它
+Authentication	认证
+Authorization code	授权码
+Authorize URL	授权网址
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	在浏览器中授权，将代码粘贴回来并交换；然后，访问令牌将替换该会话的当前访问令牌。刷新令牌稍后会更新它。
+Auto	自动
+Autocomplete tag keys and values	自动完成标签键和值
+Automatic (first installed)	自动（首次安装）
+Automatic (follow the language)	自动（跟随语言）
+Autosave	自动保存
+Autosave directory	自动保存目录
+Autosave failed: {0}	自动保存失败：{0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	自动保存为每个修改层保留一个 OSM XML 文件以及一个清单。发生崩溃时，恢复对话框会恢复它们；正常保存或丢弃后，它们将被删除。
+Autosaved	自动保存
+Available styles	可选款式
+Avg	平均
+Background	底图
+Backup	备份
+Bare ids are nodes; add a type for ways and relations.	裸 id 表示节点；路径和关系需加上类型。
+Base URL	基本网址
+Bookmarks	书签
+Bookmarks / Coordinates	书签/坐标
+Bottom	底部
+Bounding box to download (degrees):	要下载的边界框（度）：
+Bounds	边界
+Box…	盒子…
+Brightness	亮度
+Browse…	浏览…
+Built with egui and wgpu.	使用 egui 和 wgpu 构建。
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	从插件目录加载内置 Rust 模块和 WASM 插件。此处的更改会立即保存；重新加载插件会应用它，而无需重新启动 ROSM。
+Built-in service list (no cached JOSM catalogue)	内置服务列表（无缓存的 JOSM 目录）
+By elevation	按海拔
+By speed	按速度
+By time gap	按时间间隔
+CRS	慢性RS
+Cache directory	缓存目录
+Cache file	缓存文件
+Cached tiles	缓存图块
+Cancel	取消
+Cancel drawing / clear selection	取消绘图/清除选择
+Categories	类别
+Centre the map on a latitude/longitude without moving the zoom.	将地图以纬度/经度为中心，而不移动缩放。
+Centre the map on the note	将地图置于注释的中心
+Centred on {0}	以{0}为中心
+Changes are saved in the config file; plugin enable choices apply at the next start.	更改保存在配置文件中；插件启用选项在下次启动时应用。
+Changeset	修改集
+Changeset manager	变更集管理器
+Changeset manager: load a changeset by id	变更集管理器：按 id 加载变更集
+Changeset manager…	变更集管理器...
+Changeset tags:	变更集标签：
+Changesets	变更集
+Changing the projection re-renders the same geographic data; the centre stays put.	更改投影会重新渲染相同的地理数据；中心保持原状。
+Checked	已检查
+Choose a .mapcss file	选择 .mapcss 文件
+Choose a GPX layer to convert	选择要转换的 GPX 图层
+Choose an OSM file to open	选择要打开的OSM文件
+Choose an imagery provider	选择图像提供商
+Choose where to save a copy before restarting	选择重新启动前保存副本的位置
+Choose where to save the OSM file	选择 OSM 文件的保存位置
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	选择要写入的数据层以及写入位置。预先填充现有的源路径；编辑它以另存为。
+Chunk size	块大小
+Chunked	分块
+Clear	清除
+Clear all	全部清除
+Clear cache	清除缓存
+Clear proxy	清除代理
+Clear recent	清除最近的
+Clear the ignore list	清除忽略列表
+Clear the search to list every topic again.	清除搜索以再次列出每个主题。
+Clear the selection (Esc)	清除选择 (Esc)
+Clear tile cache	清除图块缓存
+Clear tiles in current view	清除当前视图中的图块
+Cleared the recent tags	清除最近的标签
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	单击“重新绑定”并按新组合。 Bindings are saved in the config file and the menus and shortcut window follow them.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	点击地图上的节点或路径，或在图层面板中选择一个图元，以查看和编辑其标签。
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	Click a preset (or press Enter) to apply it to the selection.带有字段的预设首先打开一个表单。 Every primitive gets the tags as one undoable command.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	单击图元可将其删除； Shift-click a segment, Ctrl-click deletes referrers
+Click a segment to insert a node	单击线段以插入节点
+Click a way or a node to split it	单击路径或节点将其拆分
+Click a way or a node to split the way there	单击一条路或一个节点以分割那里的路
+Click a way or node to split	单击要拆分的路径或节点
+Click a way segment to insert a node	单击路段以插入节点
+Click a way segment to insert a node into it	单击路段可将节点插入其中
+Click an entry to select the primitive it is about.	单击一个条目以选择其相关的图元。
+Click another node to continue the way	单击另一个节点继续前进
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	点击空白处添加节点；单击一条路径插入节点并对其进行分支；单击一个节点以继续该处结束的路线；输入完成，Esc保留绘制的内容
+Click or drag on the GPX track to move the play head; Esc restores	单击或拖动 GPX 轨道可移动播放头； Esc 恢复
+Click or drag on the track to move the play head · Esc restores	单击或拖动曲目可移动播放头 · Esc 恢复
+Click or drag to select · drag an object to move · right-drag pans	单击或拖动进行选择·拖动对象进行移动·右键拖动平移
+Click the map to place a new OSM note there	单击地图以在此处放置新的 OSM 注释
+Click to add a node	点击添加节点
+Click to add a node · click a way or node to continue a way	点击添加节点·点击一条路或节点继续一条路
+Click to add an OSM note	单击添加 OSM 注释
+Click to add way nodes · Enter finishes	点击添加路节点·回车完成
+Click to delete · Shift deletes a segment	点击删除 · Shift 删除一段
+Click to make this the active layer	单击使其成为活动层
+Click to select · drag a node to move	点击选择·拖动节点移动
+Click, then press the new key combination	单击，然后按新的组合键
+Client id	客户编号
+Client secret	客户秘密
+Clipboard	剪贴板
+Close	关闭
+Close an open changeset so its changes are visible to everyone.	关闭打开的变更集，以便每个人都可以看到其更改。
+Close changeset	关闭变更集
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	关闭包含 {1} 个已更改原语的变更集 {0}？此操作无法撤消。
+Close changeset {0}? This cannot be undone.	关闭变更集 {0}？此操作无法撤消。
+Close changeset: load an id or find open changesets	关闭变更集：加载 ID 或查找打开的变更集
+Close changeset?	关闭变更集？
+Close changeset…	关闭变更集...
+Close note	关闭注记
+Close the note as resolved	关闭已解决的注释
+Close the selected open way	关闭选定的开启路径
+Close the selected open way (Shift+C)	关闭选定的打开路径（Shift+C）
+Close without saving the edits	关闭而不保存编辑
+Closed	关闭
+Closed changeset {0}	已关闭变更集 {0}
+Closed days	休息日
+Closed note {0}	已关闭的注释{0}
+Closed way {0}	封闭路径{0}
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	关闭变更集需要令牌：设置 ROSM_OSM_TOKEN 或使用 Preferences -> Server 中的 OAuth 流程。
+Colour	颜色
+Combine	结合
+Combine selected ways	组合选定的路径
+Combine the selected ways	组合所选的路径
+Combine the selected ways (C)	组合所选路径 (C)
+Combine ways	组合路径
+Combined {0} ways into way {1}	将 {0} 种路径合并为路径 {1}
+Command history	命令历史
+Command history - click a command to undo/redo to it	命令历史记录 - 单击命令可撤消/重做它
+Commands	命令
+Comment	注释
+Comment on this changeset	对此变更集发表评论
+Comment or resolution text	评论或解决方案文本
+Commented by me	我评论的
+Commented on changeset {0}	对变更集 {0} 发表了评论
+Commented on note {0}	对注释 {0} 发表了评论
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	评论需要 OSM 令牌（ROSM_OSM_TOKEN 或设置中的 OAuth）。
+Comments, resolve and reopen	评论、解决并重新打开
+Compare with:	比较：
+Config file	配置文件
+Configuration saved.	配置已保存。
+Configuration text applied.	应用配置文本。
+Conflicts resolved: nothing left to upload	冲突已解决：没有任何内容可供上传
+Constant east/north lines at a spacing in metres, optionally rotated	以米为单位的恒定东/北线，可选择旋转
+Continue the draft along a selected way	沿着选定的方向继续草稿
+Contrast	对比
+Convert	转换
+Convert the GPX layer into OSM data	将GPX层转换为OSM数据
+Convert this GPX layer into OSM data	将此 GPX 图层转换为 OSM 数据
+Convert to OSM data	转换为OSM数据
+Converted {0}: {1} node(s), {2} way(s)	已转换的 {0}：{1} 个节点，{2} 个路
+Copied {0} coordinate(s)	已复制 {0} 个坐标
+Copied {0} id(s)	已复制 {0} 个 ID
+Copied {0} primitive(s)	已复制 {0} 个基元
+Copied {0} server URL(s)	已复制 {0} 个服务器网址
+Copy	复制
+Copy coordinates	复制坐标
+Copy ids	复制 ID
+Copy selection	复制选择
+Copy server URLs	复制服务器链接
+Copy the result ids to the clipboard	将结果 id 复制到剪贴板
+Copy the selected nodes' coordinates	复制选定节点的坐标
+Copy the selection's server URLs	复制所选内容的服务器 URL
+Copy the ticked history tags onto this primitive as one undoable command.	将勾选的历史标签作为一个可撤消命令复制到该原语上。
+Copy the whole report to the clipboard	将整个报告复制到剪贴板
+Copy this relation's tags and members	复制该关系的标签和成员
+Correlate with GPX	与 GPX 关联
+Correlated {0} photo/audio marker(s) with the GPX track	将 {0} 个照片/音频标记与 GPX 轨迹相关联
+Could not open {0}: {1}	无法打开{0}：{1}
+Could not write {0}: {1}	无法写入 {0}：{1}
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	覆盖率是目录中英文字符串的份额；缺少的字符串保留为英语。更改立即生效。
+Create	创建
+Create a changeset and send the changes	创建变更集并发送变更
+Create a circle through the selection	通过选择创建一个圆圈
+Create a multipolygon from the selected ways	从选定的路径创建多边形
+Create a new OSM data layer for the download instead of merging into the active one	创建一个新的 OSM 数据层用于下载，而不是合并到活动数据层中
+Create a relation from the selection	根据选择创建关系
+Create an empty relation, or one from the selection with a role	创建一个空关系，或者从具有角色的选择中创建一个
+Create note	创建注记
+Create relation from selection	从选择中创建关系
+Created	已建立
+Created circle way {0} with {1} nodes	创建了具有 {1} 个节点的环路 {0}
+Created empty relation {0}	创建了空关系 {0}
+Created multipolygon relation {0} with {1} member(s)	已创建具有 {1} 个成员的多重多边形关系 {0}
+Created note {0}	已创建注释 {0}
+Created parallel way {0} of way {1}	已创建路径 {1} 的并行路径 {0}
+Created relation {0} ({1}) with {2} member(s)	已创建与 {2} 个成员的关系 {0} ({1})
+Created way {0} with {1} nodes - set its tags	使用 {1} 个节点创建了路径 {0} - 设置其标签
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	创建、评论、关闭和重新打开需要 OSM 令牌（ROSM_OSM_TOKEN 或 ROSM_OSM_TOKEN_FILE）。
+Credentials are kept in the owner-only config file, one account for this installation.	凭据保存在仅限所有者的配置文件中，这是此安装的一个帐户。
+Ctrl+I reopens this window for the current selection.	Ctrl+I 重新打开此窗口以显示当前选择。
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J 重新打开此对话框；保留当前缩放。
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	按住 Ctrl 键并拖动地图即可仅移动该图像；移动微移 10 m
+Current view	当前视图
+Current zoom	当前缩放
+Custom	自定义
+Custom URL…	自定义网址...
+Customize the toolbar	自定义工具栏
+Customize the toolbar: reorder or hide buttons	自定义工具栏：重新排序或隐藏按钮
+Dark	深色
+Data	数据
+Data browser	数据浏览器
+Data layer	数据层
+Default	默认
+Default imagery layer	默认影像图层
+Default imagery provider cleared	清除默认图像提供者
+Default imagery provider saved	已保存默认图像提供者
+Default sync offset	默认同步偏移
+Default:	默认值：
+Delete	删除
+Delete anyway	无论如何删除
+Delete cancelled	删除已取消
+Delete every cached tile file? The config and plugins are not touched.	删除所有缓存的图块文件？配置和插件没有被触及。
+Delete from relations	从关系中删除
+Delete layer	删除图层
+Delete points	删除点
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	删除会删除所有内容。单击单个图元（或按住 Shift 键单击以缩小选择范围）以逐个编辑其标签。
+Delete selection	删除选择
+Delete selection and its referrers	删除所选内容及其引荐来源网址
+Delete the objects and remove their members	删除对象并删除其成员
+Delete the relation and detach it from its parents	删除关系并将其与其父关系分离
+Delete track	删除曲目
+Deleted offset bookmark {0}	已删除偏移书签 {0}
+Deleted relation {0} ({1} primitive(s) removed)	已删除关系 {0}（已删除 {1} 个基元）
+Deleted {0} primitive(s) starting at {1}	已删除从 {1} 开始的 {0} 个原语
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	删除将从这些关系中删除对象及其成员资格；关系本身依然存在。
+Deny	否认
+Desktop	桌面
+Details	详情
+Detected players	检测到的玩家
+Devices	设备
+Dialogs panel (Tab)	对话框面板（选项卡）
+Disable all	全部禁用
+Disable this style	禁用此样式
+Disabled in Imagery preferences	在图像首选项中禁用
+Disabled this session	禁用此会话
+Discard	丢弃
+Discard all	全部丢弃
+Discarded the autosaved layers	丢弃自动保存的图层
+Disconnect node from way	断开节点与路径的连接
+Disconnected {0} node(s) from way {1}	已断开 {0} 个节点与路径 {1} 的连接
+Discussion	讨论
+Display	显示
+Distance	距离
+Distribute the selected nodes evenly	均匀分布选定的节点
+Distributed {0} node(s) evenly	均匀分布 {0} 个节点
+Dock	面板
+Dock sections	码头部分
+Documents	文件
+Done	完成
+Down	下
+Download	下载
+Download JOSM's imagery index again	再次下载 JOSM 的影像索引
+Download along the selected ways: set the distance around them	沿着选定的路线下载：设置它们周围的距离
+Download along way	一路下载
+Download along way…	一路下载……
+Download an area to see local providers	下载区域以查看本地提供商
+Download anyway	无论如何下载
+Download failed: {0}	下载失败：{0}
+Download from OSM	从OSM下载
+Download from OSM: choose the area and download	从OSM下载：选择区域并下载
+Download from OSM: the box is centred on the map click	从OSM下载：该框位于地图中央单击
+Download from OSM…	从 OSM 下载...
+Download here	在这里下载
+Download into a layer	下载到图层中
+Download missing members	下载缺失的成员
+Download notes in view	下载视图中的笔记
+Download object	下载对象
+Download one object by id:	通过 id 下载一个对象：
+Download parent ways and relations	下载父路径和关系
+Download parent ways/relations…	下载父母的路径/关系...
+Download primitive: enter a node, way or relation id, or select one first	下载原语：输入节点、路径或关系 ID，或先选择一个
+Download primitive…	下载原始...
+Download the area around the selected ways	下载所选路线周围的区域
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	下载所选路径覆盖的区域，两侧缓冲。结果将合并到活动层中。
+Download the ways and relations that refer to the selection	下载参考选择的路径和关系
+Download to new layer	下载到新层
+Download, list and comment on OSM notes	下载、列出并评论 OSM 笔记
+Downloaded changeset {0} into a new layer ({1} primitive(s))	已将变更集 {0} 下载到新层（{1} 个基元）
+Downloaded data boundaries	下载数据边界
+Downloaded relation {0} members: {1} added, {2} updated{3}	下载的关系 {0} 成员：添加了 {1}，更新了 {2}{3}
+Downloaded {0} note(s)	已下载 {0} 条笔记
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	已下载 {0} 个父对象：已添加 {1} 个、已更新 {2} 个、保留本地编辑的 {3} 个
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	已下载所选内容中的 {0} 个基元：添加了 {1} 个，更新了 {2} 个
+Downloaded {0} primitive(s) into a new layer	已将 {0} 个基元下载到新层中
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	已下载 {0} 个原语：添加了 {1} 个、更新了 {2} 个、保留了本地编辑的 {3} 个
+Downloading referrers of {0} failed: {1}	下载 {0} 的引荐来源网址失败：{1}
+Downloading relation {0} members failed: {1}	下载关系 {0} 成员失败：{1}
+Downloads	下载
+Drag a box on the map and download its notes	在地图上拖动一个框并下载其注释
+Drag a box on the map to download its notes	在地图上拖动一个框即可下载其注释
+Drag a box to zoom	拖动框进行缩放
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	拖动一个框来放大（视图也有放大和缩小）
+Drag a node to move the selection	拖动节点以移动选择
+Drag a node to place it precisely	拖动节点以精确放置它
+Drag a segment to extrude	拖动一段以挤出
+Drag a segment to extrude · Ctrl frees the angle	拖动一段以挤出 · Ctrl 释放角度
+Drag a selected object to move it	拖动选定的对象以移动它
+Drag a way node to place it precisely	拖动路径节点以精确放置它
+Drag a way node to place it precisely (snaps to nodes and segments)	拖动路径节点以精确放置它（捕捉到节点和线段）
+Drag a way segment to extrude it	拖动路段以将其挤出
+Drag a way segment to extrude it into a rectangle	拖动路径段将其挤出为矩形
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	拖动一条路段，将其挤出成直角矩形； Ctrl 或 Shift 释放角度
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	拖动一条路段将其挤出； Ctrl 或 Shift 释放角度
+Drag a way segment to extrude it; hold Shift for 90°	拖动一条路段将其挤出；按住 Shift 90°
+Drag a way sideways to copy it	向侧面拖动一段距离进行复制
+Drag a way sideways to create a parallel copy	向侧面拖动一条路以创建平行副本
+Drag around primitives to select	拖动图元进行选择
+Drag around primitives to select them	在图元周围拖动以选择它们
+Drag around primitives to select them (Shift adds)	在图元周围拖动以选择它们（Shift 添加）
+Drag around the selection to rotate or scale it	在选区周围拖动以旋转或缩放它
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	拖动地图以仅移动活动影像图层；输入提交，Esc 取消
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	拖动地图以仅移动该图像图层。输入提交，Esc 取消。
+Drag to extrude; Ctrl or Shift frees the angle	拖动挤出； Ctrl 或 Shift 释放角度
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	拖动进行平移（也可以右键拖动进行平移）并使用滚轮进行缩放。按住 Shift 键并拖动绘制一个新框，拖动一个角以调整其大小，然后按住 Alt 键并在框内拖动以移动它。成功下载会框住下载区域。
+Drag to pan · wheel to zoom · F to fit	拖动进行平移 · 滚轮进行缩放 · F 进行调整
+Drag to reorder	拖动以重新排序
+Draw the imagery tile edges and the visible tile count	绘制图像图块边缘和可见图块数量
+Drawing and editing	绘图和编辑
+Drawing cancelled - nodes already created stay in the data	绘图已取消 - 已创建的节点保留在数据中
+Drawing ended - {0} node(s) kept in the data	绘图结束 - 数据中保留了 {0} 个节点
+Drop a level when the smoothed frame time is above	当平滑帧时间高于时降低一个级别
+Drop files to open	拖放文件以打开
+Drop the memberships but keep the objects	删除成员资格但保留对象
+Duplicate	制作副本
+Duplicate selection	重复选择
+Duplicated layer as {0}	复制图层为 {0}
+Duplicated relation {0} as {1}	将关系 {0} 重复为 {1}
+Duration	持续时间
+ETag	电子标签
+Edit	编辑
+Edit relation tags	编辑关系标签
+Edit relation…	编辑关系...
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	将配置文件编辑为文本。应用验证文件、写入文件并重新加载每个设置；被拒绝的文件不会改变任何内容。
+Edit the ignore list and the enabled validator rules	编辑忽略列表和启用的验证器规则
+Editing relation {0}	编辑关系 {0}
+Editing tags of relation {0}	编辑关系 {0} 的标签
+Elevation profile	海拔剖面
+Enable	启用
+Enable all	全部启用
+Enable exactly the providers JOSM enables by default	准确启用 JOSM 默认启用的提供程序
+Enable it in Imagery preferences first	首先在图像首选项中启用它
+Enable the remote-control HTTP endpoint	启用远程控制 HTTP 端点
+Enable/disable a filter by its number	按编号启用/禁用过滤器
+Engineering grid	工程网格
+Engineering grid (east/north, metres)	工程网格（东/北，米）
+Engineering grid on	工程网格开启
+Enter a GPX file path	输入 GPX 文件路径
+Enter runs the highlighted item; up/down move the highlight.	Enter 运行突出显示的项目；向上/向下移动突出显示。
+Enter the coordinates of the first selected node	输入第一个选定节点的坐标
+Enter the maximum error in meters and simplify	输入最大误差（以米为单位）并简化
+Error	错误
+Every	每个
+Every member of the relation is already downloaded	该关系的每个成员都已下载
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	每个菜单操作都有其实时键绑定；在“首选项”>“快捷方式”中重新绑定按键。
+Exchange code	兑换码
+Existing open changeset	现有的开放变更集
+Export	导出
+Export GPX	导出GPX
+Export GPX…	导出 GPX...
+Export the active layer or a GPX layer	导出活动图层或 GPX 图层
+Export the result list to a file	将结果列表导出到文件
+Exported GPX to {0}	已将 GPX 导出到 {0}
+Exported {0} search result(s) to {1}	已将 {0} 个搜索结果导出到 {1}
+Export…	出口…
+Extend the selected ways along their unambiguous continuations	沿着其明确的延续延伸所选的路径
+Extended way {0} with {1} node(s)	具有 {1} 个节点的扩展路 {0}
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	扩展路径{0} - 点击节点，Enter结束，Esc结束并保持路径
+Extending way {0} from its {1}	从其 {1} 延伸路 {0}
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	从 {1} 扩展路径 {0} - 单击节点，Enter 完成，Esc 结束并保持路径
+Extent	范围
+Extrude	拉伸
+Extrude mode	挤出模式
+Extruded segment {0} of way {1} (new nodes {2}, {3})	路径 {1} 的拉伸线段 {0}（新节点 {2}、{3}）
+Feature	特点
+Fetch member objects that are not in the data set	获取不在数据集中的成员对象
+Fetch the OSM notes of the visible map	获取可见地图的OSM注释
+Fetch the buffered area from the OSM API	从 OSM API 获取缓冲区
+Fetch this note again, including new comments	再次获取此注释，包括新评论
+Fetched	已获取
+File	文件
+File name	文件名
+File or folder:	文件或文件夹：
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	在启动和重新加载时，会在 ROSM_PRESETS_DIR （默认 ~/.config/rosm/presets）中发现文件； F3 搜索同一目录。
+Fill the box from the visible map	从可见地图中填充方框
+Filter	过滤器
+Filter action cancelled	过滤器操作已取消
+Filter by action, key or menu	按操作、按键或菜单过滤
+Filter members	过滤成员
+Filter objects: hide, disable or show only	过滤对象：隐藏、禁用或仅显示
+Filter, hide or disable objects	过滤、隐藏或禁用对象
+Filter: {0} hidden, {1} disabled	过滤器：{0} 已隐藏，{1} 已禁用
+Filters are saved in the config file.	过滤器保存在配置文件中。
+Filter…	过滤器…
+Find	查找
+Find open changesets	查找打开的变更集
+Finish drawing a way	画完一条路
+Fit map to data	使地图适合数据
+Fit map to data (F)	将地图拟合到数据 (F)
+Fit to data	适应数据
+Fix	修正
+Fix all	全部修复
+Fix all of this class	修复该类的所有内容
+Follow the desktop locale when a shipped language matches	当系统语言有对应目录时跟随桌面区域设置
+Follow the pointer	跟随指针
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	沿路线 {0} 行驶，有 {1} 个节点 - Enter 结束，Esc 结束并保持路线
+Font size	字体大小
+Forget the cached tiles and fetch them again	忘记缓存的图块并再次获取它们
+Format	格式
+Found {0} changeset(s)	找到 {0} 个变更集
+Found {0} place(s)	找到 {0} 个地点
+Frame HUD	框架平视显示器
+Frame all loaded data (F)	框架所有加载的数据 (F)
+Frame every downloaded member	框架每个下载的成员
+Frame statistics	帧统计
+Frame this member on the map	在地图上框住该成员
+Frame this object	框住这个物体
+Frame time, fps, UI build time, drawn vertices and the adaptive level	帧时间、fps、UI 构建时间、绘制顶点和自适应级别
+Fullscreen	全屏
+Fullscreen off	全屏关闭
+Fullscreen on (F11 leaves it)	全屏开启（F11 离开）
+GPX	GPX
+GPX layer	GPX 图层
+Gamma	伽玛
+Geometry	几何
+Getting started	开始使用
+Go to place	前往地点
+Go to place…	前往地点…
+Go to working directory	转到工作目录
+Grid	网格
+Grid off	电网关闭
+Grid on	网格开启
+Grid rotation aligned to the selection	网格旋转与选择对齐
+Grid spacing, origin, rotation and colour updated	网格间距、原点、旋转和颜色已更新
+Hatch the area outside the downloaded extent of each visible layer	对每个可见图层的下载范围之外的区域进行剖面线
+Help	帮助
+Hide closed	隐藏关闭
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	隐藏匹配的对象，或禁用它们（显示为灰色且不可选择）。 Inverse 保留匹配项并过滤其余项。
+Hide the dock (View -> Panels -> Right dock)	隐藏停靠栏（视图 -> 面板 -> 右侧停靠栏）
+Hide the dock and the tool strip so the map fills the window	隐藏停靠栏和工具条，以便地图填满窗口
+History (web)	历史记录(网页)
+History of {0}: {1} version(s)	{0} 的历史记录：{1} 个版本
+History: {0} command(s) applied	历史记录：已应用 {0} 个命令
+History…	历史…
+Home	主目录
+Host	主持人
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	悬停高亮显示，拖动移动对象，拖动框内的空白区域选择，右键拖动平移，中键单击显示属性； Shift 添加、Ctrl 删除、Shift+拖动旋转、Alt+拖动缩放选区
+Hover the profile for distance, elevation and speed	将鼠标悬停在剖面上即可查看距离、海拔和速度
+Identity recorded by the trust allow-list	信任允许列表记录的身份
+Ignore	忽略
+Ignored errors	忽略的错误
+Ignored errors stay out of every validation run until they are removed here.	被忽略的错误不会出现在每次验证运行中，直到它们在此处被删除。
+Ignored: {0}	忽略：{0}
+Imagery	影像
+Imagery cache	图像缓存
+Imagery cache…	图像缓存...
+Imagery file warnings	图像文件警告
+Imagery layer	影像层
+Imagery list source	图片列表来源
+Imagery offset	影像偏移
+Imagery offset bookmarks…	图像偏移书签...
+Imagery offset committed: E {0} m, N {1} m	提交的影像偏移：E {0} m，N {1} m
+Imagery offset reset	图像偏移重置
+Imagery offset restored	图像偏移已恢复
+Imagery preferences	图像偏好
+Imagery provider list reloaded	图像提供商列表已重新加载
+Imagery providers reset to JOSM defaults	图像提供程序重置为 JOSM 默认值
+Imagery tile caches cleared	图像图块缓存已清除
+Imagery, GPX and photos	影像、GPX 和照片
+Import	导入
+Import GPX	导入GPX
+Import a GPX track	导入 GPX 轨迹
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	导入带地理标记的 JPEG 照片或 WAV/FLAC/OGG 音频文件。照片从 EXIF 获取位置；当您关联时，每个定时文件都会按时间放置在 GPX 轨道上。
+Imported {0}	导入的{0}
+Imported {0} as a GPX layer	将 {0} 作为 GPX 图层导入
+Imported {0} photo/audio file(s)	已导入 {0} 个照片/音频文件
+Improve geometry	改善几何形状
+Improve geometry mode	改进几何模式
+Individual objects	单个对象
+Info	信息
+Insert	插入
+Inserted node {0} into way {1}	已将节点 {0} 插入路径 {1}
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	已将节点 {0} 插入路径 {1} - Enter 结束，Esc 结束并保持路径
+Interface scale	界面缩放
+Invert selection	反转选择
+Inverted selection: {0} primitive(s) selected	反向选择：已选择 {0} 个基元
+JOSM catalogue providers	JOSM 目录提供商
+JOSM default	JOSM默认
+JOSM imagery index (cached)	JOSM 图像索引（缓存）
+Join node to nearest way	将节点连接到最近路径
+Join node to way	将节点连接到路径
+Join the selected areas into their union	将所选区域加入其联盟
+Joined areas into {0} way(s){1}	通过 {0} 种路径{1}连接区域
+Joined node {0} to way {1}{2}	已将节点 {0} 加入到路径 {1}{2}
+Jump	跳跃
+Jump to a latitude/longitude	跳转到某个纬度/经度
+Jump to position	跳转到位置
+Jump to position…	跳转到位置...
+Jumped to	跳转到
+Keep	保留
+Keep mine	保留我的
+Keep mine for all	为所有人保留我的
+Keep the objects and drop their memberships	保留对象并放弃其成员资格
+Keep the ordinary tool pointer; no sprites are painted	保留普通工具指针；没有绘制精灵
+Keep theirs	保留他们的
+Keep theirs for all	为所有人保留他们的
+Key	键
+Keyboard shortcuts	键盘快捷键
+Keys	按键
+Language	语言
+Lasso	套索
+Lasso cancelled	套索已取消
+Lasso selected {0} primitive(s)	套索选择了 {0} 个基元
+Last-Modified	最后修改时间
+Later	后来
+Latitude	纬度
+Latitude and longitude must be numbers	纬度和经度必须是数字
+Latitude and longitude of the first selected node:	第一个选定节点的纬度和经度：
+Latitude must be -90..90 and longitude -180..180	纬度必须为 -90..90，经度必须为 -180..180
+Latitude/longitude grid on	纬度/经度网格打开
+Latitude/longitude grid overlay	纬度/经度网格叠加
+Layer	图层
+Layer actions	图层动作
+Layer info	图层信息
+Layer name	图层名称
+Layer transparency: 0% hides the painting without hiding the layer	图层透明度：0%隐藏绘画而不隐藏图层
+Layers	图层
+Leave the tag untouched	保持标签不变
+Left to right	从左到右
+Light	浅色
+Limit	限制
+List every primitive; hidden by default for large data sets	列出每个原语；对于大数据集默认隐藏
+List relations that contain any selected object as a member	列出包含任何选定对象作为成员的关系
+Listening on the redirect URI for the authorization code…	监听重定向 URI 中的授权代码...
+Load	负载
+Load URL	加载网址
+Load a stylesheet	加载样式表
+Load a stylesheet…	加载样式表...
+Load preset file…	加载预设文件...
+Load style settings…	加载样式设置...
+Load, search or comment on changesets	加载、搜索或评论变更集
+Loaded map style {0} from {1}	已从 {1} 加载地图样式 {0}
+Loaded preset sources	加载预设源
+Loaded session {0}	已加载会话 {0}
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	加载重新打开 OSM 文件并恢复中心、缩放、主题、图层可见性、GPX 图层和图像 URL。
+Longitude	经度
+Look and feel	外观和感觉
+Make active	激活
+Manage ignored…	管理忽略...
+Map	地图
+Map colours	地图颜色
+Map colours updated	地图颜色已更新
+Map cursor	地图光标
+Map projection	地图投影
+Map style	地图样式
+Map style disabled	地图样式已禁用
+Map style enabled	启用地图样式
+Map style id	地图样式 ID
+Map style order	地图样式顺序
+Map style settings	地图样式设置
+Map style settings…	地图样式设置...
+Map style…	地图风格...
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	MapCSS 样式表绘制到地图画布上，底部在前；后来的样式覆盖了它下面的样式。
+Max	最大
+Max lat	最大纬度
+Max lon	最大长度
+Maximum error in meters (larger removes more nodes):	最大误差（以米为单位）（较大会删除更多节点）：
+Member	会员
+Member {0} is now a {1}	成员 {0} 现在是 {1}
+Member {0} role is now '{1}'	成员 {0} 角色现在为“{1}”
+Memberships	会员资格
+Menu path	菜单路径
+Merge	合并
+Merge GPX layer	合并 GPX 图层
+Merge into data	合并到数据中
+Merge into previous	合并到上一个
+Merge into the active layer	合并到活动层
+Merge nodes	合并节点
+Merge selected nodes	合并选定的节点
+Merge selection	合并选择范围
+Merge selection failed: {0}	合并选择失败：{0}
+Merge the selection into another data layer	将选择合并到另一个数据层
+Merge the selection into another layer	将选区合并到另一个图层中
+Merge the two versions with JOSM's rules	将两个版本与 JOSM 的规则合并
+Merge this layer into the active one	将此层合并到活动层中
+Merged	合并
+Merged changeset contents: {0} added, {1} updated, {2} kept	合并的变更集内容：添加了 {0}、更新了 {1}、保留了 {2}
+Merged layer: {0} added, {1} updated{2}	合并层：{0}已添加，{1}已更新{2}
+Merged membership	合并会员资格
+Merged {0} nodes into node {1}	已将 {0} 个节点合并到节点 {1} 中
+Method	方式
+Min lat	敏拉特
+Min lon	敏隆
+Mine	矿场遗迹
+Minimal	最小
+Minimap	小地图
+Minimize the dock (View -> Panels -> Right dock)	最小化停靠栏（视图 -> 面板 -> 右侧停靠栏）
+Mirror	镜像
+Mirror the selection east-west	东西向镜像选择
+Mirror the selection east-west (Shift+M)	东西向镜像选区 (Shift+M)
+Mirrored {0} node(s)	镜像 {0} 个节点
+Mode	模式
+More information	更多信息
+Move	移动
+Move down	下移
+Move imagery east	将图像向东移动
+Move imagery north	将图像向北移动
+Move imagery south	将图像向南移动
+Move imagery west	将图像向西移动
+Move node onto nearest way	将节点移动到最近的路径上
+Move node onto way	将节点移动到路径上
+Move selection	移动选择
+Move selection to coordinates…	将选择移动到坐标...
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	移动音频播放头：在GPX轨道上单击或拖动，Esc恢复之前的位置；播放时它遵循播放时钟
+Move to the bottom	移至底部
+Move to the top	移至顶部
+Move up	上移
+Moved member {0} to position {1}	将成员 {0} 移至位置 {1}
+Moved node {0}	已移动节点 {0}
+Moved {0} in the layer list	已在图层列表中移动 {0}
+Moved {0} node(s)	已移动 {0} 个节点
+Moved {0} {1}	已移至 {0} {1}
+Moving	搬家
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Ctrl+Alt+E / Ctrl+Alt+H 的多键数字
+Name	名称
+Name of the folder cannot be empty	文件夹名称不能为空
+Navigate	导航
+Never restore	永不恢复
+New changeset	新变更集
+New member role	新会员角色
+New note at	新注释位于
+New note at the map centre	地图中心的新注释
+New note at {0}: type the note and press Create note	在 {0} 处新建注释：输入注释并按“创建注释”
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	新的记录从 GPX 时钟的偏移开始；每个录音的偏移量仍然可以在音频窗口中更改。
+New relation	新建关系
+New relation from selection	来自选择的新关系
+New relation…	新关系…
+Next	下一个
+Next page	下一页
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	找不到音频播放器：安装 papplay (PulseAudio) 或 aplay (ALSA)
+No cached imagery list: showing the built-in providers. Update the list when online.	无缓存图像列表：显示内置提供程序。在线时更新列表。
+No changeset loaded	未加载变更集
+No closed way or multipolygon contains this point	没有闭合路径或多多边形包含该点
+No commands yet	还没有命令
+No conflict matches the filter.	没有冲突与过滤器匹配。
+No country under the map centre	地图中心下没有国家
+No default layer	无默认图层
+No default provider is configured, or it is already open	没有配置默认提供程序，或者它已经打开
+No dialog is open	没有打开对话框
+No downloaded area - showing worldwide coverage only	无下载区域 - 仅显示全球覆盖范围
+No filters.	没有过滤器。
+No local suggestion	没有本地建议
+No matching presets.	没有匹配的预设。
+No matching relations in the data.	数据中没有匹配关系。
+No member matches the filter.	没有成员与过滤器匹配。
+No menu item matches.	没有菜单项匹配。
+No modified layer to autosave	没有修改后的图层可以自动保存
+No next zoom to go forward to	没有可前进的下一个变焦
+No non-branching way to add to the selection	没有非分支路径添加到选择中
+No notes loaded yet.	尚未加载笔记。
+No notes match the filter.	没有与过滤器匹配的注释。
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	没有加载对象历史记录。首先打开编辑 -> 对象历史记录... (Ctrl+H)。
+No parent relation contains this one.	没有父关系包含此关系。
+No plugin commands	没有插件命令
+No preference tab matches	没有首选项选项卡匹配
+No previous zoom to go back to	无法返回之前的缩放
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	该数据集中没有任何原语有用户；下载的OSM数据带有最后的编辑器。
+No problems found.	没有发现问题。
+No provider is available for the downloaded area	下载区域没有可用的提供商
+No provider is suggested here	这里不建议提供者
+No provider matches	没有匹配的提供商
+No proxy for	没有代理
+No saved offsets	没有保存的偏移量
+No saved {0} to update	没有保存要更新的{0}
+No shortcut matches the filter	没有与过滤器匹配的快捷方式
+No tags	无标签
+No tags on the selection.	选择上没有标签。
+No tags on this primitive.	该原语上没有标签。
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	无令牌：设置ROSM_OSM_TOKEN或ROSM_OSM_TOKEN_FILE（ROSM_OSM_API_URL更改服务器）。
+No topic matches the search.	没有主题与搜索匹配。
+No tracks left	没有留下任何痕迹
+No user matches the filter.	没有用户与过滤器匹配。
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	没有加载任何版本。选择一个基元并打开“编辑”->“对象历史记录...”(Ctrl+H)。
+No way segment near the node (select the way to restrict)	节点附近没有路径线段（选择路径以限定范围）
+No way segment under the cursor	光标下没有办法分段
+Node	节点
+Node {0} is not in the data	节点 {0} 不在数据中
+Node {0} is not in the middle of an open way	节点 {0} 不在开放道路中间
+Nodes	节点
+Nodes · ways · relations in the active layer	活动层中的节点·路径·关系
+Non-branching way sequences	无分支路径序列
+Not a member of any relation	不属于任何关系的成员
+Not in the edited data: merge the changeset or download it into a layer first	不在编辑的数据中：合并变更集或先将其下载到图层中
+Not now	现在不行
+Note	注记
+Note {0}	注意{0}
+Note {0}: {1}	注{0}：{1}
+Notes	注记
+Notes layer	注记图层
+Notes: download them for the current view	注意：下载它们以用于当前视图
+Notes…	注释...
+Nothing is selected.	没有选择任何内容。
+Nothing selected	未选择任何内容
+Nothing selected to copy	没有选择要复制的内容
+Nothing selected to delete	没有选择要删除的内容
+Nothing selected to duplicate	没有选择要复制的内容
+Nothing selected to paste tags onto	未选择任何内容来粘贴标签
+Nothing to cancel	没有什么可以取消的
+Nothing to purge	没有什么可以清除的
+Nothing to redo	无需重做
+Nothing to undo	没有什么可撤消的
+Nothing under the cursor	光标下没有任何内容
+OAuth2	OAuth2
+OAuth2 keeps the token below; no password is stored.	OAuth2 保留下面的令牌；不存储密码。
+OK	确定
+OSM API	操作系统管理接口
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF 打开数据层 · GPX 和图像 XML 添加覆盖层
+OSM account	OSM账户
+OSM data	OSM数据
+Object history	对象历史记录
+Object history…	对象历史...
+Objects to upload	要上传的对象
+Off	关闭
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	与 ROSM {0} 捆绑在一起的离线帮助 · JOSM wiki 有完整的手册
+Offset	偏移
+Offset to the nearest track point	偏移到最近的轨迹点
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	仅提供者 JOSM 标记为默认启动启用；其他的保持列出但被禁用，直到您在此处启用它们。
+Only relations with the selection	只与选择有关系
+Only the memberships are removed; the selected objects stay in the data.	仅删除会员资格；所选对象保留在数据中。
+Only unresolved	只是未解决
+Opacity	不透明度
+Open	打开
+Open OSM file	打开 OSM 文件
+Open Preferences	打开首选项
+Open a relation first	首先打开一个关系
+Open an OSM file	打开.OSM文件
+Open an OSM file (Ctrl+O)	打开 OSM 文件 (Ctrl+O)
+Open an imagery layer first	首先打开图像层
+Open authorization page	打开授权页面
+Open file	打开文件
+Open folder	打开文件夹
+Open in browser	在浏览器中打开
+Open notes…	打开笔记...
+Open photo	打开照片
+Open recent	最近打开
+Open the active style's setting::* toggles	打开活动样式的设置::* 切换
+Open the command history	打开命令历史记录
+Open the download dialog	打开下载对话框
+Open the help browser	打开帮助浏览器
+Open the member table	打开会员表
+Open the note detail	打开注释详细信息
+Open the object history of the selection	打开选择的对象历史记录
+Open the per-plugin log panel	打开每个插件的日志面板
+Open the preset directory in the file manager	在文件管理器中打开预设目录
+Open the selection list	打开选择列表
+Open the selection's OSM history in the browser	在浏览器中打开所选内容的 OSM 历史记录
+Open the selection's OSM page in the browser	在浏览器中打开所选内容的 OSM 页面
+Open this changeset on osm.org	在 osm.org 上打开此变更集
+Open this parent relation	打开这个父关系
+Open this recently edited relation	打开这个最近编辑的关系
+Open this relation in the editor	在编辑器中打开此关系
+Opened changeset {0} in the browser	在浏览器中打开变更集 {0}
+Opened the tag inspector	打开标签检查器
+Opened {0}	已打开 {0}
+Opened {0} {1} page(s) in the browser	已在浏览器中打开 {0} {1} 页
+Open…	打开…
+Order	订单
+Order the members by type, id and role	按类型、ID 和角色对成员进行排序
+Origin	产地
+Orthogonalized the selection, moved {0} node(s)	正交化选择，移动 {0} 个节点
+Other	其他
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	在地图左下角叠加平滑的帧时间、fps、UI 构建时间、绘制的顶点和自适应级别
+Overpass queries use this interpreter endpoint.	Overpass 查询使用此解释器端点。
+Overpass server	立交桥服务器
+Overview map of the data and the current view	数据概览图和当前视图
+Overwrite	覆盖
+POST /changeset/{id}/close	POST /changeset/{id}/close
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	在地图上绘制 JOSM 自己的光标图稿并在显示时隐藏系统指针
+Paint this style earlier (below)	早点画这个风格（下）
+Paint this style later (on top)	稍后绘制此样式（在顶部）
+Pan toward the pointer while it stays in the edge margin of the map	当指针停留在地图边缘时向指针平移
+Panels	面板
+Panned the map	平移地图
+Parallel	平行
+Parent relations	父关系
+Parent relations of the selection	选择的亲子关系
+Password	密码
+Paste	粘贴
+Paste at source	粘贴到源码处
+Paste at the copied objects' source position	粘贴到复制对象的源位置
+Paste tags onto the selection	将标签粘贴到所选内容上
+Pasted {0} primitive(s){1}	已粘贴 {0} 个基元{1}
+Pasted {0} tag(s) onto {1} primitive(s)	已将 {0} 个标记粘贴到 {1} 个基元上
+Path	小径
+Path to a GPX file:	GPX 文件的路径：
+Path to an OSM XML or PBF file:	OSM XML 或 PBF 文件的路径：
+Path to save the OSM XML file:	OSM XML文件的保存路径：
+Periodically snapshot modified layers	定期对修改后的图层进行快照
+Photo	照片冲印
+Photo {0} ({1})	照片 {0} ({1})
+Photos and audio	照片和音频
+Photos without GPS are placed on the track at their EXIF time; files without EXIF time use a timestamp in the file name or the file's modification time.	没有 GPS 的照片按照 EXIF 时间放置在轨道上；没有 EXIF 时间的文件在文件名或文件的修改时间中使用时间戳。
+Photos/audio…	照片/音频...
+Pictures	图片
+Pin	销
+Pinned	已固定
+Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	地点搜索使用Nominatim；设置 ROSM_NOMINATIM_URL 以使用镜像。
+Place selected: {0}	所选地点：{0}
+Placed node {0} on {1}	将节点 {0} 放置在 {1} 上
+Placed {0} marker(s) at the map centre (no GPX track)	在地图中心放置了 {0} 个标记（无 GPX 轨迹）
+Places	地名
+Play head	播放头
+Play head at {0}	播放头位于 {0}
+Play head position restored	播放头位置恢复
+Play-head colour	播放头颜色
+Play-head colour updated	播放头颜色已更新
+Plugin map mode closed	插件地图模式关闭
+Plugin map mode is no longer available	插件地图模式不再可用
+Plugin map mode problems	插件地图模式问题
+Plugins	插件
+Plugins outside the user plugin directory	用户插件目录之外的插件
+Policy	政策
+Polygon fills fade so imagery shows through; lines, labels, nodes and selection highlights stay opaque.	多边形填充逐渐淡出，图像得以显现；线条、标签、节点和选择突出显示保持不透明。
+Port	港口
+Position	位置
+Preferences	首选项
+Preferences -> Backup controls whether this is asked, always restored or never restored.	首选项 -> 备份控制是否询问、始终恢复或从不恢复。
+Preferences…	首选项…
+Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	从当前视图中预选；在框外拖动以绘制一个新框，拖动框以移动它，拖动其边缘以调整其大小，按住 Alt 拖动以平移。
+Preset	预设
+Preset folder	预设文件夹
+Preset roles:	预设角色：
+Presets	预设
+Presets and tags	预设和标签
+Presets…	预设...
+Press Escape to deny.	按 Esc 键拒绝。
+Press the new keys for {0} (Esc cancels)	按新键 {0}（Esc 取消）
+Press the new keys for {0}...	按新键 {0}...
+Press…	按…
+Previous	上一个
+Previous page	上一页
+Projection	投影法
+Provider	提供者
+Providers	供应商
+Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	提供程序来自内置列表以及 ROSM_IMAGERY、~/.config/rosm/imagery.xml 和 ~/.josm/imagery.xml。
+Providers outside their zoom range stay greyed with the reason	超出其缩放范围的提供商仍处于灰色状态
+Proxy	代理
+Purge	清除
+Purge deleted objects	清除已删除的对象
+Purged {0} deleted object(s)	已清除 {0} 个已删除的对象
+Put every selected primitive in a new relation	将每个选定的基元放入新的关系中
+Put the imagery back at its tile coordinates	将图像放回其图块坐标
+Put the selected primitives in a new relation	将选定的基元放入新关系中
+Quit	退出
+Quit ROSM	退出 ROSM
+ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM 没有正常关闭。这些修改后的图层会自动拍摄快照；恢复它们将它们作为普通数据层加载。
+ROSM overview	ROSM概述
+ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM 记住了上次会话中的这些数据层及其视口。重新打开它们？
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR 或 --map-cursor 在当前运行中覆盖此设置。
+Raw configuration	原始配置
+Re-download the active layer's area and merge the result, keeping local edits	重新下载活动图层的区域并合并结果，保留本地编辑
+Re-download the locally modified saved objects	重新下载本地修改的保存对象
+Re-download the selected objects from the server	从服务器重新下载选定的对象
+Re-read the preset directory without restarting	重新读取预设目录，无需重启
+Ready	准备好
+Rebind	重新绑定
+Recent:	最近：
+Recompute the selected multipolygon's roles	重新计算选定的多边形的角色
+Recover selected	恢复选定的
+Recover unsaved work	恢复未保存的工作
+Recovered {0} autosaved layer(s)	已恢复 {0} 个自动保存的图层
+Redid {0}	重做{0}
+Redirect URI	重定向URI
+Redo	重做
+Redo GPX edit	重做 GPX 编辑
+Redo the last undone edit	重做上次撤消的编辑
+Reference	编号
+Refresh	刷新
+Refresh token	刷新令牌
+Refuse this request	拒绝此请求
+Relation	关系
+Relation {0} is not in the data	关系 {0} 不在数据中
+Relation {0}: {1} ({2} members)	关系 {0}：{1}（{2} 个成员）
+Relations	关系
+Relations ({0} parent(s), {1} member(s))	关系（{0} 个家长、{1} 个成员）
+Relations - edit one or create a relation from the selection	关系 - 编辑一个关系或从选择中创建关系
+Relations…	关系…
+Reload	重新加载
+Reload from file	从文件中重新加载
+Reload installed	重新加载已安装
+Reload plugins	重新加载插件
+Reload presets	重新加载预设
+Reload providers	重新加载提供商
+Reloaded note {0}	重新加载笔记{0}
+Reloaded plugins: {0} registered, {1} running	重新加载的插件：{0} 已注册，{1} 正在运行
+Remember this feature in the config file	请记住配置文件中的此功能
+Remote control	远程控制
+Remote control permission	远程控制权限
+Remote control: added imagery {0}	远程控制：添加图像 {0}
+Remote control: added node {0} at {1},{2}	远程控制：在 {1}、{2} 添加了节点 {0}
+Remote control: download failed: {0}	远程控制：下载失败：{0}
+Remote control: downloaded and zoomed to	远程控制：下载并缩放至
+Remote control: downloaded {0} object(s)	远程控制：已下载 {0} 个对象
+Remote control: downloaded {0} object(s), {1} failed	远程控制：已下载 {0} 个对象，{1} 失败
+Remote control: import failed: {0}	远程控制：导入失败：{0}
+Remote control: imported {0} primitive(s) from {1}	远程控制：从 {1} 导入了 {0} 个原语
+Remote control: loaded {0} object(s)	远程控制：已加载 {0} 个对象
+Remote control: no such object in the data	远程控制：数据中没有该对象
+Remote control: the imagery URL needs {z}, {x} and {y}	远程控制：图像 URL 需要 {z}、{x} 和 {y}
+Remote control: zoomed to	远程控制：放大至
+Remote control: {0}	遥控器：{0}
+Remote control…	远程控制…
+Removable Devices	可移动设备
+Remove	删除
+Remove from relations only	仅从关系中删除
+Remove from the selection	从选择中删除
+Remove selection from relation	从关系中删除选择
+Remove selection from relation…	从关系中删除选择...
+Remove the cached tiles of what the map shows now	删除地图现在显示的缓存图块
+Remove these memberships	删除这些成员资格
+Remove this filter	删除此过滤器
+Remove this layer	删除该层
+Remove this layer (its unsaved edits are discarded)	删除该图层（其未保存的编辑将被丢弃）
+Remove this member	删除该成员
+Remove this tag	删除此标签
+Removed	已删除
+Removed a layer with unsaved changes; active layer: {0}	删除了未保存更改的图层；活动层：{0}
+Removed the last data layer	删除最后一个数据层
+Removed {0} member(s) from relation {1}	已从关系 {1} 中删除了 {0} 个成员
+Removed {0} membership(s) from relation {1}; the objects stay	从关系 {1} 中删除了 {0} 个成员资格；物体停留在
+Removed {0} relation membership(s); the objects stay	已删除 {0} 个关系成员资格；物体停留在
+Removed {0} search result(s) from the selection	已从选择中删除了 {0} 个搜索结果
+Removed {0} surrounding area(s) from the selection	从选择中删除了 {0} 个周围区域
+Rename	重命名
+Rename layer	重命名图层
+Rename…	重命名...
+Rendering	渲染
+Reopen	重新打开
+Reopen note	重新打开注记
+Reopen the closed note	重新打开关闭的笔记
+Reopened note {0}	重新打开注释 {0}
+Reordered {0} members of relation {1} ({2})	对关系 {1} ({2}) 的 {0} 个成员重新排序
+Replace the selection with the results	用结果替换选择
+Rescan the WASM directory and start or stop the plugins enabled here now	重新扫描 WASM 目录并启动或停止此处启用的插件
+Reset	重置
+Reset adjustment	复位调整
+Reset all	全部重置
+Reset colours	重置颜色
+Reset offset	重置偏移量
+Reset to JOSM defaults	重置为 JOSM 默认值
+Reset to defaults	重置为默认值
+Reset to the default toolbar	重置为默认工具栏
+Reset zoom	重置变焦
+Resolve	调解
+Resolve every conflict first	首先解决所有冲突
+Resolve upload conflicts	解决上传冲突
+Restart	重新启动
+Restart ROSM	重启ROSM
+Restart ROSM with the same arguments	使用相同的参数重新启动 ROSM
+Restart and keep the session	重新启动并保持会话
+Restart cancelled	重新启动已取消
+Restart without losing them?	重新启动而不丢失它们？
+Restore	恢复
+Restore a level when it stays below	当水平低于水平时恢复水平
+Restore every default binding	恢复每个默认绑定
+Restore previous session	恢复之前的会话
+Restore selected tags	还原选定标签
+Retry	重试
+Retry tiles	重试瓷砖
+Retry upload	重试上传
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	显示下载区域之外的提供商；超出其缩放范围的提供商会因原因而保持灰色
+Reverse	反转
+Reverse selected ways	反转选定的路径
+Reverse the selected ways	反转所选路径
+Reverse the selected ways (R)	反转所选方向 (R)
+Reverse ways	反向路径
+Reversed {0} way(s)	反转 {0} 种路径
+Revert to this version	恢复到此版本
+Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	恢复将恢复旧的标签和几何图形作为一项可撤消的命令；原语保留在其当前服务器版本，因此更改作为正常修改上传。
+Right dock	右侧面板
+Right to left	从右到左
+Right-click for the layer menu	右键单击图层菜单
+Role	角色
+Rotate the grid so its lines are parallel to a selected way or two nodes	旋转网格，使其线平行于选定的路线或两个节点
+Rotated	旋转
+Rotation	旋转
+Routes	线路
+Routes to ways	路线到途径
+Rules	规则
+Run the data checks and list their findings	运行数据检查并列出结果
+Run this request only	仅运行此请求
+Run validation	运行验证
+Save	保存
+Save File	保存文件
+Save OSM file	保存 OSM 文件
+Save a copy…	保存副本...
+Save bookmark	保存书签
+Save configuration now	立即保存配置
+Save file	保存文件
+Save layers	保存图层
+Save layers: choose the files to write	保存图层：选择要写入的文件
+Save layers…	保存图层...
+Save now	立即保存
+Save selected	保存选定的内容
+Save settings	保存设置
+Save the OSM file (Ctrl+S)	保存 OSM 文件 (Ctrl+S)
+Save the OSM file, then close	保存 OSM 文件，然后关闭
+Save the active layer	保存活动图层
+Save the edits to a file, then restart	将编辑保存到文件中，然后重新启动
+Save them before closing?	关闭前保存它们吗？
+Save this offset under the provider's catalogue id	将此偏移量保存在提供商的目录 ID 下
+Save to file…	保存到文件...
+Saved offset bookmark {0}: E {1} m, N {2} m	已保存的偏移书签 {0}：E {1} m，N {2} m
+Saved session {0}	已保存会话 {0}
+Saved {0}	已保存{0}
+Saved {0} data layer(s)	已保存 {0} 个数据层
+Scaled	缩放
+Scope	适用范围
+Search	搜索
+Search a place, pick it in the list, then set how much area around it to download.	搜索一个地点，在列表中选择它，然后设置要下载的周围区域的大小。
+Search a preset and click it to tag the selection	搜索预设并单击它以标记所选内容
+Search and filter	搜索和过滤
+Search menu items	搜索菜单项
+Search menu items: type to filter, Enter runs the highlighted one	搜索菜单项：键入进行过滤，按 Enter 运行突出显示的一项
+Search menu items…	搜索菜单项...
+Search tagging presets	搜索标记预设
+Search the changesets of the configured OSM user	搜索已配置的 OSM 用户的变更集
+Search the data set	搜索数据集
+Search with JOSM syntax, e.g. highway=residential type:way	使用 JOSM 语法搜索，例如高速公路=住宅类型：公路
+Search…	搜索…
+Select	选择
+Select Folder	选择文件夹
+Select Multiple	选择多个
+Select a node, way or relation to inspect it.	选择一个节点、路径或关系来检查它。
+Select a validator problem to zoom to	选择要缩放到的验证器问题
+Select a way or node to download along first	首先选择下载的路径或节点
+Select all	选择全部
+Select an audio recording and load a timed GPX track first	选择录音并首先加载定时 GPX 轨道
+Select and zoom to this object	选择并缩放至该对象
+Select at least one closed way to create a multipolygon	选择至少一种闭合路径来创建多边形
+Select at least one node first	首先选择至少一个节点
+Select at least one node to disconnect	至少选择一个节点断开连接
+Select at least one node to move	至少选择一个节点进行移动
+Select at least one way to reverse	至少选择一种反转路径
+Select at least one way to simplify	至少选择一条路径进行简化
+Select at least three nodes to align	选择至少三个节点进行对齐
+Select at least two nodes to merge	选择至少两个节点进行合并
+Select at least two ways to combine	至少选择两种组合路径
+Select closed ways or multipolygons to join	选择闭合路径或多多边形进行连接
+Select every downloaded member	选择每个下载的成员
+Select every downloaded member in the map	选择地图中每个下载的成员
+Select exactly one node to join to a way	精确选择一个节点来加入某一路径
+Select exactly one node to unglue	精确选择一个节点来取消粘合
+Select exactly one open way to close	精确选择一种打开路径来关闭
+Select exactly one way and the node(s) to split it at	仅选择一种路径和要分割它的节点
+Select exactly one way to follow	仅选择一种遵循路径
+Select exactly two or three nodes, or one way with two or three nodes	只选择两个或三个节点，或选择包含两三个节点的一条路径
+Select in map	在地图中选择
+Select members	选择成员
+Select non-branching way sequences	选择非分支路序列
+Select one primitive to show its history	选择一个图元来显示其历史
+Select one way at most	最多选择一种路径
+Select one way with at least two nodes, or two nodes, to align the grid	选择一种至少有两个节点或两个节点的路径来对齐网格
+Select primitives (other than the relation) to add	选择要添加的基元（关系除外）
+Select saved objects to download their parent ways and relations	选择已保存的对象以下载其父路径和关系
+Select shared child objects	选择共有的子对象
+Select something to zoom to	选择要缩放的内容
+Select the node(s) on the way to split at	选择分割途中的节点
+Select the nodes and members shared by the whole selection	选择整个选择共享的节点和成员
+Select the objects to merge first	首先选择要合并的对象
+Select the objects to update first	首先选择要更新的对象
+Select the primitive(s) to tag first	首先选择要标记的基元
+Select the primitive(s) to tag with the preset	选择要使用预设标记的图元
+Select the primitives to put in the relation first	首先选择要放入关系中的基元
+Select the relation itself so the Tags inspector edits it	选择关系本身，以便标签检查器对其进行编辑
+Select the ways of one multipolygon relation to update it	选择一个多边形关系的更新路径
+Select this member in the map	在地图中选择该成员
+Select this relation	选择该关系
+Select three nodes, or one way with at most two of its nodes	选择三个节点，或最多选择两个节点的一种路径
+Select/move	选择/移动
+Select/move mode	选择/移动模式
+Selected	已选择
+Selected all {0} primitive(s)	选择了所有 {0} 个基元
+Selected directory	选定的目录
+Selected file	选定的文件
+Selected items	所选项目
+Selected nodes · ways · relations	选定的节点·路径·关系
+Selected {0}	已选择{0}
+Selected {0} by internal point	按内部点选择了 {0}
+Selected {0} member(s) of relation {1}	已选择关系 {1} 的 {0} 个成员
+Selected {0} node(s) of way {1}	已选择路线 {1} 的 {0} 个节点
+Selected {0} of {1} at this point - click again to cycle	此时已选择 {0} 个（共 {1} 个） - 再次单击即可循环
+Selected {0} shared child object(s) (from {1} selected)	已选择 {0} 个共享子对象（来自所选的 {1} 个）
+Selection	选择
+Selection cleared	已清除选择
+Selection list: zoom to or remove single objects	选择列表：缩放或删除单个对象
+Selection list…	选择列表...
+Selection must consist only of ways and nodes.	选择范围必须由路径和节点组成。
+Send every change in one osmChange diff.	在一个 osmChange diff 中发送每一项更改。
+Send one request per primitive.	每个原语发送一个请求。
+Send only the selected primitives and the members they reference	仅发送选定的原语及其引用的成员
+Send the changes into the existing changeset	将更改发送到现有更改集
+Server	服务器
+Service presets:	服务预设：
+Session	会话
+Session file (open file, viewport and layers):	会话文件（打开文件、视口和图层）：
+Session restore	会话恢复
+Session…	会议…
+Set	套装
+Set all	全部设置
+Set position on map	在地图上设置位置
+Set tag	设置标签
+Set the imagery offset back to zero	将图像偏移设置回零
+Set the key and value above on every selected primitive	在每个选定的基元上设置上面的键和值
+Settings declared by the {0} style.	由 {0} 样式声明的设置。
+Shortcut rebinding cancelled	快捷方式重新绑定已取消
+Shortcuts	快捷键
+Show	显示
+Show advanced info for the selection	显示选择的高级信息
+Show all providers anyway	仍然显示所有提供商
+Show elevation profile	显示海拔剖面图
+Show hidden	显示隐藏
+Show imagery list source	显示图像列表源
+Show log	显示日志
+Show markers on the map	在地图上显示标记
+Show nodes	显示节点
+Show notes on the map	在地图上显示注释
+Show on map	在地图上显示
+Show or hide	显示或隐藏
+Show or hide the whole right dock	显示或隐藏整个右侧停靠栏
+Show or hide this dock section	显示或隐藏此停靠部分
+Show or hide this layer on the map	在地图上显示或隐藏该图层
+Show system files	显示系统文件
+Show tags	显示标签
+Show the frame HUD	显示框架HUD
+Show the grid	显示网格
+Show the right dock	显示右侧面板
+Show tile bounds	显示图块边界
+Show tile info	显示瓦片信息
+Show ways	显示路径
+Showing all providers, including ones with no downloaded area	显示所有提供商，包括没有下载区域的提供商
+Simplified {0} way(s), removed {1} node(s)	简化了 {0} 种路径，删除了 {1} 个节点
+Simplify	简化
+Simplify the selected ways	简化所选路径
+Simplify way	简化路径
+Single colour	单色
+Single request	单一请求
+Skipped WASM plugins	跳过 WASM 插件
+Skipped entries	跳过的条目
+Slippy map	快速地图
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy 磁贴 URL 模板（{z}、{x} 和 {y}，可选 {s}）：
+Slippy tiles	瓷砖滑
+Snapped to node {0} - Enter finishes, Esc ends and keeps the way	捕捉到节点 {0} - Enter 结束，Esc 结束并保持路径
+Snapshot the edits and reopen the same layers after the restart	拍摄编辑的快照并在重新启动后重新打开相同的图层
+Sort by tag	按标签排序
+Sort by value	按值排序
+Sort members	对成员进行排序
+Source	来源
+Spacing	间距
+Split	拆分
+Split at	分裂于
+Split mode	拆分模式
+Split the selected way	分割选定的路径
+Split the selected way at the selected nodes (P)	在选定的节点处分割选定的路 (P)
+Split the upload into chunks of the given size.	将上传分成给定大小的块。
+Split way	分割路径
+Split way at selected nodes	在选定节点处分路
+Split way {0} at node {1}	在节点 {1} 处分路 {0}
+Split way {0} at segment {1} into {2} ways	将路段 {1} 处的路线 {0} 分成 {2} 路
+Split way {0} into {1} ways	将路 {0} 分成 {1} 路
+Split way, download, preferences…	分路、下载、偏好……
+Splitting closed ways is not supported yet	尚不支持分割封闭路径
+Square up the selected ways	将选定的路径平方
+Start drawing before following a line	在跟随线条之前开始绘制
+Start it when ROSM starts	当ROSM启动时启动它
+Stop and start on the port above	在上面的端口上停止和启动
+Style	样式
+Style setting	风格设定
+Style setting overrides	样式设置覆盖
+Style settings reset to defaults	样式设置重置为默认值
+Style settings…	风格设置...
+Styles	样式
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	样式还可在 ROSM_STYLES_DIR 或 $XDG_CONFIG_HOME/rosm/styles 中发现。 @import 是相对于加载的文件解析的。
+Styles directory	样式目录
+Suggest keys and values from the data, the presets and the recently used tags	从数据、预设和最近使用的标签中建议键和值
+Suggest:	建议：
+Suggested for this location	推荐用于此位置
+Suggestions	建议
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	关闭检查或忽略其严重性；这些选项与“首选项”->“验证器”相同。
+Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	每次验证运行时都会忽略关闭检查，就像 JOSM 的验证器首选项一样。严重性列会覆盖检查本身的错误/警告级别；默认保留它。
+System	系统
+Tag	标签
+Tag checker rules	标签检查器规则
+Tag editing	标签编辑
+Tagged {0} primitive(s) with {1}={2}	用 {1}={2} 标记了 {0} 个原语
+Tagging presets	标记预设
+Tags	标签
+Tags (all selected)	标签（全部选择）
+Tags updated	标签已更新
+Tags:	标签：
+Template	模板
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	包含 {bbox} 或 {minx}/{miny}/{maxx}/{maxy}（还有 {width}、{height}、{proj} 和 {srs}）的模板 URL：
+Text direction	文字方向
+The Download button below fetches this box.	下面的下载按钮可获取此框。
+The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Ctrl+F 的 JOSM 搜索语法在这里起作用，包括 type:、key=value、key~text、selected、modified 和括号。 Ctrl+Alt+E 然后行号切换过滤器，Ctrl+Alt+H 其隐藏模式。
+The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	来自 JOSM 验证器规则的 MapCSS 标记检查器样式表。取消勾选一项即可将其规则排除在每次运行之外。
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	活动样式表、其设置::* 切换和加载的 .mapcss 文件与视图 -> 样式 -> 地图样式...相同的目录...
+The clipboard has no tags to paste	剪贴板没有可粘贴的标签
+The data set has unsaved changes.	数据集有未保存的更改。
+The draft must end on the first or last node of the way to follow	草稿必须在后续路径的第一个或最后一个节点处结束
+The endpoint listens on 127.0.0.1 only and asks before every request.	端点仅侦听 127.0.0.1 并在每个请求之前进行询问。
+The existing changeset stays open and keeps its tags; the diff carries its id.	现有变更集保持打开状态并保留其标签； diff 带有它的 id。
+The file name cannot be empty	文件名不能为空
+The font size must be between 9 and 24 pt	字体大小必须介于 9 到 24 pt 之间
+The ignore list is empty.	忽略列表为空。
+The imagery list is already updating	图像列表已经更新
+The imagery list is not fetched in headless runs	在无头运行中不会获取图像列表
+The interface scale must be between 0.7 and 2.0	界面比例必须在 0.7 到 2.0 之间
+The lasso needs at least three points	套索至少需要三个点
+The layer has no data to zoom to	该图层没有可缩放的数据
+The map is not visible yet	地图尚不可见
+The map view is not known yet; open a file first	地图视图尚不清楚；首先打开一个文件
+The maximum error must be a positive number	最大误差必须是正数
+The members are already in that order	成员已按该顺序排列
+The multipolygon is already up to date	多边形已经是最新的
+The nodes are in no way or in more than one: select the way	节点不存在或存在多个：选择路径
+The notes API returns at most 10,000	笔记 API 最多返回 10,000
+The notes window: download and create notes	笔记窗口：下载并创建笔记
+The on-disk tile cache: size, Clear and the current view	磁盘上的切片缓存：大小、清除和当前视图
+The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	退出时会记住开放数据层、其源和视口。 “始终恢复”会在不询问的情况下重新打开它们，“询问”显示会话提示，“从不恢复”会忽略最后一个会话。
+The photo could not be decoded.	该照片无法解码。
+The port and this choice are saved in the config file	端口和此选择保存在配置文件中
+The preset does not apply to the selected primitive type(s)	预设不适用于选定的图元类型
+The relation has no downloaded members to zoom to	该关系没有可缩放的下载成员
+The relation has no members.	该关系没有成员。
+The relation is not in the data	该关系不在数据中
+The search found nothing	搜索没有发现什么
+The selection has no primitive saved on the server	该选择没有保存在服务器上的原语
+The selection is not a member of any relation.	该选择不是任何关系的成员。
+The selection is not a member of relation {0}	所选内容不是关系 {0} 的成员
+The selection shares no child objects	该选择不共享子对象
+The server deleted it; keep mine or keep theirs.	服务器删除了它；保留我的或保留他们的。
+The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	服务器具有这些原语的更新版本。选择为每个人保留什么；解决方案通过撤消堆栈。
+The server no longer has {0}	服务器不再有{0}
+The server returned no parent ways or relations	服务器未返回父路径或关系
+The tile cache needs a number of at least 16	瓦片缓存需要的数量至少为 16
+The tile layer still fetches Web-Mercator tiles; the viewport maps their corners into the chosen projection.	图块层仍然获取 Web-Mercator 图块；视口将它们的角映射到所选的投影中。
+The validator problem has no primitive to zoom to	验证器问题没有可缩放的原语
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	视野为{0}平方度； OSM API 最多允许 {1}。放大或使用下载对话框。
+The way would be left with fewer than two nodes; delete it instead	这条路的节点将少于两个；而是删除它
+The {0} tab does not match the search; pick one above.	{0} 标签与搜索不匹配；上面选一个。
+Theme	主题
+There are no modified saved objects to update	没有要更新的已修改已保存对象
+There is no conflict to zoom to	缩放没有冲突
+There is no downloaded area to zoom to	没有可缩放的下载区域
+There is no filter with that number	没有该编号的过滤器
+There is no layer to zoom to	没有可缩放的图层
+There is no loaded data to update	没有加载的数据要更新
+Thin	薄
+Thin track	细轨道
+This build has no plugins registered.	此版本没有注册任何插件。
+This changeset is already closed.	此变更集已关闭。
+This is not a valid search expression	这不是有效的搜索表达式
+This is the active layer	这是活动层
+This module is outside the user plugin directory	该模块位于用户插件目录之外
+This style does not declare any settings.	此样式不声明任何设置。
+This tag does not exist in the selected version	所选版本中不存在该标签
+This track has no points	这条赛道没有积分
+Tick tag rows in the object history window first.	首先在对象历史记录窗口中勾选标记行。
+Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	勾选工具栏显示的按钮并向上或向下移动它们。这里从左到右的顺序是工具栏顺序。
+Tick the member rows to remove	勾选要删除的成员行
+Tick to restore this tag from the selected version	勾选以从所选版本恢复此标签
+Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	平铺 URL 模板（{z}、{x} 和 {y}）或 WMS GetMap 模板（{bbox}、{width}、{height}、可选 {proj}）：
+Tile bounds off	瓷砖边界关闭
+Tile bounds on	平铺边界打开
+Tile cache per layer	每层切片缓存
+Tile cache:	平铺缓存：
+Tile failed	平铺失败
+Tile info off	平铺信息关闭
+Tile info on	平铺信息
+Tiles are fetched on demand and cached; 4 requests per frame at most.	按需获取图块并进行缓存；每帧最多 4 个请求。
+Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	按需获取图块并保存在内存中；当层达到限制时，最旧的将被丢弃。
+Time	时间
+Toggle a filter between hide and disable by its number	按过滤器编号在隐藏和禁用之间切换过滤器
+Toggle fullscreen	切换全屏
+Toggled {0}	已切换{0}
+Token URL	令牌网址
+Toolbar	工具栏
+Toolbar…	工具栏...
+Tools	工具
+Top	顶部
+Total line length	总线长度
+Track	路辙
+Track position	轨道位置
+Track segments	轨道段
+Track segments to ways	跟踪路段
+Tracks	曲目
+Tracks, routes and waypoints are drawn over the OSM data.	轨迹、路线和航路点是根据 OSM 数据绘制的。
+Transparent	透明
+Trust this build	相信这个构建
+Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	可信位置：{0}。其他地方的访客将保持禁用状态，直到其 SHA-256 位于允许列表中；它永远不会安静地运行。
+Type	类型
+Type a filter number to apply the action	输入过滤器编号以应用操作
+URL:	URL：
+Undid {0}	撤消{0}
+Undo	撤消
+Undo GPX edit	撤消 GPX 编辑
+Undo the last edit	撤消上次编辑
+Unglue node from the ways sharing it	将节点从共享路径中分离出来
+Unglued node {0} into {1} node(s)	将节点 {0} 脱胶到 {1} 个节点
+Unknown types	未知类型
+Unpin	取消固定
+Unsaved OSM data	未保存的 OSM 数据
+Unsaved changes	未保存的更改
+Unselect all	取消选择全部
+Up	上
+Update data	更新数据
+Update failed for {0}: {1}	{0} 更新失败：{1}
+Update failed: {0}	更新失败：{0}
+Update imagery list	更新图像列表
+Update modified	更新已修改的
+Update modified objects from the server	从服务器更新修改的对象
+Update now	立即更新
+Update selection	更新选择范围
+Update the selection from the server	从服务器更新选择
+Updated changeset {0}	更新了变更集 {0}
+Updated multipolygon relation {0} ({1} member(s))	已更新的多边形关系 {0}（{1} 个成员）
+Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	更新了 {0} {1}：添加了 {2} 个，更新了 {3} 个，{4} 保留了本地修改{5}
+Updating the imagery list…	正在更新图像列表...
+Updating the loaded data from OSM	更新从 OSM 加载的数据
+Upload	上传
+Upload changes	上传更改
+Upload changes (no changes yet)	上传更改（尚未更改）
+Upload changes…	上传更改...
+Upload conflict: choose keep mine or keep theirs for each primitive	上传冲突：为每个图元选择保留我的或保留他们的
+Upload conflict: merge or choose a version for each primitive	上传冲突：合并或为每个原语选择一个版本
+Upload into	上传到
+Upload only the selected primitives and their members	仅上传选定的基元及其成员
+Upload selection only	仅上传选择
+Upload selection: {0} primitive(s) selected	上传选择：已选择 {0} 个基元
+Upload selection…	上传选择...
+Upload strategy	上传策略
+Upload the pending changes	上传待处理的更改
+Upload the pending changes to OSM	将待处理的更改上传到 OSM
+Upload: {0} change(s) to send	上传：{0} 个要发送的更改
+Uploaded contents	上传内容
+Uploaded {0} primitive(s) in changeset {1}	已上传变更集 {1} 中的 {0} 个原语
+Uploaded {0} primitive(s) in {1} changeset(s); last {2}	已上传 {1} 个变更集中的 {0} 个原语；最后{2}
+Uploaded {0} primitive(s) into changeset {1}	已将 {0} 个原语上传到变更集 {1}
+Uploading and conflicts	上传和冲突
+Use #rrggbb colour values	使用 #rrggbb 颜色值
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	对网格使用正间距、有效原点、有限旋转和 #rrggbb 颜色
+Use current view	使用当前视图
+User list	用户列表
+User name	用户名
+Users	用户
+Users and counts come from the last-editor metadata of the data set.	用户和计数来自数据集的最后编辑者元数据。
+Users…	用户...
+Validating	正在验证
+Validator	验证器
+Validator fix failed: {0}	验证器修复失败：{0}
+Validator list management	验证者列表管理
+Validator list management…	验证者列表管理...
+Validator rules and the ignore list	验证器规则和忽略列表
+Validator: {0}	验证者：{0}
+Validator: {0} error(s), {1} warning(s) in {2} ms	验证程序：{2} 毫秒内出现 {0} 个错误，{1} 个警告
+Validator: {0} fix(es) applied{1}	验证程序：{0}已应用修复{1}
+Validator…	验证器...
+Value	值
+Version	版本
+Videos	视频
+View	视图
+Visible	可见
+WMS	仓库管理系统
+Warning	警告
+Way	路径
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	路径工具：点击节点·回车完成·Esc保留绘制内容
+Way {0} does not use the selected nodes	路径 {0} 不使用所选节点
+Way {0} is not in the data	路径{0}不在数据中
+Way {0} needs at least two nodes	路 {0} 需要至少两个节点
+Waypoints	路点
+Waypoints to nodes	到节点的路点
+Ways	路径
+Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	保留赛道/路线名称和 gpx:type 标签的路径；航点保留其名称。成功转换后 GPX 层将被删除。
+What did you change?	你改变了什么？
+Wheel over the profile to zoom; the marker follows the hovered point on the map	滚动轮廓进行缩放；标记跟随地图上悬停的点
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	当帧速度缓慢时，首先丢弃标签，然后是节点，然后是次要路径和区域；当帧保持快速时恢复它们。顶点预算仍然是硬上限。
+While the pointer is over the map, show the imagery tile under it	当指针位于地图上方时，显示其下方的图像图块
+Write the active data layer or a GPX layer as GPX	将活动数据层或 GPX 层写入为 GPX
+Write the relation's member ways as GPX tracks	将关系的成员路径写入 GPX 轨道
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland：系统光标是默认的，直到绘制的精灵在那里得到验证。
+YYYY-MM-DD	年-月-日
+Zoom	缩放
+Zoom in	放大
+Zoom level is not a finite number	缩放级别不是有限的数字
+Zoom out	缩小
+Zoom the map to the search results	将地图缩放至搜索结果
+Zoom to layer	缩放至图层
+Zoom to layer data	缩放图层数据
+Zoom to matches	缩放至匹配项
+Zoom to relation	缩放至关系
+Zoom to selection	缩放至选择范围
+Zoom to the active layer	缩放至活动图层
+Zoom to the downloaded areas	缩放至下载区域
+Zoom to the first conflict	放大到第一个冲突
+Zoom to the next view	缩放到下一个视图
+Zoom to the previous view	缩放到上一个视图
+Zoom to the selected validator problem	放大到选定的验证器问题
+Zoom to the selection	缩放至所选内容
+Zoomed to downloaded area {0} of {1}	已缩放至下载区域第 {0} 个（共 {1} 个）
+Zoomed to the active layer	缩放至活动图层
+Zoomed to the next view	放大到下一个视图
+Zoomed to the previous view	放大到上一个视图
+Zoomed to {0}	缩放至 {0}
+Zoomed to {0} selected object(s)	缩放至 {0} 个选定对象
+^	^
+a circle	a circle
+a line	一条线
+already exists. Do you want to overwrite it?	already exists.您想覆盖它吗？
+anonymous	匿名
+audio	音频
+blocked: untrusted	blocked: untrusted
+by	通过
+by id	按 ID
+by role then id	by role then id
+by type, id and role	按类型、ID 和角色
+changeset	变更集
+changeset URL	changeset URL
+city, address or postcode	城市、地址或邮政编码
+clear	清晰
+closed	关闭
+closed only	仅关闭
+collection	收藏
+command or key	命令或按键
+conflict(s)	冲突
+coordinates	坐标
+default	默认
+degrees	度
+disabled	残疾人
+empty for the default	默认为空
+end	结束
+error(s)	错误
+filter	过滤器
+filter by name or uid	按名称或 uid 过滤
+filter notes and comments	过滤注释和评论
+for	为了
+frames	框架
+from	来自
+from the selection	从选择中
+has no live objects	没有活动对象
+hidden	隐藏的
+highway=track	高速公路=轨道
+https://overpass-api.de/api/interpreter	https://overpass-api.de/api/interpreter
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	https://tile.openstreetmap.org/{z}/{x}/{y}.png
+id	编号
+imagery	影像
+in view	在视野中
+into the active data layer.	进入活动数据层。
+inverse	逆
+is no longer in the data set.	不再存在于数据集中。
+key	钥匙
+kind, id or role	种类、ID 或角色
+km around the place	该地点周围公里数
+landuse, building, highway=track, type:node …	土地利用、建筑、高速公路=轨道、类型：节点……
+last edited	最后编辑
+last edited by	最后编辑者
+layer	图层
+localhost, 127.0.0.1	本地主机，127.0.0.1
+members	会员
+metres	米
+mine	我的
+missing	失踪
+n123, w123, r123	n123、w123、r123
+name or id	姓名或身份证号
+never	从不
+no role	没有角色
+no time	没有时间
+node 123, way 456 or relation 789	节点 123、路径 456 或关系 789
+nodes	节点
+none	无
+none (no config directory)	无（无配置目录）
+not configured	未配置
+not downloaded	未下载
+not known yet	还不知道
+note {0} ({1}, {2} comment(s)): {3}	注释 {0}（{1}、{2} 条评论）：{3}
+note(s)	注释
+note(s) in the current view	当前视图中的注释
+object(s)	物体
+of	的
+off	关闭
+on	上
+open	打开
+open only	只开放
+outer	外层
+page {0} of {1} ({2}-{3} of {4})	第 {0} 页，共 {1} 页（第 {2}-{3} 页，共 {4} 页）
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	papplay 解码 WAV、FLAC 和 OGG； aplay 仅解码 WAV。所选播放器无法解码的格式会退回到另一个已安装的播放器。
+pending: Reload plugins	待处理：重新加载插件
+photo	照片
+pick one	选择一个
+place, address or postcode	地点、地址或邮政编码
+plugin map mode	插件地图模式
+preset name or group	预设名称或组
+primitive(s) changed	原语已更改
+primitive(s) changed since the last upload.	自上次上传以来原语发生了变化。
+primitive(s) in the changeset	变更集中的原语
+primitives	原语
+primitives selected	选定的基元
+provider, country or category	提供商、国家或类别
+proxy.example.org	proxy.example.org
+requested by	请求者
+resolved	已解决
+reverse order	逆序
+role	角色
+running	跑步
+search comment text or author	搜索评论文本或作者
+search presets by name, group or tag	按名称、组或标签搜索预设
+selected change(s)	选定的更改
+selected object(s); filtered objects are not listed.	选定的对象；未列出过滤的对象。
+server	服务器
+shortcut(s)	快捷方式
+start	开始
+state: deleted	状态：已删除
+state: modified	状态：已修改
+stays open for the retry.	保持开放以进行重试。
+survey, Bing, ... (optional)	调查、Bing、...（可选）
+tab, setting or keyword	选项卡、设置或关键字
+tags	标签
+tags: none	标签： 无
+tiles per layer	每层瓷砖
+timestamp	时间戳
+to	到
+too large	太大
+topic(s)	主题
+topic, title or words in the text	主题、标题或文本中的单词
+topmost	最上面的
+type	类型
+type:way role:outer n123	类型：单向作用：外N123
+uid	uid
+unknown	不明
+unnamed relation	未命名的关系
+unresolved	未解决的
+user	用户
+user(s)	用户
+user(s) in this data set	该数据集中的用户
+v	v
+value	价值
+value (empty removes)	值（空删除）
+version	版本
+visible: no	可见：无
+warning(s)	警告
+way	路径
+{0} ({1} provider(s) outside their zoom range)	{0}（{1} 个提供商超出其缩放范围）
+{0} ({1}):\n	{0} ({1}):\n
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
+{0} has unsaved changes. Delete it anyway?	{0} 有未保存的更改。还是删掉吧？
+{0} hidden at this zoom	在此缩放下隐藏了 {0}
+{0} is already used by {1}; press another combination	{0} 已被 {1} 使用；按另一个组合
+{0} is back to {1}	{0} 返回到 {1}
+{0} is no longer in the data	{0} 不再包含在数据中
+{0} is not an OSM XML/PBF, GPX or imagery XML file	{0} 不是 OSM XML/PBF、GPX 或图像 XML 文件
+{0} is now {1}	{0} 现在是 {1}
+{0} is still in {1} relation(s); confirm the delete	{0} 仍处于 {1} 个关系中；确认删除
+{0} members - tick rows to remove, edit roles, reorder with the arrows	{0} 名成员 - 勾选要删除的行、编辑角色、使用箭头重新排序
+{0} members: {1}	{0} 成员：{1}
+{0} node(s) as waypoints, {1} way(s) as tracks	{0} 个节点作为路径点，{1} 个路径作为轨迹
+{0} object(s) are still in {1} relation(s); confirm the delete	{0} 个对象仍处于 {1} 个关系中；确认删除
+{0} of {1} providers available for this area	{0} 个提供商（共 {1} 个）可用于该区域
+{0} on filter {1}	过滤器 {1} 上的 {0}
+{0} preset(s) from the built-in catalog and the installed XML files.	内置目录和已安装的 XML 文件中的 {0} 个预设。
+{0} primitives selected	已选择 {0} 个基元
+{0} repeated	{0} 重复
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} 个结果：{1} 个节点，{2} 条路径，{3} 个关系
+{0} selected object(s) are still members of these relations:	{0} 个选定对象仍是这些关系的成员：
+{0} selected object(s) become the members of the new relation.	{0} 个选定对象将成为新关系的成员。
+{0} selected object(s) will be added.	将添加 {0} 个选定对象。
+{0} tool active	{0} 工具已激活
+{0} track(s), {1} waypoint(s), written unchanged	{0} 条轨迹，{1} 个航点，原样写入
+{0} ways use node {1} - select the one to split	{0} 条路径使用节点 {1} - 选择要分割的那一条
+{0} {1} node(s) in {2}	{0} {1} 个节点位于 {2}
+{0} {1} on {2} primitive(s)	{0} {1} 在 {2} 个图元上
+{0} {1} search result(s)	{0} {1} 个搜索结果
+{0}... [type its number]	{0}… [输入其编号]
+{0}: no earlier filter action	{0}：没有更早的过滤器操作
+{0}: {1}	{0}: {1}
+{0}: {1} of {2} selected primitives have this key	{0}：{2} 个选定图元中有 {1} 个具有此键

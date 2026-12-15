@@ -1,0 +1,5 @@
+# Scripted state for docs/preferences-language-ja.png: the Display tab in
+# Japanese with the language picker.
+language ja
+preferences
+preferences-tab display

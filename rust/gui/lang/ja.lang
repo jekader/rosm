@@ -1,0 +1,1727 @@
+# ROSM language catalog: ja
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 日本語. The strings JOSM does not carry were machine translated and
+# then reviewed against the JOSM terminology.
+# 1721 of 1721 English msgids translated (100%); the rest fall back to English.
+  (closed)	  （閉じた）
+ (moved onto it)	 （上に移動）
+ (not downloaded yet)	 （未ダウンロード）
+ (uid {0})	 (uid {0})
+# Agent API (MCP and HTTP)\n\nROSM can be driven by an AI agent, headless, over MCP or HTTP:\n\n- `rosm-gui --mcp [map.osm]` speaks MCP JSON-RPC on stdin/stdout.\n- `rosm-gui --agent-http 8112 --token secret` serves the JSON API on\n  127.0.0.1 only; every request needs `Authorization: Bearer secret`.\n- `--allow-write-dir DIR` lets an agent save under DIR; without it only a\n  file the session opened can be saved.\n\nThe same commands read state and objects, apply one undoable edit batch,\nundo/redo, save/open, set the view, search, validate, screenshot and manage\nimagery. See `rust/gui/AGENT-API.md` for the endpoints, op list, error codes\nand MCP tools.\n	ヽrosm-gui --mcp [map.osm]` stdin/stdout で MCP JSON-RPC を話します. - `rosm-gui --agent-http 8112 --token secret` は 127.0.0.1 でのみ JSON API に提供されます.すべての要求は `許可が必要です: 担当者秘密`. - `--許可書き-dir DIR` は,DIR の下でエージェントを許可します.\n同じコマンドは状態とオブジェクトを読み,実行できない編集パッチを1つ適用,削除/修復,保存/開く,表示を設定,検索,検証,スクリーンショットおよび画像管理. `rust/gui/AGENT-API.md`を参照してください.エンドポイント,オペリスト,エラーコード,MCPツール.\n
+# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	#図と編集 - **追加**は1つのモードである.空の空間をクリックするとノードを追加,ウェイをクリックすると最も近い点にノードを挿入し,そこから新しい道を支分し,ノードをクリックするとそこに終わる道が続きます (または新しい道を開始します).ウェイを閉じるために最初のノードをクリックします. - Enter またはダブルクリックするとウェイが完了します. Esc はそれを終了し,描かれているものを保持します. - 挿入ツールを使用して段子をクリックしてそこにノードを追加します.\n- ** P** は選択されたノードで道を分割し, ** C** はウェイを組み合わせ, ** R** はそれらを逆転し, ** M** はノードを合併し, ** Q** は形を方形化します. - 削除ツールでシフトクリックすると,セグメントのみが削除されます. - Ctrl+Delete は選択されたオブジェクトとそれに関連するすべてのものを削除します. ツールバーのボタンを押してその名前とショートカットを見る. 完全なリストは,Help ->キーボードショートカットであります.\n
+# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.\n   The pointer is JOSM's own cursor: a dashed box over empty space, a node\n   or way marker over an object (Shift shows the add variant; Ctrl adds an\n   unselected object and removes a selected one), a move hand while dragging\n   and a rope while lassoing. In Add mode a crosshair gains the join glyph\n   over a node or way.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	#開始 1. Ctrl+O でファイルを開くか,ファイル -> OSM からダウンロードする領域をダウンロードする... 2. パンを地図をドラッグして,車輪で拡大し,データに合わせて **F** を押して,または **3** を選択を枠にします. 3. 選択/移動モードで,ウェイまたはノードをクリックします. 切り替えクリックにより選択に追加され,オブジェクトをドラッグして移動します. 空きスペースをドラッグすると,箱の中を完全に選択します. 右ドラッグパンは右クリックで表示されます.\n性能.同じ点をクリックすると,再び重複するオブジェクトを循環します (最後に巻く後に);ポインタを移動,パニング,拡大,Escを押す,選択を他の場所に変更するか,レイヤーの可視性を変更するかフィルタがサイクルを再起動します.S/A/W/Tは,編集モードの4つ間で切り替えます.ポインタはJOSMのカーソルです.\n移動する時,引き引く時,手を動かす時,ロープを引っ張る時,ロープを移す. 接続モードでは,ノードまたはウェイ上の結合グリフが獲得されます. 4. 右側のタグパネルのタグを編集します. F3 はタグ設定を検索します. 5. 保存するには Ctrl+S を押します. または ファイル -> 変更をアップロードします. 変更セットを送信します. \n新しいオブジェクトは選択してアップロードするまでアップロードされません.新しいオブジェクトは,その時点までネガティブなIDを持っています.\n
+# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. The Imagery menu\nis the front door: Add imagery… opens the provider picker with the providers\nsuggested for the current location first, each category is a submenu, Imagery\npreferences manages the providers and Update imagery list refreshes JOSM's\ncached catalogue (Show imagery list source shows the cache). The Layers dock's\nAdd imagery dialog still takes a custom URL. Import GPX tracks from\nFile -> Import GPX…. A newly added layer joins the stack at its usual place:\ndata layers on top, imagery above the existing imagery (so under the data) and\nGPX under the lowest data row; drag a row to reorder the stack. The ...\nmenu of a row has an Opacity slider for every layer kind (0% hides the\npainting, the row stays visible). Providers outside their zoom range (or\nnot usable at all) are hidden at the current zoom, with a count line saying\nhow many; Show all providers anyway reveals them greyed with the reason. Imagery -> Adjust\nimagery offset drags only the active imagery layer: Enter commits, Esc puts\nthe old offset back, and the offset window resets it or saves, applies and\ndeletes per-provider bookmarks.\n\nImagery -> Show tile info (persisted as `[imagery] tile_info`) shows the tile\nunder the pointer in a corner overlay: zoom and x/y, the tile's pixel size,\nthe URL template with the numbers filled in and the attribution line. It\ndraws only while the pointer is over the map and an imagery layer is\nvisible. Show tile bounds (persisted as `[imagery] tile_bounds`, off by\ndefault) dashes the edges of the visible tiles at the current zoom and adds\nthe visible tile count to the same overlay; only the on-screen tile range is\nwalked, so it stays cheap. Imagery -> Imagery cache… (also in Preferences ->\nImagery) reports the on-disk cache: its directory, cached tile count and\ntotal size, with Refresh, Clear cache (confirmed, and it removes only the\ncached tile files, never the config or plugins) and Clear tiles in current\nview (the `<z>/<x>/<y>-<hash>.tile` layout makes that one zoom level's\ncolumns). A tile cleared while a fetch runs is simply fetched again on the\nnext request.\n\nFile -> Export GPX… writes the active data layer (every node as a waypoint,\nevery way as a track) or a chosen GPX layer as a GPX 1.1 file with the bounds,\ncreator ROSM and the tags kept in extensions; the relation editor's Export\nGPX… writes one relation's member ways as a single track. The GPX layer's\nSave to file uses the same writer.\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio files play through the system player (paplay for\nWAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a\nsync offset and a play head that follows the GPX track. MP3 and other formats\nthe external players cannot decode are rejected with a message; there is no\nwaveform display and no recording.\n	#画像,GPX,写真 レイヤーズパネルはOSMデータ,画像,GPXレイヤーをリストする.イメージメニューは玄関ドアです:画像を追加...先は現在の位置に提案されたプロバイダーをプロバイダーピックラーを開きます.各カテゴリーはサブメニューです.イメージプレフィレンスはプロバイダーを管理し,画像リスト更新はJOSMのキャッシュされたカタログを更新します (画像リストソース表示キャッシュを示します).レイヤーズドックのキャッシュは,\n画像を追加するダイアログは,まだカスタム URL を取得します.ファイル -> GPX 輸入からGPX トラックを輸入します.新しい追加されたレイヤーは,通常位置でスタックに加えます.上部にあるデータレイヤー,既存の画像上の画像 (データの下) とGPX の下の画像;スタックを再整理するために行をドラッグします.行のメニューには各レイヤーのスライダーがあります.\n画像 -> 画像のオフセットを調整する イメージのオフセットは,アクティブ イメージレイヤを引く: Enter commits, Esc は古いオフセットを戻し,オフセットウィンドウはそれをリセットまたは保存,適用し,プロバイダーごとにブックマークを削除します. イメージ -> 図表情報表示 (継続して `[イメージ] tile_info`) は,タイルを表示します\nコーナーオーバーレイのポインタの下では: zoom と x/y,タイルのピクセルサイズ,番号を記入したURLテンプレートと属性線.ポインタが地図上にあり,画像レイヤーが表示される間のみ描きます.タイル境界線 (継続して `[画像] tile_bounds`,デフォルトでオフ) を表示します.現在の zoom で可視のタイルの端を切って,可視のタイル数値を同じオーバーレイに追加します.\n保存されたキャッシュは,リフレッシュ,クリアキャッシュ (確認され,キャッシュされたキャッシュファイルのみを削除し,コンフィギュレーションやプラグインを削除しません) と,現在の表示のクリアタイル ( `<z>/<x>/<y>-<hash>.tile`レイアウトは,その zoom レベルの列を作ります).\n次の要求.ファイル -> エクスポート GPX...アクティブデータレイヤ (各ノードがパスポイント,各道はトラック) または選択された GPXレイヤをGPX 1.1 ファイルとして書き込み,境界,作成者 ROSM,拡張子に保存されているタグ;リレーション編集者のExport GPX...一つのリレーションメンバーのウェイを単一のトラックとして書き込み.GPXレイヤの保存するファイルは同じライヤーを使用します.ファイル -> 写真は/オーディオ...地標付けされたJPEG写真とオーディオ録音を輸入します.\n位置はEXIFから来る. GPX のコレレートで GPX のトラックに位置のないファイルが時間によって配置できます.写真マークはスチール表示し,クリックすると写真を開きます.オーディオファイルは,オーディオウィンドウからシステムプレーヤー (WAV,FLAC,OGG のパプレ;WAV のパプレのみ) を介して再生します.このファイルには,同期オフセットとGPX のトラックに従うプレイヘッドがあります. MP3 およびその他のフォーマット\n信号が拒否されるので,波形表示も記録も行いません.\n
+# Keyboard shortcuts\n\nThe full table is in Help -> Keyboard shortcuts. The common ones:\n\n- `Ctrl+O` / `Ctrl+S` open and save; `Ctrl+Q` quits.\n- `Ctrl+Z` / `Ctrl+Y` undo and redo; `Ctrl+F` searches.\n- `F` fits the data, `3` frames the selection, `F11` toggles fullscreen.\n- `Ctrl+I` shows advanced info; `Ctrl+H` opens the object history.\n- `Ctrl+Shift+I` and `Ctrl+Shift+H` open the selected object in the browser.\n- `F1` opens this help; `Ctrl+Alt+F` searches the menu commands.\n\nRebind any command in Preferences -> Shortcuts.\n	`Ctrl+Q` ` `Ctrl+Z` / `Ctrl+Y` ` `Ctrl+Y` ` `Ctrl+Y` ` `Ctrl+F` ` ` `F` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` `                                                                        \n`F1` このサポートを開きます. `Ctrl+Alt+F`はメニューコマンドで検索します. 設定 -> ショートカットで任意のコマンドをリブインします.\n
+# Presets and tags\n\nPress **F3** (Edit -> Presets…) to search the bundled and installed tagging\npresets by name, group, tag or field value. Applying a preset tags every\nselected object in one undo step.\n\nThe Tags panel is a spreadsheet: click a row to edit the value, press Enter to\ncommit, and clear the value to remove the tag. Multiple selected objects show\nthe union of their keys; a value shown in grey is shared.\n\nKey and value fields complete from the data set and the recently used tags.\nPresets with fields open a small form before they are applied.\n\nWith an object history open (Ctrl+H), tick tag rows in the history window and\npress Restore selected tags in the inspector to copy exactly those tags onto\nthe object as one undoable step.\n	# プリセットとタグを押して **F3** (編集 -> プリセット...) を押して,バンドリングおよびインストールされたタグ付けプリセットを名前,グループ,タグまたはフィールド値によって検索します.選択されたオブジェクトごとにプリセットタグを適用すると,一度にアンコールします. タグパネルはスプレッドシートです.値を編集する列をクリックし,コミットする入力を押して,タグを削除する値を削除します.選択された複数のオブジェクトは鍵の結合を示します.灰色で表示された値は共有されます. \nキーと値フィールドは,データセットと最近使用したタグから完了します.フィールドのプレセットは,適用される前に小さなフォームを開きます.オブジェクト履歴を開くと (Ctrl+H),履歴ウィンドウのタグ行をマークし,検査器で選択したタグを復元します.\n
+# ROSM overview\n\nROSM is a pure-Rust OpenStreetMap editor. The map canvas, the tag inspector\nand every window drive the same `rosm_core::Editor`, so **every change is one\nundoable command** and Ctrl+Z is always exact.\n\n- File -> Open opens OSM XML or PBF files; File -> Save writes OSM XML.\n- File -> Download from OSM… fetches the current view from the API.\n- Edit -> Preferences (F12) changes the theme, map style, server and shortcuts.\n- View -> Style -> Area fill opacity scales polygon fills (0.6 by default) so\n  imagery shows through; lines, labels and selections stay fully opaque.\n- View -> Follow the pointer pans toward the pointer while it stays near an\n  edge of the map; View -> Downloaded data boundaries shows or hides the hatch\n  outside the downloaded areas. Both are saved in the config file.\n- Help -> Search menu items (Ctrl+Alt+F) finds any command by name or shortcut.\n\nThe status bar shows the current action and the cursor position. Press Esc to\ncancel a draft, then again to clear the selection.\n	ROSM は純粋なRust OpenStreetMap編集者.地図キャンバス,タグ検査器,すべてのウィンドウは同じ `rosm_core::Editor`,したがって **すべての変更は1つの実行できないコマンド**であり,Ctrl+Zは常に正確です. -ファイル ->オープンは OSM XMLまたはPBFファイルを開きます. ->ファイル保存は OSM XMLを書きます. -ファイル -> OSMからダウンロード... APIから現在のビューを取得します. -編集 -> 選択 (F12) はテーマ,地図スタイル,サーバー,ショートカットを変更します.\n- View -> Style -> Area fill 模糊度スケール 多角形 (0.6 デフォルトで) を満たすので画像が表示される.行,ラベル,選択は完全に模糊のままである. - View -> 地図の端に近くにとどまる間,ポインタパンをポインタに向かってフォローする.\n- Help -> 検索メニューアイテム (Ctrl+Alt+F) は,名前やショートカットで任意のコマンドを見つけます.状態バーでは現在のアクションとカーソルの位置が表示されます.エスクを押してドラフトをキャンセルし,再選を削除します.\n
+# Relations\n\nEdit -> Relations… lists every relation with a filter, creates one from the\nselection and opens the editor.\n\nThe editor can add the selection, set and reorder member roles, filter the\nmember table and download missing members as one undoable step. A relation\ntree shows nested relations; click a row to select it on the map.\n\nCtrl+B creates a multipolygon from the selected closed ways and Shift+J joins\nselected areas into their union.\n	編集者は選択,設定,並べ替えメンバーの役割を追加し,メンバーテーブルをフィルタリングし,欠落したメンバーをダウンロードすることができます.リレーションツリーでは,巣のリレーションが表示され,地図上で選択するために行をクリックします. Ctrl+B は選択された閉ざされたウェイから多角形を作成し, Shift+J は選択された領域を組合に結合します. 編集者は,選択,設定,並べ替え,メンバーの役割を追加し,メンバーテーブルをフィルタリングし,無効なステップとしてダウンロードすることができます. 関連ツリーでは,巣のリレーションが表示され,地図上で選択するために行をクリックします. Ctrl+B は選択された閉ざされたウェイから多角形を作成\n
+# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	`````````` `` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` ` `                                                                                               \nフィルタとその隠しモードを切り替える. フィルタとフィルタを切り替える. フィルタとフィルタを切り替える. フィルタとフィルタを切り替える.\n
+# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 keeps the changeset open and opens the merge window. Every conflicting\nprimitive keeps three versions: mine, the server's and the merged result. The\nmerged default follows JOSM's rules: a tag I changed keeps my value, a tag only\nthe server has is taken over, way nodes and relation members are merged, and a\nprimitive the server deleted is a delete-vs-modify conflict. Decide per\nprimitive with Keep mine, Keep theirs or Use merged (or per tag and for the\ngeometry), apply the same decision to identical cases, then retry the upload\nin the same changeset. A second 409 reopens the window with the fresh state.\nEvery decision is one undoable command.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	変更点の変更は,変更点の変更と削除を1つの osmChange リクエストとして送信します.変更点のコメントとソースを追加し,単一の要求,単一のアップロードまたはオブジェクトごとに1つの要求を選択します. 409 は変更点を開いて合併ウィンドウを開きます.各矛盾した原始は3つのバージョンを保持します.\n合併したデフォルトはJOSMのルールに従います:私が変更したタグが私の値を保持し,サーバーのみが持つタグが取り入れられ,ノードとリレーションメンバーが合併するウェイ,およびサーバが削除した原始は削除対変更の衝突です.原始に合わせて決定してください 保持する私の,保持する彼らのまたは使用を合併 (またはタグごとにおよび幾何学),同じケースに同じ決定を適用し,再起動してみてください\n変更セットの2つ目の409は,新しい状態でウィンドウを再開します.すべての決定は1つの実行できないコマンドです.アップロードするには,設定 -> サーバーから OAuthトークンまたは環境変数 `ROSM_OSM_TOKEN`が必要です.\n
+# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# Validating Edit -> Validator...は,データのチェックをすべて実行し,重度とテストによってエラーと警告をリストする.オブジェクトを選択するためにエントリをクリックします.修正の申し出があるエントリは,修正,そしてすべての修理を修正する.設定 -> Validatorはチェックをオンまたはオフにします.その重度を変更し,MapCSSタグチェックを管理します. Edit -> Validatorリスト管理は無視されたエラーとチェックごとに同じスイッチを編集します.\n
+(empty)	（空）
+(no data layers)	(データレイヤーなし)
+(previous version)	(以前のバージョン)
++ Data	+ データ
++ GPX	+ GPX
++ Imagery	+ 画像
+, 	, 
+, {0} conflict(s) kept	、{0} 件の競合を保持
+, {0} skipped	、{0} 件をスキップ
+-1 includes every closed note, 0 only open ones	-1 はすべての閉じた音符を含みます. 0 は開いた音符のみです.
+/path/to/editor.rosmsession	/path/to/editor.rosmssession
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos または IMG_0001.jpg
+/path/to/style.mapcss	/path/to/style.mapcss
+/path/to/track.gpx	/path/to/track.gpx
+100	100
+13.3777	13.3777
+52.5163	52.5163
+; {0} no longer on the server	{0} もうサーバーにはない
+>>	>>
+A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	409 の 答え は 紛争 の 窓 を 開く.すべての 紛争 が 解決 さ れる まで, 変更 セット は 開放 し て いる.
+A closed way cannot be followed	閉ざされた道では行けない
+A directory with the name already exists	名前があるディレクトリが既に存在している
+A file with the name already exists	名前が入っているファイルは既に存在している
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	プラグインは検証チェック,地図オーバーレイや地図モードを追加できます. DESIGN.md,プラグインセクション,特性を,WASM ABIとゲストの構築方法については参照してください.
+A pure-Rust OpenStreetMap editor and validator.	純粋なRust OpenStreetMap編集者および検証者
+A relation cannot contain itself	リレーションを閉じ込めることはできない
+A token is required to download from OSM.	OSMからダウンロードするにはトークンが必要です.
+A way needs at least two nodes (Esc keeps the node)	ウェイには少なくとも2つのノードが必要です (Esc はノードを維持します)
+About ROSM	ROSMについて
+Action	アクション
+Active data layer	アクティブデータレイヤ
+Active layer: {0}	活性レイヤー: {0}
+Active style	アクティブスタイル
+Active styles	アクティブスタイル
+Adaptive detail	適応細部
+Add	追加
+Add a JOSM preset XML file to the catalog	JOSM プリセット XML ファイルをカタログに追加する
+Add a filter	フィルタを追加する
+Add a tile background	ティール背景を追加
+Add an empty OSM data layer	OSM データレイヤを空格に追加
+Add another data layer before merging the selection	選択を合併する前に別のデータレイヤーを追加する
+Add by id	id で追加する
+Add default layer now	既定レイヤーを追加
+Add even when the object is not downloaded	オブジェクトがダウンロードされていない場合でも追加
+Add imagery	画像を追加する
+Add imagery layer	画像レイヤーを追加する
+Add imagery…	画像を追加する...
+Add member	メンバーを追加
+Add mode	追加モード
+Add selected primitives	選択したプリミティブを追加する
+Add selection to relation…	選択をリレーションに追加する...
+Add tag	タグを追加
+Add the changeset's objects as a new data layer	変更セットのオブジェクトを新しいデータレイヤーとして追加する
+Add the changeset's primitives to the edited data as one undoable step	編集されたデータに変更セットの原始値を追加する
+Add the key and value above (Enter in the value does the same)	上記のキーと値を追加する (値に入力すると同じことが起こる)
+Add the selected default provider as a background layer	選択したデフォルトプロバイダーを背景レイヤーとして追加
+Add the text as a comment	コメントとしてテキストを追加する
+Add this error to the ignore list	このエラーを無視リストに追加する
+Add this module's SHA-256 to the config allow-list and rescan	このモジュール SHA-256 を設定許可リストに追加して再スキャンする
+Add to all	すべてに追加
+Add to relation	関連に追加
+Add to relation…	関連性にも加え...
+Add to selection	選択に追加
+Added	追加
+Added imagery layer	画像レイヤーを追加
+Added imagery layer {0}	画像レイヤーを追加 {0}
+Added node {0}	追加ノード {0}
+Added node {0} - Enter finishes, Esc ends and keeps the way	結点 {0} - エントリー終了, Esc終了と保持する
+Added the default imagery layer	デフォルト画像レイヤーを追加
+Added {0}	追加 {0}
+Added {0} by internal point	内部点で {0} を加算する
+Added {0} imagery layer(s) from {1}	{1}から {0}画像レイヤーの追加
+Added {0} member(s) to relation {1}	関連 {1} に {0} メンバー (s) を追加する
+Added {0} way(s) to the non-branching sequence	枝分かれない順序に {0} way(s が追加される
+Added {0} {1} to relation {2}{3}	{0} {1} に関する {2} {3}
+Adjust	調整する
+Adjust imagery offset	画像オフセットの調整
+Adjust imagery offset…	画像のオフセットを調整する
+Adjusting the imagery offset: drag the map, Enter commits, Esc cancels	画像のオフセットを調整する:地図をドラッグする,入力する,エスクをキャンセルする
+Advanced	詳細
+Advanced info	詳細な情報
+Advanced info (web)	詳細な情報(web)
+Advanced info for the current selection	現在の選択の先端情報
+Advanced info…	詳細は...
+Agent API (MCP and HTTP)	代理 API (MCP と HTTP)
+Align grid rotation to selection	格子回転を選択に調整する
+Align selected nodes in a circle	選択されたノードを円で並べます
+Align selected nodes in a line	選択されたノードをラインに並べます
+Aligned	調整
+All	全て
+All Files	全てのファイル
+Allow once	今回のみ許可
+Alpha of polygon fills only; casings, outlines, labels and selections keep full strength	多角形のアルファは満たすのみ. 蓋,輪郭,ラベル,選択は完全な強さを保持する
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+Tはこのリストを再開し, 3は選択に拡大します.
+Always allowed features	機能は常に許容されます
+Always for this feature	いつもこの特色のために
+Always restore	必ず復元する
+Any	どれか
+Appearance	外観
+Append the current selection with that role	実行する選択をその役割で追加する
+Append the selection to an existing relation	選択を既存のリレーションに追加する
+Applied offset bookmark {0}	適用されたオフセットブックマーク {0}
+Applied preset {0} to {1} primitive(s)	適用されたプリセット {0} to {1} primitive(s)
+Apply	適用
+Apply and retry upload	適用して再起動してみる
+Apply colours	塗装する
+Apply font size	フォントサイズを適用する
+Apply grid	格付け
+Apply scale	スケール適用
+Apply text	テキストを適用する
+Apply to all identical cases	すべての同一なケースに適用する
+Apply to the selection	選択に適用する
+Area fill opacity	面積の埋め込み不透明性
+Area size:	面積:
+Areas around places	地名
+Ask	確認する
+At least one style must stay enabled	少なくとも1つのスタイルが有効に保つ必要があります
+Audio	音声
+Audio plays through the system player (paplay handles WAV, FLAC and OGG; aplay handles WAV only). MP3 and other formats need a decoder the external player does not have; convert them to WAV. Seeking moves the play head and clock only, because the external players cannot start mid-file. There is no waveform display and no recording.	MP3およびその他のフォーマットは,外部プレーヤーのないデコーダーを必要とします.それらをWAVに変換します.検索は,外部プレーヤーはファイル中部を開始できないため,プレイヘッドと時計のみを動かす.波形表示や録音はありません.
+Audio {0} ({1}); the external player decodes WAV, FLAC and OGG (WAV only for aplay)	音声 {0} ({1});外部プレーヤーが WAV,FLAC,OGGを解読する (WAVはアプリのみ)
+Audio {0} ({1}); use the audio window to play it	オーディオ {0} ({1});オーディオウィンドウを使って再生する
+Authentication	認証
+Authorization code	認可コード
+Authorize URL	認可 URL
+Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	ブラウザで認証し,コードを戻して交換します.アクセストークンは,このセッションで現在のトークンを置き換えます.リフレッシュトークンは,後で更新します.
+Auto	自動
+Autocomplete tag keys and values	自動完成タグキーと値
+Automatic (first installed)	自動 (最初に設置)
+Automatic (follow the language)	自動（言語に合わせる）
+Autosave	自動保存
+Autosave directory	自動保存ディレクトリ
+Autosave failed: {0}	自動保存失敗: {0}
+Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	Autosave は,修正されたレイヤーごとに OSM XML ファイルとマニフェストを保持する.クラッシュの場合,復元ダイアログがそれらを返却します.通常の保存または廃棄後に削除されます.
+Autosaved	自動保存
+Available styles	利用可能なスタイル
+Avg	Avg
+Background	背景地図
+Backup	バックアップ
+Bare ids are nodes; add a type for ways and relations.	単行本はノードで,ウェイやリレーションにタイプを追加します.
+Base URL	ベース URL
+Bookmarks	ブックマーク
+Bookmarks / Coordinates	ブックマーク / コードナイト
+Bottom	底部
+Bounding box to download (degrees):	ダウンロードする制限ボックス (度):
+Bounds	境界
+Box…	箱...
+Brightness	明るさ
+Browse…	ブラウズ...
+Built with egui and wgpu.	エグイとWGPUで作られています
+Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	プラグインディレクトリからロードされたRust モジュールとWASMプラグインを組み込み.ここで変更はすぐに保存されます.ROSMを再起動せずにReloadプラグインが適用します.
+Built-in service list (no cached JOSM catalogue)	組み込みサービスリスト (キャッシュされた JOSM カタログがない)
+By elevation	標高順
+By speed	速度順
+By time gap	時間間隔順
+CRS	CRS
+Cache directory	キャッシュディレクトリ
+Cache file	キャッシュファイル
+Cached tiles	キャッシュ済みタイル
+Cancel	キャンセル
+Cancel drawing / clear selection	図解をキャンセル / 選択をクリアする
+Categories	カテゴリー
+Centre the map on a latitude/longitude without moving the zoom.	拡大図を移動せずに,緯度/長度に地図を中心にします.
+Centre the map on the note	メモの地図を中心に
+Centred on {0}	{0} を中心に表示
+Changes are saved in the config file; plugin enable choices apply at the next start.	変更は設定ファイルに保存されます. 次の開始時にプラグインの有効選択が適用されます.
+Changeset	変更セット
+Changeset manager	変更セットマネージャー
+Changeset manager: load a changeset by id	変更セット管理者:変更セットを id で読み込み
+Changeset manager…	チェンジセットマネージャー
+Changeset tags:	変更セットのタグ:
+Changesets	変更セット
+Changing the projection re-renders the same geographic data; the centre stays put.	予測を変更すると同じ地理的なデータを再現され,中心は置かれます.
+Checked	確認した
+Choose a .mapcss file	.mapcss ファイルを選択
+Choose a GPX layer to convert	GPX レイヤを変換する
+Choose an OSM file to open	OSMファイルを開くために選択
+Choose an imagery provider	画像提供者を選択する
+Choose where to save a copy before restarting	復元する前にコピー保存する場所を選択
+Choose where to save the OSM file	OSMファイルを保存する場所を選択
+Choose which data layers to write and where. An existing source path is prefilled; edit it for Save as.	作成するデータレイヤーと場所を選択します.既存のソースパスがプリフイルされ,保存するように編集します.
+Chunk size	パーツサイズ
+Chunked	割った
+Clear	クリア
+Clear all	すべてクリア
+Clear cache	キャッシュをクリアする
+Clear proxy	プロキシをクリア
+Clear recent	最近の項目をクリア
+Clear the ignore list	無視リストを削除する
+Clear the search to list every topic again.	検索をクリアして,すべてのトピックを再びリストにします.
+Clear the selection (Esc)	選択をクリアする (Esc)
+Clear tile cache	タイルキャッシュをクリア
+Clear tiles in current view	透明なタイルが現在の視野
+Cleared the recent tags	最近のタグをクリアした
+Click Rebind and press the new combination. Bindings are saved in the config file and the menus and shortcut window follow them.	結合は設定ファイルに保存され,メニューとショートカットウィンドウがそれらをフォローします.
+Click a node or way on the map, or pick a primitive in the Layers dock, to inspect and edit its tags.	図のノードや経路をクリックするか,レイヤーズドックから原始を選択して,そのタグをチェックし編集します.
+Click a preset (or press Enter) to apply it to the selection. Presets with fields open a form first. Every primitive gets the tags as one undoable command.	選択に適用するには,プレセットをクリック (または入力してください).フィールドを入力したプレセットは,最初にフォームを開きます.すべての原始はタグを1つの実行できないコマンドとして受け取ります.
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	プリミティブをクリックして削除します シーグメントを Shift-click,Ctrl-clickでリファレンスを削除します
+Click a segment to insert a node	節を挿入するには,段子をクリックします
+Click a way or a node to split it	ウェイまたはノードをクリックして分割します
+Click a way or a node to split the way there	経路またはノードをクリックして,その経路を分割します
+Click a way or node to split	途径またはノードをクリックして分割する
+Click a way segment to insert a node	節を挿入するには,経路段をクリックします
+Click a way segment to insert a node into it	節を挿入するには,経路段をクリックします
+Click an entry to select the primitive it is about.	初期を選択するには エントリをクリックします
+Click another node to continue the way	経路を継続するには別のノードをクリックします
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	ノードを追加するには空のスペースをクリックします.ノードを挿入してブランチオフするウェイをクリックします. そこに終わる道を継続するためにノードをクリックします. Enter 終了します. Esc は描かれているものを保持します.
+Click or drag on the GPX track to move the play head; Esc restores	GPXトラックをクリックまたはドラッグしてプレイヘッドを移動します. Escが復元します
+Click or drag on the track to move the play head · Esc restores	プレイヘッドを移動するにはトラックにクリックまたはドラッグする · Esc 復元
+Click or drag to select · drag an object to move · right-drag pans	選択するにはクリックまたはドラッグします · 移動するオブジェクトをドラッグします · 右ドラッグパンを
+Click the map to place a new OSM note there	新しい OSMメモをそこに置くために地図をクリックします
+Click to add a node	ノードを追加するにはクリック
+Click to add a node · click a way or node to continue a way	ノードを追加する点击 · 経路またはノードをクリックして経路を継続する
+Click to add an OSM note	OSMメモを追加するにはクリックします
+Click to add way nodes · Enter finishes	経路ノードを追加するにはクリックします · 終了を入力します
+Click to delete · Shift deletes a segment	削除するにはクリックする · Shift はセグメントを削除する
+Click to make this the active layer	活性レイヤーになるためにクリックします
+Click to select · drag a node to move	移動するノードを移動する
+Click, then press the new key combination	クリックして,新しいキー組み合わせを押します
+Client id	クライアント ID
+Client secret	クライアントシークレット
+Clipboard	クリップボード
+Close	閉じる
+Close an open changeset so its changes are visible to everyone.	変更セットを開封して,変更はすべての人に目に見えるようにします.
+Close changeset	変更セットを閉じる
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	{1} の原始値が変更された {0} の変更を終了する?
+Close changeset {0}? This cannot be undone.	変更セット {0} を閉じますか？この操作は元に戻せません。
+Close changeset: load an id or find open changesets	変更セットを閉じる: id をロードするか,開いた変更セットを検索する
+Close changeset?	閉じる?
+Close changeset…	切替を...
+Close note	メモを閉じる
+Close the note as resolved	解決されたようにメモを閉じる
+Close the selected open way	選択した開いた経路を閉じる
+Close the selected open way (Shift+C)	選択した開いた経路を閉じる (Shift+C)
+Close without saving the edits	編集を保存せずに閉じる
+Closed	閉じた
+Closed changeset {0}	閉じた変数セット {0}
+Closed days	休業日
+Closed note {0}	締め切りの記号 {0}
+Closed way {0}	閉じた道 {0}
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	変更セットを閉じるとトークンが必要になります. ROSM_OSM_TOKEN を設定するか,設定 -> サーバーの OAuth 流を使用します.
+Colour	色
+Combine	組み合わせる
+Combine selected ways	選択されたウェイを組み合わせる
+Combine the selected ways	選択されたウェイを組み合わせる
+Combine the selected ways (C)	選択されたウェイを組み合わせる (C)
+Combine ways	ウェイを組み合わせる
+Combined {0} ways into way {1}	{0} 組み合わせたウェイ {1}
+Command history	コマンド履歴
+Command history - click a command to undo/redo to it	コマンド履歴 - コマンドをクリックして削除/リニューをします
+Commands	コマンド
+Comment	コメント
+Comment on this changeset	この変更セットへのコメント
+Comment or resolution text	コメントまたは決議のテキスト
+Commented by me	コメント
+Commented on changeset {0}	変更セット {0} にコメント
+Commented on note {0}	記号 {0} にコメント
+Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).	コメントはOSMトークン (設定ではROSM_OSM_TOKENまたはOAuth) を必要とする.
+Comments, resolve and reopen	意見,解決,再開
+Compare with:	比較する
+Config file	設定ファイル
+Configuration saved.	設定が保存されました
+Configuration text applied.	設定テキストが適用される.
+Conflicts resolved: nothing left to upload	紛争解決: アップロードするものは残っていない
+Constant east/north lines at a spacing in metres, optionally rotated	固定的な東/北線は,メートルで距離を置いて,オプションで回転する
+Continue the draft along a selected way	選定されたウェイで書き込みを継続する
+Contrast	コントラスト
+Convert	変換
+Convert the GPX layer into OSM data	GPX レイヤーを OSM データに変換する
+Convert this GPX layer into OSM data	このGPXレイヤーを OSMデータに変換する
+Convert to OSM data	OSMデータに変換する
+Converted {0}: {1} node(s), {2} way(s)	変換された {0}: {1}ノード(s), {2}ウェイ(s)
+Copied {0} coordinate(s)	複製された {0}座標
+Copied {0} id(s)	複製された {0} id(s)
+Copied {0} primitive(s)	複製された {0} 原始
+Copied {0} server URL(s)	{0}サーバーURLsをコピーした
+Copy	コピー
+Copy coordinates	コピー・コーディネート
+Copy ids	コピーID
+Copy selection	コピー選択
+Copy server URLs	サーバURLのコピー
+Copy the result ids to the clipboard	プリントボードに結果IDをコピーする
+Copy the selected nodes' coordinates	選択されたノードの座標をコピーする
+Copy the selection's server URLs	選択のサーバーURLをコピーする
+Copy the ticked history tags onto this primitive as one undoable command.	記録された履歴タグを 1 つの実行できないコマンドとしてこの原始にコピーします
+Copy the whole report to the clipboard	報告をクリップボードにコピーする
+Copy this relation's tags and members	このリレーションのタグとメンバーをコピーする
+Correlate with GPX	GPX と関連付ける
+Correlated {0} photo/audio marker(s) with the GPX track	GPXトラックと関連した {0}写真/オーディオマーカー
+Could not open {0}: {1}	{0} を開けませんでした: {1}
+Could not write {0}: {1}	{0}: {1}は書けなかった
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	カバレッジはカタログに含まれる英語文字列の割合です。欠けている文字列は英語のまま表示されます。変更はすぐに適用されます。
+Create	作成
+Create a changeset and send the changes	変更セットを作成して変更を送信する
+Create a circle through the selection	選択を通して円を作成する
+Create a multipolygon from the selected ways	選択されたウェイから多角形を作成する
+Create a new OSM data layer for the download instead of merging into the active one	ダウンロードのために新しい OSM データレイヤを作成する
+Create a relation from the selection	選択からリレーションを作成する
+Create an empty relation, or one from the selection with a role	役割を持つ選択から空きリレーションを作成する
+Create note	メモを作成
+Create relation from selection	選択からリレーションを作成する
+Created	作成
+Created circle way {0} with {1} nodes	{0} で {1} 結び目で円形を作成した
+Created empty relation {0}	空のリレーションが作成された {0}
+Created multipolygon relation {0} with {1} member(s)	{0} と {1} のメンバー (s) と多角関数リレーションを作成
+Created note {0}	作成した記号 {0}
+Created parallel way {0} of way {1}	経路の平行なウェイ {0} を作成した {1}
+Created relation {0} ({1}) with {2} member(s)	{0} ({1}) と {2} のメンバー (s) とリレーションが作成された
+Created way {0} with {1} nodes - set its tags	{0} で {1} 結び目で作成されたウェイ - そのタグを設定する
+Creating, commenting, closing and reopening need an OSM token (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).	作成,コメント,閉じるおよび再開するには,OSMトークン (ROSM_OSM_TOKENまたは ROSM_OSM_TOKEN_FILE) が必要です.
+Credentials are kept in the owner-only config file, one account for this installation.	認証は所有者だけの設定ファイルに保存されます この装置のアカウントです
+Ctrl+I reopens this window for the current selection.	Ctrl+I は,現在の選択のためにこのウィンドウを再開します.
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+Jでこのダイアログを再開し,現在の拡大は保持されます.
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag 図面を移動するには,この画像のみを移動する. Shift は 10 m ほど押し付けます.
+Current view	現在の表示
+Current zoom	現在のズーム
+Custom	カスタム
+Custom URL…	定番のURL...
+Customize the toolbar	ツールバーをカスタマイズする
+Customize the toolbar: reorder or hide buttons	ツールバーをカスタマイズする: ボタンをリオーダーするか隠す
+Dark	ダーク
+Data	データ
+Data browser	データブラウザー
+Data layer	データレイヤー
+Default	既定
+Default imagery layer	既定画像レイヤー
+Default imagery provider cleared	既定画像提供者が許可された
+Default imagery provider saved	保存されたデフォルト画像プロバイダー
+Default sync offset	標準の同期オフセット
+Default:	標準:
+Delete	削除
+Delete anyway	とにかく削除する
+Delete cancelled	削除キャンセル
+Delete every cached tile file? The config and plugins are not touched.	設定とプラグインは触れない.
+Delete from relations	関連から削除する
+Delete layer	レイヤーを削除する
+Delete points	ポイントを削除する
+Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	削除は全部削除します. タグを一つずつ編集するには,単一の原始をクリック (または選択を絞るためシフトクリック) してください.
+Delete selection	選択を削除する
+Delete selection and its referrers	選択と参照者を削除する
+Delete the objects and remove their members	オブジェクトを削除し,そのメンバーを削除する
+Delete the relation and detach it from its parents	リレーションを削除し,親から切り離す
+Delete track	軌跡を削除する
+Deleted offset bookmark {0}	削除されたオフセットブックマーク {0}
+Deleted relation {0} ({1} primitive(s) removed)	削除されたリレーション {0} ({1} 原始的(s) 削除された)
+Deleted {0} primitive(s) starting at {1}	{1} から始まる {0} 個のプリミティブを削除しました
+Deleting removes the objects and their membership from these relations; the relations themselves stay.	削除すると,これらのリレーションから物体とその加盟が取り除かれ,リレーション自体は残ります.
+Deny	拒否
+Desktop	デスクトップ
+Details	詳細
+Detected players	検出されたプレイヤー
+Devices	デバイス
+Dialogs panel (Tab)	ダイアログパネル (タブ)
+Disable all	すべてを無効にする
+Disable this style	このスタイルを無効にする
+Disabled in Imagery preferences	画像の設定を無効にする
+Disabled this session	このセッションを無効にしました
+Discard	破棄
+Discard all	すべて破棄
+Discarded the autosaved layers	自動保存レイヤーを捨てた
+Disconnect node from way	経路からノードを離す
+Disconnected {0} node(s) from way {1}	途径 {1}から離れている {0}ノード
+Discussion	議論
+Display	表示
+Distance	距離
+Distribute the selected nodes evenly	選択されたノードを均等に分割する
+Distributed {0} node(s) evenly	均等に分布された {0}ノード
+Dock	ドック
+Dock sections	ドックセクション
+Documents	ドキュメント
+Done	完了
+Down	下
+Download	ダウンロード
+Download JOSM's imagery index again	JOSMの画像インデックスを再びダウンロードする
+Download along the selected ways: set the distance around them	選択された経路に沿ってダウンロード: 距離を設定
+Download along way	ウェイに沿ってダウンロード
+Download along way…	途中でダウンロードする
+Download an area to see local providers	地域提供者をご覧の場をダウンロードする
+Download anyway	とにかくダウンロード
+Download failed: {0}	ダウンロード失敗: {0}
+Download from OSM	OSM からダウンロード
+Download from OSM: choose the area and download	OSMからダウンロード:エリアを選択してダウンロード
+Download from OSM: the box is centred on the map click	OSMからダウンロード: 箱は地図をクリックする上で中心化されます
+Download from OSM…	OSM からダウンロード…
+Download here	ここからダウンロードする
+Download into a layer	レイヤーにダウンロードする
+Download missing members	失踪メンバーをダウンロードする
+Download notes in view	ダウンロードするメモが表示される
+Download object	オブジェクトをダウンロード
+Download one object by id:	id で 1 つのオブジェクトをダウンロードする
+Download parent ways and relations	両親のやり方とリレーション
+Download parent ways/relations…	両親のやり方/リレーション...
+Download primitive: enter a node, way or relation id, or select one first	ダウンロード原始:ノード,ウェイ,リレーション id を入力するか,最初に 1 を選択する
+Download primitive…	プリミティブをダウンロードする...
+Download the area around the selected ways	選択されたウェイの周りのエリアをダウンロードする
+Download the area covered by the selected ways, buffered on both sides. The result is merged into the active layer.	選択されたウェイによって覆われている領域を両側からバッファリングしてダウンロードします 結果はアクティブレイヤーに融合します
+Download the ways and relations that refer to the selection	選択を参照するウェイとリレーションをダウンロードする
+Download to new layer	新しいレイヤーにダウンロード
+Download, list and comment on OSM notes	OSMメモのダウンロード,リスト,コメント
+Downloaded changeset {0} into a new layer ({1} primitive(s))	{0} の変更セットを新しいレイヤー ({1} 原始的な(s) にダウンロードした
+Downloaded data boundaries	ダウンロードされたデータ境界線
+Downloaded relation {0} members: {1} added, {2} updated{3}	ダウンロードしたリレーション {0}メンバー: {1}追加, {2}更新{3}
+Downloaded {0} note(s)	ダウンロードした {0} 注記
+Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept	{0}親オブジェクトのダウンロード: {1}追加, {2}更新, {3} ローカル編集を保持
+Downloaded {0} primitive(s) along the selection: {1} added, {2} updated	{0} プリミティブ (s) をダウンロードした {1} 追加, {2} 更新
+Downloaded {0} primitive(s) into a new layer	{0} 原始のを新しいレイヤーにダウンロードした
+Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept	{0}原始のダウンロード: {1}追加, {2}更新, {3} ローカル編集を保持
+Downloading referrers of {0} failed: {1}	{0} の参照をダウンロードすることが失敗した: {1}
+Downloading relation {0} members failed: {1}	ダウンロードリレーション {0}メンバー失敗: {1}
+Downloads	ダウンロード
+Drag a box on the map and download its notes	地図 に ある 箱 を 引っ張って 記号 を ダウンロード する
+Drag a box on the map to download its notes	図面のメモをダウンロードするときに,箱を引っ張って
+Drag a box to zoom	ボックスをドラッグしてズーム
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	拡大するボックスをドラッグする (View には Zoom in と Zoom out もあります)
+Drag a node to move the selection	選択を移動するためにノードをドラッグする
+Drag a node to place it precisely	結び目を引っ張って,正確に配置する
+Drag a segment to extrude	段落を引っ張って外す
+Drag a segment to extrude · Ctrl frees the angle	段落を引っ張って外す · Ctrl は角を解放する
+Drag a selected object to move it	移動するために選択されたオブジェクトを引っ張る
+Drag a way node to place it precisely	方向ノードを引いて,正確に配置する
+Drag a way node to place it precisely (snaps to nodes and segments)	経路ノードを引っ張って,正確に配置する (ノードやセグメントにスナップ)
+Drag a way segment to extrude it	引いて外すための路段
+Drag a way segment to extrude it into a rectangle	路段を引いて直角に外す
+Drag a way segment to extrude it into a rectangle at a right angle; Ctrl or Shift frees the angle	方向段を引いて,直角に直角に外す. Ctrl または Shift は角度を解放する
+Drag a way segment to extrude it; Ctrl or Shift frees the angle	方向段を引っ張って,外す. Ctrl または Shift は角を解放する.
+Drag a way segment to extrude it; hold Shift for 90°	方向部を引っ張って,外す. 90°でシフトを保持する.
+Drag a way sideways to copy it	横に引っ張ってコピーする
+Drag a way sideways to create a parallel copy	横に引いて並行コピーを作成する
+Drag around primitives to select	プリミティブを引いて選択する
+Drag around primitives to select them	プリミティブを引いて選択する
+Drag around primitives to select them (Shift adds)	プリミティブを引いて選択する (Shiftを追加する)
+Drag around the selection to rotate or scale it	選択を周りに引っ張って,それを回すかスケールする
+Drag the map to move only the active imagery layer; Enter commits, Esc cancels	図面を引っ張って,アクティブ画像レイヤーのみを移動します. Enter commits, Esc cancels
+Drag the map to move only this imagery layer. Enter commits, Esc cancels.	画像レイヤーを移動する地図を引っ張って Enter commits, Esc cancel
+Drag to extrude; Ctrl or Shift frees the angle	引いて外す. Ctrl または Shift は角を解放する
+Drag to pan (right-drag pans too) and use the wheel to zoom. Shift+drag draws a new box, drag a corner to resize it and Alt+drag inside the box to move it. A successful download frames the downloaded area.	引くパンの (右引くパンのも) に移動し,ホイールを用いて拡大します. Shift+dragは新しいボックスを描き,角を引いてサイズを変更し, Alt+dragはボックス内に移動します.成功したダウンロードはダウンロードされたエリアをフレームします.
+Drag to pan · wheel to zoom · F to fit	ロープに引っ張る · ロープに拡大する · Fに収まる
+Drag to reorder	ドラッグして並べ替え
+Draw the imagery tile edges and the visible tile count	画像のタイルの端と見えるタイルの数値を描画する
+Drawing and editing	図書・編集
+Drawing cancelled - nodes already created stay in the data	図解中止 - すでに作成されたノードがデータに残る
+Drawing ended - {0} node(s) kept in the data	図解終了 - {0}ノード (s) がデータに保存される
+Drop a level when the smoothed frame time is above	滑らかなフレーム時間が上がったときレベルを落とす
+Drop files to open	ファイルをドロップして開く
+Drop the memberships but keep the objects	メンバーを捨てて 物を残して
+Duplicate	複製
+Duplicate selection	複製選択
+Duplicated layer as {0}	複製レイヤーとして {0}
+Duplicated relation {0} as {1}	{0} の倍数リレーションが {1}
+Duration	期間
+ETag	ETag
+Edit	編集
+Edit relation tags	関連タグを編集する
+Edit relation…	編集リレーション...
+Edit the config file as text. Apply validates the file, writes it and reloads every setting; a rejected file changes nothing.	設定ファイルをテキストとして編集する. 適用はファイルを検証し,書き込み,すべての設定を再ロードする. 拒否されたファイルは何も変更しない.
+Edit the ignore list and the enabled validator rules	無視リストと有効な検証規則を編集する
+Editing relation {0}	編集リレーション {0}
+Editing tags of relation {0}	関連タグを編集する {0}
+Elevation profile	標高プロファイル
+Enable	有効にする
+Enable all	すべてを有効にする
+Enable exactly the providers JOSM enables by default	提供者が JOSM で既定に有効になっていることを正確に有効にする
+Enable it in Imagery preferences first	画像の設定で最初に有効にする
+Enable the remote-control HTTP endpoint	リモコン制御 HTTP エンドポイントを有効にする
+Enable/disable a filter by its number	フィルターを番号で有効/無効にする
+Engineering grid	工学グリッド
+Engineering grid (east/north, metres)	機械網 (東/北,メートル)
+Engineering grid on	機械のグリッド
+Enter a GPX file path	GPXファイルパス入力
+Enter runs the highlighted item; up/down move the highlight.	強調された項目を入力し,ハイライトを上下移動する.
+Enter the coordinates of the first selected node	最初の選択されたノードの座標を入力する
+Enter the maximum error in meters and simplify	メーターで最大エラーを入力し,簡略化します
+Error	エラー
+Every	どれでも
+Every member of the relation is already downloaded	関連のすべてのメンバーは既にダウンロードされています
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	選択するメニューの各アクションが,ライブキーで結合される. 選択 > ショートカットで重複結合する.
+Exchange code	交換コード
+Existing open changeset	既存のオープン変数セット
+Export	エクスポート
+Export GPX	GPX をエクスポート
+Export GPX…	GPX をエクスポート…
+Export the active layer or a GPX layer	活性レイヤーまたはGPXレイヤーを輸出する
+Export the result list to a file	結果リストをファイルに輸出する
+Exported GPX to {0}	{0}へ輸出されたGPX
+Exported {0} search result(s) to {1}	{0}検索結果 {s) を {1}に輸出した
+Export…	エクスポート…
+Extend the selected ways along their unambiguous continuations	選択された経路を明確な継続に沿って拡張する
+Extended way {0} with {1} node(s)	拡張経路 {0} と {1} ノード(s)
+Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	経路を拡張 {0} -ノードをクリック,入力終了, Esc終了と経路を維持
+Extending way {0} from its {1}	{0}から {1}まで伸びる道
+Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	{0} の経路を拡張する {1} - ノードをクリック,入力終了, Esc の終了と経路を維持
+Extent	範囲
+Extrude	押し出し
+Extrude mode	押し出しモード
+Extruded segment {0} of way {1} (new nodes {2}, {3})	途径 {1} の外出された段 {0} (新しいノード {2}, {3})
+Feature	フィーチャー
+Fetch member objects that are not in the data set	データセットにないメンバーオブジェクトを引く
+Fetch the OSM notes of the visible map	視覚地図の OSMメモを取得する
+Fetch the buffered area from the OSM API	OSM APIからバッファリング領域を取得する
+Fetch this note again, including new comments	新しいコメントを含むこのメモを再び持って来てください
+Fetched	取得済み
+File	ファイル
+File name	ファイル名
+File or folder:	ファイルまたはフォルダ:
+Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	ファイルは起動時にROSM_PRESETS_DIR (デフォルト ~/.config/rosm/presets) で発見され,再充電時に F3 は同じカタログで検索されます.
+Fill the box from the visible map	図から表示される箱を記入する
+Filter	フィルター
+Filter action cancelled	フィルタアクションがキャンセル
+Filter by action, key or menu	動作,キーまたはメニューによるフィルタ
+Filter members	フィルターメンバー
+Filter objects: hide, disable or show only	フィルターオブジェクト:隠す,消す,表示するのみ
+Filter, hide or disable objects	フィルタリング,隠す,または無効にする物体
+Filter: {0} hidden, {1} disabled	フィルター: {0}隠れ, {1}無効
+Filters are saved in the config file.	フィルターは設定ファイルに保存されます.
+Filter…	フィルター
+Find	検索
+Find open changesets	オープンな変更セットを検索
+Finish drawing a way	道を描くのを終える
+Fit map to data	データをマップに合わせる
+Fit map to data (F)	データをマップに合わせる (F)
+Fit to data	データに合わせる
+Fix	修正
+Fix all	すべてを修正する
+Fix all of this class	この授業をすべて修理する
+Follow the desktop locale when a shipped language matches	対応する言語がある場合はデスクトップのロケールに従う
+Follow the pointer	指示をフォローする
+Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way	ウェイ {0} を {1} ノードでたどりました - Enter で完了、Esc で終了してウェイを保持
+Font size	フォントサイズ
+Forget the cached tiles and fetch them again	隠されたタイルを忘れて,取り戻して
+Format	フォーマット
+Found {0} changeset(s)	{0} 個の変更セットが見つかりました
+Found {0} place(s)	{0} 件の場所が見つかりました
+Frame HUD	フレームHUD
+Frame all loaded data (F)	フレームが加载されたすべてのデータ (F)
+Frame every downloaded member	ダウンロードされたメンバーをフレーム
+Frame statistics	フレーム統計
+Frame this member on the map	このメンバーを地図に枠
+Frame this object	このオブジェクトを枠
+Frame time, fps, UI build time, drawn vertices and the adaptive level	フレーム時間,fps,UI構築時間,描いた頂点と適応レベル
+Fullscreen	フルスクリーン
+Fullscreen off	フルスクリーンオフ
+Fullscreen on (F11 leaves it)	フルスクリーンオン (F11は残っている)
+GPX	GPX
+GPX layer	GPXレイヤー
+Gamma	ガンマ
+Geometry	ジオメトリ
+Getting started	スタート
+Go to place	場所へ
+Go to place…	場所へ
+Go to working directory	作業ディレクトリへ
+Grid	グリッド
+Grid off	グリッド表示オフ
+Grid on	グリッド表示オン
+Grid rotation aligned to the selection	選択に並べられたグリッド回転
+Grid spacing, origin, rotation and colour updated	格列の距離,起源,回転,色が更新された
+Hatch the area outside the downloaded extent of each visible layer	ダウンロードされた範囲の外の領域を,各可視レイヤーに切り開く
+Help	ヘルプ
+Hide closed	閉じたものを隠す
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	匹敵する物体を隠すか,または無効にする (灰色で表示され,選択できません).逆は匹配を保持し,残りのものをフィルタリングします.
+Hide the dock (View -> Panels -> Right dock)	ドックを隠す (閲覧 -> パネル -> 右ドック)
+Hide the dock and the tool strip so the map fills the window	箱とツールのストライプを隠して 地図が窓を埋めます
+History (web)	履歴(web)
+History of {0}: {1} version(s)	{0} の歴史: {1} バージョン
+History: {0} command(s) applied	履歴: {0} コマンド
+History…	歴史...
+Home	ホーム
+Host	ホスト
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	ハイライトをホーバー,ドラッグを移動する,ドラッグの空きスペースを選択する ボックスの内側,右ドラッグパンの内側,中クリックでプロパティを表示する; Shift を追加する,Ctrl を削除する, Shift をドラッグする, Alt をドラッグする
+Hover the profile for distance, elevation and speed	距離,高度,速度のためにプロフィールを振る
+Identity recorded by the trust allow-list	信頼許可リストで記録された身分
+Ignore	無視する
+Ignored errors	無視されたエラー
+Ignored errors stay out of every validation run until they are removed here.	誤差は,この時点で削除されるまで,すべての検証実行から外れている.
+Ignored: {0}	無視: {0}
+Imagery	画像
+Imagery cache	画像キャッシュ
+Imagery cache…	画像キャッシュ...
+Imagery file warnings	画像ファイル警告
+Imagery layer	画像レイヤー
+Imagery list source	画像リスト源
+Imagery offset	画像オフセット
+Imagery offset bookmarks…	画像はブックマークをオフセットする
+Imagery offset committed: E {0} m, N {1} m	画像のオフセットが完了: E {0} m, N {1} m
+Imagery offset reset	画像のオフセットリセット
+Imagery offset restored	画像のオフセットが回復
+Imagery preferences	画像の設定
+Imagery provider list reloaded	画像提供者のリストが再加上されました
+Imagery providers reset to JOSM defaults	画像提供者は JOSM デフォルトにリセット
+Imagery tile caches cleared	画像タイルのキャッシュがクリア
+Imagery, GPX and photos	画像,GPXと写真
+Import	インポート
+Import GPX	GPX をインポート
+Import a GPX track	GPXトラックを輸入する
+Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	ジオタグ付きのJPEG写真またはWAV/FLAC/OGGオーディオファイルをインポートする.写真はEXIFから位置を取得する.各タイムファイルは,対応時にGPXトラックに配置されます.
+Imported {0}	輸入 {0}
+Imported {0} as a GPX layer	GPXレイヤーとして輸入した {0}
+Imported {0} photo/audio file(s)	輸入した {0} フォト/オーディオファイル
+Improve geometry	ジオメトリを向上させる
+Improve geometry mode	ジオメトリモードを向上させる
+Individual objects	単一の物体
+Info	情報
+Insert	挿入する
+Inserted node {0} into way {1}	ウェイ {1} にノード {0} を挿入する
+Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	途径 {1} に {0} を挿入するノード - Enter を終了する, Esc を終了し,途径を維持する
+Interface scale	インターフェイススケール
+Invert selection	逆転選択
+Inverted selection: {0} primitive(s) selected	逆選択: {0} 原始の) 選択
+JOSM catalogue providers	JOSMカタログ提供者
+JOSM default	JOSM デフォルト
+JOSM imagery index (cached)	JOSM画像インデックス (キャッシュ)
+Join node to nearest way	最寄りの道へノードを接続
+Join node to way	結び目と経路を結び
+Join the selected areas into their union	選出された地域を加盟する
+Joined areas into {0} way(s){1}	結合された領域を {0} ウェイに {1}
+Joined node {0} to way {1}{2}	接続ノード {0} 〜道 {1} {2}
+Jump	跳ね
+Jump to a latitude/longitude	緯度/長度に跳ね
+Jump to position	位置にジャンプ
+Jump to position…	位置に飛び降りる
+Jumped to	飛び降りた
+Keep	保持
+Keep mine	俺の持っていろ
+Keep mine for all	みんなのために私のもの
+Keep the objects and drop their memberships	物を保持し,会員を放棄する
+Keep the ordinary tool pointer; no sprites are painted	普通の道具指針を保持する. スプリートはありません.
+Keep theirs	持っていろ
+Keep theirs for all	みんなのために彼らのもの
+Key	キー
+Keyboard shortcuts	キーボードのショートカット
+Keys	鍵
+Language	言語
+Lasso	ラソ
+Lasso cancelled	ラソはキャンセル
+Lasso selected {0} primitive(s)	ラソが選択した {0} 原始
+Last-Modified	最期の変更
+Later	後で
+Latitude	緯度
+Latitude and longitude must be numbers	緯度と長度は数字である必要があります
+Latitude and longitude of the first selected node:	最初の選択されたノードの緯度と長さ:
+Latitude must be -90..90 and longitude -180..180	緯度は -90..90 と長度は -180..180
+Latitude/longitude grid on	緯度/長度格子
+Latitude/longitude grid overlay	緯度/長度格格の覆い
+Layer	レイヤー
+Layer actions	レイヤーのアクション
+Layer info	レイヤー情報
+Layer name	レイヤー名
+Layer transparency: 0% hides the painting without hiding the layer	レイヤー透明性: 0%はレイヤーを隠さないまま塗装を隠す
+Layers	レイヤー
+Leave the tag untouched	タグを無傷にして
+Left to right	左から右
+Light	ライト
+Limit	制限
+List every primitive; hidden by default for large data sets	大型データセットではデフォルトで隠されているすべての原始数をリストする
+List relations that contain any selected object as a member	メンバーとして選択されたオブジェクトを含むリストリレーション
+Listening on the redirect URI for the authorization code…	許可コードの URI を 読み取る
+Load	負荷
+Load URL	読み込み URL
+Load a stylesheet	スタイルシートを読み込み
+Load a stylesheet…	スタイルの表を載せ...
+Load preset file…	プリセットファイルを読み込み...
+Load style settings…	読み込みスタイル設定...
+Load, search or comment on changesets	変更セットへの読み込み,検索またはコメント
+Loaded map style {0} from {1}	{0}から {1}からロードされた地図スタイル
+Loaded preset sources	預設された源が加えられた
+Loaded session {0}	充電セッション {0}
+Loading reopens the OSM file and restores the centre, zoom, theme, layer visibility, GPX layers and imagery URLs.	読み込みは OSM ファイルを再開し,センター,ズーム,テーマ,レイヤ可視性,GPX レイヤ,画像 URL を復元します.
+Longitude	経度
+Look and feel	見て感じて
+Make active	活動する
+Manage ignored…	無視された管理...
+Map	地図
+Map colours	地図の色
+Map colours updated	地図の色が更新されました
+Map cursor	地図カーソル
+Map projection	地図投影
+Map style	地図スタイル
+Map style disabled	地図スタイルが無効
+Map style enabled	地図スタイルが有効
+Map style id	地図スタイルID
+Map style order	図形スタイル順
+Map style settings	地図スタイル設定
+Map style settings…	地図のスタイル設定...
+Map style…	地図のスタイル...
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	MapCSSのスタイルシートは地図キャンバスに塗装され,下部は最初に;後部スタイルは,下部を覆っている.
+Max	マックス
+Max lat	マックス・ラット
+Max lon	マックス・ロン
+Maximum error in meters (larger removes more nodes):	メーターの最大エラー (大きい方が多くのノードを削除する):
+Member	メンバー
+Member {0} is now a {1}	{0}メンバーは {1}
+Member {0} role is now '{1}'	メンバー {0} の役割は '{1}' になりました
+Memberships	会員
+Menu path	メニュー経路
+Merge	結合
+Merge GPX layer	GPXレイヤーを合併する
+Merge into data	データを統合する
+Merge into previous	前回に合同する
+Merge into the active layer	活性レイヤーに融合する
+Merge nodes	合併ノード
+Merge selected nodes	選択されたノードを合併する
+Merge selection	選択を結合
+Merge selection failed: {0}	合併選択失敗: {0}
+Merge the selection into another data layer	選択を別のデータレイヤーに統合する
+Merge the selection into another layer	選択を別のレイヤーに融合する
+Merge the two versions with JOSM's rules	JOSM のルールと両バージョンを合併する
+Merge this layer into the active one	このレイヤーを活性レイヤーに融合させる
+Merged	合併
+Merged changeset contents: {0} added, {1} updated, {2} kept	合併した変更セットの内容: {0}追加, {1}更新, {2}保持
+Merged layer: {0} added, {1} updated{2}	合体レイヤー: {0}追加, {1}更新{2}
+Merged membership	合併メンバー
+Merged {0} nodes into node {1}	{0}ノードをノード {1}に合併した
+Method	方式
+Min lat	遅い
+Min lon	モンロン
+Mine	鉱山
+Minimal	最小限
+Minimap	ミニマップ
+Minimize the dock (View -> Panels -> Right dock)	ドックを最小限に抑え (View -> パネル -> 右ドック)
+Mirror	鏡像
+Mirror the selection east-west	選択を反映する 東西
+Mirror the selection east-west (Shift+M)	選択を東西に映す (シフト+M)
+Mirrored {0} node(s)	鏡に映る {0}ノード
+Mode	モード
+More information	詳細
+Move	移動する
+Move down	下へ移動
+Move imagery east	画像を東へ移動する
+Move imagery north	画像を北へ移動する
+Move imagery south	画像を南へ移動する
+Move imagery west	画像を西へ移動する
+Move node onto nearest way	結節を最も近い方向に移動する
+Move node onto way	ノードを移動する
+Move selection	移動選択
+Move selection to coordinates…	選択を座標に移動する...
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	音声再生ヘッドを移動:GPXトラックをクリックまたはドラッグする, Escは以前の位置を回復する.再生中に再生時計を追跡する
+Move to the bottom	下へ移動
+Move to the top	上へ移動する
+Move up	上へ移動
+Moved member {0} to position {1}	メンバー {0} を位置 {1} に移動しました
+Moved node {0}	移動ノード {0}
+Moved {0} in the layer list	レイヤーリストで移動した {0}
+Moved {0} node(s)	移動した {0}ノード
+Moved {0} {1}	移動した {0} {1}
+Moving	移動する
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Ctrl+Alt+E / Ctrl+Alt+H の複数キー番号
+Name	名前
+Name of the folder cannot be empty	フォルダの名前は空格化できません
+Navigate	移動する
+Never restore	復元しない
+New changeset	新しい変更セット
+New member role	新しいメンバーの役割
+New note at	ニューノート
+New note at the map centre	地図の中心にある新しいメモ
+New note at {0}: type the note and press Create note	{0} で新しいメモ:メモを入力してメモを作成する
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	新しい録音は GPX 時計に対するこのオフセットから始まります.音声ウィンドウでは,それぞれの録音のオフセットは変更できます.
+New relation	新しいリレーション
+New relation from selection	選択から新しいリレーション
+New relation…	新しいリレーション...
+Next	次へ
+Next page	次のページ
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	音声プレーヤーが見つかりませんでした: パプレイ (PulseAudio) や アプレイ (ALSA) をインストール
+No cached imagery list: showing the built-in providers. Update the list when online.	カースト画像リストはありません.内蔵プロバイダーを表示します.オンラインでリストを更新します.
+No changeset loaded	変更セットが加えられない
+No closed way or multipolygon contains this point	閉ざされた道や多角形にはこの点が含まれていない
+No commands yet	まだ命令はない
+No conflict matches the filter.	フィルターに一致する衝突はない
+No country under the map centre	地図の中心の下には国はない
+No default layer	デフォルトレイヤがない
+No default provider is configured, or it is already open	デフォルトプロバイダが設定されていないか,すでに開いている
+No dialog is open	ダイアログが開かれていません
+No downloaded area - showing worldwide coverage only	ダウンロード されていない 地域 - 全国 放送 の 表示
+No filters.	フィルターがない
+No local suggestion	地方の提案はない
+No matching presets.	設定が一致しない
+No matching relations in the data.	データの一致性はありません
+No member matches the filter.	フィルターに一致するメンバーはいない
+No menu item matches.	メニューの項目が一致しない
+No modified layer to autosave	自動保存に変更されたレイヤーはない
+No next zoom to go forward to	拡大する 方法はない
+No non-branching way to add to the selection	選択に追加する非分岐ウェイはない
+No notes loaded yet.	まだメモは載ってない
+No notes match the filter.	フィルターに一致するメモはない
+No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.	ファイルは,ファイルに載っていません. 編集を開く -> ファイルに載る. (Ctrl+H)
+No parent relation contains this one.	両親のリレーションには この一文が含まれていません
+No plugin commands	プラグインコマンドはありません
+No preference tab matches	設定タブが一致しない
+No previous zoom to go back to	戻る前の拡大はありません
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	このデータセットの原始にはユーザがありません.ダウンロードされたOSMデータは最後の編集者を運びます.
+No problems found.	問題が見つかりませんでした
+No provider is available for the downloaded area	ダウンロードされたエリアでは提供者はいません
+No provider is suggested here	提供者はいない
+No provider matches	提供者の一致がない
+No proxy for	プロキシを使わない
+No saved offsets	保存されたオフセットはありません
+No saved {0} to update	更新する保存 {0} はありません
+No shortcut matches the filter	フィルターに一致するショートカットはありません
+No tags	タグ無し
+No tags on the selection.	選出には タグはない
+No tags on this primitive.	この原始には タグはない
+No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	記号なし: ROSM_OSM_TOKEN または ROSM_OSM_TOKEN_FILE を設定する (ROSM_OSM_API_URL はサーバーを変更します).
+No topic matches the search.	検索に一致する話題はない
+No tracks left	痕跡は残っていない
+No user matches the filter.	フィルターに一致するユーザはいません
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	プリミティブを選択して編集 -> オブジェクト史を開きます (Ctrl+H).
+No way segment near the node (select the way to restrict)	ノード近くの途径セグメント (制限する途径を選択)
+No way segment under the cursor	カーソルの下には行方段がありません
+Node	ノード
+Node {0} is not in the data	ノード {0} はデータにはない
+Node {0} is not in the middle of an open way	ノード {0} は開いた道の中央ではない
+Nodes	ノード
+Nodes · ways · relations in the active layer	活性レイヤーにおけるノード · ウェイ · 関連
+Non-branching way sequences	分岐していない一連のウェイ
+Not a member of any relation	関連リレーション者ではない
+Not in the edited data: merge the changeset or download it into a layer first	編集されたデータには含まれていません. 変更セットを統合するか,最初にレイヤーにダウンロードする
+Not now	今ではダメ
+Note	メモ
+Note {0}	記号 {0}
+Note {0}: {1}	記号 {0}: {1}
+Notes	ノート
+Notes layer	メモレイヤー
+Notes: download them for the current view	記録:現在の表示のためにダウンロード
+Notes…	記号
+Nothing is selected.	選択されたものはありません
+Nothing selected	選択されたものはない
+Nothing selected to copy	コピーするものはありません
+Nothing selected to delete	削除する選択したものはありません
+Nothing selected to duplicate	複製する為の選択は
+Nothing selected to paste tags onto	タグを貼るには選択したものはありません
+Nothing to cancel	キャンセルする事は無い
+Nothing to purge	清掃するものは無い
+Nothing to redo	仕方ない
+Nothing to undo	解消する事は無い
+Nothing under the cursor	カーソルの下には何もない
+OAuth2	オート2
+OAuth2 keeps the token below; no password is stored.	OAuth2 は,以下のトークンを保持します. パスワードは保存されません.
+OK	OK
+OSM API	OSM API
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF はデータレイヤーを開く · GPX と画像 XML はオーバーレイレイヤーを追加する
+OSM account	OSM口座
+OSM data	OSMデータ
+Object history	対象の歴史
+Object history…	対象の歴史...
+Objects to upload	アップロードするオブジェクト
+Off	消える
+Offline help bundled with ROSM {0} · the JOSM wiki has the complete manual	ROSM {0} に結合したオフラインサポート · JOSMウィキには完全なマニュアルがあります
+Offset	オフセット
+Offset to the nearest track point	最寄りのトラックポイントへのオフセット
+Only providers JOSM marks as default start enabled; the others stay listed but disabled until you enable them here.	提供者だけが JOSM を デフォルト起動有効に表示する. 他のサービスについては,ここで有効にしない限り,リストに記載されています.
+Only relations with the selection	選択とリレーションのみ
+Only the memberships are removed; the selected objects stay in the data.	メンバーシップのみが削除され,選択されたオブジェクトはデータに残ります.
+Only unresolved	解決されていないだけ
+Opacity	透明度
+Open	開く
+Open OSM file	OSMファイルをオープン
+Open Preferences	オープン・プレフィアレント
+Open a relation first	リレーションを開く
+Open an OSM file	OSMファイルを開く
+Open an OSM file (Ctrl+O)	OSMファイルを開く (Ctrl+O)
+Open an imagery layer first	まず画像レイヤーを開く
+Open authorization page	許可ページを開く
+Open file	ファイルを開く
+Open folder	フォルダを開く
+Open in browser	ブラウザで開く
+Open notes…	オープンなメモ...
+Open photo	オープン写真
+Open recent	最近開設
+Open the active style's setting::* toggles	アクティブスタイルの設定を開く::* toggles
+Open the command history	コマンド履歴を開く
+Open the download dialog	ダウンロードダイアログを開く
+Open the help browser	支援ブラウザを開く
+Open the member table	会員テーブルを開く
+Open the note detail	メモの詳細を開く
+Open the object history of the selection	選択のオブジェクト履歴を開く
+Open the per-plugin log panel	プラグインごとにログパネルを開く
+Open the preset directory in the file manager	ファイル管理器でプリセットディレクトリを開く
+Open the selection list	選択リストを開く
+Open the selection's OSM history in the browser	ブラウザで選択の OSM 履歴を開く
+Open the selection's OSM page in the browser	ブラウザで選択の OSM ページを開く
+Open this changeset on osm.org	osm.org でこの変更セットを開く
+Open this parent relation	この親リレーションを開く
+Open this recently edited relation	最近編集されたこのリレーションを開く
+Open this relation in the editor	編集者でこの関数を開く
+Opened changeset {0} in the browser	ブラウザで変更セット {0} を開いた
+Opened the tag inspector	タグ検査官を開きました
+Opened {0}	オープン {0}
+Opened {0} {1} page(s) in the browser	ブラウザで開いた {0} {1}ページ
+Open…	開く…
+Order	秩序
+Order the members by type, id and role	メンバーをタイプ,ID,役割によって順序付け
+Origin	起源
+Orthogonalized the selection, moved {0} node(s)	選択を直角化して {0}ノードを移動する
+Other	その他
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	グラフ時間,fps,UI構築時間,描いた頂点とマップの左下端の適応レベルを重ねる
+Overpass queries use this interpreter endpoint.	オーバーパスクエリでは,このインタープリターエンドポイントを使用します.
+Overpass server	オーバーパスサーバー
+Overview map of the data and the current view	データ概要地図と現在のビュー
+Overwrite	上書きする
+POST /changeset/{id}/close	変更/変更/ 終了
+Paint JOSM's own cursor artwork over the map and hide the system pointer while it shows	カーソルの絵を描き,システムポインタを隠して,表示される間
+Paint this style earlier (below)	このスタイルを以前 (下) に塗る
+Paint this style later (on top)	このスタイルを後 (上) に塗る
+Pan toward the pointer while it stays in the edge margin of the map	指示器に向かって移動する 図の端辺に留まる間
+Panels	パネル
+Panned the map	地図を横切った
+Parallel	並列
+Parent relations	親リレーション
+Parent relations of the selection	選択の親リレーション
+Password	パスワード
+Paste	貼り付け
+Paste at source	ソースにペーストする
+Paste at the copied objects' source position	複製されたオブジェクトのソース位置にペーストする
+Paste tags onto the selection	選択にタグを貼る
+Pasted {0} primitive(s){1}	{0} 個のプリミティブを貼り付けました{1}
+Pasted {0} tag(s) onto {1} primitive(s)	{0}タグを{1}原始に粘着する
+Path	小道
+Path to a GPX file:	GPXファイルへのパス:
+Path to an OSM XML or PBF file:	OSM XML または PBF ファイルへのパス:
+Path to save the OSM XML file:	OSM XML ファイル保存するパス:
+Periodically snapshot modified layers	定期的にスナップショットで修正されたレイヤー
+Photo	写真
+Photo {0} ({1})	画像 {0} ({1})
+Photos and audio	写真と音声
+Photos without GPS are placed on the track at their EXIF time; files without EXIF time use a timestamp in the file name or the file's modification time.	GPSのない写真は,EXIF時間内にトラックに配置される.EXIF時間のないファイルは,ファイル名またはファイル修正時間にタイムスタンプを使用する.
+Photos/audio…	写真/音声...
+Pictures	画像
+Pin	ピン
+Pinned	ピン
+Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	場所検索は Nominatim を使用し,ROSM_NOMINATIM_URL を鏡を使用するように設定します.
+Place selected: {0}	選択した場所: {0}
+Placed node {0} on {1}	{0} に位置するノード {1}
+Placed {0} marker(s) at the map centre (no GPX track)	地図の中心部に {0}マーカー (GPXトラックがない) を配置する
+Places	地名
+Play head	遊び頭
+Play head at {0}	再生ヘッド: {0}
+Play head position restored	プレーヘッド位置が回復
+Play-head colour	プレイヘッドの色
+Play-head colour updated	プレイヘッドの色が更新されました
+Plugin map mode closed	プラグイン地図モード終了
+Plugin map mode is no longer available	プラグイン地図モードはもはや利用できません
+Plugin map mode problems	プラグインマップモードの問題
+Plugins	プラグイン
+Plugins outside the user plugin directory	ユーザープラグインディレクトリの外のプラグイン
+Policy	政策
+Polygon fills fade so imagery shows through; lines, labels, nodes and selection highlights stay opaque.	多角形填写は薄くなって,画像が透き通っている. 線,ラベル,ノード,選択ハイライトは不透明のままです.
+Port	港口
+Position	位置
+Preferences	設定
+Preferences -> Backup controls whether this is asked, always restored or never restored.	選択 -> バックアップ制御が求められているかどうか,常に復元するか,復元されないかどうか.
+Preferences…	設定…
+Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	元の表示からプリセレクトして,新しい表示を表示するボックスの外に引っ張って,移動するボックスを引っ張って,その辺を表示するサイズに変更する, Alt-drag to pan.
+Preset	プリセット
+Preset folder	プリセットフォルダ
+Preset roles:	プリセットの役割:
+Presets	プリセット
+Presets and tags	プレセットとタグ
+Presets…	プリセット...
+Press Escape to deny.	否定する為に "逃亡"を押す
+Press the new keys for {0} (Esc cancels)	{0} の新しいキーを押す (Esc がキャンセル)
+Press the new keys for {0}...	新しい鍵を押して {0}...
+Press…	プレス...
+Previous	前へ
+Previous page	前ページ
+Projection	投影法
+Provider	提供者
+Providers	提供者
+Providers come from the built-in list plus ROSM_IMAGERY, ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.	提供者は,内蔵リストとROSM_IMAGERY, ~/.config/rosm/imagery.xml, ~/.josm/imagery.xmlから提供されます.
+Providers outside their zoom range stay greyed with the reason	拡大範囲外のプロバイダーは理由に灰色に留まり
+Proxy	プロキシ
+Purge	消去
+Purge deleted objects	削除されたオブジェクトを清掃する
+Purged {0} deleted object(s)	削除済みオブジェクトを {0} 件消去しました
+Put every selected primitive in a new relation	選択した原始数を新しいリレーションに
+Put the imagery back at its tile coordinates	画像をタイルの座標に戻す
+Put the selected primitives in a new relation	選択した原始を新しいリレーションに
+Quit	終了
+Quit ROSM	ROSM を終了
+ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSMは通常閉ざされず,これらの修正されたレイヤーは自動的にスナップショットされ,復元すると通常のデータレイヤーとして読み込まれます.
+ROSM overview	ROSMの概要
+ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSMは最後のセッションからデータレイヤーと ビューポートを思い出しました
+ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR または --map-cursor は,現在の実行のためにこれを覆す.
+Raw configuration	原始構成
+Re-download the active layer's area and merge the result, keeping local edits	活性レイヤーの領域を再ダウンロードし,結果を統合し,ローカル編集を保持する
+Re-download the locally modified saved objects	ローカルに変更された保存されたオブジェクトを再ダウンロードする
+Re-download the selected objects from the server	サーバーから選択されたオブジェクトを再ダウンロードする
+Re-read the preset directory without restarting	起動せずにプリセットディレクトリを再読み
+Ready	準備はいい
+Rebind	再び結ぶ
+Recent:	最近:
+Recompute the selected multipolygon's roles	選択された多角形の役割を再計算する
+Recover selected	復元選択
+Recover unsaved work	保存されていない作業を復元する
+Recovered {0} autosaved layer(s)	回復した {0} 自転保存レイヤー
+Redid {0}	逆転した {0}
+Redirect URI	URIをリダイレクトする
+Redo	やり直し
+Redo GPX edit	Redo GPX編集
+Redo the last undone edit	最後の編集を書き直す
+Reference	参照記号
+Refresh	更新
+Refresh token	刷新符号
+Refuse this request	この要求を拒否する
+Relation	リレーション
+Relation {0} is not in the data	関連性 {0} はデータにはない
+Relation {0}: {1} ({2} members)	関連 {0}: {1} ({2}メンバー)
+Relations	リレーション
+Relations ({0} parent(s), {1} member(s))	リレーション ({0}親 (s), {1}メンバー (s))
+Relations - edit one or create a relation from the selection	関連 - 編集するまたは選択からリレーションを作成する
+Relations…	恋愛リレーション...
+Reload	再読込
+Reload from file	ファイルから再読み込み
+Reload installed	読み込みが再インストール
+Reload plugins	プラグインを再ロードする
+Reload presets	読み込み前の設定
+Reload providers	転載提供者
+Reloaded note {0}	ノート {0} を再読み込みしました
+Reloaded plugins: {0} registered, {1} running	プラグインが再加載: {0}登録, {1}実行
+Remember this feature in the config file	設定ファイルでこの機能を覚えておいてください
+Remote control	リモートコントロール
+Remote control permission	リモコン制御許可
+Remote control: added imagery {0}	遠隔制御:追加画像 {0}
+Remote control: added node {0} at {1},{2}	遠隔制御: {1},{2} でノード {0}を追加
+Remote control: download failed: {0}	遠隔制御:ダウンロード失敗: {0}
+Remote control: downloaded and zoomed to	リモコン制御:ダウンロードして拡大
+Remote control: downloaded {0} object(s)	遠隔制御:ダウンロードされた {0} オブジェクト
+Remote control: downloaded {0} object(s), {1} failed	遠隔制御: ダウンロードされた {0} オブジェクト(s), {1} 失敗
+Remote control: import failed: {0}	遠隔制御:輸入失敗: {0}
+Remote control: imported {0} primitive(s) from {1}	リモートコントロール: {1} から {0} 個のプリミティブをインポートしました
+Remote control: loaded {0} object(s)	遠隔制御: 負荷した {0} オブジェクト
+Remote control: no such object in the data	遠隔制御:データにはそのようなオブジェクトはありません
+Remote control: the imagery URL needs {z}, {x} and {y}	画像のURLは {z}, {x}, {y}を必要とします
+Remote control: zoomed to	遠隔制御: 拡大
+Remote control: {0}	遠隔制御: {0}
+Remote control…	遠隔制御
+Removable Devices	移転可能な装置
+Remove	削除
+Remove from relations only	関連から削除する
+Remove from the selection	選択から削除する
+Remove selection from relation	関連から選択を削除する
+Remove selection from relation…	選択をリレーションから削除する...
+Remove the cached tiles of what the map shows now	カーストのタイルを削除する
+Remove these memberships	メンバーを削除する
+Remove this filter	このフィルターを削除
+Remove this layer	このレイヤーを外す
+Remove this layer (its unsaved edits are discarded)	このレイヤーを削除する (保存されていない編集は廃棄されます)
+Remove this member	このメンバーを削除
+Remove this tag	このタグを削除
+Removed	削除
+Removed a layer with unsaved changes; active layer: {0}	保存されていない変更があるレイヤーを削除した.アクティブレイヤー: {0}
+Removed the last data layer	最後のデータレイヤーを削除
+Removed {0} member(s) from relation {1}	関連から {0}メンバーを削除 {1}
+Removed {0} membership(s) from relation {1}; the objects stay	関連から {0} メンバーを削除した {1};オブジェクトは残る
+Removed {0} relation membership(s); the objects stay	{0}リレーションメンバーシップが削除された;オブジェクトは残る
+Removed {0} search result(s) from the selection	選択から {0} 件の検索結果を削除しました
+Removed {0} surrounding area(s) from the selection	選択から取り除いた {0} 周辺面積
+Rename	名前を変更
+Rename layer	レイヤー名の変更
+Rename…	名前変更
+Rendering	レンダリング
+Reopen	再開
+Reopen note	メモを再開
+Reopen the closed note	封鎖されたメモを再開する
+Reopened note {0}	再び開いたメモ {0}
+Reordered {0} members of relation {1} ({2})	リレーション {1} の {0} メンバーを並べ替えました ({2})
+Replace the selection with the results	選択を結果に置き換える
+Rescan the WASM directory and start or stop the plugins enabled here now	WASM ディレクトリを再スキャンして,プラグインを起動または停止します.
+Reset	リセット
+Reset adjustment	セットリセット
+Reset all	すべてをリセットする
+Reset colours	設定の色
+Reset offset	復元オフセット
+Reset to JOSM defaults	JOSM デフォルトにリセット
+Reset to defaults	既定にリセット
+Reset to the default toolbar	デフォルトツールバーにリセット
+Reset zoom	拡大をリセットする
+Resolve	解決
+Resolve every conflict first	紛争を解決する
+Resolve upload conflicts	アップアップの衝突を解決する
+Restart	再起動
+Restart ROSM	ROSMを再起動する
+Restart ROSM with the same arguments	同じ引数でROSMを再起動する
+Restart and keep the session	セッションを再開し続けます
+Restart cancelled	再起動中止
+Restart without losing them?	失われずに再起動する?
+Restore	復元
+Restore a level when it stays below	レベルを戻す
+Restore every default binding	既定のすべての結合を復元する
+Restore previous session	前回のセッションを復元する
+Restore selected tags	選択したタグを復元
+Retry	再びやってみよう
+Retry tiles	復試用
+Retry upload	再起動
+Reveals providers outside the downloaded area; providers outside their zoom range stay greyed with the reason	ダウンロードされたエリアの外のプロバイダーを公開する 拡大範囲の外のプロバイダーが理由について灰色のまま
+Reverse	逆順
+Reverse selected ways	選択されたウェイを逆転する
+Reverse the selected ways	選択されたウェイを逆転する
+Reverse the selected ways (R)	選択されたウェイを逆転する (R)
+Reverse ways	逆転するウェイ
+Reversed {0} way(s)	{0} 本のウェイを反転しました
+Revert to this version	このバージョンに戻る
+Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	逆転は古いタグと幾何学を1つの実行できないコマンドとして復元する. 原始は現在のサーバーバージョンで保持するので,変更は通常の変更としてアップロードされます.
+Right dock	右ドック
+Right to left	右から左
+Right-click for the layer menu	レイヤメニューを右クリック
+Role	役割
+Rotate the grid so its lines are parallel to a selected way or two nodes	格子を回して,その線は選択されたウェイまたは2つのノードに平行になるように
+Rotated	旋回する
+Rotation	旋回
+Routes	ルート
+Routes to ways	道路へ向かう道
+Rules	規則
+Run the data checks and list their findings	データチェックを実行して,その発見をリストする
+Run this request only	この要求のみを実行します
+Run validation	検証を実行する
+Save	保存
+Save File	ファイル保存
+Save OSM file	ファイルの保存
+Save a copy…	保存する
+Save bookmark	ブックマークを保存する
+Save configuration now	設定を保存する
+Save file	ファイル保存
+Save layers	保存レイヤー
+Save layers: choose the files to write	レイヤを保存する:書き出すファイルを選択する
+Save layers…	レイヤーを貯める
+Save now	保存する
+Save selected	選択した保存
+Save settings	設定を保存する
+Save the OSM file (Ctrl+S)	OSMファイル (Ctrl+S) を保存する
+Save the OSM file, then close	OSMファイルを保存し,閉じる
+Save the active layer	活性レイヤーを保存する
+Save the edits to a file, then restart	編集をファイルに保存し,再起動します
+Save them before closing?	閉店前に 保存する?
+Save this offset under the provider's catalogue id	このオフセットをプロバイダのカタログIDで保存する
+Save to file…	保存して...
+Saved offset bookmark {0}: E {1} m, N {2} m	保存されたオフセットブックマーク {0}: E {1} m, N {2} m
+Saved session {0}	保存されたセッション {0}
+Saved {0}	保存された {0}
+Saved {0} data layer(s)	保存された {0} データレイヤー
+Scaled	大きさの
+Scope	適用範囲
+Search	検索
+Search a place, pick it in the list, then set how much area around it to download.	場所を探してリストから選んで ダウンロードする面積を設定します
+Search a preset and click it to tag the selection	設定を検索して選択をタグにクリックします
+Search and filter	検索とフィルタ
+Search menu items	メニュー項目を検索
+Search menu items: type to filter, Enter runs the highlighted one	検索メニューアイテム: フィルタを入力する,入力するが強調されたものを実行する
+Search menu items…	メニューのアイテムを探して...
+Search tagging presets	検索タグ付けのプリセット
+Search the changesets of the configured OSM user	設定された OSM ユーザの変更セットを検索
+Search the data set	データセットを検索する
+Search with JOSM syntax, e.g. highway=residential type:way	JOSM文法で検索,例えば,高速道路=住宅型:道路
+Search…	検索…
+Select	選択
+Select Folder	フォルダを選択する
+Select Multiple	複数を選択
+Select a node, way or relation to inspect it.	結,道,リレーションを選択して検査します.
+Select a validator problem to zoom to	拡大する検証器の問題を選択します
+Select a way or node to download along first	ダウンロードするウェイまたはノードを選択します
+Select all	すべて選択
+Select an audio recording and load a timed GPX track first	オーディオ録音を選択して,最初にタイムタイムド GPX トラックをアップロードします
+Select and zoom to this object	このオブジェクトに拡大を選択する
+Select at least one closed way to create a multipolygon	複数角形を作成するには少なくとも1つの閉じたウェイを選択します
+Select at least one node first	まず少なくとも1つのノードを選択
+Select at least one node to disconnect	接続を断つために少なくとも1つのノードを選択
+Select at least one node to move	移動するノードを少なくとも1つ選択する
+Select at least one way to reverse	逆転するウェイのうち少なくとも1つを選択
+Select at least one way to simplify	単純化ウェイの少なくとも1つを選択する
+Select at least three nodes to align	調整するために少なくとも3つのノードを選択
+Select at least two nodes to merge	結合するノードを少なくとも2つ選択する
+Select at least two ways to combine	組み合わせウェイは少なくとも2つ
+Select closed ways or multipolygons to join	結束する閉じた経路または多角を選択する
+Select every downloaded member	ダウンロードされたメンバーを選択する
+Select every downloaded member in the map	ダウンロードされたメンバーを地図から選択する
+Select exactly one node to join to a way	結び目を正確に 1 つに接続する
+Select exactly one node to unglue	粘着解除するノードを正確に選択する
+Select exactly one open way to close	閉じるための開いたウェイを正確に選択する
+Select exactly one way and the node(s) to split it at	単行本を指定する
+Select exactly one way to follow	実行するウェイは1つだけ
+Select exactly two or three nodes, or one way with two or three nodes	2 つか3 つと 1 つと 1 つと 2 つか 3 つと 1 つと 1 つと 2 つと 1 つと 1 つと 2 つと 1 つと 2 つと 1 つと 2 つと 1 つと 1 つと 2 つと 1 つと 2 つと 1 つと 1 つと 2 つと 1 つと 1 つと 1 つと 1 つと 1 つと 2 つと 1 つと 1 つと 1 つと 2 つと 1 つと 1 つと 1 つと 1 つと 1 つと 2 つと 1 つと 1 つと 2 つと 1 つと 1 つと 1 つと 1 つと 1 つと 1 つと 1 つと 1 つと 1 つと 1 つと
+Select in map	地図で選択する
+Select members	メンバーを選択
+Select non-branching way sequences	枝分かれない経路配列を選択
+Select one primitive to show its history	初期文字を選択してその歴史を表示する
+Select one way at most	最大で1つのウェイを選択する
+Select one way with at least two nodes, or two nodes, to align the grid	格子を並べ替えるために少なくとも2つのノードまたは2つのノードを持つ1つのウェイを選択します
+Select primitives (other than the relation) to add	追加するプリミティブ (リレーション以外の) を選択する
+Select saved objects to download their parent ways and relations	保存されたオブジェクトをダウンロードするには,その親のウェイとリレーションを選択します
+Select shared child objects	共有された子のオブジェクトを選択
+Select something to zoom to	拡大するものを選択する
+Select the node(s) on the way to split at	割り切れる途中のノードを選択します
+Select the nodes and members shared by the whole selection	ノードとメンバーを選択します
+Select the objects to merge first	まず合并するオブジェクトを選択
+Select the objects to update first	まず更新するオブジェクトを選択
+Select the primitive(s) to tag first	初期文字を最初にタグする
+Select the primitive(s) to tag with the preset	プリミティブ (s) を選択して,プリセットにタグします
+Select the primitives to put in the relation first	関連を最初に入れるための原始数を選択する
+Select the relation itself so the Tags inspector edits it	タグ検査官が編集するように,リレーションそのものを選択します
+Select the ways of one multipolygon relation to update it	更新するには,複数の角関数のリレーションのウェイを選択する
+Select this member in the map	このメンバーを地図から選択します
+Select this relation	このリレーションを選択
+Select three nodes, or one way with at most two of its nodes	3つのノードまたは最大2つのノードを1つのウェイで選択します
+Select/move	選択/移動
+Select/move mode	選択/移動モード
+Selected	選択した
+Selected all {0} primitive(s)	{0} 原始のすべてを選択した
+Selected directory	選択されたディレクトリ
+Selected file	選択したファイル
+Selected items	選択された項目
+Selected nodes · ways · relations	選択されたノード · ウェイ · 関連
+Selected {0}	選択した {0}
+Selected {0} by internal point	内部点によって選択した {0}
+Selected {0} member(s) of relation {1}	関連 {1} の選択された {0} メンバー
+Selected {0} node(s) of way {1}	選択された {0}ノード (s) のウェイ {1}
+Selected {0} of {1} at this point - click again to cycle	この時点で {1} の {0} を選択した - サイクルを再びクリックする
+Selected {0} shared child object(s) (from {1} selected)	選択した {0}共有子オブジェクト (選択した {1}から)
+Selection	選択
+Selection cleared	選択が許可された
+Selection list: zoom to or remove single objects	選択リスト:単一のオブジェクトを拡大または削除する
+Selection list…	選抜リスト...
+Selection must consist only of ways and nodes.	選択できるのはウェイとノードだけです。
+Send every change in one osmChange diff.	変更を1つの osmChange 差で送信する
+Send one request per primitive.	プリミティブに1件ずつ頼む
+Send only the selected primitives and the members they reference	選択した原始文字と参照しているメンバーのみを送信します
+Send the changes into the existing changeset	既存の変更セットに変更を送信する
+Server	サーバー
+Service presets:	サービスプレセット:
+Session	セッション
+Session file (open file, viewport and layers):	セッションファイル (オープンファイル,ビューポート,レイヤー):
+Session restore	セッション復元
+Session…	会議...
+Set	セット
+Set all	すべてをセット
+Set position on map	地図上の位置を設定
+Set tag	セットタグ
+Set the imagery offset back to zero	画像のオフセットをゼロに戻す
+Set the key and value above on every selected primitive	選択したすべての原始値に上のキーと値を設定します
+Settings declared by the {0} style.	{0}スタイルで宣言された設定.
+Shortcut rebinding cancelled	ショートカット再結束はキャンセル
+Shortcuts	ショートカット
+Show	表示
+Show advanced info for the selection	選択の先端情報を表示する
+Show all providers anyway	必ず提供者を紹介する
+Show elevation profile	標高プロフィール表示
+Show hidden	隠された表示
+Show imagery list source	画像リストのソースを表示する
+Show log	ログ表示
+Show markers on the map	地図上のマーカーを表示する
+Show nodes	ノードを表示
+Show notes on the map	地図上のメモを表示する
+Show on map	地図で表示
+Show or hide	隠れても
+Show or hide the whole right dock	横のドックを全部示し,隠す
+Show or hide this dock section	このドックセクションを表示または隠す
+Show or hide this layer on the map	このレイヤーを地図に表示または隠す
+Show system files	システムファイル表示
+Show tags	タグ表示
+Show the frame HUD	フレーム HUD を表示する
+Show the grid	格子を見せ
+Show the right dock	右ドックを表示
+Show tile bounds	ティール境界線を表示する
+Show tile info	タイル情報を表示
+Show ways	ウェイを表示
+Showing all providers, including ones with no downloaded area	ダウンロード領域を持たないプロバイダーを含むすべてのプロバイダーを表示する
+Simplified {0} way(s), removed {1} node(s)	単純化された {0}ウェイ (s),削除された {1}ノード (s)
+Simplify	単純化
+Simplify the selected ways	選択したウェイ を 簡素化 する
+Simplify way	ウェイの単純化
+Single colour	単色
+Single request	単一の要請
+Skipped WASM plugins	WASMプラグインを飛ばした
+Skipped entries	省略されたエントリー
+Slippy map	スリッピーマップ
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	滑らかなタイル URL テンプレート ({z}, {x}, {y},オプション {s}):
+Slippy tiles	滑りやすいタイル
+Snapped to node {0} - Enter finishes, Esc ends and keeps the way	結 {0} に 引っ張られ - 終了を入力し,終了を終了し,道を保持します
+Snapshot the edits and reopen the same layers after the restart	編集をスナップショットして再起動後同じレイヤーを再開します
+Sort by tag	タグによって分類
+Sort by value	値によって分類
+Sort members	メンバーを分類する
+Source	ソース
+Spacing	距離を切り離す
+Split	分割
+Split at	割れ
+Split mode	分割モード
+Split the selected way	選択されたウェイを分割する
+Split the selected way at the selected nodes (P)	選択されたノード (P) で選択されたウェイを分割する
+Split the upload into chunks of the given size.	オーダーを指定サイズに割って
+Split way	切り離された道
+Split way at selected nodes	選択されたノードで分割する
+Split way {0} at node {1}	結 {1} で分割するウェイ {0}
+Split way {0} at segment {1} into {2} ways	段子 {1} で {2} のウェイで {0} を分割する
+Split way {0} into {1} ways	{0}を {1}に分割する
+Split way, download, preferences…	切り離されたウェイ,ダウンロード,設定...
+Splitting closed ways is not supported yet	閉ざされた道を分割するウェイはまだサポートされていません
+Square up the selected ways	選択されたウェイを四角化する
+Start drawing before following a line	線をたどる前に描き始め
+Start it when ROSM starts	ROSMが起動する時起動します
+Stop and start on the port above	止まって 上の港からスタート
+Style	スタイル
+Style setting	スタイル設定
+Style setting overrides	スタイル設定は覆す
+Style settings reset to defaults	スタイル設定をデフォルトにセットする
+Style settings…	スタイルの設定...
+Styles	スタイル
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	スタイルはROSM_STYLES_DIRまたは $XDG_CONFIG_HOME/rosm/stylesでも発見されます. @importは読み込みファイルに対して解決されます.
+Styles directory	スタイルディレクトリ
+Suggest keys and values from the data, the presets and the recently used tags	データを,プリセットおよび最近使用したタグからキーと値を提案する
+Suggest:	提案する
+Suggested for this location	この場所のために提案
+Suggestions	提案
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	チェックをオフにするか,重度を覆すか. これらは,設定 -> 検証器と同じ選択です.
+Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	JOSM の Validator 設定のように,すべての検証実行で切断されたチェックは除外されます. 重度列はチェックのエラー/警告レベルを覆い,デフォルトは保持します.
+System	システム
+Tag	タグ
+Tag checker rules	タグチェッカーのルール
+Tag editing	タグ編集
+Tagged {0} primitive(s) with {1}={2}	{0} 原始の標籤で {1}={2}
+Tagging presets	タグ付けプリセット
+Tags	タグ
+Tags (all selected)	タグ (すべて選択)
+Tags updated	タグ更新
+Tags:	タグ:
+Template	テンプレート
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	{bbox}または {minx}/{miny}/{maxx}/{maxy} (また {width}, {height}, {proj}, {srs}) のテンプレートURL:
+Text direction	文字方向
+The Download button below fetches this box.	下のダウンロードボタンは この箱を 持ってきます
+The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Ctrl+Fから JOSM検索構文は,type:,key=value,key~text,selected,modified, parenthesesを含む.Ctrl+Alt+Eは,行番号でフィルターを切り替える.Ctrl+Alt+Hは隠しモードである.
+The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	JOSMの検証規則からタグチェックスタイルの表を 解き放す
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	アクティブスタイルシート,その設定::* トーグルとロードされた .mapcss ファイルは View -> Style -> Map style...
+The clipboard has no tags to paste	クリップボードには貼るタグがない
+The data set has unsaved changes.	データセットには保存されていない変更があります.
+The draft must end on the first or last node of the way to follow	草案は,次の道の最初のノードまたは最後のノードで終わらなければならない.
+The endpoint listens on 127.0.0.1 only and asks before every request.	端点は 127.0.0.1 でのみ聴き,すべての要求前に質問します.
+The existing changeset stays open and keeps its tags; the diff carries its id.	既存の変数セットは開いてタグを保持し,diffはIDを保持する.
+The file name cannot be empty	ファイル名を空にすることはできません
+The font size must be between 9 and 24 pt	フォントサイズは 9 ptから 24 ptの間である
+The ignore list is empty.	無視リストは空いている.
+The imagery list is already updating	画像リストは既に更新されています
+The imagery list is not fetched in headless runs	画像リストは頭のないランで取れない
+The interface scale must be between 0.7 and 2.0	インターフェーススケールは 0.7 から 2.0 の間である必要があります.
+The lasso needs at least three points	ラソは少なくとも3点が必要です
+The layer has no data to zoom to	レイヤーには拡大するデータがありません
+The map is not visible yet	地図はまだ見えていない
+The map view is not known yet; open a file first	地図表示はまだ知られていない. まずファイルを開く
+The maximum error must be a positive number	最大のエラーは正数である必要があります
+The members are already in that order	メンバーは既にその順に
+The multipolygon is already up to date	複数角は既に更新されています
+The nodes are in no way or in more than one: select the way	結節は,いずれもまたは1つ以上でありません:ウェイを選択します
+The notes API returns at most 10,000	メモ APIは最大で1万回返します
+The notes window: download and create notes	メモのウィンドウ: ダウンロードしてメモを作成する
+The on-disk tile cache: size, Clear and the current view	ディスク上のタイルキャッシュ:サイズ,クリアと現在の表示
+The open data layers, their sources and the viewport are remembered on exit. "Always restore" reopens them without asking, "Ask" shows the session prompt, "Never restore" keeps the last session ignored.	公開データレイヤー,そのソース,ビューポートは出口時に記憶されます. "常に復元"は質問せずに再開します. "質問"はセッションプロンプトを表示します. "決して復元しないでください"は最後のセッションを無視します.
+The photo could not be decoded.	写真は解読できなかった.
+The port and this choice are saved in the config file	ポートとこの選択は設定ファイルに保存されます
+The preset does not apply to the selected primitive type(s)	プリセットは選択した原始型には適用されません.
+The relation has no downloaded members to zoom to	リンクは, zoom ダウンロードメンバーはありません
+The relation has no members.	リレーションにはメンバーはいない
+The relation is not in the data	関連はデータにはない
+The search found nothing	捜索では何も見つかりませんでした
+The selection has no primitive saved on the server	選択はサーバーに保存されていない
+The selection is not a member of any relation.	選択はリレーションに属していない.
+The selection is not a member of relation {0}	選択はリレーション {0} のメンバーではありません
+The selection shares no child objects	選択は子供対象を共有しません
+The server deleted it; keep mine or keep theirs.	サーバーが削除した. 私のもの,または彼らのもの.
+The server has newer versions of these primitives. Choose what to keep for each one; the resolution goes through the undo stack.	サーバーにはこれらの原始のバージョンが新しくあります. それぞれのものに何を保存するか選択してください. 解析度はアンドースタックを通ります.
+The server no longer has {0}	{0} はもうサーバーにない
+The server returned no parent ways or relations	サーバーは親のやり方やリレーション性を返却しませんでした
+The tile cache needs a number of at least 16	ティールキャッシュには少なくとも16個が必要です
+The tile layer still fetches Web-Mercator tiles; the viewport maps their corners into the chosen projection.	レイヤーはWeb-Mercatorをまだ取り出す. ビューポートは選択した投影にその角を映し出します.
+The validator problem has no primitive to zoom to	検証器の問題には,拡大する原始値がない
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	ビューは {0} 平方度; OSM API は最大 {1} を許可します. 拡大するまたはダウンロードダイアログを使用します.
+The way would be left with fewer than two nodes; delete it instead	経路は2つのノード未満で残される.代わりに削除
+The {0} tab does not match the search; pick one above.	{0}タブは検索に一致しないので,上にあるタブを選択します.
+Theme	テーマ
+There are no modified saved objects to update	更新する変更された保存されたオブジェクトはありません
+There is no conflict to zoom to	拡大する衝突はありません
+There is no downloaded area to zoom to	拡大するダウンロード領域はありません
+There is no filter with that number	その番号にはフィルターがない
+There is no layer to zoom to	拡大するレイヤーはない
+There is no loaded data to update	更新するデータが載っていない
+Thin	薄い
+Thin track	薄い軌跡
+This build has no plugins registered.	このビルドにはプラグインが登録されていない.
+This changeset is already closed.	この変更セットは既に閉鎖されています
+This is not a valid search expression	これは有効な検索表現ではありません.
+This is the active layer	これはアクティブレイヤーです
+This module is outside the user plugin directory	このモジュールは,ユーザープラグインディレクトリの外にある
+This style does not declare any settings.	このスタイルは設定を宣言しません.
+This tag does not exist in the selected version	このタグは選択されたバージョンには存在しない
+This track has no points	このトラックにはポイントがない
+Tick tag rows in the object history window first.	まずオブジェクト履歴ウィンドウのタグ行をマークします
+Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	ツールバーが表示するボタンをタックして 上にまたは下に移動します 左から右に順序はツールバーの順序です
+Tick the member rows to remove	削除するメンバー行をマークする
+Tick to restore this tag from the selected version	選択したバージョンからタグを復元するタグをタグする
+Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	ティールURLテンプレート ({z}, {x}および {y}) またはWMS GetMapテンプレート ({bbox}, {width}, {height}, オプション {proj}):
+Tile bounds off	ティールが切れる
+Tile bounds on	ティール 境界線
+Tile cache per layer	レイヤーごとにタイルキャッシュ
+Tile cache:	ティールキャッシュ:
+Tile failed	ティール失敗
+Tile info off	ティール情報消
+Tile info on	ティール情報
+Tiles are fetched on demand and cached; 4 requests per frame at most.	図形は要求に応じて取得され,キャッシュされます. 最大は1フレームあたり4件です.
+Tiles are fetched on demand and kept in memory; the oldest are dropped when a layer reaches the limit.	要求に応じてタイルを回収し 記憶に残るが レイヤーが限界に達すると 古いタイルは落としてしまいます
+Time	時間
+Toggle a filter between hide and disable by its number	フィルターを隠すと消すまでの番号で切り替える
+Toggle fullscreen	フルスクリーンを切り替える
+Toggled {0}	移動した {0}
+Token URL	符号のURL
+Toolbar	ツールバー
+Toolbar…	ツールバー
+Tools	ツール
+Top	上部
+Total line length	線路の総長
+Track	農道・林道
+Track position	軌跡位置
+Track segments	軌道の段落
+Track segments to ways	路線への段落を追跡
+Tracks	痕跡
+Tracks, routes and waypoints are drawn over the OSM data.	OSMデータに軌跡,ルート,経路点が描かれます.
+Transparent	透明性
+Trust this build	この建物を信頼する
+Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	信頼された場所: {0}。それ以外のゲストは SHA-256 が許可リストに入るまで無効です。暗黙に実行されることはありません。
+Type	種別
+Type a filter number to apply the action	動作を実行するためにフィルター番号を入力します
+URL:	メールアドレス:
+Undid {0}	解消した {0}
+Undo	元に戻す
+Undo GPX edit	GPX編集を無効にする
+Undo the last edit	最後の編集を削除
+Unglue node from the ways sharing it	共有ウェイからノードを切り離す
+Unglued node {0} into {1} node(s)	結束しないノード {0} を {1}ノード(s に
+Unknown types	未知の種類
+Unpin	ピンを開く
+Unsaved OSM data	OSM 保存されていないデータ
+Unsaved changes	保存されていない変更
+Unselect all	すべてを削除する
+Up	上
+Update data	データを更新
+Update failed for {0}: {1}	{0} の更新が失敗しました: {1}
+Update failed: {0}	更新失敗: {0}
+Update imagery list	画像リストを更新する
+Update modified	編集を更新
+Update modified objects from the server	サーバーから変更されたオブジェクトを更新する
+Update now	更新する
+Update selection	選択を更新
+Update the selection from the server	サーバーから選択を更新する
+Updated changeset {0}	更新された変更セット {0}
+Updated multipolygon relation {0} ({1} member(s))	更新された多角関数リレーション {0} ({1}メンバー(s))
+Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}	{0} {1}(s) を更新した {2} を追加した {3} を更新した {4} を本地編集で保持した {5}
+Updating the imagery list…	画像リストを更新する...
+Updating the loaded data from OSM	OSMから読み込みされたデータを更新する
+Upload	アップロード
+Upload changes	変更をアップロードする
+Upload changes (no changes yet)	変更をアップロードする (まだ変更はありません)
+Upload changes…	変更をアップロード…
+Upload conflict: choose keep mine or keep theirs for each primitive	ダウンロード衝突:私の保持するか,それぞれの原始のために彼らの保持する
+Upload conflict: merge or choose a version for each primitive	ダウンロード衝突:各原始のバージョンを合併または選択する
+Upload into	ダウンロード
+Upload only the selected primitives and their members	選択した原始文字とそのメンバーのみをアップロードする
+Upload selection only	ダウンロード選択のみ
+Upload selection: {0} primitive(s) selected	ダウンロード選択: {0} 原始のは選択
+Upload selection…	ダウンロード選択...
+Upload strategy	アップロード方法
+Upload the pending changes	待機中の変更をアップロードする
+Upload the pending changes to OSM	OSM に待機中の変更をアップロードする
+Upload: {0} change(s) to send	送信する {0} 変更
+Uploaded contents	アップロードされたコンテンツ
+Uploaded {0} primitive(s) in changeset {1}	変数セット {1} で上載された {0} 原始
+Uploaded {0} primitive(s) in {1} changeset(s); last {2}	{0}原始の変更セットの {1} 更新;最後の {2}
+Uploaded {0} primitive(s) into changeset {1}	変数セット {1} に {0} 原始の
+Uploading and conflicts	ダウンロードと衝突
+Use #rrggbb colour values	#rrggbb の色値を使用する
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	格子に正の距離,有効な起源,有限の回転と #rrggbb色を使用する
+Use current view	現在の表示を使用
+User list	ユーザーリスト
+User name	ユーザー名
+Users	ユーザー
+Users and counts come from the last-editor metadata of the data set.	ユーザとカウントはデータセットの最後の編集者メタデータから来ている.
+Users…	ユーザー...
+Validating	検証中
+Validator	検証
+Validator fix failed: {0}	検証器の修正が失敗: {0}
+Validator list management	検証者リスト管理
+Validator list management…	検証者リスト管理...
+Validator rules and the ignore list	検証器規則と無視リスト
+Validator: {0}	検証者: {0}
+Validator: {0} error(s), {1} warning(s) in {2} ms	検証: {0}エラー (s), {1}警告 (s) {2} ms
+Validator: {0} fix(es) applied{1}	検証器: {0}固定 (es) 適用 {1}
+Validator…	検証者
+Value	値
+Version	バージョン
+Videos	ビデオ
+View	表示
+Visible	視える
+WMS	WMS
+Warning	警告
+Way	ウェイ
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	経路ツール:ノードをクリックする · 仕上げを入力する · Escが描かれているものを保持する
+Way {0} does not use the selected nodes	ウェイ {0} は選択したノードを使用していません
+Way {0} is not in the data	ウェイ {0} はデータにはない
+Way {0} needs at least two nodes	ウェイ {0} は少なくとも2つのノードを必要とします
+Waypoints	ウェイポイント
+Waypoints to nodes	ノードへの通路点
+Ways	ウェイ
+Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	経路はトラック/ルート名と gpx:type タグを保持する.経路点は名前を維持する. GPX レイヤーは成功した変換後に削除されます.
+What did you change?	何を変えたの?
+Wheel over the profile to zoom; the marker follows the hovered point on the map	ローリングをプロフィール上に移動して拡大する.マーカーは地図上の浮遊点に従います.
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	フレームが遅いとき,最初にラベルを落とす,それからノードドット,その後小道やエリアを.フレームが速く保持するときにそれらを復元します.ピークス予算はハードキャップのままです.
+While the pointer is over the map, show the imagery tile under it	指示符が地図上にある間に,その下に描いた画像を表示してください
+Write the active data layer or a GPX layer as GPX	活性データレイヤーまたはGPXレイヤーをGPXとして書き換える
+Write the relation's member ways as GPX tracks	GPX 軌跡としてリレーションのメンバー経路を書き
+XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: 塗装されたスプリットが確認されるまで,システムカーソルはデフォルトです.
+YYYY-MM-DD	年間
+Zoom	拡大
+Zoom in	拡大
+Zoom level is not a finite number	拡大レベルは限られた数ではない
+Zoom out	縮小
+Zoom the map to the search results	検索結果に地図を拡大する
+Zoom to layer	拡大してレイヤー
+Zoom to layer data	拡大してレイヤデータ
+Zoom to matches	拡大してマッチ
+Zoom to relation	拡大してリレーション
+Zoom to selection	選択へズーム
+Zoom to the active layer	活性レイヤーに拡大する
+Zoom to the downloaded areas	ダウンロードされた領域を拡大する
+Zoom to the first conflict	拡大して最初の衝突
+Zoom to the next view	次回のビューに拡大する
+Zoom to the previous view	前回のビューに拡大する
+Zoom to the selected validator problem	選択した検証器問題に拡大する
+Zoom to the selection	選択に拡大する
+Zoomed to downloaded area {0} of {1}	ダウンロードされた領域 {0} の {1} に拡大
+Zoomed to the active layer	活性レイヤーに拡大
+Zoomed to the next view	拡大して次の景色へ
+Zoomed to the previous view	前回のビューに拡大
+Zoomed to {0}	{0} に拡大
+Zoomed to {0} selected object(s)	{0} に拡大した選択されたオブジェクト
+^	^
+a circle	円
+a line	線
+already exists. Do you want to overwrite it?	書き換えたいですか?
+anonymous	匿名
+audio	オーディオ
+blocked: untrusted	ブロックされた: 信頼できない
+by	による
+by id	id で
+by role then id	役割によって id
+by type, id and role	タイプ,ID,役割
+changeset	変更セット
+changeset URL	変更セット URL
+city, address or postcode	市,住所,郵便番号
+clear	清潔
+closed	クローズド
+closed only	閉ざされただけ
+collection	収集
+command or key	コマンドまたはキー
+conflict(s)	紛争 (s)
+coordinates	コードナイト
+default	既定値
+degrees	度
+disabled	障碍者
+empty for the default	既定の為空
+end	終了
+error(s)	誤り (s)
+filter	フィルター
+filter by name or uid	名前や UIDでフィルタ
+filter notes and comments	フィルターメモとコメント
+for	について
+frames	フレーム
+from	発する
+from the selection	選択から
+has no live objects	生きている物がない
+hidden	隠された
+highway=track	高速道路=トラック
+https://overpass-api.de/api/interpreter	翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者: 翻訳者
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	公開された地図
+id	id
+imagery	画像
+in view	視野
+into the active data layer.	活性データレイヤーに
+inverse	逆の
+is no longer in the data set.	データのセットには含まれていない.
+key	キー
+kind, id or role	種類,IDまたは役割
+km around the place	周りの場所
+landuse, building, highway=track, type:node …	土地利用,建物,高速道路=トラック,タイプ:ノード...
+last edited	編集された
+last edited by	編集者:
+layer	レイヤー
+localhost, 127.0.0.1	ローカルホスト, 127.0.0.1
+members	メンバー
+metres	メーター
+mine	ぼくの
+missing	失踪
+n123, w123, r123	ロープ・インパクト
+name or id	名前またはID
+never	絶対に
+no role	役目がない
+no time	時間がない
+node 123, way 456 or relation 789	結末123号,道456号またはリレーション789号
+nodes	結
+none	なし
+none (no config directory)	設定ディレクトリがない
+not configured	設定されていない
+not downloaded	ダウンロードされていない
+not known yet	まだ知られていない
+note {0} ({1}, {2} comment(s)): {3}	記号 {0} ({1}, {2}コメント(s)): {3}
+note(s)	注記 (s)
+note(s) in the current view	参照の表記
+object(s)	対象 (s)
+of	について
+off	消す
+on	について
+open	オープン
+open only	オープンのみ
+outer	外部
+page {0} of {1} ({2}-{3} of {4})	ページ {0} の {1} ({2}-{3} の {4})
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay は WAV,FLAC,OGG を解読する.aplay は WAV を解読する.選択したプレーヤーが解読できないフォーマットは,別のインストールされたプレーヤーに戻る.
+pending: Reload plugins	待機: プラグインを再読み込み
+photo	画像
+pick one	1つ選んで
+place, address or postcode	場所,住所,郵便番号
+plugin map mode	プラグイン地図モード
+preset name or group	既定名またはグループ
+primitive(s) changed	初期に変更された
+primitive(s) changed since the last upload.	プリミティブ (s) は最後のアップロード以来変更されました.
+primitive(s) in the changeset	変数セットの原始型 (s)
+primitives	初期
+primitives selected	選択した原始
+provider, country or category	提供者,国またはカテゴリー
+proxy.example.org	proxy.example.org
+requested by	要求された
+resolved	解決
+reverse order	逆順
+role	ロール
+running	走る
+search comment text or author	検索コメントテキストまたは作者
+search presets by name, group or tag	名前,グループ,タグによる検索プリセット
+selected change(s)	選択された変更 (s)
+selected object(s); filtered objects are not listed.	選択されたオブジェクト (s);フィルタ化されたオブジェクトはリストされていない.
+server	サーバー
+shortcut(s)	ショートカット (s)
+start	開始
+state: deleted	状態:削除
+state: modified	状態: 変更
+stays open for the retry.	再び試されるまで開いている
+survey, Bing, ... (optional)	調査,Bing, ... (オプション)
+tab, setting or keyword	タブ,設定,キーワード
+tags	タグ
+tags: none	タグ: ありません
+tiles per layer	レイヤーごとにタイル
+timestamp	タイムスタンプ
+to	への
+too large	大きすぎる
+topic(s)	テーマ (s)
+topic, title or words in the text	テキストのテーマ,タイトル,または単語
+topmost	頂点
+type	タイプ
+type:way role:outer n123	タイプ:道役割:外部 n123
+uid	発射
+unknown	不明
+unnamed relation	名前なきリレーション
+unresolved	解決されていない
+user	ユーザー
+user(s)	ユーザー (s)
+user(s) in this data set	このデータセットのユーザ (s)
+v	v
+value	値
+value (empty removes)	値 (空き取り除き)
+version	バージョン
+visible: no	視える: ない
+warning(s)	警告 (s)
+way	ウェイ
+{0} ({1} provider(s) outside their zoom range)	{0} ({1} プロバイダーがズーム範囲外)
+{0} ({1}):\n	{0} ({1}):\n
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
+{0} has unsaved changes. Delete it anyway?	{0} に未保存の変更があります。それでも削除しますか？
+{0} hidden at this zoom	このズームレベルでは {0} 件が非表示
+{0} is already used by {1}; press another combination	{0} は既に {1} で使用されています. 別の組み合わせを押してください.
+{0} is back to {1}	{0}は {1}に戻った
+{0} is no longer in the data	{0} はもうデータにはない
+{0} is not an OSM XML/PBF, GPX or imagery XML file	{0}は OSM XML/PBF,GPXまたは画像 XMLファイルではありません
+{0} is now {1}	{0}は今 {1}
+{0} is still in {1} relation(s); confirm the delete	{0} はまだ {1} のリレーションにあります.
+{0} members - tick rows to remove, edit roles, reorder with the arrows	{0}メンバー - 削除する行をマークし,ロールを編集し,矢印で再編
+{0} members: {1}	{0}メンバー: {1}
+{0} node(s) as waypoints, {1} way(s) as tracks	{0}ノード (s) を通路点, {1} 経路 (s) を軌跡として
+{0} object(s) are still in {1} relation(s); confirm the delete	{0}オブジェクトは,まだ {1}リレーションに {1}リレーションに {1}リレーションに {1}存在している);削除を確認
+{0} of {1} providers available for this area	この領域に利用可能な {0} の {1} プロバイダ
+{0} on filter {1}	{0}フィルター {1}
+{0} preset(s) from the built-in catalog and the installed XML files.	{0} 既定のファイルから
+{0} primitives selected	{0} プリミティブが選択された
+{0} repeated	{0}繰り返される
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0}結果 (s): {1}ノード (s), {2}ウェイ (s), {3}リレーション (s)
+{0} selected object(s) are still members of these relations:	{0} 選択されたオブジェクトは,これらのリレーションにまだ属している:
+{0} selected object(s) become the members of the new relation.	{0} 選択されたオブジェクトは新しいリレーションのメンバーになります.
+{0} selected object(s) will be added.	{0} 選択されたオブジェクトは追加されます.
+{0} tool active	{0} ツールアクティブ
+{0} track(s), {1} waypoint(s), written unchanged	{0}トラック (s), {1} ウェイポイント (s),未変更に書き換え
+{0} ways use node {1} - select the one to split	{0}ノード {1} を使うウェイ - 分けるものを選択する
+{0} {1} node(s) in {2}	{2} 内の {0} {1} ノード
+{0} {1} on {2} primitive(s)	{0} {1} {2} 原始の
+{0} {1} search result(s)	{0} {1}検索結果
+{0}... [type its number]	{0}... [その番号を入力]
+{0}: no earlier filter action	{0}: フィルター動作がない
+{0}: {1}	{0}: {1}
+{0}: {1} of {2} selected primitives have this key	{0}: {1} の {2} の選択したプリミティブは,この鍵を持っている

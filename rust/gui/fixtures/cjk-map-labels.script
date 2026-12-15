@@ -1,0 +1,4 @@
+# Scripted state for docs/cjk-map-labels.png: Chinese, Japanese and Korean
+# place names plus one overlong Chinese label on the map.
+language zh_CN
+view 52.9006 8.4057 19

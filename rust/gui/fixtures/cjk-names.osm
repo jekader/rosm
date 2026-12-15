@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='ROSM'>
+  <node id='1' action='modify' lat='52.90030' lon='8.40530'>
+    <tag k='name' v='北京市'/>
+    <tag k='place' v='city'/>
+  </node>
+  <node id='2' action='modify' lat='52.90070' lon='8.40570'>
+    <tag k='name' v='東京都'/>
+    <tag k='place' v='city'/>
+  </node>
+  <node id='3' action='modify' lat='52.90110' lon='8.40510'>
+    <tag k='name' v='서울'/>
+    <tag k='place' v='city'/>
+  </node>
+  <node id='4' action='modify' lat='52.90050' lon='8.40630'>
+    <tag k='name' v='北京市朝阳区建国路88号院东侧超长名称'/>
+    <tag k='amenity' v='school'/>
+  </node>
+  <node id='5' action='modify' lat='52.90010' lon='8.40590'/>
+  <node id='6' action='modify' lat='52.90010' lon='8.40670'/>
+  <way id='10' action='modify'>
+    <nd ref='5'/>
+    <nd ref='6'/>
+    <tag k='highway' v='residential'/>
+    <tag k='name' v='東京都新宿区西新宿二丁目'/>
+  </way>
+</osm>

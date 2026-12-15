@@ -1,0 +1,5 @@
+# Scripted state for docs/preferences-language-ar.png: the Display tab in
+# Arabic with the language picker and the direction override.
+language ar
+preferences
+preferences-tab display

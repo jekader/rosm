@@ -1,0 +1,5 @@
+# Scripted state for docs/mixed-direction-ar.png: the Server preferences in
+# Arabic, with Latin URLs, ports and credentials inside RTL labels.
+language ar
+preferences
+preferences-tab server

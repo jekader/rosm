@@ -1,0 +1,5 @@
+# Scripted state for docs/preferences-language-he.png: the Display tab in
+# Hebrew with the language picker and the direction override.
+language he
+preferences
+preferences-tab display

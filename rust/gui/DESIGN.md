@@ -505,6 +505,34 @@ ship.
   after generation. It exists for ambiguous JOSM msgids (German `Open` as a
   verb rather than `Offen`); regeneration never drops those corrections.
 
+### Direction
+
+- Direction is a property of the language (`Language::direction`): Hebrew and
+  Arabic are right to left, every other catalog is left to right.
+  `DirectionPreference` (`auto`, `ltr`, `rtl`, persisted as `text_direction`)
+  can force one direction for testing; `Shell::direction` resolves it and
+  `src/bidi.rs` exposes it to the text and layout helpers.
+- RTL mirrors the layout, not the geography: the tool strip moves to the right
+  edge and the dock to the left, the menu bar starts at the right, and
+  horizontal rows go through `ui/rtl.rs` (`horizontal`, `horizontal_wrapped`,
+  `horizontal_top`, `top_down`). In LTR mode those are exactly egui's own
+  functions, which is what keeps the English goldens unchanged. The map canvas
+  keeps its projection, pan/zoom and keyboard bindings; only panels and widget
+  order mirror.
+- Text: epaint 0.38 shapes with HarfBuzz (`harfrust`), so Arabic joining forms
+  and lam-alef ligatures are correct, but it has no Unicode bidi algorithm and
+  segments by font rather than by script. `src/bidi.rs` runs a UAX #9 subset
+  (paragraph level, weak and neutral resolution, implicit levels, L2 run
+  reordering, L4 mirroring) at the string boundary. It hands Hebrew/Arabic
+  letter runs back in logical order because the shaper reverses them itself,
+  while numbers, `{n}` placeholders, file paths and Latin runs stay LTR islands
+  inside an RTL line. The ordered string is cached, one entry per distinct
+  string.
+- Fonts: Noto Sans Hebrew and Noto Sans Arabic (variable fonts, SIL OFL,
+  `fonts/OFL.txt`) are appended as fallbacks to the proportional and monospace
+  families. Without them every Hebrew or Arabic label is a tofu box; the glyph
+  test scans all shipped catalogs with the same fonts installed.
+
 `tools/josm-translations` has three subcommands. `import` reads JOSM's paired
 binary `.lang` files (Big-endian `u16` length + UTF-8, `0` missing, `0xFFFE`
 identical, `0xFFFF` end of the single-string block), keeps only exact msgid

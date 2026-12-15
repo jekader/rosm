@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "rosm": {
+      "command": "rosm-gui",
+      "args": ["--mcp", "/data/map.osm", "--allow-write-dir", "/data"]
+    }
+  }
+}

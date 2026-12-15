@@ -248,6 +248,24 @@ a 0.25-square-degree cap on remote downloads, `http(s)`-only imports with a
 Unknown commands answer 400 with the supported list before any permission
 dialog is shown.
 
+## Agent API
+
+`rosm-core/src/agent/` is the programmatic front door, separate from remote
+control. One `AgentSession` owns the editor, selection, view, layer metadata
+and the file-path policy, and every method is a plain serde request/reply;
+`agent/http.rs` serves it on 127.0.0.1 with a bearer token, a 1 MiB body cap
+and long-polling `events`, and `agent/mcp.rs` serves the same methods as MCP
+tools over stdio (protocol 2025-06-18) with `rosm://state`, `rosm://selection`,
+`rosm://layers` and `rosm://events` resources.
+
+Edits are the ABI v2.4 op list, converted to `MapModeOp` and applied with
+`Editor::apply_map_mode_ops`: one undoable command, the plugin limits, and a
+refusal that rolls the batch back. The session adds the rules the editor does
+not have - opened-file tracking, `--allow-write-dir`, `..` rejection, view
+math, event stamps - and the transports add only framing and auth. The GUI
+binary starts either transport headlessly (`--mcp`, `--agent-http`), with the
+offscreen screenshot renderer installed for the `screenshot` command.
+
 ## Rendering and large data sets
 
 The map used to project and draw every node and every way on every frame, so a

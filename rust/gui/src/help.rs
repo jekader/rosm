@@ -129,6 +129,26 @@ a row number toggle a filter and its hide mode.
 ",
     },
     HelpTopic {
+        id: "agent-api",
+        title: "Agent API (MCP and HTTP)",
+        body: "\
+# Agent API (MCP and HTTP)
+
+ROSM can be driven by an AI agent, headless, over MCP or HTTP:
+
+- `rosm-gui --mcp [map.osm]` speaks MCP JSON-RPC on stdin/stdout.
+- `rosm-gui --agent-http 8112 --token secret` serves the JSON API on
+  127.0.0.1 only; every request needs `Authorization: Bearer secret`.
+- `--allow-write-dir DIR` lets an agent save under DIR; without it only a
+  file the session opened can be saved.
+
+The same commands read state and objects, apply one undoable edit batch,
+undo/redo, save/open, set the view, search, validate, screenshot and manage
+imagery. See `rust/gui/AGENT-API.md` for the endpoints, op list, error codes
+and MCP tools.
+",
+    },
+    HelpTopic {
         id: "relations",
         title: "Relations",
         body: "\

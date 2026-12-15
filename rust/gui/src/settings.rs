@@ -173,6 +173,8 @@ pub struct SavedSettings {
     pub map_cursor: String,
     /// Interface language setting: `system`, or a shipped catalog code.
     pub language: String,
+    /// Interface direction: `auto` (follow the language), `ltr` or `rtl`.
+    pub text_direction: String,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
     /// Maximum primitives per chunked upload request.
@@ -285,6 +287,7 @@ impl Default for SavedSettings {
             font_size: 14.5,
             map_cursor: String::new(),
             language: crate::i18n::SYSTEM_SETTING.to_owned(),
+            text_direction: "auto".to_owned(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -726,6 +729,7 @@ impl SavedSettings {
             || self.font_size != 14.5
             || !self.map_cursor.is_empty()
             || self.language != crate::i18n::SYSTEM_SETTING
+            || self.text_direction != "auto"
             || self.frame_hud
             || !self.adaptive_detail
             || self.adaptive_drop_ms != 33.0
@@ -778,6 +782,12 @@ impl SavedSettings {
                 ));
             }
             out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
+            if self.text_direction != "auto" {
+                out.push_str(&format!(
+                    "text_direction = \"{}\"\n",
+                    toml_escape(&self.text_direction)
+                ));
+            }
             if self.frame_hud {
                 out.push_str("frame_hud = true\n");
             }
@@ -1468,6 +1478,11 @@ impl SavedSettings {
                             settings.language = value;
                         }
                     }
+                    "text_direction" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.text_direction = value;
+                        }
+                    }
                     "frame_hud" => {
                         if let Some(value) = toml_bool(value) {
                             settings.frame_hud = value;
@@ -2154,6 +2169,7 @@ mod tests {
             font_size: 16.0,
             map_cursor: "system".to_owned(),
             language: "de".to_owned(),
+            text_direction: "rtl".to_owned(),
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
             remote_control_enabled: true,
@@ -2259,6 +2275,26 @@ mod tests {
         assert_eq!(SavedSettings::parse(&text).unwrap().map_cursor, "system");
         // An empty value means the default and is not written at all.
         assert!(!SavedSettings::default().to_text().contains("map_cursor"));
+    }
+
+    #[test]
+    fn text_direction_is_persisted_only_when_forced() {
+        assert!(!SavedSettings::default().to_text().contains("text_direction"));
+        let settings = SavedSettings {
+            text_direction: "rtl".to_owned(),
+            ..SavedSettings::default()
+        };
+        let text = settings.to_text();
+        assert!(text.contains("text_direction = \"rtl\""), "{text}");
+        assert_eq!(
+            SavedSettings::parse(&text).unwrap().text_direction,
+            "rtl"
+        );
+        // An unknown value parses back as "follow the language".
+        assert_eq!(
+            crate::i18n::DirectionPreference::from_setting("sideways"),
+            crate::i18n::DirectionPreference::Auto
+        );
     }
 
     #[test]

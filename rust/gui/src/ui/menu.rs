@@ -19,14 +19,26 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(6, 2)),
         )
         .show(ui, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                file_menu(app, ui);
-                edit_menu(app, ui);
-                view_menu(app, ui);
-                super::imagery::menu(app, ui);
-                plugins_menu(app, ui);
-                help_menu(app, ui);
-            });
+            if app.shell.is_rtl() {
+                // Mirror the bar: Help is the rightmost item in an RTL window.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    help_menu(app, ui);
+                    plugins_menu(app, ui);
+                    super::imagery::menu(app, ui);
+                    view_menu(app, ui);
+                    edit_menu(app, ui);
+                    file_menu(app, ui);
+                });
+            } else {
+                egui::MenuBar::new().ui(ui, |ui| {
+                    file_menu(app, ui);
+                    edit_menu(app, ui);
+                    view_menu(app, ui);
+                    super::imagery::menu(app, ui);
+                    plugins_menu(app, ui);
+                    help_menu(app, ui);
+                });
+            }
         });
 }
 
@@ -1034,7 +1046,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(&ctx, |ui| {
                 ui.label(tr.t("Latitude and longitude of the first selected node:"));
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     ui.label(tr.t("Lat"));
                     ui.add(
                         egui::TextEdit::singleline(&mut app.shell.move_lat)
@@ -1048,7 +1060,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .hint_text(tr.t("8.4055171")),
                     );
                 });
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     if ui.button(tr.t("Move")).clicked() {
                         app.apply_move_dialog();
                     }
@@ -1082,7 +1094,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(&ctx, |ui| {
                 ui.label(tr.t("Maximum error in meters (larger removes more nodes):"));
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut app.shell.simplify_error)
                             .desired_width(90.0)
@@ -1090,7 +1102,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     );
                     ui.label(tr.t("m"));
                 });
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     if ui.button(tr.t("Simplify")).clicked() {
                         app.apply_simplify_dialog();
                     }
@@ -1156,7 +1168,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     );
                 }
                 if !app.shell.search_history.is_empty() {
-                    ui.horizontal_wrapped(|ui| {
+                    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                         ui.label(RichText::new(tr.t("Recent:")).weak().size(11.5));
                         for (index, entry) in app.shell.search_history.clone().into_iter().enumerate()
                         {
@@ -1175,7 +1187,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 let found = !app.shell.search_results.is_empty();
                 let mut ran_action = false;
-                ui.horizontal_wrapped(|ui| {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                     if ui
                         .add_enabled(found, Button::new(tr.t("Select")))
                         .on_hover_text(tr.t("Replace the selection with the results"))
@@ -1328,7 +1340,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(tr.t("The data set has unsaved changes."));
                 ui.label(tr.t("Save them before closing?"));
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     if ui
                         .button(tr.t("Save"))
                         .on_hover_text(tr.t("Save the OSM file, then close"))
@@ -1414,7 +1426,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
                 }
                 ui.separator();
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     let target = app.shell.merge_selection_target;
                     if ui
                         .add_enabled(target.is_some(), Button::new(tr.t("Merge")))

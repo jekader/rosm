@@ -316,7 +316,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }

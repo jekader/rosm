@@ -20,13 +20,42 @@ use std::path::{Path, PathBuf};
 ///   Preferences (Русский).
 /// - `ß ä ö ü`: accented letters that can appear in English UI strings that
 ///   quote German names; Ubuntu-Light covers them.
-const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöü";
+/// - `עברית العربية`: the Hebrew and Arabic language names in the picker,
+///   covered by the bundled Noto fallback faces.
+const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية";
 
 /// Printable ASCII is always allowed; control characters are not rendered as
 /// glyphs (they only appear in protocol strings such as `Exif\0\0`); everything
 /// else must be documented.
 fn is_safe(c: char) -> bool {
     c.is_control() || (' '..='~').contains(&c) || ALLOWED_EXTRA.contains(c)
+}
+
+/// Adds the bundled Hebrew and Arabic faces to an egui context, exactly as
+/// the application's theme does at startup.
+fn install_script_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "noto_hebrew".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fonts/NotoSansHebrew.ttf"
+        )))),
+    );
+    fonts.font_data.insert(
+        "noto_arabic".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fonts/NotoSansArabic.ttf"
+        )))),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        if let Some(list) = fonts.families.get_mut(&family) {
+            list.push("noto_hebrew".to_owned());
+            list.push("noto_arabic".to_owned());
+        }
+    }
+    ctx.set_fonts(fonts);
 }
 
 #[test]
@@ -70,6 +99,7 @@ fn ui_strings_use_only_font_safe_characters() {
 #[test]
 fn allowed_extra_renders() {
     let ctx = egui::Context::default();
+    install_script_fonts(&ctx);
     let font = egui::FontId::new(14.5, egui::FontFamily::Proportional);
     let missing: String = ctx.fonts_mut(|fonts| {
         ALLOWED_EXTRA
@@ -303,6 +333,7 @@ fn shipped_catalogs_use_only_renderable_characters() {
     // them: every character a translation uses must still have a glyph in
     // the bundled proportional font, or the UI shows a tofu box.
     let ctx = egui::Context::default();
+    install_script_fonts(&ctx);
     let font = egui::FontId::new(14.5, egui::FontFamily::Proportional);
     let lang_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
     let mut problems = Vec::new();

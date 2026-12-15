@@ -177,7 +177,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui
                 .add_enabled(!text.is_empty(), egui::Button::new(tr.t("Copy")))
                 .on_hover_text(tr.t("Copy the whole report to the clipboard"))

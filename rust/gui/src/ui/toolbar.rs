@@ -222,7 +222,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(8, 4)),
         )
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 let items: Vec<ToolbarItem> = app.shell.toolbar.visible().collect();
                 for (index, item) in items.iter().copied().enumerate() {
                     if index > 0 && item.starts_group() {
@@ -366,7 +366,7 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for (index, item) in app.shell.toolbar.order.clone().into_iter().enumerate() {
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             let mut visible = app.shell.toolbar.is_visible(item);
                             if ui.checkbox(&mut visible, tr.t(item.label())).changed() {
                                 visibility = Some((item, visible));
@@ -398,7 +398,7 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Reset to the default toolbar")).clicked() {
                     reset = true;
                 }

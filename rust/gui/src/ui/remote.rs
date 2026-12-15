@@ -60,7 +60,7 @@ fn permission_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .weak(),
         );
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui
                 .button(tr.t("Allow once"))
                 .on_hover_text(tr.t("Run this request only"))
@@ -119,7 +119,7 @@ pub(crate) fn remote_body(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.remember_ui_settings();
     }
     let mut restart = false;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Port"));
         let response = ui.add(
             egui::TextEdit::singleline(&mut app.remote_control.port_input).desired_width(70.0),

@@ -189,6 +189,8 @@ pub struct PreferencesState {
     pub ui_scale: String,
     pub font_size: String,
     pub language: String,
+    /// Direction draft: `auto`, `ltr` or `rtl`.
+    pub direction: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
     pub config_text: String,
     pub config_loaded: bool,
@@ -221,6 +223,7 @@ impl Default for PreferencesState {
             ui_scale: "1.0".to_owned(),
             font_size: "14.5".to_owned(),
             language: crate::i18n::SYSTEM_SETTING.to_owned(),
+            direction: "auto".to_owned(),
             config_text: String::new(),
             config_loaded: false,
             message: None,
@@ -248,7 +251,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(560.0);
         ui.heading(tr.t("Preferences"));
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(RichText::new(tr.t("Find")).weak());
             ui.add(
                 TextEdit::singleline(&mut app.shell.preferences.search)
@@ -269,7 +272,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .color(ui.visuals().error_fg_color),
             );
         } else {
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 for tab in visible {
                     ui.selectable_value(&mut app.shell.preferences.tab, tab, tr.t(tab.label()));
                 }
@@ -324,7 +327,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
@@ -367,10 +370,18 @@ pub(crate) fn parse_hex_color(text: &str) -> Option<egui::Color32> {
 }
 
 fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if crate::ui::rtl::is_rtl() {
+        crate::ui::rtl::top_down(ui, |ui| display_tab_impl(app, ui));
+    } else {
+        display_tab_impl(app, ui);
+    }
+}
+
+fn display_tab_impl(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Appearance")).strong());
     let mut dirty = false;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Theme"));
         for theme in [ThemeMode::System, ThemeMode::Dark, ThemeMode::Light] {
             if ui
@@ -401,7 +412,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new(tr.t("Map cursor")).strong());
     let effective = app.map_cursor.mode();
     let mut chosen = effective;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         for mode in [MapCursorMode::Custom, MapCursorMode::System] {
             let hint = match mode {
                 MapCursorMode::Custom => {
@@ -431,7 +442,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new(tr.t("Language")).strong());
     let setting = app.shell.preferences.language.clone();
     let mut chosen: Option<String> = None;
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         let system = i18n::Language::from_setting(i18n::SYSTEM_SETTING);
         let system_label = format!("{} ({})", tr.t("System"), system.name());
         let system_selected = setting.trim().is_empty()
@@ -466,6 +477,19 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .size(11.0),
     );
 
+    ui.add_space(4.0);
+    ui.label(RichText::new(tr.t("Text direction")).strong());
+    let mut direction = i18n::DirectionPreference::from_setting(&app.shell.preferences.direction);
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        for choice in i18n::DirectionPreference::ALL {
+            ui.selectable_value(&mut direction, choice, tr.t(choice.label()));
+        }
+    });
+    if direction != i18n::DirectionPreference::from_setting(&app.shell.preferences.direction) {
+        app.shell.preferences.direction = direction.as_setting().to_owned();
+        app.remember_ui_settings();
+    }
+
     ui.separator();
     ui.label(RichText::new(tr.t("Panels")).strong());
     let mut dock_dirty = false;
@@ -491,7 +515,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.label(RichText::new(tr.t("Map colours")).strong());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Background"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.background_hex)
@@ -505,7 +529,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .hint_text("#ff9640"),
         );
     });
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Apply colours")).clicked() {
             let background = parse_hex_color(&app.shell.preferences.background_hex);
             let selection = parse_hex_color(&app.shell.preferences.selection_hex);
@@ -536,7 +560,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.label(RichText::new(tr.t("Grid")).strong());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui
             .checkbox(&mut app.shell.grid.visible, tr.t("Show the grid"))
             .changed()
@@ -551,7 +575,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
         ui.label(tr.t("degrees"));
     });
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Origin"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_origin_lat)
@@ -570,7 +594,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .hint_text("#a0bef0"),
         );
     });
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.checkbox(
             &mut app.shell.preferences.grid_engineering,
             tr.t("Engineering grid (east/north, metres)"),
@@ -661,7 +685,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.label(RichText::new(tr.t("Look and feel")).strong());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Interface scale"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.ui_scale)
@@ -688,7 +712,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Font size"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.font_size)
@@ -743,7 +767,7 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .weak()
         .size(11.5),
     );
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Policy"));
         for (enabled, label) in [(false, "Off"), (true, "Auto")] {
             if ui
@@ -755,7 +779,7 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     ui.add_enabled_ui(settings.adaptive, |ui| {
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Drop a level when the smoothed frame time is above"));
             if ui
                 .add(
@@ -777,7 +801,7 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.label(tr.t("frames"));
         });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Restore a level when it stays below"));
             if ui
                 .add(
@@ -826,7 +850,7 @@ fn audio_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .color(egui::Color32::from_rgb(240, 120, 120)),
         );
     } else {
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             let selected = app.media.preferred_player.clone();
             if ui
                 .selectable_label(selected.is_none(), tr.t("Automatic (first installed)"))
@@ -883,7 +907,7 @@ fn audio_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.label(RichText::new(tr.t("Play-head colour")).strong());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.add(
             egui::TextEdit::singleline(&mut app.shell.preferences.playhead_hex)
                 .desired_width(90.0)
@@ -970,7 +994,7 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .size(11.5),
     );
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Load a stylesheet…")).clicked() {
             app.shell.style_dialog = true;
             app.shell.style_error = None;
@@ -1005,7 +1029,7 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .size(11.5),
     );
     let folder = rosm_core::preset::xml::presets_dir();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(RichText::new(tr.t("Preset folder")).weak());
         ui.monospace(folder.display().to_string());
         if ui
@@ -1023,7 +1047,7 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui
             .button(tr.t("Reload presets"))
             .on_hover_text(tr.t("Re-read the preset directory without restarting"))
@@ -1156,7 +1180,7 @@ fn open_preset_folder(path: &std::path::Path) -> std::io::Result<()> {
 
 fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Reload providers")).clicked() {
             app.layers.load_installed_imagery();
             app.shell.preferences.message =
@@ -1294,7 +1318,7 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(RichText::new(tr.t("JOSM catalogue providers")).strong());
         if ui
             .button(tr.t("Reset to JOSM defaults"))
@@ -1361,7 +1385,7 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Tile cache per layer"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.imagery_cache)
@@ -1475,7 +1499,7 @@ fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(RichText::new(tr.t("Filter")).weak());
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.shortcut_filter)
@@ -1556,7 +1580,7 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Enable all")).clicked() {
             app.validator.disabled_tests.clear();
             app.persist_validator_preferences();
@@ -1636,7 +1660,7 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(RichText::new(tr.t("Tag checker rules")).strong());
         if ui.small_button(tr.t("Enable all")).clicked() {
             app.validator.disabled_checker_styles.clear();
@@ -1748,7 +1772,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut trust_request: Option<(std::path::PathBuf, String)> = None;
     let mut untrusted = Vec::new();
     for (id, name, description, mut enabled, active, source, hash, is_trusted, reason) in entries {
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.add_enabled_ui(is_trusted, |ui| {
                 if ui.checkbox(&mut enabled, &name).changed() {
                     app.plugins.set_preference(&id, enabled);
@@ -1763,7 +1787,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(tr.t("running")).weak().size(10.5));
             }
         });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if let Some(hash) = &hash {
                 ui.label(
                     RichText::new(format!("SHA-256: {hash}"))
@@ -1899,7 +1923,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
     let settings = plugin.plugin_settings();
     let enabled = app.plugins.preference(ID).unwrap_or(false);
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(RichText::new("Buildings tools options").strong());
         ui.label(
             RichText::new(if enabled { "enabled" } else { "disabled" })
@@ -1958,7 +1982,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
     let value_id = ui.id().with("buildings-tools-new-tag-value");
     let mut new_key: String = ui.data(|data| data.get_temp(key_id).unwrap_or_default());
     let mut new_value: String = ui.data(|data| data.get_temp(value_id).unwrap_or_default());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.add(egui::TextEdit::singleline(&mut new_key).hint_text("key").desired_width(120.0));
         ui.add(
             egui::TextEdit::singleline(&mut new_value)
@@ -1984,7 +2008,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         .get("width")
         .and_then(|text| text.parse().ok())
         .unwrap_or(0.0);
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Width");
         if ui
             .add(
@@ -2008,7 +2032,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         .get("length_step")
         .and_then(|text| text.parse().ok())
         .unwrap_or(0.0);
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Length step");
         if ui
             .add(
@@ -2048,7 +2072,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         .get("shape")
         .map(|text| text.to_ascii_lowercase())
         .unwrap_or_else(|| "rectangle".to_owned());
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Shape");
         let before = shape.clone();
         ui.radio_value(&mut shape, "rectangle".to_owned(), "Rectangle");
@@ -2083,7 +2107,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         writes.push(("use_address", use_address.to_string()));
     }
     let mut street = settings.get("street").cloned().unwrap_or_default();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Street");
         if ui
             .add(
@@ -2104,7 +2128,7 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         .get("step")
         .and_then(|text| text.parse().ok())
         .unwrap_or(2);
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Next house number");
         if ui
             .add(
@@ -2182,7 +2206,7 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             tr.t("Periodically snapshot modified layers"),
         )
         .changed();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Every"));
         let mut minutes = app.backup.interval_secs.div_ceil(60).max(1);
         if ui
@@ -2218,7 +2242,7 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .weak()
             .size(11.5),
     );
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Save now")).clicked() {
             match app.autosave_now() {
                 Ok(0) => {
@@ -2242,7 +2266,7 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(RichText::new(tr.t("Session restore")).strong());
     let mut policy_changed = false;
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         for policy in crate::autosave::RestorePolicy::ALL {
             if ui
                 .selectable_value(&mut app.backup.restore_policy, policy, tr.t(policy.label()))
@@ -2302,7 +2326,7 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .map(std::collections::HashMap::len)
         .sum();
     ui.separator();
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Save configuration now")).clicked() {
             match app.persist_settings() {
                 Ok(()) => {
@@ -2348,7 +2372,7 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .desired_width(f32::INFINITY)
             .desired_rows(8),
     );
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         if ui.button(tr.t("Apply text")).clicked() {
             let text = app.shell.preferences.config_text.clone();
             match app.apply_config_text(&text) {

@@ -106,7 +106,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(&ctx, |ui| {
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(RichText::new(tr.t("Filter")).weak());
                 ui.add(
                     TextEdit::singleline(&mut app.shell.shortcut_filter)

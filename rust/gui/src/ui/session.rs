@@ -28,13 +28,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             } else {
                 app.session.path_input.clone()
             };
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(RichText::new(path).weak());
                 if ui.button(tr.t("Browse…")).clicked() {
                     app.pick_session_file();
                 }
             });
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Save")).clicked() {
                     save_session(app);
                 }

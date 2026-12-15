@@ -53,7 +53,7 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Convert")).clicked() {
                     merge = true;
                 }
@@ -113,7 +113,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             name.push_str(" •");
                         }
                         ui.label(name);
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             let path = if row.path.is_empty() {
                                 tr.t("/path/to/layer.osm").to_owned()
                             } else {
@@ -132,7 +132,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Save selected")).clicked() {
                     save = true;
                 }
@@ -196,7 +196,7 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 for kind in [
                     crate::layers::ImageryKind::Slippy,
                     crate::layers::ImageryKind::Wms,
@@ -308,7 +308,7 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui
                     .add_enabled(preview.is_ok(), egui::Button::new(tr.t("Add")))
                     .clicked()
@@ -375,13 +375,13 @@ fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             } else {
                 app.layers.gpx_path.clone()
             };
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(RichText::new(path).weak());
                 if ui.button(tr.t("Browse…")).clicked() {
                     app.pick_gpx_file();
                 }
             });
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Import")).clicked() {
                     app.import_gpx_layer();
                 }

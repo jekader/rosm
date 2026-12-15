@@ -1569,6 +1569,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
             app.set_language(setting);
         }
+        "direction" => {
+            let setting = rest.trim().to_ascii_lowercase();
+            if !matches!(setting.as_str(), "auto" | "ltr" | "rtl") {
+                return Err("direction needs auto, ltr or rtl".to_owned());
+            }
+            app.shell.preferences.direction = setting;
+        }
         "theme" => {
             // Pin the shell theme for a screenshot: dark, light or system.
             let mode = match rest.trim() {

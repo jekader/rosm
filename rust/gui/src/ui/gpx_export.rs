@@ -39,7 +39,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     .resizable(false)
     .open(&mut open)
     .show(&ctx, |ui| {
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Source"));
             let active_label = format!(
                 "{}: {}",
@@ -71,14 +71,14 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         {
             app.gpx_export.source = GpxExportSource::ActiveDataLayer;
         }
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("File"));
             ui.add(
                 egui::TextEdit::singleline(&mut app.gpx_export.path)
                     .desired_width(f32::INFINITY),
             );
         });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Browse…")).clicked() {
                 app.pick_gpx_export_file();
             }

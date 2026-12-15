@@ -67,7 +67,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             app.history.selected = selected;
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(tr.t("Compare with:"));
                 let reference_text = reference
                     .and_then(|index| app.history.versions.get(index))
@@ -155,7 +155,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             app.history.restore_selected = restore_selected;
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 let can_revert = app.history.selected.is_some();
                 if ui
                     .add_enabled(can_revert, egui::Button::new(tr.t("Revert to this version")))

@@ -38,7 +38,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             if ui
                 .button(tr.t("Save a copy…"))
                 .on_hover_text(tr.t("Save the edits to a file, then restart"))

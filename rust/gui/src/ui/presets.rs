@@ -237,14 +237,14 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     _ => {}
                 }
                 let value = form.values.entry(field.key.clone()).or_default();
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     ui.label(&field.label);
                     field_editor(ui, field, value, tr);
                 });
             }
             if !form.item.preset_links.is_empty() {
                 ui.separator();
-                ui.horizontal_wrapped(|ui| {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                     for link in &form.item.preset_links {
                         if ui.link(&link.text).clicked() {
                             jump = Some(link.preset_name.clone());
@@ -256,7 +256,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.hyperlink_to(tr.t("More information"), link);
             }
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Apply")).clicked() {
                     apply = true;
                 }
@@ -372,7 +372,7 @@ fn multiselect_editor(
         value.split(delimiter).map(str::to_owned).collect()
     };
     let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         for (index, choice) in values.iter().enumerate() {
             let mut on = chosen.iter().any(|known| known == choice);
             let label = display_values

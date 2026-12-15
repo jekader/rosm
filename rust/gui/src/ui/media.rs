@@ -54,7 +54,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     .open(&mut open)
     .show(ctx, |ui| {
             let media = &mut app.media;
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 ui.label(tr.t("File or folder:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut media.path_input)
@@ -68,7 +68,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                     browse = true;
                 }
             });
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.checkbox(&mut media.visible, tr.t("Show markers on the map"));
                 if ui.button(tr.t("Correlate with GPX")).clicked() {
                     correlate = true;
@@ -96,7 +96,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                 .show(ui, |ui| {
                     for index in 0..media.entries.len() {
                         let entry = &media.entries[index];
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             if let Some(texture) = media.thumbnail(index) {
                                 let size = texture.resolution_vec2();
                                 let scale = (44.0 / size.x).min(32.0 / size.y).min(1.0);
@@ -277,7 +277,7 @@ fn audio_controls(ui: &mut egui::Ui, media: &mut Media, index: usize) {
     };
     let duration = media.entries.get(index).and_then(|entry| entry.duration);
     let playing = media.playing == Some(index) && media.playback.is_playing();
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         if ui
             .button(if playing { "Pause" } else { "Play" })
             .clicked()
@@ -309,7 +309,7 @@ fn audio_controls(ui: &mut egui::Ui, media: &mut Media, index: usize) {
     if let Some(target) = progress_bar(ui, position, duration) {
         media.seek_audio(target, now);
     }
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label("Sync offset:");
         let mut offset = media
             .entries
@@ -455,7 +455,7 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
                     .weak()
                     .size(11.5),
             );
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui
                     .add_enabled(index > 0, egui::Button::new(tr.t("Previous")))
                     .clicked()

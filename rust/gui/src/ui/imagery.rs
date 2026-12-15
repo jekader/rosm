@@ -279,7 +279,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     .open(&mut open)
     .show(ui.ctx(), |ui| {
         ui.label(RichText::new(tr.t("Suggested for this location")).strong());
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             match &country {
                 Some(code) => {
                     let name = crate::territories::country_name(code).unwrap_or_else(|| code.clone());
@@ -328,7 +328,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Find"));
             ui.add(
                 egui::TextEdit::singleline(&mut app.layers.imagery_catalogue.picker_query)
@@ -341,7 +341,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.layers.imagery_catalogue.picker_query.clear();
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             let mut filter = app.layers.imagery_catalogue.picker_category.clone();
             if ui.selectable_label(filter.is_none(), tr.t("All")).clicked() {
                 filter = None;
@@ -501,7 +501,7 @@ fn picker_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Custom URL…")).clicked() {
                 open_custom = true;
             }
@@ -605,7 +605,7 @@ fn imagery_offset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .weak(),
             );
         }
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             if ui
                 .button(tr.t("Reset offset"))
                 .on_hover_text(tr.t("Put the imagery back at its tile coordinates"))
@@ -639,7 +639,7 @@ fn imagery_offset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .max_height(200.0)
             .show(ui, |ui| {
                 for (key, value) in &bookmarks {
-                    ui.horizontal(|ui| {
+                    crate::ui::rtl::horizontal(ui, |ui| {
                         ui.label(format!(
                             "{key}: E {:+.1} m, N {:+.1} m",
                             value.east, value.north
@@ -760,7 +760,7 @@ fn imagery_cache_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ))
                 .strong(),
             );
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Clear cache")).clicked() {
                     clear = true;
                 }
@@ -769,7 +769,7 @@ fn imagery_cache_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
         } else {
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Refresh")).clicked() {
                     refresh = true;
                 }
@@ -843,7 +843,7 @@ fn source_window(app: &mut RosmApp, ui: &mut egui::Ui) {    if !app.layers.image
     .show(ui.ctx(), |ui| {
         source_rows(ui, &catalogue, cache_path.as_deref(), tr, zoom);
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Update now")).clicked() {
                 update = true;
             }

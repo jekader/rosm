@@ -157,7 +157,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(620.0);
         ui.heading(tr.t("Users"));
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut app.shell.user_filter)
                     .desired_width(240.0)
@@ -220,7 +220,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
         }
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }

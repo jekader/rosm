@@ -40,7 +40,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         for line in &lines {
-                            ui.horizontal_wrapped(|ui| {
+                            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                                 ui.monospace(format_timestamp(line.timestamp_millis));
                                 ui.label(RichText::new(&line.plugin_id).strong());
                                 ui.weak(&line.level);

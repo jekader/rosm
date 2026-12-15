@@ -49,7 +49,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     ui.separator();
     let current_mode = layer.color_mode;
     let mut mode = current_mode;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Colour"));
         egui::ComboBox::from_id_salt(("gpx-colour", index))
             .selected_text(tr.t(mode.label()))
@@ -123,7 +123,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             .weak()
             .size(11.0),
         );
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             if ui.small_button(tr.t("Reverse")).clicked() {
                 action = Some(Action::Reverse(track_index));
             }
@@ -158,7 +158,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-split-seg", index)), 0));
         let mut point: usize = ui
             .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-split-pt", index)), 0));
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Split at"));
             ui.add(egui::DragValue::new(&mut segment).range(0..=segment_count.saturating_sub(1)));
             ui.add(egui::DragValue::new(&mut point).range(0..=usize::MAX));
@@ -175,7 +175,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-range-a", index)), 0));
         let mut end: usize = ui
             .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-range-b", index)), 0));
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Delete points"));
             ui.add(egui::DragValue::new(&mut segment).range(0..=segment_count.saturating_sub(1)));
             ui.add(egui::DragValue::new(&mut start).range(0..=usize::MAX));
@@ -195,7 +195,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
 
         let mut thin: f64 = ui
             .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-thin", index)), 10.0));
-        ui.horizontal_wrapped(|ui| {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Thin"));
             ui.add(egui::DragValue::new(&mut thin).range(0.1..=10_000.0).suffix(" m"));
             if ui.button(tr.t("Thin track")).clicked() {
@@ -205,7 +205,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         ui.data_mut(|data| data.insert_temp(egui::Id::new(("gpx-thin", index)), thin));
     }
 
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         if ui
             .add_enabled(!layer.undo.is_empty(), egui::Button::new(tr.t("Undo GPX edit")))
             .clicked()
@@ -482,7 +482,7 @@ fn profile_window(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
                 painter.circle_filled(pos, 3.5, Color32::WHITE);
             }
 
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 let readout = layer.profile.hovered_point().map_or_else(
                     || tr.t("Hover the profile for distance, elevation and speed").to_owned(),
                     |point| {

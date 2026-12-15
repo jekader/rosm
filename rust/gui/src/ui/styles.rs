@@ -43,7 +43,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             let count = enabled.len();
             for (index, entry) in enabled.iter().enumerate() {
                 let id = entry.id();
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     let mut on = true;
                     if ui
                         .checkbox(&mut on, tr.t(&entry.name))
@@ -107,7 +107,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             ui.label(RichText::new(tr.t("Load a stylesheet")).strong());
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 let path = if app.shell.style_path_input.is_empty() {
                     tr.t("/path/to/style.mapcss").to_owned()
                 } else {
@@ -234,7 +234,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if ui.checkbox(&mut value, tr.t(&setting.label)).changed() {
                     changed = Some((setting.name.clone(), value));
                 }
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     ui.add_space(18.0);
                     ui.label(
                         RichText::new(format!(

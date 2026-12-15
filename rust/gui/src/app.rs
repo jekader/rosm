@@ -6930,6 +6930,15 @@ impl RosmApp {
 
     /// Draws one frame of the whole shell.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        // The text boundary uses the same direction as the layout: a forced
+        // preference overrides the language for both.
+        let direction_preference =
+            crate::i18n::DirectionPreference::from_setting(&self.shell.preferences.direction);
+        crate::bidi::set_base_direction(match direction_preference {
+            crate::i18n::DirectionPreference::Auto => None,
+            forced => Some(forced.resolve(self.shell.language)),
+        });
+        crate::bidi::set_current_direction(direction_preference.resolve(self.shell.language));
         if self.applied_theme != Some(self.shell.theme)
             || self.applied_font_size != Some(self.shell.font_size)
         {

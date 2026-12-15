@@ -3514,6 +3514,7 @@ impl RosmApp {
             crate::cursor::MapCursorMode::from_key(&saved.map_cursor);
         self.shell.preferences.language = saved.language.clone();
         self.shell.language = crate::i18n::Language::from_setting(&saved.language);
+        self.shell.preferences.direction = saved.text_direction.clone();
         self.shell.preferences.ui_scale = format!("{}", self.shell.ui_scale);
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
@@ -3727,6 +3728,7 @@ impl RosmApp {
             .map(|mode| mode.key().to_owned())
             .unwrap_or_default();
         saved.language = self.shell.preferences.language.clone();
+        saved.text_direction = self.shell.preferences.direction.clone();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self
             .remote_control

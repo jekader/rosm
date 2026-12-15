@@ -86,7 +86,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             // At narrow widths the readouts wrap instead of running off the
             // right edge, where the trailing status message would be
             // unreachable.
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 let layer = app.active_layer_name();
                 ui.label(RichText::new(layer).strong())
                     .on_hover_text(tr.t("Active data layer"));

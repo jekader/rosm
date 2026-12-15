@@ -70,7 +70,7 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .size(11.5),
             );
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Restore")).clicked() {
                     action = Some(SessionAction::Restore);
                 }
@@ -120,7 +120,7 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.add_space(4.0);
             for index in 0..app.recovery.entries.len() {
                 let entry = &app.recovery.entries[index];
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     ui.checkbox(&mut app.recovery.checked[index], "");
                     ui.vertical(|ui| {
                         let name = if entry.layer_name.is_empty() {
@@ -162,7 +162,7 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 let selected = app
                     .recovery
                     .checked

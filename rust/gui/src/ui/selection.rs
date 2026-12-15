@@ -47,7 +47,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for (primitive, label) in &rows {
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             ui.monospace(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui
@@ -70,7 +70,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
         }
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui
                 .add_enabled(!rows.is_empty(), egui::Button::new(tr.t("Zoom to selection")))
                 .clicked()

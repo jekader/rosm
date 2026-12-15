@@ -30,6 +30,7 @@ pub mod recovery;
 pub mod relations;
 pub mod remote;
 pub mod restart;
+pub mod rtl;
 pub mod selection;
 pub mod services;
 pub mod session;
@@ -327,6 +328,20 @@ pub struct DeleteRelationConfirm {
     pub pending: Vec<PrimitiveRef>,
     pub with_references: bool,
     pub relations: Vec<(i64, String)>,
+}
+
+impl Shell {
+    /// The direction the interface lays out in: the forced preference, or
+    /// the active language's script direction.
+    pub fn direction(&self) -> crate::i18n::Direction {
+        crate::i18n::DirectionPreference::from_setting(&self.preferences.direction)
+            .resolve(self.language)
+    }
+
+    /// Whether the interface is mirroring right to left.
+    pub fn is_rtl(&self) -> bool {
+        self.direction().is_rtl()
+    }
 }
 
 pub struct Shell {

@@ -66,7 +66,7 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .weak()
                 .size(11.5),
             );
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui
                     .button(tr.t("Delete anyway"))
                     .on_hover_text(tr.t("Delete the objects and remove their members"))
@@ -111,7 +111,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(&ctx, |ui| {
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 if ui
                     .button(tr.t("New relation from selection"))
                     .on_hover_text(tr.t("Put the selected primitives in a new relation"))
@@ -125,7 +125,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .hint_text(tr.t("filter")),
                 );
             });
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.checkbox(&mut app.shell.relation_only_selected, tr.t("Only relations with the selection"),
                 )
                 .on_hover_text(tr.t("List relations that contain any selected object as a member"));
@@ -143,7 +143,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .take(5)
                 .collect();
             if !recent.is_empty() {
-                ui.horizontal_wrapped(|ui| {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                     ui.label(RichText::new(tr.t("Recent:")).weak());
                     for id in recent {
                         if ui
@@ -193,7 +193,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for (id, label, editing) in rows {
-                        ui.horizontal_wrapped(|ui| {
+                        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                             if ui
                                 .add(
                                     egui::Button::new(label)
@@ -288,7 +288,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::vec2(600.0, 520.0),
     )
     .open(&mut open)
-    .show(&ctx, |ui| {            ui.horizontal_wrapped(|ui| {
+    .show(&ctx, |ui| {            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 ui.label(
                     RichText::new(tr.tf(
                         "{0} members - tick rows to remove, edit roles, reorder with the arrows",
@@ -347,7 +347,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });            });
             if !relation.tags.is_empty() {
-                ui.horizontal_wrapped(|ui| {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                     ui.label(RichText::new(tr.t("Tags:")).weak());
                     for (key, value) in relation.tags.iter().take(6) {
                         ui.monospace(format!("{key}={value}"));
@@ -384,7 +384,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 crate::ui::docks::tag_editor_salted(app, ui, "relation-tags");
                 ui.separator();
             }
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(RichText::new(tr.t("Filter members")).weak());
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
@@ -453,7 +453,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 let linked = app.shell.selection.contains(reference);
                                 let present =
                                     crate::osm::is_live(&app.editor.data, reference);
-                                ui.horizontal(|ui| {
+                                crate::ui::rtl::horizontal(ui, |ui| {
                                     ui.dnd_drag_source(
                                         egui::Id::new(("relation_member_drag", id, index)),
                                         index,
@@ -543,7 +543,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         }
                                     }
                                 }
-                                ui.horizontal_wrapped(|ui| {
+                                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                                     if ui
                                         .add_enabled(index > 0, Button::new(tr.t("Up")))
                                         .on_hover_text(tr.t("Move up"))
@@ -598,7 +598,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         });
                 });
             ui.separator();
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(tr.t("New member role"));
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.new_role)
@@ -613,7 +613,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     add_members = true;
                 }
             });
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(tr.t("Add by id"));
                 let field = ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.add_id)
@@ -632,7 +632,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
             if !preset_roles.is_empty() {
-                ui.horizontal_wrapped(|ui| {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                     ui.label(RichText::new(tr.t("Preset roles:")).weak());
                     for (key, label) in &preset_roles {
                         if ui
@@ -645,7 +645,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             }
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 let ticks = app.shell.relation_editor.selected.len();
                 if ui
                     .add_enabled(ticks > 0, Button::new(format!("Remove {ticks} ticked")))
@@ -768,7 +768,7 @@ fn add_to_relation_window(
             "{0} selected object(s) will be added.",
             &[&app.shell.selection.len()],
         ));
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Filter"));
             ui.add(
                 TextEdit::singleline(&mut app.relations_panel.add_filter)
@@ -812,7 +812,7 @@ fn add_to_relation_window(
                     }
                 }
             });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Role"));
             ui.add(
                 TextEdit::singleline(&mut app.relations_panel.add_role)
@@ -820,7 +820,7 @@ fn add_to_relation_window(
                     .hint_text(tr.t("outer")),
             );
         });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui
                 .add_enabled(
                     app.relations_panel.add_target.is_some(),
@@ -875,7 +875,7 @@ fn new_relation_window(
             "{0} selected object(s) become the members of the new relation.",
             &[&app.shell.selection.len()],
         ));
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(tr.t("Role"));
             ui.add(
                 TextEdit::singleline(&mut app.relations_panel.new_role)
@@ -883,7 +883,7 @@ fn new_relation_window(
                     .hint_text(tr.t("outer")),
             );
         });
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Create")).clicked() {
                 create = true;
             }
@@ -1032,7 +1032,7 @@ fn tree_row(
 ) {
     let primitive = node.primitive();
     let linked = selected.contains(&primitive);
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         ui.add_space(depth as f32 * 14.0);
         if node.children.is_empty() {
             ui.add_space(14.0);

@@ -25,7 +25,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 if ui.button(tr.t("Run validation")).clicked() {
                     app.run_validator();
                 }
@@ -92,7 +92,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         {
                             clicked = Some(index);
                         }
-                        ui.horizontal_wrapped(|ui| {
+                        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                             if let Some(fix) = error.fixes.first()
                                 && ui
                                     .small_button(tr.t("Fix"))
@@ -154,7 +154,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(summary).weak().size(11.5));
             }
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                 if ui
                     .add_enabled(
                         app.validator
@@ -229,7 +229,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         for key in &ignored {
-                            ui.horizontal(|ui| {
+                            crate::ui::rtl::horizontal(ui, |ui| {
                                 ui.monospace(key);
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),

@@ -36,7 +36,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .weak()
             .size(11.5),
         );
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             ui.label(
                 RichText::new(format!("{hidden} {} · {disabled} {}", tr.t("hidden"), tr.t("disabled"))).monospace(),
             );
@@ -57,7 +57,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 let count = app.filters.entries.len();
                 for index in 0..count {
-                    ui.horizontal(|ui| {
+                    crate::ui::rtl::horizontal(ui, |ui| {
                         let entry = &mut app.filters.entries[index];
                         let key = crate::filter::multikey_label(index)
                             .map(|key| key.to_string())
@@ -128,7 +128,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         ui.separator();
         ui.label(RichText::new(tr.t("Add a filter")).strong());
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             egui::ComboBox::from_id_salt("filter_new_mode")
                 .width(84.0)
                 .selected_text(app.filters.new_mode.label())
@@ -168,7 +168,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .size(11.0),
         );
         ui.separator();
-        ui.horizontal(|ui| {
+        crate::ui::rtl::horizontal(ui, |ui| {
             if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }

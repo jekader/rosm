@@ -14,7 +14,13 @@ use crate::app::RosmApp;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    egui::Panel::left("tool_strip")
+    // The tool strip hugs the reading edge: left in LTR, right in RTL.
+    let panel = if app.shell.is_rtl() {
+        egui::Panel::right("tool_strip")
+    } else {
+        egui::Panel::left("tool_strip")
+    };
+    panel
         .frame(
             egui::Frame::new()
                 .fill(theme::toolbar_bg(ui.visuals().dark_mode))

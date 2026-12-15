@@ -22,7 +22,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(&ctx, |ui| {
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(tr.t("Search"));
                 let response = ui.add(
                     TextEdit::singleline(&mut app.shell.help.query)
@@ -62,7 +62,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.shell.help.selected = results[0];
                 app.shell.help.scroll_to_top = true;
             }
-            ui.horizontal_top(|ui| {
+            crate::ui::rtl::horizontal_top(ui, |ui| {
                 ui.allocate_ui_with_layout(
                     // The help body scrolls; a scroll area reports an unbounded
                     // height, so cap the topic list instead of asking for it.
@@ -151,7 +151,7 @@ fn render_block(ui: &mut egui::Ui, block: &Block) {
             ui.add_space(4.0);
         }
         Block::Bullet(spans) => {
-            ui.horizontal_top(|ui| {
+            crate::ui::rtl::horizontal_top(ui, |ui| {
                 ui.label(RichText::new("•").strong());
                 let size = egui::TextStyle::Body.resolve(ui.style()).size;
                 wrapped_label(ui, spans_job(ui, spans, size, false));
@@ -159,7 +159,7 @@ fn render_block(ui: &mut egui::Ui, block: &Block) {
             ui.add_space(2.0);
         }
         Block::Numbered(number, spans) => {
-            ui.horizontal_top(|ui| {
+            crate::ui::rtl::horizontal_top(ui, |ui| {
                 ui.label(RichText::new(format!("{number}.")).strong());
                 let size = egui::TextStyle::Body.resolve(ui.style()).size;
                 wrapped_label(ui, spans_job(ui, spans, size, false));

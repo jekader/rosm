@@ -299,21 +299,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Some(offset) = scroll {
                     body = body.vertical_scroll_offset(offset);
                 }
-                body.show(ui, |ui| match app.shell.preferences.tab {
-                    PreferencesTab::Display => display_tab(app, ui),
-                    PreferencesTab::MapStyle => map_style_tab(app, ui),
-                    PreferencesTab::Rendering => rendering_tab(app, ui),
-                    PreferencesTab::Audio => audio_tab(app, ui),
-                    PreferencesTab::Presets => presets_tab(app, ui),
-                    PreferencesTab::Imagery => imagery_tab(app, ui),
-                    PreferencesTab::Projection => projection_tab(app, ui),
-                    PreferencesTab::Server => services::server_body(app, ui),
-                    PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
-                    PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
-                    PreferencesTab::Validator => validator_tab(app, ui),
-                    PreferencesTab::Plugins => plugins_tab(app, ui),
-                    PreferencesTab::Backup => backup_tab(app, ui),
-                    PreferencesTab::Advanced => advanced_tab(app, ui),
+                body.show(ui, |ui| {
+                    let tab = app.shell.preferences.tab;
+                    preferences_tab_body(app, ui, tab);
                 });
             }
         }
@@ -346,6 +334,25 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+fn preferences_tab_body(app: &mut RosmApp, ui: &mut egui::Ui, tab: PreferencesTab) {
+    match tab {
+        PreferencesTab::Display => display_tab(app, ui),
+        PreferencesTab::MapStyle => map_style_tab(app, ui),
+        PreferencesTab::Rendering => rendering_tab(app, ui),
+        PreferencesTab::Audio => audio_tab(app, ui),
+        PreferencesTab::Presets => presets_tab(app, ui),
+        PreferencesTab::Imagery => imagery_tab(app, ui),
+        PreferencesTab::Projection => projection_tab(app, ui),
+        PreferencesTab::Server => services::server_body(app, ui),
+        PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
+        PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
+        PreferencesTab::Validator => validator_tab(app, ui),
+        PreferencesTab::Plugins => plugins_tab(app, ui),
+        PreferencesTab::Backup => backup_tab(app, ui),
+        PreferencesTab::Advanced => advanced_tab(app, ui),
+    }
+}
+
 pub(crate) fn color_hex(color: egui::Color32) -> String {
     format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
 }
@@ -371,13 +378,16 @@ pub(crate) fn parse_hex_color(text: &str) -> Option<egui::Color32> {
 
 fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     if crate::ui::rtl::is_rtl() {
-        crate::ui::rtl::top_down(ui, |ui| display_tab_impl(app, ui));
+        // Right-align the tab's headings and standalone labels with the
+        // reading edge. egui Grid does not cope with an RTL parent, so this
+        // stays scoped to the tabs without a Grid.
+        crate::ui::rtl::top_down(ui, |ui| display_tab_body(app, ui));
     } else {
-        display_tab_impl(app, ui);
+        display_tab_body(app, ui);
     }
 }
 
-fn display_tab_impl(app: &mut RosmApp, ui: &mut egui::Ui) {
+fn display_tab_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Appearance")).strong());
     let mut dirty = false;

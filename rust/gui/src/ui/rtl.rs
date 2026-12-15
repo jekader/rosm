@@ -48,10 +48,31 @@ pub fn column_layout(direction: crate::i18n::Direction) -> Layout {
     }
 }
 
+/// Runs `add` in `layout` on the right-to-left path.
+///
+/// Inside a ScrollArea the available rect can be unbounded; a right-to-left
+/// layout over an infinite width produces NaN positions (egui's Grid then
+/// panics). When that happens the child is clamped to the finite clip rect.
+fn rtl_scope<R>(ui: &mut Ui, layout: Layout, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    let available = ui.available_size();
+    let rect = ui.clip_rect();
+    if (!available.x.is_finite() || !available.y.is_finite())
+        && rect.width().is_finite()
+        && rect.height().is_finite()
+    {
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(rect).layout(layout),
+            add,
+        )
+    } else {
+        ui.with_layout(layout, add)
+    }
+}
+
 /// [`Ui::horizontal`] that mirrors in RTL.
 pub fn horizontal<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     if is_rtl() {
-        ui.with_layout(Layout::right_to_left(Align::Center), add)
+        rtl_scope(ui, Layout::right_to_left(Align::Center), add)
     } else {
         ui.horizontal(add)
     }
@@ -60,7 +81,8 @@ pub fn horizontal<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerRespon
 /// [`Ui::horizontal_wrapped`] that mirrors in RTL.
 pub fn horizontal_wrapped<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     if is_rtl() {
-        ui.with_layout(
+        rtl_scope(
+            ui,
             Layout::right_to_left(Align::Center).with_main_wrap(true),
             add,
         )
@@ -71,8 +93,8 @@ pub fn horizontal_wrapped<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> Inn
 
 /// [`Ui::horizontal_top`] that mirrors in RTL.
 pub fn horizontal_top<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-    if direction().is_rtl() {
-        ui.with_layout(Layout::right_to_left(Align::Min), add)
+    if is_rtl() {
+        rtl_scope(ui, Layout::right_to_left(Align::Min), add)
     } else {
         ui.horizontal_top(add)
     }
@@ -81,7 +103,7 @@ pub fn horizontal_top<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerRe
 /// A vertical scope whose children align to the reading edge.
 pub fn top_down<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     if is_rtl() {
-        ui.with_layout(Layout::top_down(Align::Max), add)
+        rtl_scope(ui, Layout::top_down(Align::Max), add)
     } else {
         ui.vertical(add)
     }

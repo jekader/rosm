@@ -31,7 +31,7 @@ const MAX_LEVENSHTEIN_DISTANCE: usize = 2;
 fn catalog() -> &'static PresetCatalog {
     static CATALOG: OnceLock<PresetCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        PresetCatalog::parse(include_str!("../../../resources/data/defaultpresets.xml"))
+        PresetCatalog::parse(include_str!("../../resources/data/defaultpresets.xml"))
     })
 }
 
@@ -61,7 +61,7 @@ fn tag_data() -> &'static TagData {
             key_fixes: HashMap::new(),
             numeric_keys: HashSet::new(),
         };
-        for line in include_str!("../../../resources/data/validator/ignoretags.cfg").lines() {
+        for line in include_str!("../../resources/data/validator/ignoretags.cfg").lines() {
             let line = line.trim();
             if line.len() < 4 || line.starts_with('#') {
                 continue;
@@ -89,7 +89,7 @@ fn tag_data() -> &'static TagData {
             }
         }
         let mut ok_value: Option<String> = None;
-        for line in include_str!("../../../resources/data/validator/words.cfg").lines() {
+        for line in include_str!("../../resources/data/validator/words.cfg").lines() {
             let line = line.trim_end_matches(['\r', '\n']);
             if line.is_empty() || line.starts_with('#') {
                 continue;

@@ -1496,9 +1496,10 @@ pub fn installed_preset_paths_from(
 }
 
 /// The full JOSM tagging-preset catalogue, vendored from
-/// `resources/data/defaultpresets.xml`. Regenerate it by replacing that file
-/// with the upstream JOSM `resources/data/defaultpresets.xml` and rebuilding.
-pub const FULL_PRESETS_XML: &str = include_str!("../../../resources/data/defaultpresets.xml");
+/// `rust/resources/data/defaultpresets.xml`. Regenerate it by replacing that
+/// file with the upstream JOSM `resources/data/defaultpresets.xml` and
+/// rebuilding.
+pub const FULL_PRESETS_XML: &str = include_str!("../../resources/data/defaultpresets.xml");
 
 /// The embedded fallback catalog: the built-in presets (mirroring
 /// `preset::PRESETS`) plus a few form fields, a check and a chunk reference so

@@ -242,7 +242,8 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   empty space selects everything fully inside the box (Shift adds, Ctrl
   removes), right-drag pans and middle-click opens the properties dialog.
   The S/A/W/T shortcuts pick the four editing modes. The icons are inlined
-  from JOSM's `resources/images` (GPL-2.0-or-later). The zoom tool drags a box
+  from the bundled JOSM artwork (`rust/gui/resources/images`,
+  GPL-2.0-or-later). The zoom tool drags a box
   and frames it; View → Zoom in / Zoom out (or `+` / `-`) step around the
   viewport centre.
 - **Right dock**: one scrollable stack of collapsible sections in JOSM order:
@@ -1542,3 +1543,11 @@ The full JOSM inventory, with status and priorities, is in
   full preset/MapCSS engines.
 - Deeper extension work: signing/trust for downloadable plugins, and richer
   guest APIs than the read-only findings/overlays ABI.
+
+## License and credits
+
+ROSM is a derivative work of JOSM, the Java OpenStreetMap Editor, and is
+distributed under GPL-2.0-or-later. The repository root
+[README.md](../../README.md) credits the original JOSM developers, and
+[LICENSE](../../LICENSE) has the license terms. Bundled artwork, data and fonts
+keep their original notices: see `resources/README.md` and `fonts/OFL.txt`.

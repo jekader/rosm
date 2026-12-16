@@ -1,0 +1,11 @@
+#!/bin/sh
+# Keep the generated-by and model trailers on every new commit.
+msg="$1"
+model="${ROSM_MODEL:-$(git config --get rosm.model 2>/dev/null || true)}"
+if ! grep -q '^Generated-by:' "$msg"; then
+  printf '\nGenerated-by: OpenCode harness via Orca IDE\n' >> "$msg"
+fi
+if ! grep -q '^Model:' "$msg"; then
+  [ -n "$model" ] || model="unknown"
+  printf 'Model: %s\n' "$model" >> "$msg"
+fi

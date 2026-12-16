@@ -3,6 +3,7 @@ name = "rosm-gui"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "GPL-2.0-or-later"
 description = "ROSM GUI: an egui/wgpu map viewer and editor for OpenStreetMap data"
 
 [[bin]]

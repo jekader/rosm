@@ -8,8 +8,8 @@
 //! `cursor/modifier/*.svg` icons composited into the southeast corner exactly
 //! like JOSM's `ImageProvider.getCursor`.
 //!
-//! The artwork is JOSM's GPL content, taken from `resources/images/cursor`
-//! like the toolbar icons take theirs.
+//! The artwork is JOSM's GPL content, bundled at
+//! `rust/gui/resources/images/cursor` like the toolbar icons' artwork.
 
 use std::time::{Duration, Instant};
 

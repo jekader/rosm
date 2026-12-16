@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<osm version='0.6' upload='never' generator='JOSM'>
-  <node id='-1' lat='10.000' lon='20.000'><tag k='voltage:primary' v='100' /></node>
-  <node id='-2' lat='10.010' lon='20.000'><tag k='place' v='village' /></node>
-  <node id='-3' lat='10.020' lon='20.000'><tag k='leaf_type' v='needleleaved' /></node>
-  <node id='-4' lat='10.030' lon='20.000'><tag k='leaf_type' v='broadleaved' /><tag k='leaf_cycle' v='deciduous' /></node>
-</osm>

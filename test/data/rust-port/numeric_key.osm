@@ -1,5 +1,0 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<osm version='0.6' upload='never' generator='JOSM'>
-  <node id='-1' lat='10.000' lon='20.000' /><node id='-2' lat='10.001' lon='20.000' />
-  <way id='-3' action='modify' visible='true'><nd ref='-1' /><nd ref='-2' /><tag k='123' v='foo' /></way>
-</osm>

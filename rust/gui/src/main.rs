@@ -110,7 +110,8 @@ OPTIONS:
     --script-times          Print one timing per script command (profiling).
     --check-layout          After a screenshot, report text clipped sideways or
                             drawn with a glyph the font lacks, and fail on any.
-    -h, --help              Print this help.";
+    -h, --help              Print this help.
+    -V, --version           Print the version.";
 
 /// eframe's event-loop hook for the documented Unix backend override.
 ///
@@ -403,6 +404,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
+                return Ok(());
+            }
+            "-V" | "--version" => {
+                println!("rosm-gui {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             other if other.starts_with('-') => {

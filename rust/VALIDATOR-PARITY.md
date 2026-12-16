@@ -6,7 +6,9 @@ left.
 
 ## Method
 
-`rust/validator-parity/run.sh` runs both sides on the same PBF:
+The comparison scripts lived in the development tree and are not part of this
+release repository; the method and results are kept here as the record.
+`run.sh` ran both sides on the same PBF:
 
 - **JOSM side** — `rust/validator-parity/java/ValidatorDump.java` loads
   `dist/josm-custom.jar`, sets a `MemoryPreferences`, `JosmBaseDirectories`

@@ -1,0 +1,13 @@
+# Rust build output (every crate is its own workspace)
+target/
+**/target/
+
+# rust-anything / app recording state and generated reports
+.app-record/
+.rust-anything/
+rust/app-cases/replay-report.md
+
+# Editors and OS files
+.idea/
+*.iml
+.DS_Store

@@ -13,7 +13,7 @@ ported. The preset engine itself is not rewritten here.
 | Checkout HEAD | `9d1eeca9f942d825021bb8fe617ffb650dcff0b6` (2026-12-02) |
 | `defaultpresets.xml` commit | `bd30194b1f0610fe86730a3e5698eee87d3e4238` (2026-11-18) |
 | Reference file | `/home/jekader/code/josm/resources/data/defaultpresets.xml` |
-| Embedded copy | `resources/data/defaultpresets.xml` |
+| Embedded copy | `rust/resources/data/defaultpresets.xml` |
 | md5 (both) | `7982f05cc9b56688e66c39d7730e648c` |
 | Size | 661,349 bytes |
 

@@ -710,7 +710,7 @@ macro_rules! stylesheet_rules {
             static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
             RULES.get_or_init(|| {
                 crate::mapcss::parse_stylesheet(include_str!(concat!(
-                    "../../../../resources/data/validator/",
+                    "../../../resources/data/validator/",
                     $file
                 )))
             })

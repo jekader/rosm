@@ -1,8 +1,9 @@
 //! The vertical tool strip on the left edge of the map.
 //!
 //! It replaces the wide layers dock with icon-only buttons, so the map keeps
-//! the horizontal space. Icons come from JOSM's `resources/images` tree
-//! (GPL-2.0-or-later); [`super::icons`] inlines and caches the SVGs.
+//! the horizontal space. Icons come from the bundled JOSM artwork in
+//! `rust/gui/resources/images` (GPL-2.0-or-later); [`super::icons`] inlines
+//! and caches the SVGs.
 
 use egui::{Margin, RichText};
 

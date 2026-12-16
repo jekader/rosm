@@ -1,7 +1,7 @@
 //! Embeds the JOSM style artwork in the binary.
 //!
-//! The MapCSS styles and the map cursor name icons from
-//! `resources/images` (a sibling of the `rust` directory). Reading them from
+//! The MapCSS styles and the map cursor name icons from the bundled
+//! `resources/images` tree (a sibling of this crate's `src`). Reading them from
 //! disk at run time made a copied `rosm-gui` depend on the source tree, so the
 //! whole tree is compiled in as one sorted table:
 //!
@@ -21,7 +21,7 @@ fn main() {
     let manifest = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo"),
     );
-    let images = manifest.join("../../resources/images");
+    let images = manifest.join("resources/images");
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo"));
 
     // A directory is scanned recursively by cargo, so adding, removing or

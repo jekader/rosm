@@ -1,3 +1,0 @@
-{"name":"validate-multipolygon","args":["validate","--input=test/data/create_multipolygon.osm"]}
-{"name":"validate-orthogonalize","args":["validate","--input=test/data/orthogonalize.osm"]}
-{"name":"validate-missing-input","args":["validate"]}

@@ -2696,7 +2696,7 @@ mod tests {
     #[test]
     fn parses_validator_stylesheets() {
         let deprecated = parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/deprecated.mapcss"
+            "../../../resources/data/validator/deprecated.mapcss"
         ));
         assert!(
             deprecated.len() > 150,
@@ -2706,43 +2706,43 @@ mod tests {
         for (name, source) in [
             (
                 "unnecessary",
-                include_str!("../../../../resources/data/validator/unnecessary.mapcss"),
+                include_str!("../../../resources/data/validator/unnecessary.mapcss"),
             ),
             (
                 "numeric",
-                include_str!("../../../../resources/data/validator/numeric.mapcss"),
+                include_str!("../../../resources/data/validator/numeric.mapcss"),
             ),
             (
                 "combinations",
-                include_str!("../../../../resources/data/validator/combinations.mapcss"),
+                include_str!("../../../resources/data/validator/combinations.mapcss"),
             ),
             (
                 "addresses",
-                include_str!("../../../../resources/data/validator/addresses.mapcss"),
+                include_str!("../../../resources/data/validator/addresses.mapcss"),
             ),
             (
                 "geometry",
-                include_str!("../../../../resources/data/validator/geometry.mapcss"),
+                include_str!("../../../resources/data/validator/geometry.mapcss"),
             ),
             (
                 "highway",
-                include_str!("../../../../resources/data/validator/highway.mapcss"),
+                include_str!("../../../resources/data/validator/highway.mapcss"),
             ),
             (
                 "multiple",
-                include_str!("../../../../resources/data/validator/multiple.mapcss"),
+                include_str!("../../../resources/data/validator/multiple.mapcss"),
             ),
             (
                 "relation",
-                include_str!("../../../../resources/data/validator/relation.mapcss"),
+                include_str!("../../../resources/data/validator/relation.mapcss"),
             ),
             (
                 "religion",
-                include_str!("../../../../resources/data/validator/religion.mapcss"),
+                include_str!("../../../resources/data/validator/religion.mapcss"),
             ),
             (
                 "wikipedia",
-                include_str!("../../../../resources/data/validator/wikipedia.mapcss"),
+                include_str!("../../../resources/data/validator/wikipedia.mapcss"),
             ),
         ] {
             assert!(

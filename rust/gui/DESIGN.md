@@ -35,8 +35,9 @@ possible:
 - The menu bar and toolbar span the window; the status bar spans the bottom.
 - The left edge is the vertical tool strip: icon buttons for select/move,
   add, improve geometry, split, insert, extrude, parallel, zoom, lasso, note
-  and delete, with fit at the bottom. The icons are inlined from JOSM's
-  `resources/images` (GPL-2.0-or-later, the same licence as ROSM). The strip is
+  and delete, with fit at the bottom. The icons are inlined from the bundled
+  JOSM artwork (`rust/gui/resources/images`, GPL-2.0-or-later, the same licence
+  as ROSM). The strip is
   40 px wide, so it costs almost no map space. The four editing modes are
   select/move (S), add (A), improve geometry (W) and split (T); select/move is
   one JOSM-style mode (hover highlights, drag moves the object, drag on empty

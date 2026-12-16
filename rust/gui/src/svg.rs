@@ -245,7 +245,7 @@ fn external_roots() -> Vec<PathBuf> {
         return vec![PathBuf::from(dir)];
     }
     vec![
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/images"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/images"),
         PathBuf::from("resources/images"),
         PathBuf::from("."),
     ]

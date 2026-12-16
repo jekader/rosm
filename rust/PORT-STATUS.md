@@ -27,7 +27,7 @@ originally deferred.
   document order. On the Liechtenstein extract the dump is now
   **4,451 findings** (74 errors / 1,747 warnings / 2,630 other) against JOSM's
   4,455; 27 of the 29 producing classes match exactly. Repro and residual
-  analysis in `rust/validator-parity/` and `VALIDATOR-PARITY.md`.
+  analysis in `VALIDATOR-PARITY.md`.
 - **Performance rounds 1-6.** Validator **229.5 s → 21.5-21.9 s**, a tag edit
   **138 ms → under 0.1 ms**, `split-way` 1.2 → **0.7 ms**, PBF parse
   0.92 s → **0.67-0.71 s** (best 0.60-0.65 s), full-run peak RSS **574 MiB**

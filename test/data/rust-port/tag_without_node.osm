@@ -1,4 +1,0 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<osm version='0.6' upload='never' generator='JOSM'>
-  <node id='-1' lat='10.000' lon='20.000'><tag k='railway:switch' v='double' /></node>
-</osm>

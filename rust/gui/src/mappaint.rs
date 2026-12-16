@@ -28,9 +28,9 @@ use crate::mapcss::{
     parse_selector, split_selectors, split_statements, strip_comments,
 };
 
-/// The embedded JOSM default map style (`resources/styles/standard`).
+/// The embedded JOSM default map style (`rust/resources/styles/standard`).
 pub const DEFAULT_STYLE_TEXT: &str =
-    include_str!("../../../resources/styles/standard/elemstyles.mapcss");
+    include_str!("../../resources/styles/standard/elemstyles.mapcss");
 
 /// A small, readable style kept in the binary so the chooser always has a
 /// second entry and the engine can be exercised without the big default file.

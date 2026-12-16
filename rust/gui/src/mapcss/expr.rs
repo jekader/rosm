@@ -149,7 +149,7 @@ fn territories() -> &'static TerritoryRings {
     static DATA: std::sync::OnceLock<TerritoryRings> = std::sync::OnceLock::new();
     DATA.get_or_init(|| {
         let (data, order) = rosm_core::xml::parse_str_ordered(include_str!(
-            "../../../../resources/data/boundaries.osm"
+            "../../../resources/data/boundaries.osm"
         ));
         let mut rings: TerritoryRings = std::collections::HashMap::new();
         let mut add = |code: &str, ring: Vec<(f64, f64)>| {

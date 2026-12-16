@@ -1,8 +1,8 @@
 //! Manual port of JOSM's `data/osm/search` unit (`SearchCompiler`, `PushbackTokenizer`,
 //! `SearchMode`, `SearchSetting`, `SearchParseError`).
 //!
-//! The bridged crate `rust/search-rs` covers the one `public static` export with a portable
-//! signature (`buildSearchStringForTag`). The search compiler itself is an object graph over
+//! The one `public static` export with a portable signature (`buildSearchStringForTag`) is
+//! covered by the ported unit tests. The search compiler itself is an object graph over
 //! `OsmPrimitive` (`Match` subclasses, a tokenizer, presets and MapCSS), so it is ported here by
 //! hand (ADR-014), on top of the headless OSM model in [`crate::osm`], and wired into the preset
 //! role expressions of the validator ([`crate::validate::presets`]).

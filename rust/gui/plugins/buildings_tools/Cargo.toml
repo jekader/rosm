@@ -3,6 +3,7 @@ name = "buildings-tools"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "GPL-2.0-or-later"
 description = "JOSM Buildings tools as a ROSM WASM plugin (ABI v2)"
 
 [lib]

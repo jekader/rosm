@@ -1,0 +1,78 @@
+# Builds the release binaries when a version tag is pushed and publishes them
+# as a GitHub Release. Tag convention: `v<major>.<minor>.<patch>`, for example
+# `v0.1.0`:
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Nothing runs on branch pushes; only `v*` tags trigger this workflow.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish the release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the tagged tree
+        uses: actions/checkout@v4
+
+      - name: Install the stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install the Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libxinerama-dev
+
+      - name: Build the rosm CLI
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Build the rosm-gui desktop editor
+        run: cargo build --release --locked --manifest-path rust/gui/Cargo.toml
+
+      - name: Check the release binaries
+        run: |
+          set -euo pipefail
+          test -x rust/app/target/release/rosm
+          test -x rust/gui/target/release/rosm-gui
+          # --version/--help only parse arguments: no window, no GPU, no network.
+          rust/app/target/release/rosm --version
+          rust/app/target/release/rosm --help > /dev/null
+          rust/gui/target/release/rosm-gui --version
+          rust/gui/target/release/rosm-gui --help > /dev/null
+
+      - name: Package the release artifacts
+        run: |
+          set -euo pipefail
+          name="rosm-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir -p "dist/${name}"
+          cp rust/app/target/release/rosm "dist/${name}/"
+          cp rust/gui/target/release/rosm-gui "dist/${name}/"
+          cp README.md LICENSE gpl-2.0.txt gpl-3.0.txt "dist/${name}/"
+          tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "ROSM ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            dist/*.tar.gz dist/*.sha256

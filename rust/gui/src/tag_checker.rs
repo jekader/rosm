@@ -158,6 +158,9 @@ fn required_preset_key(item: &'static rosm_core::preset_xml::PresetItem) -> Opti
             PresetCondition::Key { key, mode, .. } | PresetCondition::Field { key, mode, .. } => {
                 (key, *mode)
             }
+            // A check group is only ever a positive match, never a veto, so
+            // it cannot be used as a required-key index entry.
+            PresetCondition::AnyOf(_) => return None,
         };
         matches!(mode, MatchMode::KeyRequired | MatchMode::KeyValueRequired).then_some(key.as_str())
     })
@@ -1175,24 +1178,25 @@ fn check_regions(
             let Some(value) = tags.get(&field.key) else {
                 continue;
             };
-            for (entry, regions) in &field.value_regions {
-                if entry != value {
+            for entry in &field.list_entries {
+                if &entry.value != value || entry.regions.is_empty() {
                     continue;
                 }
-                let bad = in_region(mapcss_data, prim, regions) == field.exclude_regions
+                let regions = &entry.regions;
+                let bad = in_region(mapcss_data, prim, regions) == entry.exclude_regions
                     && !primitive_in_regions(
                         data,
                         mapcss_data,
                         prim,
                         regions,
-                        field.exclude_regions,
+                        entry.exclude_regions,
                     );
                 if bad {
                     errors.push(error(
                         "Value from a preset is invalid in this region".to_owned(),
                         Some(format!(
                             "Preset {} should not have the tag {}={}",
-                            preset.name, field.key, entry
+                            preset.name, field.key, entry.value
                         )),
                         Severity::Warning,
                         vec![prim],

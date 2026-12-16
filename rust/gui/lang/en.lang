@@ -169,6 +169,7 @@ Built-in service list (no cached JOSM catalogue)	Built-in service list (no cache
 By elevation	By elevation
 By speed	By speed
 By time gap	By time gap
+Cancel auto-increment	Cancel auto-increment
 CRS	CRS
 Cache directory	Cache directory
 Cache file	Cache file
@@ -1216,6 +1217,7 @@ Select the primitive(s) to tag with the preset	Select the primitive(s) to tag wi
 Select the primitives to put in the relation first	Select the primitives to put in the relation first
 Select the relation itself so the Tags inspector edits it	Select the relation itself so the Tags inspector edits it
 Select the ways of one multipolygon relation to update it	Select the ways of one multipolygon relation to update it
+Select this auto-increment	Select this auto-increment
 Select this member in the map	Select this member in the map
 Select this relation	Select this relation
 Select three nodes, or one way with at most two of its nodes	Select three nodes, or one way with at most two of its nodes

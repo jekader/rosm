@@ -231,6 +231,11 @@ pub struct RosmApp {
     pub presets_full: bool,
     /// The form of the preset being configured, if one has fields.
     pub preset_form: Option<crate::ui::presets::PresetForm>,
+    /// JOSM's `LAST_VALUES`: the last value entered per preset key, for
+    /// `use_last_as_default`.
+    pub preset_last_values: std::collections::HashMap<String, String>,
+    /// JOSM's static `auto_increment_selected`: the chosen increment step.
+    pub preset_auto_increment: i32,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
     /// The dock's layer stack, top row first; it decides the draw order.
@@ -351,6 +356,8 @@ impl RosmApp {
             ),
             presets_full: false,
             preset_form: None,
+            preset_last_values: std::collections::HashMap::new(),
+            preset_auto_increment: 0,
             data_layers: DataLayers::default(),
             layer_order: crate::layer_dock::LayerOrder::default(),
             layer_dock: crate::layer_dock::LayerDockState::default(),
@@ -1920,10 +1927,8 @@ impl RosmApp {
         item: &rosm_core::preset::PresetItem,
         values: &std::collections::HashMap<String, String>,
     ) {
-        let items: Vec<rosm_core::Primitive> = self
-            .shell
-            .selection
-            .items()
+        let selected: Vec<crate::osm::PrimitiveRef> = self.shell.selection.items().to_vec();
+        let items: Vec<rosm_core::Primitive> = selected
             .iter()
             .filter(|primitive| item.matches_kind(preset_kind_of(&self.editor.data, **primitive)))
             .map(|primitive| (*primitive).into())
@@ -1939,32 +1944,73 @@ impl RosmApp {
             }
             return;
         }
-        // A check's off value is a removal, not a tag to write.
-        let removals: Vec<&str> = item
-            .fields
-            .iter()
-            .filter(|field| {
-                matches!(&field.kind, rosm_core::preset::xml::FieldKind::Check { value_off, .. }
-                    if values.get(&field.key) == Some(value_off))
-            })
-            .map(|field| field.key.as_str())
-            .collect();
-        let mut tags = rosm_core::model::Tags::new();
-        item.apply(&mut tags, values);
-        for key in &removals {
-            tags.remove(key);
+        let mut fields = Vec::new();
+        for field in &item.fields {
+            field.keyed_fields(&mut fields);
         }
+        // JOSM's TaggingPreset.getChangedTags: every fixed <key> and every
+        // field value, where an empty value is a removal (ChangePropertyCommand
+        // with an empty value deletes the key).
+        let mut tags = rosm_core::model::Tags::new();
+        let mut removals: Vec<String> = Vec::new();
+        for (key, value) in &item.fixed_tags {
+            if value.is_empty() {
+                removals.push(key.clone());
+            } else {
+                tags.put(key.clone(), value.clone());
+            }
+        }
+        for field in &fields {
+            let Some(value) = values.get(&field.key) else {
+                continue;
+            };
+            let value = field.normalize_value(value);
+            if value.is_empty() {
+                removals.push(field.key.clone());
+            } else {
+                tags.put(field.key.clone(), value);
+            }
+        }
+        // Only real changes, like ChangePropertyCommand, which filters the
+        // objects whose value already equals the target.
+        let existing: Vec<&rosm_core::model::Tags> = selected
+            .iter()
+            .filter_map(|primitive| crate::osm::tags_of(&self.editor.data, *primitive))
+            .collect();
+        let mut changed = rosm_core::model::Tags::new();
+        for (key, value) in tags.iter() {
+            if existing
+                .iter()
+                .any(|tags| tags.get(key) != Some(value))
+            {
+                changed.put(key, value);
+            }
+        }
+        removals.retain(|key| existing.iter().any(|tags| tags.contains_key(key)));
         let applied = items.len();
-        let removal_keys: Vec<String> = removals.iter().map(|key| (*key).to_owned()).collect();
-        let error = self
-            .editor
-            .change_tags_many(&items, &tags, &removal_keys)
-            .err()
-            .map(|err| err.to_string());
-        if applied > 0 && error.is_none() {
+        let had_changes = !changed.is_empty() || !removals.is_empty();
+        let error = if !had_changes {
+            None
+        } else {
+            self.editor
+                .change_tags_many(&items, &changed, &removals)
+                .err()
+                .map(|err| err.to_string())
+        };
+        // JOSM remembers these values when the item is applied, whether or
+        // not the tag itself changed.
+        for field in &fields {
+            if field.use_last_as_default.is_use() || !field.auto_increment.is_empty() {
+                if let Some(value) = values.get(&field.key) {
+                    self.preset_last_values
+                        .insert(field.key.clone(), value.clone());
+                }
+            }
+        }
+        if applied > 0 && error.is_none() && had_changes {
             self.dirty = true;
             self.reload_tags();
-            for field in &item.fields {
+            for field in &fields {
                 if let Some(value) = values.get(&field.key) {
                     if !value.is_empty() {
                         self.tag_suggestions.record(&field.key, value);
@@ -7171,7 +7217,7 @@ fn is_closed_way(data: &DataSet, primitive: PrimitiveRef) -> bool {
 /// The JOSM preset type of a primitive: a closed way is `closedway` and a
 /// multipolygon relation is `multipolygon`, distinct from a plain way or
 /// relation, exactly like `TaggingPresetType.forPrimitive`.
-fn preset_kind_of(data: &DataSet, primitive: PrimitiveRef) -> rosm_core::preset::PresetKind {
+pub(crate) fn preset_kind_of(data: &DataSet, primitive: PrimitiveRef) -> rosm_core::preset::PresetKind {
     use rosm_core::preset::PresetKind;
     match primitive {
         PrimitiveRef::Node(_) => PresetKind::Node,
@@ -11463,12 +11509,65 @@ mod tests {
         app.apply_preset_item(&item, &values);
         assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), Some("yes"));
         assert_eq!(app.editor.undo_len(), before + 1);
-        // Unchecking removes the key in the same single undoable command.
+        // Unchecking writes the off value, like JOSM's QuadStateCheckBox.
         values.insert("oneway".to_owned(), "no".to_owned());
+        let before = app.editor.undo_len();
+        app.apply_preset_item(&item, &values);
+        assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), Some("no"));
+        assert_eq!(app.editor.undo_len(), before + 1);
+        // The unset state removes the key in the same single undoable
+        // command.
+        values.insert("oneway".to_owned(), String::new());
         let before = app.editor.undo_len();
         app.apply_preset_item(&item, &values);
         assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), None);
         assert_eq!(app.editor.undo_len(), before + 1);
+    }
+
+    #[test]
+    fn clearing_a_text_field_removes_the_tag() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let item = app
+            .presets
+            .search("Residential")
+            .into_iter()
+            .find(|item| item.group == "Highway")
+            .cloned()
+            .unwrap();
+        app.editor
+            .set_tags(rosm_core::Primitive::Way(10), &{
+                let mut tags = rosm_core::model::Tags::new();
+                tags.put("surface", "asphalt");
+                tags
+            })
+            .unwrap();
+        let mut values = std::collections::HashMap::new();
+        values.insert("surface".to_owned(), String::new());
+        app.apply_preset_item(&item, &values);
+        assert_eq!(app.data().way(10).unwrap().tags.get("surface"), None);
+    }
+
+    #[test]
+    fn applying_a_preset_remembers_last_values() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.presets = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><item name="X" type="way">
+                 <combo key="surface" values="a,b" use_last_as_default="true" />
+                 <text key="level" auto_increment="-1,+1" />
+               </item></presets>"#,
+        );
+        let item = app.presets.items[0].clone();
+        let values: std::collections::HashMap<String, String> = [
+            ("surface".to_owned(), "b".to_owned()),
+            ("level".to_owned(), "3".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        app.apply_preset_item(&item, &values);
+        assert_eq!(app.preset_last_values.get("surface").map(String::as_str), Some("b"));
+        assert_eq!(app.preset_last_values.get("level").map(String::as_str), Some("3"));
     }
 
     #[test]
@@ -11576,6 +11675,26 @@ mod tests {
             .unwrap();
         let form = crate::ui::presets::PresetForm::new(&app, item);
         assert_eq!(form.values.get("surface").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn the_preset_form_reuses_last_values_and_auto_increment() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.presets = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><item name="X" type="way">
+                 <combo key="surface" values="a,b" use_last_as_default="force" />
+                 <text key="level" auto_increment="-1,+1" />
+               </item></presets>"#,
+        );
+        app.preset_last_values
+            .insert("surface".to_owned(), "b".to_owned());
+        app.preset_last_values
+            .insert("level".to_owned(), "3".to_owned());
+        app.preset_auto_increment = 1;
+        let form = crate::ui::presets::PresetForm::new(&app, app.presets.items[0].clone());
+        assert_eq!(form.values["surface"], "b");
+        assert_eq!(form.values["level"], "4");
     }
 
     #[test]

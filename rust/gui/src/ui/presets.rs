@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use egui::{RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
-use rosm_core::preset::xml::{FieldKind, PresetField, PresetItem};
+use rosm_core::preset::xml::{FieldKind, PresetField, PresetItem, PresetListEntry};
 
 /// The form of one preset with editable fields.
 #[derive(Clone, Debug)]
@@ -23,14 +23,31 @@ pub struct PresetForm {
 
 impl PresetForm {
     /// Opens the form for `item`, prefilled from the first selected primitive's
-    /// tags (or the preset defaults when nothing is selected).
+    /// tags (or the preset defaults when nothing is selected), with JOSM's
+    /// session state for `use_last_as_default` and auto-increment.
     pub fn new(app: &RosmApp, item: PresetItem) -> Self {
         let tags = app
             .shell
             .selection
             .single()
             .and_then(|primitive| crate::osm::tags_of(&app.editor.data, primitive));
-        let values = item.initial_values(tags);
+        // JOSM's `presetInitiallyMatches`: the selection is not empty and every
+        // primitive already matches the preset.
+        let initially_matches = !app.shell.selection.items().is_empty()
+            && app.shell.selection.items().iter().all(|primitive| {
+                let kind = crate::app::preset_kind_of(&app.editor.data, *primitive);
+                match crate::osm::tags_of(&app.editor.data, *primitive) {
+                    Some(tags) => item.matches(tags, kind),
+                    None => false,
+                }
+            });
+        let values = item.initial_values_with(
+            tags,
+            &app.preset_last_values,
+            initially_matches,
+            false,
+            app.preset_auto_increment,
+        );
         Self { item, values }
     }
 }
@@ -196,7 +213,7 @@ impl<'a> GroupTree<'a> {
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.ensure_presets();
     let tr = app.shell.language;
-    let Some(form) = app.preset_form.clone() else {
+    let Some(mut form) = app.preset_form.clone() else {
         return;
     };
     let ctx = ui.ctx().clone();
@@ -205,56 +222,61 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut cancel = false;
     let mut jump: Option<String> = None;
     let title = format!("{}: {}", tr.t("Preset"), form.item.name);
-    // The title already names the preset; only add the group when it differs.
+    // The title already names the preset; the heading follows JOSM's
+    // `preset_name_label` (icon and name in the form) or the group when the
+    // preset name alone is ambiguous.
     let heading = form.item.label();
-    let show_heading = heading != form.item.name;
+    let mut state = FieldEditorState {
+        auto_increment: app.preset_auto_increment,
+        last_values: app.preset_last_values.clone(),
+        recent: app.tag_suggestions.recent.clone(),
+        alternative_values: alternative_values(app),
+    };
     crate::ui::windows::window(
         app,
         &ctx,
         "preset_form",
         title,
-        egui::vec2(380.0, 420.0),
+        egui::vec2(420.0, 460.0),
     )
     .open(&mut open)
     .show(&ctx, |ui| {
-            let Some(form) = app.preset_form.as_mut() else {
-                return;
-            };
-            if show_heading {
-                ui.label(RichText::new(&heading).strong());
-                ui.separator();
-            }
-            for field in &form.item.fields {
-                match &field.kind {
-                    FieldKind::Space => {
-                        ui.separator();
-                        continue;
-                    }
-                    FieldKind::Label { text } => {
-                        ui.label(RichText::new(text).italics());
-                        continue;
-                    }
-                    _ => {}
-                }
-                let value = form.values.entry(field.key.clone()).or_default();
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    ui.label(&field.label);
-                    field_editor(ui, field, value, tr);
-                });
-            }
-            if !form.item.preset_links.is_empty() {
-                ui.separator();
-                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                    for link in &form.item.preset_links {
-                        if ui.link(&link.text).clicked() {
-                            jump = Some(link.preset_name.clone());
+            ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if form.item.preset_name_label {
+                        ui.horizontal(|ui| {
+                            field_icon(ui, form.item.icon.as_deref(), 24);
+                            ui.heading(&form.item.name);
+                        });
+                        if !form.item.group.is_empty() {
+                            ui.label(RichText::new(&form.item.group).weak());
                         }
+                        ui.separator();
+                    } else if heading != form.item.name {
+                        ui.label(RichText::new(&heading).strong());
+                        ui.separator();
+                    }
+                    // `item` and `values` are disjoint fields of the form, so
+                    // the field list can be borrowed while values are edited.
+                    let PresetForm { item, values } = &mut form;
+                    for field in &item.fields {
+                        field_editor(ui, field, values, &mut state, tr);
+                    }
+                    if !item.preset_links.is_empty() {
+                        ui.separator();
+                        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+                            for link in &item.preset_links {
+                                if ui.link(&link.text).clicked() {
+                                    jump = Some(link.preset_name.clone());
+                                }
+                            }
+                        });
+                    }
+                    for link in &item.links {
+                        ui.hyperlink_to(tr.t("More information"), link);
                     }
                 });
-            }
-            for link in &form.item.links {
-                ui.hyperlink_to(tr.t("More information"), link);
-            }
             ui.separator();
             crate::ui::rtl::horizontal(ui, |ui| {
                 if ui.button(tr.t("Apply")).clicked() {
@@ -265,16 +287,432 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
         });
+    app.preset_auto_increment = state.auto_increment;
     if apply {
-        if let Some(form) = app.preset_form.take() {
-            app.apply_preset_item(&form.item, &form.values);
-        }
+        app.preset_form = None;
+        app.apply_preset_item(&form.item, &form.values);
     } else if cancel || !open {
         app.preset_form = None;
     } else if let Some(name) = jump {
         if let Some(item) = app.presets.search(&name).into_iter().next().cloned() {
             app.preset_form = Some(PresetForm::new(app, item));
         }
+    } else {
+        app.preset_form = Some(form);
+    }
+}
+
+/// The session state of the open form: JOSM's static `auto_increment_selected`
+/// and `LAST_VALUES`, plus the autocomplete sources.
+#[derive(Default)]
+struct FieldEditorState {
+    auto_increment: i32,
+    last_values: HashMap<String, String>,
+    recent: Vec<(String, String)>,
+    alternative_values: HashMap<String, Vec<String>>,
+}
+
+/// Every tag value of the selection, by key, for autocomplete.
+fn alternative_values(app: &RosmApp) -> HashMap<String, Vec<String>> {
+    let mut values: HashMap<String, Vec<String>> = HashMap::new();
+    for primitive in app.shell.selection.items() {
+        if let Some(tags) = crate::osm::tags_of(&app.editor.data, *primitive) {
+            for (key, value) in tags.iter() {
+                let list = values.entry(key.to_owned()).or_default();
+                if !list.iter().any(|known| known == value) {
+                    list.push(value.to_owned());
+                }
+            }
+        }
+    }
+    values
+}
+
+/// Paints a preset icon when the SVG artwork resolves, and nothing otherwise
+/// (the preset icons come from the JOSM distribution and are only found when
+/// the artwork is installed, e.g. through `ROSM_STYLE_IMAGES`).
+fn field_icon(ui: &mut egui::Ui, icon: Option<&str>, size: u16) {
+    let Some(name) = icon.filter(|name| !name.is_empty()) else {
+        return;
+    };
+    // Do not probe the loader for artwork that is not installed: it logs a
+    // line per missing icon and a preset form names hundreds.
+    if crate::svg::describe(name).is_err() {
+        return;
+    }
+    let Some(shape) = crate::svg::load(name) else {
+        return;
+    };
+    let scale = crate::ui::theme::scale(ui.ctx());
+    let size = if size == 0 { 16.0 } else { f32::from(size) } * scale;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    crate::svg::paint(ui.painter(), &shape, rect.center(), size, 1.0);
+}
+
+/// Renders one preset field, including its label and layout elements.
+fn field_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    values: &mut HashMap<String, String>,
+    state: &mut FieldEditorState,
+    tr: crate::i18n::Language,
+) {
+    match &field.kind {
+        FieldKind::Space => {
+            ui.separator();
+            return;
+        }
+        FieldKind::Label { text } => {
+            ui.horizontal(|ui| {
+                field_icon(ui, field.icon.as_deref(), field.icon_size);
+                ui.label(RichText::new(text).italics());
+            });
+            return;
+        }
+        FieldKind::Optional { text } => {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                field_icon(ui, field.icon.as_deref(), field.icon_size);
+                ui.label(RichText::new(text).strong());
+            });
+            ui.add_space(2.0);
+            return;
+        }
+        FieldKind::CheckGroup { columns, checks } => {
+            checkgroup_editor(ui, *columns, checks, values);
+            return;
+        }
+        _ => {}
+    }
+    let value = values.entry(field.key.clone()).or_default();
+    ui.horizontal(|ui| {
+        ui.horizontal(|ui| {
+            field_icon(ui, field.icon.as_deref(), field.icon_size);
+            ui.label(&field.label);
+        });
+        match &field.kind {
+            FieldKind::Combo { .. } => combo_editor(ui, field, value, tr),
+            FieldKind::Check { .. } => check_editor(ui, field, value),
+            FieldKind::Text { .. } => text_editor(ui, field, value, state, tr),
+            FieldKind::MultiSelect { .. } => multiselect_editor(ui, field, value),
+            FieldKind::CheckGroup { .. }
+            | FieldKind::Space
+            | FieldKind::Label { .. }
+            | FieldKind::Optional { .. } => {}
+        }
+    });
+}
+
+/// A `<checkgroup columns="N">`: JOSM's grid of checks, padded to full rows.
+fn checkgroup_editor(
+    ui: &mut egui::Ui,
+    columns: usize,
+    checks: &[PresetField],
+    values: &mut HashMap<String, String>,
+) {
+    let columns = columns.max(1);
+    let rows = checks.len().div_ceil(columns);
+    let id = (
+        "preset-checkgroup",
+        checks.first().map(|check| check.key.clone()).unwrap_or_default(),
+    );
+    egui::Grid::new(id)
+        .num_columns(columns)
+        .spacing([12.0, 2.0])
+        .show(ui, |ui| {
+            for index in 0..rows * columns {
+                match checks.get(index) {
+                    Some(check) => {
+                        let value = values.entry(check.key.clone()).or_default();
+                        check_editor(ui, check, value);
+                    }
+                    // JOSM fills the remaining grid cells with empty labels.
+                    None => {
+                        ui.label("");
+                    }
+                }
+                if (index + 1) % columns == 0 {
+                    ui.end_row();
+                }
+            }
+        });
+}
+
+/// A JOSM QuadStateCheckBox in three states: on, off and unset. Unchecking a
+/// `disable_off` check unsets it, like JOSM's state set.
+fn check_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String) {
+    let FieldKind::Check {
+        value_on,
+        value_off,
+        disable_off,
+        ..
+    } = &field.kind
+    else {
+        return;
+    };
+    let was_set = !value.is_empty();
+    let was_off = *value == *value_off;
+    let mut checked = *value == *value_on;
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        field_icon(ui, field.icon.as_deref(), field.icon_size);
+        if ui.checkbox(&mut checked, &field.label).changed() {
+            changed = true;
+        }
+        if was_set
+            && ui
+                .small_button("×")
+                .on_hover_text("Leave the tag untouched")
+                .clicked()
+        {
+            value.clear();
+        }
+    });
+    if changed {
+        // JOSM allows the off state for a disable_off check only when the
+        // object already has the off value.
+        *value = if checked {
+            value_on.clone()
+        } else if *disable_off && !was_off {
+            String::new()
+        } else {
+            value_off.clone()
+        };
+    }
+}
+
+/// A combo: the preset entries (display text, description, icon), the current
+/// value and an empty choice, plus a free text editor when `editable`.
+fn combo_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    tr: crate::i18n::Language,
+) {
+    let FieldKind::Combo {
+        editable, default, ..
+    } = &field.kind
+    else {
+        return;
+    };
+    let mut entries: Vec<PresetListEntry> = field.list_entries.clone();
+    let mut add = |entry: PresetListEntry, entries: &mut Vec<PresetListEntry>| {
+        if !entries.iter().any(|known| known.value == entry.value) {
+            entries.push(entry);
+        }
+    };
+    if let Some(default) = default {
+        add(
+            PresetListEntry {
+                value: default.clone(),
+                ..PresetListEntry::default()
+            },
+            &mut entries,
+        );
+    }
+    if !value.is_empty() {
+        add(
+            PresetListEntry {
+                value: value.clone(),
+                ..PresetListEntry::default()
+            },
+            &mut entries,
+        );
+    }
+    let mut picked: Option<String> = None;
+    egui::ComboBox::from_id_salt(("preset-combo", &field.key))
+        .selected_text(if value.is_empty() {
+            "-".to_owned()
+        } else {
+            field.display_value(value)
+        })
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(value.is_empty(), "-").clicked() {
+                picked = Some(String::new());
+            }
+            for entry in &entries {
+                ui.horizontal(|ui| {
+                    field_icon(ui, entry.icon.as_deref(), entry.icon_size);
+                    let selected = value == &entry.value;
+                    let response = ui.selectable_label(selected, entry.label());
+                    let clicked = response.clicked();
+                    if !entry.short_description.is_empty() {
+                        response.on_hover_text(&entry.short_description);
+                    }
+                    if clicked {
+                        picked = Some(entry.value.clone());
+                    }
+                });
+            }
+            if picked.is_some() {
+                ui.close();
+            }
+        });
+    if let Some(picked) = picked {
+        *value = picked;
+    }
+    if *editable {
+        let mut edit = TextEdit::singleline(value)
+            .desired_width(120.0)
+            .hint_text(tr.t("value"));
+        if field.length > 0 {
+            edit = edit.char_limit(field.length);
+        }
+        ui.add(edit);
+    }
+}
+
+/// A text field: single or multiline, length-limited, with JOSM's
+/// auto-increment buttons.
+fn text_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    state: &mut FieldEditorState,
+    tr: crate::i18n::Language,
+) {
+    let mut edit = if field.multiline {
+        TextEdit::multiline(value)
+            .desired_rows(4)
+            .desired_width(220.0)
+    } else {
+        TextEdit::singleline(value).desired_width(180.0)
+    };
+    if field.length > 0 {
+        edit = edit.char_limit(field.length);
+    }
+    let response = ui.add(edit.hint_text(tr.t("value")));
+    if response.has_focus() || !value.is_empty() {
+        text_suggestions(ui, field, value, state);
+    }
+    if field.auto_increment.is_empty() {
+        return;
+    }
+    ui.horizontal(|ui| {
+        for step in &field.auto_increment {
+            let selected = state.auto_increment == *step;
+            if ui
+                .add(egui::Button::new(format!("{step:+}")).selected(selected))
+                .on_hover_text(tr.t("Select this auto-increment"))
+                .clicked()
+            {
+                // JOSM only records the choice; the field is pre-filled from
+                // it the next time a preset form opens.
+                state.auto_increment = *step;
+            }
+        }
+        if ui
+            .small_button("X")
+            .on_hover_text(tr.t("Cancel auto-increment"))
+            .clicked()
+        {
+            state.auto_increment = 0;
+        }
+    });
+}
+
+/// Cached automatic values for a text field: the last value, recent values
+/// and the values of the key and its `alternative_autocomplete_keys`.
+fn text_suggestions(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    state: &FieldEditorState,
+) {
+    let mut candidates: Vec<String> = Vec::new();
+    let mut push = |candidate: &str, candidates: &mut Vec<String>| {
+        if !candidate.is_empty() && !candidates.iter().any(|known| known == candidate) {
+            candidates.push(candidate.to_owned());
+        }
+    };
+    if let Some(last) = state.last_values.get(&field.key) {
+        push(last, &mut candidates);
+    }
+    for (key, recent) in &state.recent {
+        if key == &field.key {
+            push(recent, &mut candidates);
+        }
+    }
+    for key in std::iter::once(&field.key).chain(field.alternative_autocomplete_keys.iter()) {
+        if let Some(values) = state.alternative_values.get(key) {
+            for candidate in values {
+                push(candidate, &mut candidates);
+            }
+        }
+    }
+    let needle = value.to_lowercase();
+    candidates.retain(|candidate| {
+        candidate != value
+            && (needle.is_empty()
+                || candidate.to_lowercase().starts_with(&needle)
+                || candidate.to_lowercase().contains(&needle))
+    });
+    candidates.truncate(8);
+    if candidates.is_empty() {
+        return;
+    }
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        for candidate in candidates {
+            if ui.small_button(&candidate).clicked() {
+                *value = candidate;
+            }
+        }
+    });
+}
+
+/// Checkbox editor for a `<multiselect>`: toggles the delimiter-joined value,
+/// with `rows` visible entries and each entry's icon and description.
+fn multiselect_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String) {
+    let FieldKind::MultiSelect { delimiter, .. } = &field.kind else {
+        return;
+    };
+    let mut chosen: Vec<String> = if value.is_empty() {
+        Vec::new()
+    } else {
+        value.split(delimiter.as_str()).map(str::to_owned).collect()
+    };
+    // Keep values from the data that the preset does not list.
+    let mut entries = field.list_entries.clone();
+    for known in &chosen {
+        if !entries.iter().any(|entry| &entry.value == known) {
+            entries.push(PresetListEntry {
+                value: known.clone(),
+                ..PresetListEntry::default()
+            });
+        }
+    }
+    let mut changed = false;
+    let mut list = |ui: &mut egui::Ui| {
+        for entry in &entries {
+            let mut on = chosen.iter().any(|known| known == &entry.value);
+            ui.horizontal(|ui| {
+                field_icon(ui, entry.icon.as_deref(), entry.icon_size);
+                let response = ui.checkbox(&mut on, entry.label());
+                let toggled = response.changed();
+                if !entry.short_description.is_empty() {
+                    response.on_hover_text(&entry.short_description);
+                }
+                if toggled {
+                    if on {
+                        chosen.push(entry.value.clone());
+                    } else {
+                        chosen.retain(|known| known != &entry.value);
+                    }
+                    changed = true;
+                }
+            });
+        }
+    };
+    if field.rows > 0 {
+        ScrollArea::vertical()
+            .max_height(field.rows as f32 * 22.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| list(ui));
+    } else {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| list(ui));
+    }
+    if changed {
+        *value = chosen.join(delimiter);
     }
 }
 
@@ -287,111 +725,8 @@ pub fn field_widget(field: &PresetField) -> &'static str {
         FieldKind::MultiSelect { .. } => "multiselect",
         FieldKind::Space => "space/separator",
         FieldKind::Label { .. } => "label",
-    }
-}
-
-/// The editable widget of one preset field, shared by the dialog and the
-/// field-coverage test.
-fn field_editor(
-    ui: &mut egui::Ui,
-    field: &PresetField,
-    value: &mut String,
-    tr: crate::i18n::Language,
-) {
-    match &field.kind {
-        FieldKind::Combo {
-            values, editable, ..
-        } => {
-            egui::ComboBox::from_id_salt(("preset-combo", &field.key))
-                .selected_text(if value.is_empty() {
-                    "-".to_owned()
-                } else {
-                    field.display_value(value)
-                })
-                .show_ui(ui, |ui| {
-                    for choice in values {
-                        ui.selectable_value(value, choice.clone(), field.display_value(choice));
-                    }
-                });
-            if *editable {
-                ui.add(
-                    TextEdit::singleline(value)
-                        .desired_width(120.0)
-                        .hint_text(tr.t("value")),
-                );
-            }
-        }
-        FieldKind::Check {
-            value_on,
-            value_off,
-            ..
-        } => {
-            let mut checked = *value == *value_on;
-            if ui.checkbox(&mut checked, tr.t("")).changed() {
-                *value = if checked {
-                    value_on.clone()
-                } else {
-                    value_off.clone()
-                };
-            }
-            if !value.is_empty()
-                && ui
-                    .small_button(tr.t("×"))
-                    .on_hover_text(tr.t("Leave the tag untouched"))
-                    .clicked()
-            {
-                value.clear();
-            }
-        }
-        FieldKind::Text { .. } => {
-            ui.add(TextEdit::singleline(value).desired_width(180.0));
-        }
-        FieldKind::MultiSelect {
-            values,
-            display_values,
-            delimiter,
-            ..
-        } => {
-            multiselect_editor(ui, value, values, display_values, delimiter);
-        }
-        FieldKind::Space | FieldKind::Label { .. } => {}
-    }
-}
-
-/// Checkbox editor for a `<multiselect>`: toggles the delimiter-joined value.
-fn multiselect_editor(
-    ui: &mut egui::Ui,
-    value: &mut String,
-    values: &[String],
-    display_values: &[String],
-    delimiter: &str,
-) {
-    let mut chosen: Vec<String> = if value.is_empty() {
-        Vec::new()
-    } else {
-        value.split(delimiter).map(str::to_owned).collect()
-    };
-    let mut changed = false;
-    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-        for (index, choice) in values.iter().enumerate() {
-            let mut on = chosen.iter().any(|known| known == choice);
-            let label = display_values
-                .get(index)
-                .filter(|label| !label.is_empty())
-                .cloned()
-                .unwrap_or_else(|| choice.clone());
-            if ui.checkbox(&mut on, label).changed() {
-                if on {
-                    chosen.push(choice.clone());
-                } else {
-                    chosen.retain(|known| known != choice);
-                }
-                changed = true;
-            }
-        }
-    });
-    if changed {
-        *value = chosen.join(delimiter);
+        FieldKind::Optional { .. } => "optional",
+        FieldKind::CheckGroup { .. } => "checkgroup",
     }
 }
 
@@ -493,9 +828,11 @@ mod tests {
             seen,
             vec![
                 "check",
+                "checkgroup",
                 "combo",
                 "label",
                 "multiselect",
+                "optional",
                 "space/separator",
                 "text"
             ],
@@ -505,11 +842,22 @@ mod tests {
         // context: a field kind the dialog cannot draw would panic here.
         let ctx = egui::Context::default();
         for (widget, field) in representatives {
-            let mut value = field.values().first().cloned().unwrap_or_default();
+            let mut values: HashMap<String, String> = HashMap::new();
+            values.insert(
+                field.key.clone(),
+                field.values().first().cloned().unwrap_or_default(),
+            );
+            let mut state = FieldEditorState::default();
             let _ = widget;
             let mut output = ctx.run_ui(egui::RawInput::default(), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    field_editor(ui, field, &mut value, crate::i18n::Language::english());
+                    field_editor(
+                        ui,
+                        field,
+                        &mut values,
+                        &mut state,
+                        crate::i18n::Language::english(),
+                    );
                 });
             });
             // Headless runs have no painter that consumes the font atlas.

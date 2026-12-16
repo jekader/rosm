@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::model::Tags;
+use crate::search::SearchQuery;
 
 // ---------------------------------------------------------------------------
 // A tiny XML tree
@@ -340,9 +341,10 @@ impl PresetKind {
 }
 
 /// How a field participates in matching (`KeyedItem.MatchType`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MatchMode {
     /// Never fails and never counts as a positive match.
+    #[default]
     None,
     /// A positive match when the key is present.
     Key,
@@ -359,16 +361,78 @@ impl MatchMode {
         match text {
             "key" => Self::Key,
             "key!" => Self::KeyRequired,
-            "key_value" => Self::KeyValue,
-            "key_value!" => Self::KeyValueRequired,
+            // JOSM's MatchType spells these without the underscore; the
+            // underscore form is accepted for older custom files.
+            "keyvalue" | "key_value" => Self::KeyValue,
+            "keyvalue!" | "key_value!" => Self::KeyValueRequired,
             "none" => Self::None,
             _ => default,
         }
     }
 }
 
+/// How a field's last entered value is reused (`use_last_as_default`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UseLastAsDefault {
+    /// Never reuse the last value (JOSM 0 / `"false"`).
+    #[default]
+    False,
+    /// Reuse the last value for untagged primitives (JOSM 1 / `"true"`).
+    True,
+    /// Reuse the last value even for already tagged primitives (JOSM 2 /
+    /// `"force"`).
+    Force,
+}
+
+impl UseLastAsDefault {
+    pub fn parse(text: &str) -> Self {
+        match text {
+            "force" => Self::Force,
+            "true" => Self::True,
+            _ => Self::False,
+        }
+    }
+
+    pub fn is_use(self) -> bool {
+        matches!(self, Self::True | Self::Force)
+    }
+
+    pub fn is_force(self) -> bool {
+        matches!(self, Self::Force)
+    }
+}
+
+/// One choice of a combo or multiselect (`PresetListEntry`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetListEntry {
+    /// The value written to the tag; never translated.
+    pub value: String,
+    /// Text shown instead of `value`.
+    pub display_value: String,
+    /// A longer explanation shown below the display value.
+    pub short_description: String,
+    /// The icon shown with the entry.
+    pub icon: Option<String>,
+    /// The icon size in px; 0 means the icon's own size.
+    pub icon_size: u16,
+    /// `regions="…"`: the entry only applies inside these ISO3166 codes.
+    pub regions: Vec<String>,
+    /// `exclude_regions="true"`: `regions` lists where the entry is invalid.
+    pub exclude_regions: bool,
+}
+
+impl PresetListEntry {
+    pub fn label(&self) -> &str {
+        if self.display_value.is_empty() {
+            &self.value
+        } else {
+            &self.display_value
+        }
+    }
+}
+
 /// The form widget of one preset field.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum FieldKind {
     /// A choice field; `editable` allows a free value. `display_values` is
     /// the human-readable label of each entry of `values`, when JOSM has one.
@@ -394,14 +458,24 @@ pub enum FieldKind {
         delimiter: String,
         default: Option<String>,
     },
+    /// A JOSM `<checkgroup columns="N">`: checks laid out in a grid and
+    /// matched as "any check matches".
+    CheckGroup {
+        columns: usize,
+        checks: Vec<PresetField>,
+    },
     /// A layout element: `<space/>` or `<separator/>`, no tag of its own.
+    #[default]
     Space,
     /// A layout element: `<label text="..."/>`, no tag of its own.
     Label { text: String },
+    /// A JOSM `<optional>` heading; the fields after it stay ordinary
+    /// fields (JOSM only inserts a label, it does not disable anything).
+    Optional { text: String },
 }
 
 /// One editable field of a preset.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PresetField {
     pub key: String,
     pub label: String,
@@ -409,14 +483,52 @@ pub struct PresetField {
     pub match_mode: MatchMode,
     /// `regions="…"`: the field is only valid inside these ISO3166 codes.
     pub regions: Vec<String>,
-    /// Per-value `regions="…"` of `<list_entry>` choices, keyed by value.
-    pub value_regions: Vec<(String, Vec<String>)>,
     /// `exclude_regions="true"`: `regions` lists where the field is invalid.
     pub exclude_regions: bool,
+    /// The combo/multiselect choices with their display text, description,
+    /// icon and per-entry regions.
+    pub list_entries: Vec<PresetListEntry>,
+    /// `text_context="…"`: translation context of the label, for later
+    /// localization.
+    pub text_context: Option<String>,
+    /// `icon="…"`: the icon shown with the label or entry.
+    pub icon: Option<String>,
+    /// `icon_size="…"`: the icon size in px (JOSM default 16 for text items).
+    pub icon_size: u16,
+    /// `multiline="true"`: a multiline text editor.
+    pub multiline: bool,
+    /// `length`: maximum number of characters (text/combo) or a widget width.
+    pub length: usize,
+    /// `delete_if_empty="true"`: an empty value removes the tag.
+    pub delete_if_empty: bool,
+    /// `use_last_as_default`: remember and prefill the last entered value.
+    pub use_last_as_default: UseLastAsDefault,
+    /// `auto_increment="-2,-1,+1,+2"`: the increment buttons of a text field.
+    pub auto_increment: Vec<i32>,
+    /// `alternative_autocomplete_keys="name,…"`: extra keys whose values are
+    /// suggested in this field.
+    pub alternative_autocomplete_keys: Vec<String>,
+    /// `values_from="java.util.Locale#getISOCountries"`: where the choices
+    /// come from instead of `values`.
+    pub values_from: Option<String>,
+    /// `values_sort` (JOSM default true): sort the choices by display text.
+    pub values_sort: bool,
+    /// `values_searchable`: include the choices in preset search.
+    pub values_searchable: bool,
+    /// `values_context="…"`: translation context of the choices, for later
+    /// localization.
+    pub values_context: Option<String>,
+    /// `values_no_i18n="true"`: never translate the choices.
+    pub values_no_i18n: bool,
+    /// `rows`: visible rows of a multiselect list.
+    pub rows: usize,
+    /// `normalize` (JOSM default true): trim and collapse the whitespace of a
+    /// text value when it is applied.
+    pub normalize: bool,
 }
 
 impl PresetField {
-    /// The values the field offers, for search and the combo box.
+    /// The values the field offers, like JOSM `KeyedItem.getValues()`.
     pub fn values(&self) -> Vec<String> {
         match &self.kind {
             FieldKind::Combo { values, .. } | FieldKind::MultiSelect { values, .. } => {
@@ -425,16 +537,32 @@ impl PresetField {
             FieldKind::Check {
                 value_on,
                 value_off,
+                disable_off,
                 ..
             } => {
-                vec![value_on.clone(), value_off.clone()]
+                if *disable_off {
+                    vec![value_on.clone()]
+                } else {
+                    vec![value_on.clone(), value_off.clone()]
+                }
             }
-            FieldKind::Text { .. } | FieldKind::Space | FieldKind::Label { .. } => Vec::new(),
+            FieldKind::Text { default } => default.iter().cloned().collect(),
+            FieldKind::CheckGroup { .. }
+            | FieldKind::Space
+            | FieldKind::Label { .. }
+            | FieldKind::Optional { .. } => Vec::new(),
         }
     }
 
     /// The label shown for `value` in a combo or multiselect.
     pub fn display_value(&self, value: &str) -> String {
+        // JOSM never translates a values_no_i18n field: the tag value is shown.
+        if self.values_no_i18n {
+            return value.to_owned();
+        }
+        if let Some(entry) = self.list_entries.iter().find(|entry| entry.value == value) {
+            return entry.label().to_owned();
+        }
         match &self.kind {
             FieldKind::Combo {
                 values,
@@ -453,6 +581,66 @@ impl PresetField {
                 .cloned()
                 .unwrap_or_else(|| value.to_owned()),
             _ => value.to_owned(),
+        }
+    }
+
+    /// The list entry for `value`, with its description, icon and regions.
+    pub fn list_entry(&self, value: &str) -> Option<&PresetListEntry> {
+        self.list_entries.iter().find(|entry| entry.value == value)
+    }
+
+    /// The short description of `value`, when the entry has one.
+    pub fn short_description(&self, value: &str) -> String {
+        self.list_entry(value)
+            .map(|entry| entry.short_description.clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether the field writes a tag.
+    pub fn is_keyed(&self) -> bool {
+        !self.key.is_empty()
+    }
+
+    /// The value written for a text field, normalized like JOSM's
+    /// `Text.addCommands`: trimmed, with whitespace runs collapsed to one
+    /// space (newlines are kept in a multiline field).
+    pub fn normalize_value(&self, value: &str) -> String {
+        if !self.normalize || !matches!(self.kind, FieldKind::Text { .. }) {
+            return value.to_owned();
+        }
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return String::new();
+        }
+        let mut result = String::with_capacity(trimmed.len());
+        let mut in_space = false;
+        for ch in trimmed.chars() {
+            if ch == '\n' && self.multiline {
+                result.push(ch);
+                in_space = false;
+            } else if ch.is_whitespace() {
+                if !in_space {
+                    result.push(' ');
+                    in_space = true;
+                }
+            } else {
+                result.push(ch);
+                in_space = false;
+            }
+        }
+        result
+    }
+
+    /// Every keyed field, descending into a check group.
+    pub fn keyed_fields<'a>(&'a self, out: &mut Vec<&'a PresetField>) {
+        match &self.kind {
+            FieldKind::CheckGroup { checks, .. } => {
+                for check in checks {
+                    check.keyed_fields(out);
+                }
+            }
+            _ if self.is_keyed() => out.push(self),
+            _ => {}
         }
     }
 }
@@ -482,11 +670,21 @@ pub struct PresetItem {
     pub links: Vec<String>,
     /// `<preset_link preset_name="..."/>` jumps to another preset.
     pub preset_links: Vec<PresetLink>,
-    /// `match_expression="..."`: stored for callers that can evaluate it.
+    /// `match_expression="..."`: the JOSM search expression as written.
     pub match_expression: Option<String>,
+    /// The compiled `match_expression`, evaluated against the primitive's
+    /// tags together with the `<key>` conditions. `None` when the item has no
+    /// expression (or the expression failed to parse).
+    pub match_query: Option<SearchQuery>,
     /// `override="true"`: on an id clash this item replaces the existing one
     /// instead of being renamed (see [`PresetCatalog::add_path`]).
     pub overrides: bool,
+    /// `name_context="…"`: translation context of the name, for later
+    /// localization.
+    pub name_context: Option<String>,
+    /// `preset_name_label` (JOSM default false): show the preset name and
+    /// icon as a heading in the form. 913 of the 914 catalogue items set it.
+    pub preset_name_label: bool,
 }
 
 /// One `<preset_link>`: a jump to another preset, with its display text.
@@ -494,6 +692,8 @@ pub struct PresetItem {
 pub struct PresetLink {
     pub preset_name: String,
     pub text: String,
+    /// `text_context="…"`: translation context, for later localization.
+    pub text_context: Option<String>,
 }
 
 /// One expected relation member role of a preset (`<role>`).
@@ -555,11 +755,20 @@ pub enum PresetCondition {
         values: Vec<String>,
         mode: MatchMode,
     },
+    /// A `<checkgroup>`: positive when any inner check matches, neutral
+    /// otherwise. JOSM's `CheckGroup.matches` ignores inner negative results.
+    AnyOf(Vec<PresetCondition>),
 }
 
 impl PresetCondition {
     /// `None` is neutral, `Some(true)` a positive match, `Some(false)` a veto.
     fn evaluate(&self, tags: &Tags) -> Option<bool> {
+        if let Self::AnyOf(items) = self {
+            return items
+                .iter()
+                .any(|item| item.evaluate(tags) == Some(true))
+                .then_some(true);
+        }
         let (key, values, mode): (&str, &[String], MatchMode) = match self {
             Self::Key { key, value, mode } => (
                 key,
@@ -571,6 +780,7 @@ impl PresetCondition {
                 values,
                 mode,
             } => (key, values, *mode),
+            Self::AnyOf(_) => unreachable!("handled above"),
         };
         if mode == MatchMode::None {
             return None;
@@ -617,9 +827,15 @@ impl PresetItem {
         self.types.is_empty() || self.types.contains(&kind)
     }
 
-    /// JOSM's `TaggingPresetItem.matches`: every vetoing condition must pass
-    /// and at least one condition must positively match.
+    /// JOSM's `TaggingPreset.matches`: the `match_expression` (when present)
+    /// must pass, then every vetoing condition must pass and at least one
+    /// condition must positively match (`TaggingPresetItem.matches`).
     pub fn matches_tags(&self, tags: &Tags) -> bool {
+        if let Some(query) = &self.match_query
+            && !query.matches_tags(tags)
+        {
+            return false;
+        }
         let mut positive = false;
         for condition in &self.conditions {
             match condition.evaluate(tags) {
@@ -635,7 +851,9 @@ impl PresetItem {
         self.matches_kind(kind) && self.matches_tags(tags)
     }
 
-    /// Case-insensitive match on name, group, fixed tags or field labels/values.
+    /// Case-insensitive match on name, group, fixed tags or field labels.
+    /// Combo/multiselect choices are only searched when the field is
+    /// `values_searchable`, like JOSM's preset selector.
     pub fn matches_query(&self, query: &str) -> bool {
         let query = query.trim().to_ascii_lowercase();
         if query.is_empty() {
@@ -650,7 +868,15 @@ impl PresetItem {
             || self.fields.iter().any(|field| {
                 in_text(&field.key)
                     || in_text(&field.label)
-                    || field.values().iter().any(|value| in_text(value))
+                    || (field.values_searchable
+                        && matches!(
+                            field.kind,
+                            FieldKind::Combo { .. } | FieldKind::MultiSelect { .. }
+                        )
+                        && field
+                            .values()
+                            .iter()
+                            .any(|value| in_text(&field.display_value(value))))
             })
     }
 
@@ -661,7 +887,11 @@ impl PresetItem {
             .iter()
             .map(|(key, value)| format!("{key}={value}"))
             .collect();
+        let mut fields = Vec::new();
         for field in &self.fields {
+            field.keyed_fields(&mut fields);
+        }
+        for field in fields {
             if !parts
                 .iter()
                 .any(|part| part.starts_with(&format!("{}==", field.key)))
@@ -673,58 +903,149 @@ impl PresetItem {
     }
 
     /// Applies the preset: fixed tags always, then the field values the user
-    /// entered (an empty value leaves the tag alone, a check's off value
-    /// removes the key when it was set).
+    /// entered. An empty value removes the tag (JOSM turns it into a
+    /// `ChangePropertyCommand` with an empty value); a check writes its on or
+    /// off value.
     pub fn apply(&self, tags: &mut Tags, values: &HashMap<String, String>) {
         for (key, value) in &self.fixed_tags {
-            tags.put(key.clone(), value.clone());
+            if value.is_empty() {
+                tags.remove(key);
+            } else {
+                tags.put(key.clone(), value.clone());
+            }
         }
         for field in &self.fields {
-            if field.key.is_empty() {
-                continue;
-            }
-            let Some(value) = values.get(&field.key) else {
-                continue;
-            };
-            if value.is_empty() {
-                continue;
-            }
-            match &field.kind {
-                FieldKind::Check { value_on, .. } if value == value_on => {
-                    tags.put(field.key.clone(), value.clone());
-                }
-                FieldKind::Check { value_off, .. } if value == value_off => {
-                    tags.remove(&field.key);
-                }
-                _ => tags.put(field.key.clone(), value.clone()),
-            }
+            apply_field(field, tags, values);
         }
     }
 
     /// The initial form values: existing tags of `tags`, else the defaults.
     pub fn initial_values(&self, tags: Option<&Tags>) -> HashMap<String, String> {
+        self.initial_values_with(tags, &HashMap::new(), false, false, 0)
+    }
+
+    /// [`Self::initial_values`] with JOSM's session state: the last value per
+    /// key (`use_last_as_default`), whether the preset already matched the
+    /// selection, the "fill default values" preference and the selected
+    /// auto-increment step.
+    pub fn initial_values_with(
+        &self,
+        tags: Option<&Tags>,
+        last_values: &HashMap<String, String>,
+        preset_initially_matches: bool,
+        fill_default: bool,
+        auto_increment_selected: i32,
+    ) -> HashMap<String, String> {
         let mut values = HashMap::new();
+        let mut fields = Vec::new();
         for field in &self.fields {
-            if field.key.is_empty() {
-                continue;
-            }
-            let existing = tags.and_then(|tags| tags.get(&field.key));
-            let value = existing
-                .map(str::to_owned)
-                .or_else(|| match &field.kind {
-                    FieldKind::Combo { default, .. } | FieldKind::Text { default } => {
-                        default.clone()
-                    }
-                    FieldKind::Check {
-                        default, value_on, ..
-                    } => default.map(|on| if on { value_on.clone() } else { String::new() }),
-                    FieldKind::MultiSelect { default, .. } => default.clone(),
-                    FieldKind::Space | FieldKind::Label { .. } => None,
-                })
-                .unwrap_or_default();
+            field.keyed_fields(&mut fields);
+        }
+        for field in fields {
+            let value = initial_field_value(
+                field,
+                tags,
+                last_values,
+                preset_initially_matches,
+                fill_default,
+                auto_increment_selected,
+            );
             values.insert(field.key.clone(), value);
         }
         values
+    }
+}
+
+/// One field's initial value, following JOSM `Text.addToPanel` /
+/// `ComboMultiSelect.getInitialValue`.
+fn initial_field_value(
+    field: &PresetField,
+    tags: Option<&Tags>,
+    last_values: &HashMap<String, String>,
+    preset_initially_matches: bool,
+    fill_default: bool,
+    auto_increment_selected: i32,
+) -> String {
+    let existing = tags.and_then(|tags| tags.get(&field.key));
+    if let Some(value) = existing {
+        return value.to_owned();
+    }
+    let had_keys = tags.is_some_and(|tags| !tags.is_empty());
+    match &field.kind {
+        FieldKind::Text { default }
+        | FieldKind::Combo { default, .. }
+        | FieldKind::MultiSelect { default, .. } => {
+            if !had_keys || fill_default || field.use_last_as_default.is_force() {
+                if !field.auto_increment.is_empty()
+                    && auto_increment_selected != 0
+                    && field.auto_increment.contains(&auto_increment_selected)
+                    && let Some(last) = last_values.get(&field.key)
+                    && let Ok(number) = last.parse::<i64>()
+                {
+                    return (number + i64::from(auto_increment_selected)).to_string();
+                }
+                if !preset_initially_matches
+                    && field.use_last_as_default.is_use()
+                    && let Some(last) = last_values.get(&field.key)
+                {
+                    return last.clone();
+                }
+                default.clone().unwrap_or_default()
+            } else {
+                String::new()
+            }
+        }
+        FieldKind::Check {
+            default,
+            value_on,
+            value_off,
+            ..
+        } => {
+            // JOSM shows a default-off check in the NOT_SELECTED state, which
+            // writes `value_off`; without a default the state is UNSET.
+            if (!had_keys || fill_default)
+                && let Some(on) = default
+            {
+                return if *on {
+                    value_on.clone()
+                } else {
+                    value_off.clone()
+                };
+            }
+            String::new()
+        }
+        FieldKind::CheckGroup { .. }
+        | FieldKind::Space
+        | FieldKind::Label { .. }
+        | FieldKind::Optional { .. } => String::new(),
+    }
+}
+
+/// Writes one field's value, descending into a check group.
+fn apply_field(field: &PresetField, tags: &mut Tags, values: &HashMap<String, String>) {
+    if let FieldKind::CheckGroup { checks, .. } = &field.kind {
+        for check in checks {
+            apply_field(check, tags, values);
+        }
+        return;
+    }
+    if field.key.is_empty() {
+        return;
+    }
+    let Some(value) = values.get(&field.key) else {
+        return;
+    };
+    let value = field.normalize_value(value);
+    match &field.kind {
+        // JOSM writes the selected value: the on value, the off value, or a
+        // removal for the unset state (an empty value).
+        FieldKind::Check { .. } if !value.is_empty() => {
+            tags.put(field.key.clone(), value);
+        }
+        _ if value.is_empty() => {
+            tags.remove(&field.key);
+        }
+        _ => tags.put(field.key.clone(), value),
     }
 }
 
@@ -1066,14 +1387,30 @@ impl PresetCatalog {
             self.warnings.push("<item> without a name".to_owned());
             return None;
         }
+        let match_expression = node.attr("match_expression").map(str::to_owned);
+        let match_query = match &match_expression {
+            Some(text) => match SearchQuery::parse(text) {
+                Ok(query) => Some(query),
+                Err(error) => {
+                    self.warnings.push(format!(
+                        "preset {name:?}: invalid match_expression {text:?}: {error}"
+                    ));
+                    None
+                }
+            },
+            None => None,
+        };
         let mut item = PresetItem {
             name,
             group: group_path.join(" / "),
             icon: node.attr("icon").map(str::to_owned),
             regions: split_regions(node.attr("regions")),
             exclude_regions: node.attr("exclude_regions") == Some("true"),
-            match_expression: node.attr("match_expression").map(str::to_owned),
+            match_expression,
+            match_query,
             overrides: node.attr("override") == Some("true"),
+            name_context: node.attr("name_context").map(str::to_owned),
+            preset_name_label: node.attr("preset_name_label") == Some("true"),
             ..PresetItem::default()
         };
         if let Some(types) = node.attr("type") {
@@ -1129,7 +1466,8 @@ impl PresetCatalog {
                     });
                 }
                 "text" | "combo" | "multiselect" | "check" => {
-                    if let Some(field) = parse_field(part) {
+                    let mut warnings = Vec::new();
+                    if let Some(field) = parse_field(part, chunks, &mut warnings) {
                         item.conditions.push(PresetCondition::Field {
                             key: field.key.clone(),
                             values: field.values(),
@@ -1137,6 +1475,7 @@ impl PresetCatalog {
                         });
                         item.fields.push(field);
                     }
+                    self.warnings.extend(warnings);
                 }
                 "roles" => {
                     for role in part.children_named("role") {
@@ -1174,30 +1513,78 @@ impl PresetCatalog {
                     }
                 }
                 "space" | "separator" | "item_separator" => item.fields.push(PresetField {
-                    key: String::new(),
-                    label: String::new(),
                     kind: FieldKind::Space,
-                    match_mode: MatchMode::None,
-                    regions: Vec::new(),
-                    value_regions: Vec::new(),
-                    exclude_regions: false,
+                    ..PresetField::default()
                 }),
                 "label" => item.fields.push(PresetField {
-                    key: String::new(),
-                    label: String::new(),
                     kind: FieldKind::Label {
                         text: part.attr("text").unwrap_or("").to_owned(),
                     },
-                    match_mode: MatchMode::None,
-                    regions: Vec::new(),
-                    value_regions: Vec::new(),
-                    exclude_regions: false,
+                    text_context: part.attr("text_context").map(str::to_owned),
+                    icon: part.attr("icon").map(str::to_owned),
+                    icon_size: icon_size(part).unwrap_or(16),
+                    ..PresetField::default()
                 }),
+                "optional" => {
+                    // JOSM's Optional is a TextItem label only: it does not
+                    // wrap or disable the fields that follow it.
+                    item.fields.push(PresetField {
+                        kind: FieldKind::Optional {
+                            text: part
+                                .attr("text")
+                                .unwrap_or("Optional Attributes:")
+                                .to_owned(),
+                        },
+                        text_context: part.attr("text_context").map(str::to_owned),
+                        icon: part.attr("icon").map(str::to_owned),
+                        icon_size: icon_size(part).unwrap_or(16),
+                        ..PresetField::default()
+                    });
+                    self.parse_parts(&part.children, chunks, item, depth + 1, budget);
+                }
+                "checkgroup" => {
+                    let columns = part
+                        .attr("columns")
+                        .and_then(|columns| columns.parse::<usize>().ok())
+                        .filter(|columns| *columns > 0)
+                        .unwrap_or(1);
+                    let mut checks = Vec::new();
+                    let mut conditions = Vec::new();
+                    let mut warnings = Vec::new();
+                    for child in &part.children {
+                        if child.name == "check" {
+                            if let Some(field) = parse_field(child, chunks, &mut warnings) {
+                                conditions.push(PresetCondition::Field {
+                                    key: field.key.clone(),
+                                    values: field.values(),
+                                    mode: field.match_mode,
+                                });
+                                checks.push(field);
+                            }
+                        } else {
+                            warnings.push(format!(
+                                "<{}> inside <checkgroup> is not supported",
+                                child.name
+                            ));
+                        }
+                    }
+                    self.warnings.extend(warnings);
+                    // CheckGroup.matches: true when any check matches,
+                    // neutral otherwise.
+                    if !conditions.is_empty() {
+                        item.conditions.push(PresetCondition::AnyOf(conditions));
+                    }
+                    item.fields.push(PresetField {
+                        kind: FieldKind::CheckGroup { columns, checks },
+                        ..PresetField::default()
+                    });
+                }
                 "preset_link" => {
                     if let Some(preset_name) = part.attr("preset_name") {
                         item.preset_links.push(PresetLink {
                             preset_name: preset_name.to_owned(),
                             text: part.attr("text").unwrap_or(preset_name).to_owned(),
+                            text_context: part.attr("text_context").map(str::to_owned),
                         });
                     }
                 }
@@ -1205,11 +1592,6 @@ impl PresetCatalog {
                     if let Some(wiki) = part.attr("wiki") {
                         item.links.push(wiki.to_owned());
                     }
-                }
-                // These wrappers only group other form elements: recurse so
-                // their keys and values reach the tag checker like JOSM.
-                "optional" | "checkgroup" => {
-                    self.parse_parts(&part.children, chunks, item, depth + 1, budget);
                 }
                 other => self.skip(other),
             }
@@ -1349,7 +1731,207 @@ fn split_escaped(delimiter: char, text: &str) -> Vec<String> {
     result
 }
 
-fn parse_field(node: &XmlNode) -> Option<PresetField> {
+/// `icon_size` in px, when the element has one.
+fn icon_size(node: &XmlNode) -> Option<u16> {
+    node.attr("icon_size")
+        .and_then(|size| size.trim().parse().ok())
+}
+
+/// A JOSM XML boolean attribute: `true`/`false`, with `default` when absent
+/// (or when the value is not one of those two).
+fn boolean_attr(node: &XmlNode, name: &str, default: bool) -> bool {
+    match node.attr(name) {
+        Some("true") => true,
+        Some("false") => false,
+        _ => default,
+    }
+}
+
+/// A comma-separated integer list, invalid entries dropped (JOSM logs and
+/// skips them).
+fn split_ints(text: Option<&str>) -> Vec<i32> {
+    text.map(|text| {
+        text.split(',')
+            .filter_map(|part| part.trim().parse::<i32>().ok())
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// A comma-separated string list, empty entries dropped.
+fn split_list(text: Option<&str>) -> Vec<String> {
+    text.map(|text| {
+        text.split(',')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// The ISO 3166-1 alpha-2 codes exactly as Java's
+/// `Locale.getISOCountries()` returns them (249 entries, uppercase, sorted).
+pub const ISO_3166_ALPHA2: &[&str] = &[
+    "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX",
+    "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO", "BQ",
+    "BR", "BS", "BT", "BV", "BW", "BY", "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK",
+    "CL", "CM", "CN", "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM",
+    "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET", "FI", "FJ", "FK", "FM", "FO", "FR",
+    "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GS",
+    "GT", "GU", "GW", "GY", "HK", "HM", "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN",
+    "IO", "IQ", "IR", "IS", "IT", "JE", "JM", "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN",
+    "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV",
+    "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN", "MO", "MP", "MQ",
+    "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI",
+    "NL", "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM",
+    "PN", "PR", "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC",
+    "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS", "ST", "SV",
+    "SX", "SY", "SZ", "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR",
+    "TT", "TV", "TW", "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI",
+    "VN", "VU", "WF", "WS", "YE", "YT", "ZA", "ZM", "ZW",
+];
+
+/// The values of a JOSM `values_from` Java call. Only the calls the vendored
+/// catalogue uses are known; anything else is reported by the caller and the
+/// `values` attribute is used instead.
+fn values_from(source: &str) -> Option<Vec<String>> {
+    match source {
+        "java.util.Locale#getISOCountries" => {
+            Some(ISO_3166_ALPHA2.iter().map(|code| (*code).to_owned()).collect())
+        }
+        _ => None,
+    }
+}
+
+/// JOSM's `AlphanumComparator.ASCII_SORT_ORDER`: the collation rank of every
+/// printable ASCII character.
+const ASCII_SORT_ORDER: &str = " \r\t\n\u{c}-_,;:!?/.`^~'\"()[]{}@$*\\&#%+<=>|0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/// JOSM's `AlphanumComparator.compareString`: compare ASCII text by the
+/// default collator rank, ignoring control characters.
+fn ascii_text_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let rank = |c: char| {
+        ASCII_SORT_ORDER
+            .find(c.to_ascii_lowercase())
+            .map_or(0, |index| index + 1)
+    };
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        while i + 1 < a.len() && (a[i] as u32) <= 32 {
+            i += 1;
+        }
+        while j + 1 < b.len() && (b[j] as u32) <= 32 {
+            j += 1;
+        }
+        if i >= a.len() || j >= b.len() {
+            break;
+        }
+        let (left, right) = (rank(a[i]), rank(b[j]));
+        if left != right {
+            return left.cmp(&right);
+        }
+        i += 1;
+        j += 1;
+    }
+    a.len().cmp(&b.len())
+}
+
+/// A natural (alphanumeric) comparison like JOSM's `AlphanumComparator`:
+/// digit runs compare numerically, text runs by the ASCII collation order.
+fn alphanum_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    #[derive(PartialEq)]
+    enum Chunk<'a> {
+        Text(&'a str),
+        Number(&'a str),
+    }
+    fn chunks(text: &str) -> Vec<Chunk<'_>> {
+        let bytes = text.as_bytes();
+        let mut result = Vec::new();
+        let mut start = 0;
+        while start < bytes.len() {
+            let digit = bytes[start].is_ascii_digit();
+            let mut end = start + 1;
+            while end < bytes.len() && bytes[end].is_ascii_digit() == digit {
+                end += 1;
+            }
+            let chunk = &text[start..end];
+            result.push(if digit {
+                Chunk::Number(chunk)
+            } else {
+                Chunk::Text(chunk)
+            });
+            start = end;
+        }
+        result
+    }
+    let a_chunks = chunks(a);
+    let b_chunks = chunks(b);
+    for (left, right) in a_chunks.iter().zip(&b_chunks) {
+        let ordering = match (left, right) {
+            // A longer digit run is a bigger number; equal lengths compare
+            // digit by digit (leading zeros count, like the Java code).
+            (Chunk::Number(left), Chunk::Number(right)) => {
+                left.len().cmp(&right.len()).then_with(|| left.cmp(right))
+            }
+            (Chunk::Text(left), Chunk::Text(right)) => ascii_text_cmp(left, right),
+            (Chunk::Number(_), Chunk::Text(_)) => Ordering::Less,
+            (Chunk::Text(_), Chunk::Number(_)) => Ordering::Greater,
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// Every `<list_entry>` of a combo/multiselect, expanding `<reference>`s in
+/// document order. JOSM collects list entries globally and attaches them to
+/// the next combo, so a chunk of entries referenced inside the field belongs
+/// to it.
+fn collect_list_entries(
+    node: &XmlNode,
+    chunks: &HashMap<String, XmlNode>,
+    depth: usize,
+    out: &mut Vec<PresetListEntry>,
+) {
+    if depth > 16 {
+        return;
+    }
+    for child in &node.children {
+        match child.name.as_str() {
+            "list_entry" => {
+                let value = child.attr("value").unwrap_or("").to_owned();
+                out.push(PresetListEntry {
+                    display_value: child.attr("display_value").unwrap_or(&value).to_owned(),
+                    short_description: child.attr("short_description").unwrap_or("").to_owned(),
+                    icon: child.attr("icon").map(str::to_owned),
+                    icon_size: icon_size(child).unwrap_or(0),
+                    regions: split_regions(child.attr("regions")),
+                    exclude_regions: child.attr("exclude_regions") == Some("true"),
+                    value,
+                });
+            }
+            "reference" => {
+                if let Some(reference) = child.attr("ref")
+                    && let Some(chunk) = chunks.get(reference)
+                {
+                    collect_list_entries(chunk, chunks, depth + 1, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_field(
+    node: &XmlNode,
+    chunks: &HashMap<String, XmlNode>,
+    warnings: &mut Vec<String>,
+) -> Option<PresetField> {
     let key = node.attr("key")?.to_owned();
     let label = node
         .attr("text")
@@ -1363,37 +1945,73 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
         ","
     });
     let delimiter_char = delimiter.chars().next().unwrap_or(',');
-    let values: Vec<String> = node
-        .attr("values")
-        .map(|values| split_escaped(delimiter_char, values))
-        .unwrap_or_else(|| {
-            node.children_named("list_entry")
-                .filter_map(|entry| entry.attr("value").map(str::to_owned))
-                .collect()
-        });
-    // `display_values` is a delimiter list parallel to `values`; list entries
-    // carry their own `display_value` instead.
-    let display_values: Vec<String> = node
-        .attr("display_values")
-        .map(|text| split_escaped(delimiter_char, text))
-        .unwrap_or_else(|| {
-            node.children_named("list_entry")
-                .map(|entry| {
-                    entry
-                        .attr("display_value")
-                        .or_else(|| entry.attr("value"))
-                        .unwrap_or("")
-                        .to_owned()
-                })
-                .collect()
-        });
+    // `<list_entry>` children are the full form; when any is present JOSM
+    // ignores the values/display_values attributes.
+    let mut entries: Vec<PresetListEntry> = Vec::new();
+    collect_list_entries(node, chunks, 0, &mut entries);
+    if entries.is_empty() {
+        let value_list = match node.attr("values_from") {
+            Some(source) => match values_from(source) {
+                Some(values) => values,
+                None => {
+                    warnings.push(format!(
+                        "unknown values_from {source:?} on field {key:?}; using <values>"
+                    ));
+                    node.attr("values")
+                        .map(|values| split_escaped(delimiter_char, values))
+                        .unwrap_or_default()
+                }
+            },
+            None => node
+                .attr("values")
+                .map(|values| split_escaped(delimiter_char, values))
+                .unwrap_or_default(),
+        };
+        let display_list: Vec<String> = node
+            .attr("display_values")
+            .map(|text| split_escaped(delimiter_char, text))
+            .unwrap_or_default();
+        let short_list: Vec<String> = node
+            .attr("short_descriptions")
+            .map(|text| split_escaped(delimiter_char, text))
+            .unwrap_or_default();
+        for (index, value) in value_list.into_iter().enumerate() {
+            entries.push(PresetListEntry {
+                display_value: display_list.get(index).cloned().unwrap_or_default(),
+                short_description: short_list.get(index).cloned().unwrap_or_default(),
+                value,
+                ..PresetListEntry::default()
+            });
+        }
+    }
+    let values_sort = boolean_attr(node, "values_sort", true);
+    if values_sort {
+        // JOSM sorts by the display value (the raw value for
+        // values_no_i18n) before the combo/multiselect model drops
+        // duplicates.
+        let no_i18n = boolean_attr(node, "values_no_i18n", false);
+        let label = |entry: &PresetListEntry| {
+            if no_i18n {
+                entry.value.clone()
+            } else {
+                entry.label().to_owned()
+            }
+        };
+        entries.sort_by(|a, b| alphanum_cmp(&label(a), &label(b)));
+    }
+    // JOSM's combo/multiselect models keep the first entry of a value.
+    let mut seen = std::collections::HashSet::new();
+    entries.retain(|entry| seen.insert(entry.value.clone()));
+    let values: Vec<String> = entries.iter().map(|entry| entry.value.clone()).collect();
+    let display_values: Vec<String> =
+        entries.iter().map(|entry| entry.display_value.clone()).collect();
     let default = node.attr("default").map(str::to_owned);
     let (kind, default_mode) = match node.name.as_str() {
         "combo" => (
             FieldKind::Combo {
                 values,
                 display_values,
-                editable: node.attr("editable").is_some_and(|value| value == "true"),
+                editable: boolean_attr(node, "editable", true),
                 default,
             },
             MatchMode::None,
@@ -1416,30 +2034,44 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
                     Some("off") | Some("false") | Some("no") => Some(false),
                     _ => None,
                 },
-                disable_off: node
-                    .attr("disable_off")
-                    .is_some_and(|value| value == "true"),
+                disable_off: boolean_attr(node, "disable_off", false),
             },
             MatchMode::None,
         ),
         _ => (FieldKind::Text { default }, MatchMode::None),
     };
-    let value_regions = node
-        .children_named("list_entry")
-        .filter_map(|entry| {
-            let value = entry.attr("value")?;
-            let regions = split_regions(entry.attr("regions"));
-            (!regions.is_empty()).then(|| (value.to_owned(), regions))
-        })
-        .collect();
     Some(PresetField {
         key,
         label,
         kind,
         match_mode: MatchMode::parse(node.attr("match").unwrap_or(""), default_mode),
         regions: split_regions(node.attr("regions")),
-        value_regions,
         exclude_regions: node.attr("exclude_regions") == Some("true"),
+        list_entries: entries,
+        text_context: node.attr("text_context").map(str::to_owned),
+        icon: node.attr("icon").map(str::to_owned),
+        icon_size: icon_size(node).unwrap_or(16),
+        multiline: boolean_attr(node, "multiline", false),
+        length: node
+            .attr("length")
+            .and_then(|length| length.trim().parse().ok())
+            .unwrap_or(0),
+        delete_if_empty: boolean_attr(node, "delete_if_empty", false),
+        use_last_as_default: UseLastAsDefault::parse(
+            node.attr("use_last_as_default").unwrap_or("false"),
+        ),
+        auto_increment: split_ints(node.attr("auto_increment")),
+        alternative_autocomplete_keys: split_list(node.attr("alternative_autocomplete_keys")),
+        values_from: node.attr("values_from").map(str::to_owned),
+        values_sort,
+        values_searchable: boolean_attr(node, "values_searchable", false),
+        values_context: node.attr("values_context").map(str::to_owned),
+        values_no_i18n: boolean_attr(node, "values_no_i18n", false),
+        rows: node
+            .attr("rows")
+            .and_then(|rows| rows.trim().parse().ok())
+            .unwrap_or(0),
+        normalize: boolean_attr(node, "normalize", true),
     })
 }
 
@@ -1819,8 +2451,8 @@ mod tests {
         assert_eq!(catalog.search("highway=footway").len(), 1);
         assert_eq!(
             catalog.search("gravel").len(),
-            1,
-            "a combo value is searchable"
+            0,
+            "a combo value is only searchable with values_searchable"
         );
         assert_eq!(catalog.search("").len(), 3);
         assert!(catalog.search("no such preset").is_empty());
@@ -1843,11 +2475,17 @@ mod tests {
     }
 
     #[test]
-    fn a_check_off_value_removes_the_key() {
+    fn a_check_writes_its_on_or_off_value_and_unset_removes() {
+        // JOSM's QuadStateCheckBox: selected writes value_on, not selected
+        // writes value_off, unset removes the key.
         let catalog = PresetCatalog::parse(SAMPLE);
-        let mut values = HashMap::new();
-        values.insert("bridge".to_owned(), "no".to_owned());
         let mut target = tags(&[("highway", "residential"), ("bridge", "yes")]);
+        let values: HashMap<String, String> =
+            [("bridge".to_owned(), "no".to_owned())].into_iter().collect();
+        catalog.items[0].apply(&mut target, &values);
+        assert_eq!(target.get("bridge"), Some("no"));
+        let values: HashMap<String, String> =
+            [("bridge".to_owned(), String::new())].into_iter().collect();
         catalog.items[0].apply(&mut target, &values);
         assert_eq!(target.get("bridge"), None);
     }
@@ -1861,12 +2499,395 @@ mod tests {
                  <check key="bridge" default="on" />
                </item></presets>"#,
         );
+        // A tagged primitive keeps its own values and gets no defaults
+        // (JOSM only fills defaults for untagged primitives unless the
+        // fill-default preference is on).
         let values = catalog.items[0].initial_values(Some(&tags(&[("name", "Main")])));
-        assert_eq!(values["surface"], "asphalt");
+        assert_eq!(values["surface"], "");
         assert_eq!(values["name"], "Main");
-        assert_eq!(values["bridge"], "yes");
+        assert_eq!(values["bridge"], "");
         let empty = catalog.items[0].initial_values(None);
+        assert_eq!(empty["surface"], "asphalt");
         assert_eq!(empty["name"], "");
+        assert_eq!(empty["bridge"], "yes");
+    }
+
+    #[test]
+    fn last_values_and_auto_increment_prefill_like_josm() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="surface" use_last_as_default="true" values="asphalt,gravel" />
+                 <text key="addr:street" use_last_as_default="force" />
+                 <text key="level" auto_increment="-1,+1" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        let mut last = HashMap::new();
+        last.insert("surface".to_owned(), "gravel".to_owned());
+        last.insert("addr:street".to_owned(), "Main".to_owned());
+        last.insert("level".to_owned(), "3".to_owned());
+        // Untagged primitive: the last value wins over the default.
+        let values = item.initial_values_with(None, &last, false, false, 0);
+        assert_eq!(values["surface"], "gravel");
+        assert_eq!(values["addr:street"], "Main");
+        // Already tagged: only "force" is used.
+        let tagged = tags(&[("name", "x")]);
+        let values = item.initial_values_with(Some(&tagged), &last, false, false, 0);
+        assert_eq!(values["surface"], "");
+        assert_eq!(values["addr:street"], "Main");
+        // A preset that already matched the selection does not reuse them.
+        let values = item.initial_values_with(None, &last, true, false, 0);
+        assert_eq!(values["surface"], "");
+        assert_eq!(values["addr:street"], "");
+        // The selected auto-increment step adds to the remembered number.
+        let values = item.initial_values_with(None, &last, false, false, 1);
+        assert_eq!(values["level"], "4");
+        let values = item.initial_values_with(None, &last, false, false, -1);
+        assert_eq!(values["level"], "2");
+        // A non-numeric last value cannot be incremented.
+        last.insert("level".to_owned(), "ground".to_owned());
+        let values = item.initial_values_with(None, &last, false, false, 1);
+        assert_eq!(values["level"], "");
+    }
+
+    #[test]
+    fn match_expression_filters_the_three_real_presets() {
+        let catalog = PresetCatalog::embedded();
+        let item = |name: &str| {
+            catalog
+                .items
+                .iter()
+                .find(|item| item.name == name)
+                .unwrap_or_else(|| panic!("{name} preset"))
+        };
+        // Power Plant: power=plant with a plant:source not listed.
+        let plant = item("Power Plant");
+        assert!(plant.match_query.is_some(), "{:?}", plant.match_expression);
+        assert!(plant.matches_tags(&tags(&[("power", "plant")])));
+        // The expression excludes every listed source, wind and solar alike.
+        assert!(!plant.matches_tags(&tags(&[("power", "plant"), ("plant:source", "wind")])));
+        assert!(!plant.matches_tags(&tags(&[("power", "plant"), ("plant:source", "solar")])));
+        // An unlisted source is not excluded.
+        assert!(plant.matches_tags(&tags(&[("power", "plant"), ("plant:source", "horse")])));
+        assert!(!plant.matches_tags(&tags(&[("power", "generator")])));
+        // Power Generator: the same for generator:source.
+        let generator = item("Power Generator");
+        assert!(generator.match_query.is_some());
+        assert!(!generator.matches_tags(&tags(&[
+            ("power", "generator"),
+            ("generator:source", "wind")
+        ])));
+        assert!(generator.matches_tags(&tags(&[
+            ("power", "generator"),
+            ("generator:source", "horse")
+        ])));
+        // Route Network: every route network except a node network.
+        let network = item("Route Network");
+        assert!(network.match_query.is_some());
+        assert!(network.matches_tags(&tags(&[("type", "network")])));
+        assert!(!network.matches_tags(&tags(&[
+            ("type", "network"),
+            ("network:type", "node_network")
+        ])));
+    }
+
+    #[test]
+    fn match_expression_and_key_conditions_must_both_pass() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node" match_expression="power=plant -&quot;plant:source&quot;=solar">
+                 <key key="power" value="plant" />
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        assert!(item.matches(&tags(&[("power", "plant")]), PresetKind::Node));
+        assert!(!item.matches(
+            &tags(&[("power", "plant"), ("plant:source", "solar")]),
+            PresetKind::Node
+        ));
+        // The key condition still vetoes a tag map the expression accepts.
+        assert!(!item.matches(
+            &tags(&[("power", "generator"), ("plant:source", "wind")]),
+            PresetKind::Node
+        ));
+        // A broken expression is a warning, not a parse failure.
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" match_expression="(unclosed"><key key="a" value="b"/></item></presets>"#,
+        );
+        assert_eq!(catalog.items.len(), 1);
+        assert!(catalog.items[0].match_query.is_none());
+        assert!(catalog.warnings.iter().any(|warning| warning.contains("match_expression")));
+    }
+
+    /// Every field, descending into check groups.
+    fn walk_fields<'a>(fields: &'a [PresetField], out: &mut Vec<&'a PresetField>) {
+        for field in fields {
+            out.push(field);
+            if let FieldKind::CheckGroup { checks, .. } = &field.kind {
+                walk_fields(checks, out);
+            }
+        }
+    }
+
+    #[test]
+    fn optional_is_a_heading_and_keeps_its_fields() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <optional><text key="a" /></optional>
+                 <optional text="More" text_context="ctx"><check key="b" /></optional>
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        assert_eq!(item.fields.len(), 4);
+        assert!(matches!(
+            &item.fields[0].kind,
+            FieldKind::Optional { text } if text == "Optional Attributes:"
+        ));
+        assert_eq!(item.fields[1].key, "a");
+        assert!(matches!(
+            &item.fields[2].kind,
+            FieldKind::Optional { text } if text == "More"
+        ));
+        assert_eq!(item.fields[2].text_context.as_deref(), Some("ctx"));
+        assert_eq!(item.fields[3].key, "b");
+    }
+
+    #[test]
+    fn checkgroup_keeps_its_checks_and_matches_any_of_them() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <checkgroup columns="3">
+                   <check key="a" match="key" />
+                   <check key="b" match="key" />
+                 </checkgroup>
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        let FieldKind::CheckGroup { columns, checks } = &item.fields[0].kind else {
+            panic!("check group expected: {:?}", item.fields[0].kind);
+        };
+        assert_eq!(*columns, 3);
+        assert_eq!(checks.len(), 2);
+        // Any check matches, and a check's own negative result is ignored.
+        assert!(item.matches_tags(&tags(&[("a", "yes")])));
+        assert!(item.matches_tags(&tags(&[("b", "yes")])));
+        assert!(!item.matches_tags(&tags(&[("c", "yes")])));
+        // Applying descends into the group.
+        let mut target = Tags::new();
+        let values: HashMap<String, String> = [
+            ("a".to_owned(), "yes".to_owned()),
+            ("b".to_owned(), "no".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        item.apply(&mut target, &values);
+        assert_eq!(target.get("a"), Some("yes"));
+        assert_eq!(target.get("b"), Some("no"));
+        // The group's checks are form fields and tag keys too.
+        assert_eq!(item.tag_summary(), "a=, b=");
+    }
+
+    #[test]
+    fn text_and_check_attributes_are_read() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <text key="a" length="12" multiline="true" default="d"
+                       alternative_autocomplete_keys="name,operator" auto_increment="-2,-1,+1,+2"
+                       use_last_as_default="force" text_context="ctx" regions="DE,AT" />
+                 <check key="b" disable_off="true" icon="presets/b.svg" match="key"
+                        delete_if_empty="true" regions="DE" />
+                 <check key="c" default="off" />
+                 <label text="L" icon="presets/l.svg" icon_size="24" />
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        assert_eq!(item.fields[0].length, 12);
+        assert!(item.fields[0].multiline);
+        assert_eq!(item.fields[0].alternative_autocomplete_keys, vec!["name", "operator"]);
+        assert_eq!(item.fields[0].auto_increment, vec![-2, -1, 1, 2]);
+        assert_eq!(item.fields[0].use_last_as_default, UseLastAsDefault::Force);
+        assert_eq!(item.fields[0].text_context.as_deref(), Some("ctx"));
+        assert_eq!(item.fields[0].regions, vec!["DE", "AT"]);
+        // A disabled off state offers only the on value.
+        assert_eq!(item.fields[1].values(), vec!["yes"]);
+        assert_eq!(item.fields[1].icon.as_deref(), Some("presets/b.svg"));
+        assert_eq!(item.fields[1].match_mode, MatchMode::Key);
+        assert!(item.fields[1].delete_if_empty);
+        // A default-off check starts in the NOT_SELECTED state (value_off).
+        assert_eq!(item.initial_values(None)["c"], "no");
+        assert!(matches!(&item.fields[3].kind, FieldKind::Label { text } if text == "L"));
+        assert_eq!(item.fields[3].icon_size, 24);
+    }
+
+    #[test]
+    fn text_values_are_normalized_on_apply_like_josm() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><text key="a"/><text key="b" normalize="false"/><text key="c" multiline="true"/></item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        assert_eq!(item.fields[0].normalize_value("  a  b\tc "), "a b c");
+        assert_eq!(item.fields[1].normalize_value(" a  b "), " a  b ");
+        // Newlines survive in a multiline field, other whitespace collapses.
+        assert_eq!(item.fields[2].normalize_value(" a\n b\t c "), "a\n b c");
+        let mut target = Tags::new();
+        let values: HashMap<String, String> = [
+            ("a".to_owned(), "  x   y ".to_owned()),
+            ("c".to_owned(), " one\n two ".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        item.apply(&mut target, &values);
+        assert_eq!(target.get("a"), Some("x y"));
+        assert_eq!(target.get("c"), Some("one\n two"));
+    }
+
+    #[test]
+    fn combo_entries_keep_their_display_metadata_and_sorting() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="a">
+                   <list_entry value="x" display_value="X ray" short_description="An x" icon="presets/x.svg" icon_size="24" regions="DE" />
+                   <list_entry value="y" />
+                 </combo>
+                 <combo key="b" values="b,a,c" />
+                 <combo key="c" values="b,a,c" values_sort="false" />
+                 <combo key="d" values="b,a" display_values="Zeta,Alpha" />
+                 <combo key="e" values="x" display_values="X" values_no_i18n="true" />
+                 <combo key="f" values="x" values_searchable="true" display_values="Excellent" />
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        let entry = item.fields[0].list_entry("x").unwrap();
+        assert_eq!(entry.display_value, "X ray");
+        assert_eq!(entry.short_description, "An x");
+        assert_eq!(entry.icon.as_deref(), Some("presets/x.svg"));
+        assert_eq!(entry.icon_size, 24);
+        assert_eq!(entry.regions, vec!["DE"]);
+        assert_eq!(item.fields[0].short_description("x"), "An x");
+        // values_sort defaults to true and sorts by display text.
+        assert_eq!(item.fields[1].values(), vec!["a", "b", "c"]);
+        assert_eq!(item.fields[2].values(), vec!["b", "a", "c"]);
+        assert_eq!(item.fields[3].values(), vec!["a", "b"]);
+        // values_no_i18n shows the raw value, ignoring display_values.
+        assert_eq!(item.fields[4].display_value("x"), "x");
+        // values_searchable matches the display text, not the raw value.
+        assert!(item.matches_query("Excellent"));
+        // A non-searchable entry's display text is not searched.
+        assert!(!item.matches_query("X ray"));
+    }
+
+    #[test]
+    fn iso_country_values_from_matches_java() {
+        // `java.util.Locale.getISOCountries()` of the JOSM runtime.
+        const JAVA: &str = concat!(
+            "AD,AE,AF,AG,AI,AL,AM,AO,AQ,AR,AS,AT,AU,AW,AX,AZ,BA,BB,",
+            "BD,BE,BF,BG,BH,BI,BJ,BL,BM,BN,BO,BQ,BR,BS,BT,BV,BW,BY,",
+            "BZ,CA,CC,CD,CF,CG,CH,CI,CK,CL,CM,CN,CO,CR,CU,CV,CW,CX,",
+            "CY,CZ,DE,DJ,DK,DM,DO,DZ,EC,EE,EG,EH,ER,ES,ET,FI,FJ,FK,",
+            "FM,FO,FR,GA,GB,GD,GE,GF,GG,GH,GI,GL,GM,GN,GP,GQ,GR,GS,",
+            "GT,GU,GW,GY,HK,HM,HN,HR,HT,HU,ID,IE,IL,IM,IN,IO,IQ,IR,",
+            "IS,IT,JE,JM,JO,JP,KE,KG,KH,KI,KM,KN,KP,KR,KW,KY,KZ,LA,",
+            "LB,LC,LI,LK,LR,LS,LT,LU,LV,LY,MA,MC,MD,ME,MF,MG,MH,MK,",
+            "ML,MM,MN,MO,MP,MQ,MR,MS,MT,MU,MV,MW,MX,MY,MZ,NA,NC,NE,",
+            "NF,NG,NI,NL,NO,NP,NR,NU,NZ,OM,PA,PE,PF,PG,PH,PK,PL,PM,",
+            "PN,PR,PS,PT,PW,PY,QA,RE,RO,RS,RU,RW,SA,SB,SC,SD,SE,SG,",
+            "SH,SI,SJ,SK,SL,SM,SN,SO,SR,SS,ST,SV,SX,SY,SZ,TC,TD,TF,",
+            "TG,TH,TJ,TK,TL,TM,TN,TO,TR,TT,TV,TW,TZ,UA,UG,UM,US,UY,",
+            "UZ,VA,VC,VE,VG,VI,VN,VU,WF,WS,YE,YT,ZA,ZM,ZW"
+        );
+        let expected: Vec<&str> = JAVA.split(',').collect();
+        assert_eq!(ISO_3166_ALPHA2, expected.as_slice());
+        // The real catalogue's four values_from fields all get the list.
+        let catalog = PresetCatalog::embedded();
+        let mut fields = Vec::new();
+        for item in &catalog.items {
+            walk_fields(&item.fields, &mut fields);
+        }
+        let from_code: Vec<&&PresetField> = fields
+            .iter()
+            .filter(|field| field.values_from.as_deref() == Some("java.util.Locale#getISOCountries"))
+            .collect();
+        assert!(!from_code.is_empty());
+        for field in from_code {
+            assert_eq!(field.values().len(), ISO_3166_ALPHA2.len());
+            assert!(field.values().iter().any(|value| value == "DE"));
+            assert!(field.values().iter().any(|value| value == "US"));
+        }
+        // An unknown values_from is reported and falls back to `values`.
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><combo key="a" values_from="unknown.Class#method" values="x,y"/></item></presets>"#,
+        );
+        assert_eq!(catalog.items[0].fields[0].values(), vec!["x", "y"]);
+        assert!(catalog.warnings.iter().any(|warning| warning.contains("unknown values_from")));
+    }
+
+    #[test]
+    fn the_full_catalogue_keeps_the_stage_one_attributes() {
+        let catalog = PresetCatalog::parse(FULL_PRESETS_XML);
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let items = &catalog.items;
+        // Item-level attributes (no chunk expansion involved).
+        assert_eq!(items.iter().filter(|item| item.match_query.is_some()).count(), 3);
+        assert!(items.iter().all(|item| item.match_expression.is_none() || item.match_query.is_some()));
+        assert_eq!(items.iter().filter(|item| item.preset_name_label).count(), 913);
+        assert_eq!(items.iter().filter(|item| item.name_context.is_some()).count(), 55);
+        assert_eq!(items.iter().filter(|item| item.icon.is_some()).count(), 905);
+        // Field attributes: chunk references may repeat a field, never drop
+        // one, so the parsed count is at least the raw XML count.
+        let mut fields = Vec::new();
+        for item in items {
+            walk_fields(&item.fields, &mut fields);
+        }
+        let count =
+            |predicate: &dyn Fn(&PresetField) -> bool| fields.iter().filter(|f| predicate(f)).count();
+        assert!(count(&|f| matches!(f.kind, FieldKind::Optional { .. })) >= 275);
+        assert!(count(&|f| matches!(f.kind, FieldKind::CheckGroup { .. })) >= 58);
+        assert!(count(&|f| matches!(f.kind, FieldKind::Text { .. })) >= 769);
+        assert!(count(&|f| matches!(f.kind, FieldKind::Combo { .. })) >= 760);
+        assert!(count(&|f| matches!(f.kind, FieldKind::MultiSelect { .. })) >= 26);
+        assert!(count(&|f| matches!(f.kind, FieldKind::Check { .. })) >= 528);
+        assert!(count(&|f| f.length > 0) >= 101);
+        assert!(count(&|f| f.multiline) >= 6);
+        assert!(count(&|f| !f.alternative_autocomplete_keys.is_empty()) >= 7);
+        assert!(count(&|f| !f.auto_increment.is_empty()) >= 2);
+        assert!(count(&|f| f.use_last_as_default.is_force()) >= 22);
+        assert!(count(&|f| f.delete_if_empty) >= 22);
+        assert!(count(&|f| !f.values_sort) >= 164);
+        assert!(count(&|f| f.values_searchable) >= 108);
+        assert!(count(&|f| f.rows > 0) >= 10);
+        assert!(count(&|f| f.values_from.is_some()) >= 4);
+        assert!(count(&|f| f.values_context.is_some()) >= 201);
+        assert!(count(&|f| f.values_no_i18n) >= 45);
+        assert!(count(&|f| f.text_context.is_some()) >= 70);
+        assert!(count(&|f| f.icon.is_some()) >= 23);
+        assert!(count(&|f| !f.list_entries.is_empty()) >= 275);
+        let entries: usize = fields.iter().map(|f| f.list_entries.len()).sum();
+        assert!(entries >= 279);
+        assert!(fields
+            .iter()
+            .flat_map(|f| &f.list_entries)
+            .filter(|e| e.icon.is_some())
+            .count() >= 148);
+        assert!(fields
+            .iter()
+            .flat_map(|f| &f.list_entries)
+            .filter(|e| !e.short_description.is_empty())
+            .count() >= 125);
+        // The columns of a check group are a positive integer; the catalogue
+        // uses 2, 3, 4 and 5.
+        let mut column_counts = std::collections::BTreeSet::new();
+        for field in &fields {
+            if let FieldKind::CheckGroup { columns, .. } = &field.kind {
+                assert!(*columns > 0);
+                column_counts.insert(*columns);
+            }
+        }
+        assert!(column_counts.contains(&3), "{column_counts:?}");
+        assert!(column_counts.contains(&5), "{column_counts:?}");
     }
 
     #[test]
@@ -1899,8 +2920,9 @@ mod tests {
         // A combo with delimiter="|" keeps the commas inside its entries.
         assert_eq!(item.fields[0].values(), vec!["24/7", "Mo-Fr 08:00-12:00"]);
         assert_eq!(item.fields[0].display_value("24/7"), "always");
-        // A multiselect defaults to ';'.
-        assert_eq!(item.fields[1].values(), vec!["pizza", "burger"]);
+        // A multiselect defaults to ';' and values_sort defaults to true,
+        // so the display values are in alphanumeric order.
+        assert_eq!(item.fields[1].values(), vec!["burger", "pizza"]);
         // A backslash escapes the delimiter.
         assert_eq!(item.fields[2].values(), vec!["A, B", "one"]);
     }

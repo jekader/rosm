@@ -83,6 +83,8 @@ fn field_kind(field: &FieldKind) -> &'static str {
         FieldKind::MultiSelect { .. } => "multiselect",
         FieldKind::Space => "space/separator",
         FieldKind::Label { .. } => "label",
+        FieldKind::Optional { .. } => "optional",
+        FieldKind::CheckGroup { .. } => "checkgroup",
     }
 }
 
@@ -92,9 +94,21 @@ fn identity(item: &PresetItem) -> String {
     format!("{} [{}] /{}", item.name, types.join(","), item.group)
 }
 
+/// Every field, descending into check groups, with its widget name.
+fn all_fields(fields: &[rosm_core::preset::xml::PresetField]) -> Vec<&rosm_core::preset::xml::PresetField> {
+    let mut result = Vec::new();
+    for field in fields {
+        result.push(field);
+        if let FieldKind::CheckGroup { checks, .. } = &field.kind {
+            result.extend(all_fields(checks));
+        }
+    }
+    result
+}
+
 fn field_signature(item: &PresetItem) -> Vec<String> {
-    item.fields
-        .iter()
+    all_fields(&item.fields)
+        .into_iter()
         .map(|field| {
             if field.key.is_empty() {
                 format!("<{}>", field_kind(&field.kind))
@@ -120,7 +134,11 @@ fn catalogue_summary(name: &str, xml: &str) -> PresetCatalog {
         .filter(|item| !item.group.is_empty())
         .map(|item| item.group.clone())
         .collect();
-    let fields: usize = catalog.items.iter().map(|item| item.fields.len()).sum();
+    let fields: usize = catalog
+        .items
+        .iter()
+        .map(|item| all_fields(&item.fields).len())
+        .sum();
     let fixed_tags: usize = catalog.items.iter().map(|item| item.fixed_tags.len()).sum();
     let roles: usize = catalog.items.iter().map(|item| item.roles.len()).sum();
     let preset_links: usize = catalog.items.iter().map(|item| item.preset_links.len()).sum();
@@ -193,7 +211,7 @@ fn main() {
     // Field widget inventory.
     let mut widgets: BTreeMap<&str, usize> = BTreeMap::new();
     for item in &embedded.items {
-        for field in &item.fields {
+        for field in all_fields(&item.fields) {
             *widgets.entry(field_kind(&field.kind)).or_insert(0) += 1;
         }
     }

@@ -76,6 +76,14 @@ impl SearchQuery {
         match_primitive(&self.expr, data, primitive, selected)
     }
 
+    /// Whether the expression matches a bare tag map, with no primitive
+    /// context. This is JOSM's `Match.match(Tagged)`: tag terms evaluate
+    /// normally while primitive-only terms (`type:`, `id:`, `selected`, ...)
+    /// cannot match. Used for a preset's `match_expression`.
+    pub fn matches_tags(&self, tags: &Tags) -> bool {
+        match_tag_expr(&self.expr, tags)
+    }
+
     /// Every live primitive that matches, in node, way, relation order.
     pub fn select(&self, data: &DataSet, selected: &[Primitive]) -> Vec<Primitive> {
         let mut found = Vec::new();
@@ -201,6 +209,35 @@ fn match_primitive(
     }
 }
 
+/// Evaluates an expression against tags only. Primitive-only terms never
+/// match, like JOSM's `Match.match(Tagged)` on a non-primitive `Tagged`.
+fn match_tag_expr(expr: &Expr, tags: &Tags) -> bool {
+    match expr {
+        Expr::Not(inner) => !match_tag_expr(inner, tags),
+        Expr::And(items) => items.iter().all(|item| match_tag_expr(item, tags)),
+        Expr::Or(items) => items.iter().any(|item| match_tag_expr(item, tags)),
+        Expr::Term(term) => match term {
+            Term::All => true,
+            Term::Tag { key, value } => match value {
+                Some(value) => tags.get(key) == Some(value.as_str()),
+                None => tags.contains_key(key),
+            },
+            Term::TagNot { key, value } => match value {
+                Some(value) => tags.get(key) != Some(value.as_str()),
+                None => !tags.contains_key(key),
+            },
+            Term::TagContains { key, value } => tags
+                .get(key)
+                .is_some_and(|actual| actual.contains(value.as_str())),
+            Term::Untagged => tags.is_empty(),
+            // No primitive context: type, id, selection, meta and role
+            // conditions cannot match a bare tag map.
+            Term::Type(_) | Term::Id(_) | Term::Selected | Term::Modified | Term::User(_)
+            | Term::Uid(_) | Term::Role(_) => false,
+        },
+    }
+}
+
 /// Splits the text into words, parentheses and the `or`/`and` keywords.
 fn tokenize(text: &str) -> Result<Vec<String>, String> {
     let mut tokens = Vec::new();
@@ -232,6 +269,19 @@ fn tokenize(text: &str) -> Result<Vec<String>, String> {
                 tokens.push(ch.to_string());
             }
             ch if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            // JOSM's tokenizer spells OR as the word `or` or as `|`; `&` is
+            // an ignored AND separator.
+            '|' => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+                tokens.push("or".to_owned());
+            }
+            '&' => {
                 if !current.is_empty() {
                     tokens.push(std::mem::take(&mut current));
                 }
@@ -574,6 +624,35 @@ mod tests {
             query.select(&data, &[]),
             vec![Primitive::Node(1), Primitive::Node(3)]
         );
+    }
+
+    fn tag_map(pairs: &[(&str, &str)]) -> Tags {
+        let mut tags = Tags::new();
+        for (key, value) in pairs {
+            tags.put(*key, *value);
+        }
+        tags
+    }
+
+    #[test]
+    fn matches_tags_evaluates_tag_terms_only() {
+        let query = SearchQuery::parse("power=plant -(\"plant:source\"=biofuel|\"plant:source\"=solar)").unwrap();
+        assert!(query.matches_tags(&tag_map(&[("power", "plant")])));
+        assert!(query.matches_tags(&tag_map(&[("power", "plant"), ("plant:source", "wind")])));
+        assert!(!query.matches_tags(&tag_map(&[("power", "plant"), ("plant:source", "solar")])));
+        assert!(!query.matches_tags(&tag_map(&[("power", "generator")])));
+        // Primitive-only terms cannot match a bare tag map.
+        assert!(!SearchQuery::parse("type:node").unwrap().matches_tags(&tag_map(&[])));
+        assert!(!SearchQuery::parse("id:1").unwrap().matches_tags(&tag_map(&[])));
+        // `|` is OR, like JOSM's tokenizer.
+        let either = SearchQuery::parse("a=1|b=2").unwrap();
+        assert!(either.matches_tags(&tag_map(&[("a", "1")])));
+        assert!(either.matches_tags(&tag_map(&[("b", "2")])));
+        assert!(!either.matches_tags(&tag_map(&[("c", "3")])));
+        // Negation matches an absent key.
+        let not_node_network = SearchQuery::parse("-\"network:type\"=node_network").unwrap();
+        assert!(not_node_network.matches_tags(&tag_map(&[("type", "route")])));
+        assert!(!not_node_network.matches_tags(&tag_map(&[("network:type", "node_network")])));
     }
 
     #[test]

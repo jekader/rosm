@@ -1,0 +1,5 @@
+# Scripted state for docs/frame-hud-context-menu.png: the HUD stays under an
+# open context menu (and under the cursor).
+hud on
+select way:-103749
+context-menu way:-103749

@@ -98,6 +98,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut move_to: Option<(f64, f64)> = None;
+    let scale = app.shell.chrome_scale();
     crate::ui::windows::window(
         app,
         ui.ctx(),
@@ -127,7 +128,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     "No data",
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(13.0 * scale),
                     ui.visuals().weak_text_color(),
                 );
                 return;
@@ -179,7 +180,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     "{:.3}°, {:.3}°",
                     app.map.center_lat, app.map.center_lon
                 ),
-                egui::FontId::proportional(10.5),
+                egui::FontId::proportional(10.5 * scale),
                 ui.visuals().weak_text_color(),
             );
         });

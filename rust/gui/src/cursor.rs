@@ -18,7 +18,11 @@ use egui::{Painter, Pos2, Rect, Vec2};
 use crate::svg;
 use crate::tools::SelectCandidate;
 
-/// JOSM's `ImageSizes.CURSOR` default: the base cursor is 32 logical points.
+/// JOSM's `ImageSizes.CURSOR` default: the base cursor is 32 logical points at
+/// the design baseline. Multiply every metric here by [`ui_scale`] (passed in
+/// as `scale`) so the cursor follows the rest of the UI.
+///
+/// [`ui_scale`]: crate::ui::theme::ui_scale
 pub const CURSOR_SIZE: f32 = 32.0;
 /// JOSM's modifier SVGs are 16 px icons drawn into the southeast corner of
 /// the 32 px base cursor (`ImageOverlay` with its default offsets).
@@ -27,6 +31,16 @@ pub const CURSOR_OVERLAY: f32 = 16.0;
 pub const DEFAULT_HOTSPOT: Vec2 = Vec2::new(3.0, 2.0);
 /// JOSM's `CROSSHAIR_HOTSPOT`, relative to the 32 px cursor.
 pub const CROSSHAIR_HOTSPOT: Vec2 = Vec2::new(10.0, 10.0);
+
+/// The base cursor size at a UI scale.
+pub fn cursor_size(scale: f32) -> f32 {
+    CURSOR_SIZE * scale
+}
+
+/// The modifier overlay size at a UI scale.
+pub fn overlay_size(scale: f32) -> f32 {
+    CURSOR_OVERLAY * scale
+}
 
 /// The base cursor image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,12 +62,19 @@ impl Base {
         }
     }
 
-    /// Where the hot spot sits inside the 32 px image.
+    /// Where the hot spot sits inside the 32 px image at the design baseline.
     pub fn hotspot(self) -> Vec2 {
-        match self {
+        self.hotspot_scaled(1.0)
+    }
+
+    /// Where the hot spot sits at a UI scale: the offset scales with the
+    /// sprite so the pointer stays on the same feature of the artwork.
+    pub fn hotspot_scaled(self, scale: f32) -> Vec2 {
+        let hotspot = match self {
             Self::Crosshair => CROSSHAIR_HOTSPOT,
             Self::Normal | Self::Rotate | Self::Scale => DEFAULT_HOTSPOT,
-        }
+        };
+        hotspot * scale
     }
 
     /// The name used by the cursor debug line.
@@ -184,7 +205,12 @@ impl MapCursor {
     /// rotation the image centre moves around the pointer so the hot spot
     /// stays exactly under it after the sprite is turned.
     pub fn sprite_center(self, pointer: Pos2) -> Pos2 {
-        let offset = Vec2::splat(CURSOR_SIZE * 0.5) - self.base.hotspot();
+        self.sprite_center_scaled(pointer, 1.0)
+    }
+
+    /// [`Self::sprite_center`] at a UI scale.
+    pub fn sprite_center_scaled(self, pointer: Pos2, scale: f32) -> Pos2 {
+        let offset = Vec2::splat(cursor_size(scale) * 0.5) - self.base.hotspot_scaled(scale);
         if self.rotation == 0.0 {
             return pointer + offset;
         }
@@ -200,18 +226,25 @@ impl MapCursor {
     /// Where the base image and the overlay are painted for a pointer at
     /// `pointer`. The hot spot of the base lands exactly on the pointer.
     pub fn layout(self, pointer: Pos2) -> CursorLayout {
-        let origin = pointer - self.base.hotspot();
-        let base = Rect::from_min_size(origin, Vec2::splat(CURSOR_SIZE));
+        self.layout_scaled(pointer, 1.0)
+    }
+
+    /// [`Self::layout`] at a UI scale: the sprite, the overlay corner and the
+    /// hot spot all scale together.
+    pub fn layout_scaled(self, pointer: Pos2, scale: f32) -> CursorLayout {
+        let hotspot = self.base.hotspot_scaled(scale);
+        let origin = pointer - hotspot;
+        let base = Rect::from_min_size(origin, Vec2::splat(cursor_size(scale)));
         let overlay = self.overlay.map(|_| {
             Rect::from_min_size(
-                origin + Vec2::splat(CURSOR_SIZE - CURSOR_OVERLAY),
-                Vec2::splat(CURSOR_OVERLAY),
+                origin + Vec2::splat(cursor_size(scale) - overlay_size(scale)),
+                Vec2::splat(overlay_size(scale)),
             )
         });
         CursorLayout {
             base,
             overlay,
-            hotspot: self.base.hotspot(),
+            hotspot,
         }
     }
 }
@@ -426,7 +459,10 @@ pub fn unix_backend_from(
     display: Option<&str>,
 ) -> UnixBackend {
     let non_empty = |value: Option<&str>| value.is_some_and(|value| !value.trim().is_empty());
-    match winit_backend.map(str::trim).filter(|value| !value.is_empty()) {
+    match winit_backend
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
         Some(value) if value.eq_ignore_ascii_case("wayland") => return UnixBackend::Wayland,
         Some(value) if value.eq_ignore_ascii_case("x11") => return UnixBackend::X11,
         _ => {}
@@ -466,7 +502,10 @@ pub fn is_xwayland(
     // The backend is what decides whether XWayland is actually in the path;
     // the session type (or WAYLAND_DISPLAY when it is stripped) says whether
     // the desktop around it is Wayland. There must be an X display to reach.
-    let wayland_session = match session_type.map(str::trim).filter(|value| !value.is_empty()) {
+    let wayland_session = match session_type
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
         Some(value) => value.eq_ignore_ascii_case("wayland"),
         None => wayland_display.is_some_and(|value| !value.trim().is_empty()),
     };
@@ -639,9 +678,7 @@ impl CursorDebug {
 fn debug_line_due(last: Option<(Instant, &str)>, now: Instant, key: &str) -> bool {
     match last {
         None => true,
-        Some((at, previous)) => {
-            previous != key || now.duration_since(at) >= Duration::from_secs(1)
-        }
+        Some((at, previous)) => previous != key || now.duration_since(at) >= Duration::from_secs(1),
     }
 }
 
@@ -728,7 +765,13 @@ pub fn draw_cursor(target: Option<SelectCandidate>) -> MapCursor {
 /// system cursor only on `true`: when the artwork cannot be loaded the ordinary
 /// tool cursor stays visible instead of leaving no cursor at all.
 pub fn paint(painter: &Painter, cursor: MapCursor, pointer: Pos2) -> bool {
-    paint_with_loader(painter, cursor, pointer, svg::load)
+    paint_scaled(painter, cursor, pointer, 1.0)
+}
+
+/// [`paint`] at a UI scale, so the sprite, its overlay and its hot spot follow
+/// the same factor as the fonts and the rest of the chrome.
+pub fn paint_scaled(painter: &Painter, cursor: MapCursor, pointer: Pos2, scale: f32) -> bool {
+    paint_with_loader_scaled(painter, cursor, pointer, scale, svg::load)
 }
 
 /// [`paint`] with the sprite lookup injectable, so a test can force a failed
@@ -739,18 +782,35 @@ pub(crate) fn paint_with_loader(
     pointer: Pos2,
     load: impl Fn(&str) -> Option<std::rc::Rc<svg::IconShape>>,
 ) -> bool {
-    let layout = cursor.layout(pointer);
+    paint_with_loader_scaled(painter, cursor, pointer, 1.0, load)
+}
+
+/// [`paint_with_loader`] at a UI scale.
+pub(crate) fn paint_with_loader_scaled(
+    painter: &Painter,
+    cursor: MapCursor,
+    pointer: Pos2,
+    scale: f32,
+    load: impl Fn(&str) -> Option<std::rc::Rc<svg::IconShape>>,
+) -> bool {
+    let layout = cursor.layout_scaled(pointer, scale);
     let Some(shape) = load(cursor.base.asset()) else {
         return false;
     };
     if cursor.rotation == 0.0 {
-        svg::paint(painter, &shape, layout.base.center(), CURSOR_SIZE, 1.0);
+        svg::paint(
+            painter,
+            &shape,
+            layout.base.center(),
+            cursor_size(scale),
+            1.0,
+        );
     } else {
         svg::paint_rotated(
             painter,
             &shape,
-            cursor.sprite_center(pointer),
-            CURSOR_SIZE,
+            cursor.sprite_center_scaled(pointer, scale),
+            cursor_size(scale),
             1.0,
             cursor.rotation,
         );
@@ -758,7 +818,7 @@ pub(crate) fn paint_with_loader(
     if let (Some(overlay), Some(rect)) = (cursor.overlay, layout.overlay)
         && let Some(shape) = load(overlay.asset())
     {
-        svg::paint(painter, &shape, rect.center(), CURSOR_OVERLAY, 1.0);
+        svg::paint(painter, &shape, rect.center(), overlay_size(scale), 1.0);
     }
     true
 }
@@ -839,18 +899,33 @@ mod tests {
 
     #[test]
     fn draw_cursor_joins_nodes_and_ways() {
-        assert_eq!(
-            draw_cursor(None),
-            MapCursor::new(Base::Crosshair, None)
+        assert_eq!(draw_cursor(None), MapCursor::new(Base::Crosshair, None));
+        assert_eq!(draw_cursor(node()).overlay, Some(Overlay::JoinNode));
+        assert_eq!(draw_cursor(way()).overlay, Some(Overlay::JoinWay));
+    }
+
+    #[test]
+    fn the_cursor_sprite_overlay_and_hotspot_follow_the_ui_scale() {
+        let pointer = Pos2::new(100.0, 50.0);
+        let cursor = MapCursor::new(Base::Normal, Some(Overlay::Selection));
+        let baseline = cursor.layout(pointer);
+        let factor = crate::ui::theme::ui_scale(9.0);
+        let small = cursor.layout_scaled(pointer, factor);
+        assert_eq!(small.hotspot_pos(), pointer);
+        assert!((small.base.width() - baseline.base.width() * factor).abs() < 1e-4);
+        assert!((small.base.height() - baseline.base.height() * factor).abs() < 1e-4);
+        assert!(
+            (small.overlay.unwrap().width() - baseline.overlay.unwrap().width() * factor).abs()
+                < 1e-4
         );
-        assert_eq!(
-            draw_cursor(node()).overlay,
-            Some(Overlay::JoinNode)
-        );
-        assert_eq!(
-            draw_cursor(way()).overlay,
-            Some(Overlay::JoinWay)
-        );
+        assert!((small.hotspot - baseline.hotspot * factor).length() < 1e-4);
+        // The rotated centre offset scales too, keeping the hot spot on the
+        // pointer.
+        let turned = cursor.rotated(90.0);
+        let center = turned.sprite_center_scaled(pointer, factor);
+        let offset = turned.base.hotspot_scaled(factor) - Vec2::splat(cursor_size(factor) * 0.5);
+        let hot_spot = center + Vec2::new(-offset.y, offset.x);
+        assert!(hot_spot.distance(pointer) < 1e-4, "{hot_spot:?}");
     }
 
     #[test]
@@ -864,7 +939,10 @@ mod tests {
         // The hot spot (10,10 in the 32 px image) is 6,6 from the centre; a
         // quarter turn clockwise moves the centre so the hot spot stays put.
         let center = turned.sprite_center(pointer);
-        assert!((center.x - 94.0).abs() < 1e-4 && (center.y - 56.0).abs() < 1e-4, "{center:?}");
+        assert!(
+            (center.x - 94.0).abs() < 1e-4 && (center.y - 56.0).abs() < 1e-4,
+            "{center:?}"
+        );
         let offset = turned.base.hotspot() - Vec2::splat(CURSOR_SIZE * 0.5);
         // A quarter turn clockwise: (x, y) -> (-y, x).
         let hot_spot = center + Vec2::new(-offset.y, offset.x);
@@ -891,8 +969,14 @@ mod tests {
     #[test]
     fn map_cursor_mode_parses_keys_and_env_spelling() {
         assert_eq!(MapCursorMode::default(), MapCursorMode::Custom);
-        assert_eq!(MapCursorMode::from_key("system"), Some(MapCursorMode::System));
-        assert_eq!(MapCursorMode::from_key(" Custom "), Some(MapCursorMode::Custom));
+        assert_eq!(
+            MapCursorMode::from_key("system"),
+            Some(MapCursorMode::System)
+        );
+        assert_eq!(
+            MapCursorMode::from_key(" Custom "),
+            Some(MapCursorMode::Custom)
+        );
         assert_eq!(MapCursorMode::from_key("bogus"), None);
         assert_eq!(MapCursorMode::System.key(), "system");
         assert_eq!(MapCursorMode::Custom.key(), "custom");
@@ -1011,10 +1095,7 @@ mod tests {
             UnixBackend::Wayland,
             "WAYLAND_DISPLAY wins over DISPLAY in winit"
         );
-        assert_eq!(
-            unix_backend_from(None, None, Some(":0")),
-            UnixBackend::X11
-        );
+        assert_eq!(unix_backend_from(None, None, Some(":0")), UnixBackend::X11);
         assert_eq!(unix_backend_from(None, None, None), UnixBackend::Unknown);
         assert_eq!(
             unix_backend_from(None, Some("  "), Some(":0")),
@@ -1116,10 +1197,16 @@ mod tests {
             over_map: false,
         };
         let line = empty.format(Duration::ZERO);
-        assert!(line.starts_with("cursor-debug t=0.000s session=- wl=- display=-"), "{line}");
+        assert!(
+            line.starts_with("cursor-debug t=0.000s session=- wl=- display=-"),
+            "{line}"
+        );
         assert!(line.contains("scale=- ppp=1.25"), "{line}");
         assert!(line.contains("pointer=- hover=-"), "{line}");
-        assert!(line.contains("sprite=- hotspot=- painted=false icon=-"), "{line}");
+        assert!(
+            line.contains("sprite=- hotspot=- painted=false icon=-"),
+            "{line}"
+        );
     }
 
     #[test]

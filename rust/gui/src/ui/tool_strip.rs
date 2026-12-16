@@ -14,6 +14,7 @@ use crate::app::RosmApp;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     // The tool strip hugs the reading edge: left in LTR, right in RTL.
     let panel = if app.shell.is_rtl() {
         egui::Panel::right("tool_strip")
@@ -24,14 +25,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         .frame(
             egui::Frame::new()
                 .fill(theme::toolbar_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::symmetric(3, 6)),
+                .inner_margin(theme::scaled_margin(
+                    app.shell.font_size,
+                    Margin::symmetric(3, 6),
+                )),
         )
         .resizable(false)
-        .default_size(40.0)
-        .min_size(40.0)
-        .max_size(40.0)
+        .default_size(40.0 * scale)
+        .min_size(40.0 * scale)
+        .max_size(40.0 * scale)
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = 3.0 * scale;
             for tool in Tool::ALL {
                 let selected = app.shell.tool == tool;
                 // The tooltip carries the live key binding, so a rebound key
@@ -51,17 +55,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     tool.icon(),
                     selected,
                     true,
-                    egui::vec2(34.0, 30.0),
+                    egui::vec2(34.0, 30.0) * scale,
                     &hint,
                 ) {
                     app.activate_tool(tool);
                 }
             }
-            ui.add_space(6.0);
+            ui.add_space(6.0 * scale);
             ui.separator();
-            ui.add_space(4.0);
+            ui.add_space(4.0 * scale);
             if ui
-                .add(egui::Button::new(RichText::new("F").size(12.0)).frame(false))
+                .add(egui::Button::new(RichText::new("F").size(12.0 * scale)).frame(false))
                 .on_hover_text(tr.t("Fit map to data (F)"))
                 .clicked()
             {

@@ -481,8 +481,12 @@ Dark palette (the important tokens):
 | text         | `#E4E8F0` | primary text                           |
 
 Shared tuning: 6 px corner radius on widgets, 10 px on windows, 8 px on menus;
-8×6 widget spacing; 8×3 button padding; 14 px indent; body text 14.5 px, buttons
-13.5 px, headings 19 px, small text 11.5 px; short 0.12 s animations.
+8×6 widget spacing; 8×3 button padding; 14 px indent; body text 9 pt by
+default, buttons 13.5/14.5 of the body, headings 19/14.5, small text 11.5/14.5;
+short 0.12 s animations. Those numbers are the design baseline at 14.5 pt:
+`theme::ui_scale(body_size) = body_size / 14.5` multiplies every one of them,
+plus the fixed chrome metrics elsewhere in the shell, so the whole UI is one
+scale at any font size.
 
 The map canvas keeps its own dark cartography colours (`#181C24` background,
 blue ways, amber nodes, orange selection, green draw draft) in both themes,
@@ -964,8 +968,10 @@ scale: the composed map cursor is a 32 pt base plus a 16 pt southeast overlay
 with its hot spot expressed in the same 32 pt box; SVG icons are vector meshes
 in a 32 unit canvas scaled to the requested point size; the tile grid is map
 geometry (`360` pt per z8 tile at 256 pt/degree) and the tile-info overlay uses
-an 11 pt font; the right dock defaults to 300 pt and the body font is 14.5 pt
-(Preferences scales the whole typography set). The golden and headless
+an 11 pt baseline font; the right dock defaults to 300 pt and the body font
+is 9 pt by default, with one scale from `theme::ui_scale` applied to the
+typography, spacing, icons, docks, overlays and the cursor together. The
+golden and headless
 screenshot harness lays out in `width / ppp` by `height / ppp` points against a
 `width` x `height` pixel target, and `--check-layout` compares text boxes in
 points. `--pixels-per-point <f>` sets the simulated native scale for a

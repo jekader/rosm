@@ -1450,6 +1450,7 @@ Unsaved OSM data	Несохранённые данные osm
 Unsaved changes	Несохранённые изменения
 Unselect all	Снять выделение
 Up	Вверх
+Update	Обновить
 Update data	Обновить данные
 Update failed for {0}: {1}	Не удалось обновить {0}: {1}
 Update failed: {0}	Обновление не удалось: {0}

@@ -119,8 +119,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             // pointer along the track and Esc (in the command handler) restores it.
             let playhead_dragging = app.shell.tool == Tool::PlayHead;
             if playhead_dragging && response.drag_started_by(egui::PointerButton::Primary) {
-                app.playhead
-                    .begin(&app.media, std::time::Instant::now());
+                app.playhead.begin(&app.media, std::time::Instant::now());
             }
             if playhead_dragging
                 && (response.dragged_by(egui::PointerButton::Primary)
@@ -134,14 +133,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             if playhead_dragging && response.drag_stopped_by(egui::PointerButton::Primary) {
                 app.playhead.finish();
             }
-            let select_dragging = if app.shell.tool == Tool::Select
-                && !imagery_dragging
-                && !drawing_notes
-            {
-                handle_select_pointer(app, rect, ui, &response)
-            } else {
-                false
-            };
+            let select_dragging =
+                if app.shell.tool == Tool::Select && !imagery_dragging && !drawing_notes {
+                    handle_select_pointer(app, rect, ui, &response)
+                } else {
+                    false
+                };
             if response.drag_started_by(egui::PointerButton::Primary)
                 && app.shell.tool != Tool::Select
                 && !imagery_dragging
@@ -350,7 +347,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.ctx().request_repaint();
             } else if response.clicked() && !select_dragging && !adjusting {
                 if let Some(pos) = response.interact_pointer_pos() {
-                    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                    let (shift, ctrl) =
+                        ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
                     app.canvas_click(rect, pos, shift, ctrl);
                 }
                 // The click edited the document after the previous frame painted
@@ -379,12 +377,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         let follow_hovered = response.hovered() || app.forced_pointer.is_some();
         let drag_active = response.dragged() || ui.input(|input| input.pointer.any_down());
         let dt = ui.input(|input| input.stable_dt).clamp(0.0, 0.1);
-        if app.follow_pointer_step(
-            rect,
-            hover_pos.filter(|_| follow_hovered),
-            drag_active,
-            dt,
-        ) {
+        if app.follow_pointer_step(rect, hover_pos.filter(|_| follow_hovered), drag_active, dt) {
             ui.ctx().request_repaint();
         }
 
@@ -413,9 +406,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 crate::layers::Layer::Gpx(gpx) if gpx.visible => Some(&gpx.gpx),
                 _ => None,
             });
-            let playhead = app
-                .media
-                .playhead_position(gpx, std::time::Instant::now());
+            let playhead = app.media.playhead_position(gpx, std::time::Instant::now());
             app.map.paint_media(
                 &painter,
                 rect,
@@ -431,7 +422,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         let panning = response.dragged_by(egui::PointerButton::Secondary);
         let imagery_dragging_now =
             app.layers.imagery_drag && response.dragged_by(egui::PointerButton::Primary);
-        let primary_down = ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
+        let primary_down =
+            ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
         let plugin_cursor = plugin_map_cursor(app);
         // System means the old tool cursors: no sprite is built (or hidden).
         let custom_cursor = app.map_cursor.mode() == MapCursorMode::Custom;
@@ -458,7 +450,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The draft preview belongs to the Add tool: a tool switch ends the
         // draft, and this guard keeps a stale one from painting a green
         // segment over another tool (notes boxes and plugin modes included).
-        if app.shell.tool == Tool::Add && !drawing_notes && !plugin_mode_active
+        if app.shell.tool == Tool::Add
+            && !drawing_notes
+            && !plugin_mode_active
             && let Some(pos) = hover_pos
         {
             let snap = hovered;
@@ -468,11 +462,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_lasso(app, &painter, rect);
         paint_select_box(app, &painter);
         paint_zoom_box(app, &painter);
+        // The frame HUD is part of the map background layer, painted before
+        // the cursor and under the floating controls and context menus, so it
+        // can never cover the pointer sprite or an open menu.
+        frame_hud(app, &painter, rect);
         // The cursor is the last map layer: it stays on top of the data, the
         // draft, the lasso and the rubber bands, but under the floating
         // controls painted by `overlay`.
         let painted = match (map_cursor, hover_pos) {
-            (Some(cursor), Some(pointer)) => crate::cursor::paint(&painter, cursor, pointer),
+            (Some(cursor), Some(pointer)) => {
+                crate::cursor::paint_scaled(&painter, cursor, pointer, app.shell.chrome_scale())
+            }
             _ => false,
         };
         let mut icon = set_cursor(app, ui.ctx(), &response, hover_pos, rect, painted);
@@ -592,9 +592,7 @@ fn handle_select_pointer(
         && app.select_box.is_none()
         && app.transform.is_none()
     {
-        let start = ui
-            .input(|input| input.pointer.press_origin())
-            .or(pointer);
+        let start = ui.input(|input| input.pointer.press_origin()).or(pointer);
         if let Some(start) = start {
             let candidate = SelectCandidate::pick(&app.map, rect, start, app.data());
             app.select_press = Some(SelectPress {
@@ -626,8 +624,11 @@ fn handle_select_pointer(
         }
         SelectCommit::Box => {
             app.click_cycle.reset();
-            app.select_box =
-                Some(crate::tools::SelectBox::new(press.start, press.shift, press.ctrl));
+            app.select_box = Some(crate::tools::SelectBox::new(
+                press.start,
+                press.shift,
+                press.ctrl,
+            ));
             true
         }
         // A press below the threshold is an ordinary click; the click
@@ -726,17 +727,15 @@ fn map_cursor(
                 return Some(MapCursor::new(Base::Normal, Some(Overlay::Selection)));
             }
             let target = SelectCandidate::pick(&app.map, rect, pointer, app.data());
-            let selected = target
-                .is_some_and(|candidate| app.shell.selection.contains(candidate.primitive()));
+            let selected =
+                target.is_some_and(|candidate| app.shell.selection.contains(candidate.primitive()));
             Some(crate::cursor::select_cursor(target, selected, shift, ctrl))
         }
         Tool::Add => {
             let target = SelectCandidate::pick(&app.map, rect, pointer, app.data());
             Some(crate::cursor::draw_cursor(target))
         }
-        Tool::Lasso if primary_down => {
-            Some(MapCursor::new(Base::Normal, Some(Overlay::Rope)))
-        }
+        Tool::Lasso if primary_down => Some(MapCursor::new(Base::Normal, Some(Overlay::Rope))),
         _ => None,
     }
 }
@@ -856,10 +855,7 @@ fn paint_extrude_hover(
         [a, b],
         egui::Stroke::new(6.0, egui::Color32::from_rgba_unmultiplied(255, 210, 90, 70)),
     );
-    painter.line_segment(
-        [a, b],
-        egui::Stroke::new(2.5, crate::map::SELECTION_COLOR),
-    );
+    painter.line_segment([a, b], egui::Stroke::new(2.5, crate::map::SELECTION_COLOR));
     for point in [a, b] {
         painter.circle_filled(point, 4.0, crate::map::SELECTION_COLOR);
     }
@@ -903,10 +899,7 @@ fn paint_accuracy(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     let tolerance = app.screen_tolerance(rect, drag.current, 12.0);
     let (slat, slon, snapped) = app.snap_position(drag.node, lat, lon, tolerance);
     let to = app.map.screen_pos(rect, slat, slon);
-    painter.line_segment(
-        [from, to],
-        egui::Stroke::new(1.0, crate::map::DRAFT_COLOR),
-    );
+    painter.line_segment([from, to], egui::Stroke::new(1.0, crate::map::DRAFT_COLOR));
     painter.circle_stroke(to, 6.0, egui::Stroke::new(2.0, crate::map::DRAFT_COLOR));
     if snapped.is_some() {
         painter.circle_filled(to, 2.5, crate::map::DRAFT_COLOR);
@@ -1072,56 +1065,67 @@ const SCALE_HEIGHT: f32 = 16.0;
 /// Where the bottom-right overlays start: the zoom controls' top-left and the
 /// scale ruler's top-left. The scale ruler sits left of the buttons, both on
 /// the bottom edge of the map.
-fn overlay_positions(rect: Rect, scale_width: f32) -> (egui::Pos2, egui::Pos2) {
+fn overlay_positions(rect: Rect, scale_width: f32, scale: f32) -> (egui::Pos2, egui::Pos2) {
     let controls = rect.right_bottom()
         + egui::vec2(
-            -(ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN),
-            -(ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN),
+            -(ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN) * scale,
+            -(ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN) * scale,
         );
-    let scale = egui::pos2(
-        controls.x - OVERLAY_GAP - scale_width.max(20.0),
-        rect.bottom() - OVERLAY_MARGIN - SCALE_HEIGHT,
+    let scale_pos = egui::pos2(
+        controls.x - OVERLAY_GAP * scale - scale_width.max(20.0 * scale),
+        rect.bottom() - (OVERLAY_MARGIN + SCALE_HEIGHT) * scale,
     );
-    (controls, scale)
+    (controls, scale_pos)
 }
 
 /// The bottom-right corner the zoom controls and the scale ruler occupy. A
 /// floating window placed at the bottom of the map stays clear of it.
 pub fn overlay_reserved_rect(rect: Rect) -> Rect {
+    overlay_reserved_rect_scaled(rect, 1.0)
+}
+
+/// [`overlay_reserved_rect`] at a UI scale.
+pub fn overlay_reserved_rect_scaled(rect: Rect, scale: f32) -> Rect {
     let size = egui::vec2(
         260.0,
         ZOOM_CONTROLS_HEIGHT + 2.0 * OVERLAY_MARGIN + SCALE_HEIGHT,
-    );
+    ) * scale;
     Rect::from_min_max(rect.right_bottom() - size, rect.right_bottom())
 }
 
 /// The scale ruler over the map: a line with end ticks and the round distance
 /// only (no pixel length, no background).
-fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {
+fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64, scale: f32) {
     let (distance, pixels) =
         crate::ui::status::nice_scale(metres_per_pixel, crate::ui::status::SCALE_BAR_TARGET_PX);
     if distance <= 0.0 {
         return;
     }
-    let width = (pixels as f32).max(20.0);
+    let width = (pixels as f32).max(20.0 * scale);
     let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(width, SCALE_HEIGHT),
+        egui::vec2(width, SCALE_HEIGHT * scale),
         egui::Sense::hover(),
     );
     let painter = ui.painter();
     let color = ui.visuals().text_color();
-    let stroke = egui::Stroke::new(1.0, color);
-    let y = rect.bottom() - 3.0;
+    let stroke = egui::Stroke::new(1.0 * scale, color);
+    let y = rect.bottom() - 3.0 * scale;
     let left = rect.left();
     let right = left + width;
     painter.line_segment([egui::pos2(left, y), egui::pos2(right, y)], stroke);
-    painter.line_segment([egui::pos2(left, y - 4.0), egui::pos2(left, y)], stroke);
-    painter.line_segment([egui::pos2(right, y - 4.0), egui::pos2(right, y)], stroke);
+    painter.line_segment(
+        [egui::pos2(left, y - 4.0 * scale), egui::pos2(left, y)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(right, y - 4.0 * scale), egui::pos2(right, y)],
+        stroke,
+    );
     painter.text(
         egui::pos2(left, rect.top()),
         egui::Align2::LEFT_TOP,
         crate::ui::status::format_distance(distance),
-        egui::FontId::proportional(10.0),
+        egui::FontId::proportional(10.0 * scale),
         color,
     );
 }
@@ -1158,6 +1162,7 @@ fn paint_tile_bounds(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
 /// The corner text overlays: tile info under the pointer and the tile-bounds
 /// count. Both toggles are persisted; neither draws without imagery.
 fn tile_overlays(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
+    let scale = app.shell.chrome_scale();
     let mut lines: Vec<String> = Vec::new();
     let mut first_is_heading = false;
     if app.layers.tile_info_visible
@@ -1178,22 +1183,22 @@ fn tile_overlays(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::P
         return;
     }
     egui::Area::new(egui::Id::unique("tile_info_overlay"))
-        .fixed_pos(rect.min + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
+        .fixed_pos(rect.min + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN) * scale)
         .order(egui::Order::Foreground)
         .fade_in(false)
         .show(ctx, |ui| {
             Frame::new()
                 .fill(theme::section_bg(true))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::same(6))
+                .corner_radius(CornerRadius::same((6.0 * scale).round() as u8))
+                .inner_margin(Margin::same((6.0 * scale).round() as i8))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
                         for (index, line) in lines.iter().enumerate() {
                             if line.is_empty() {
-                                ui.add_space(2.0);
+                                ui.add_space(2.0 * scale);
                                 continue;
                             }
-                            let text = egui::RichText::new(line).size(11.0);
+                            let text = egui::RichText::new(line).size(11.0 * scale);
                             ui.label(if index == 0 && first_is_heading {
                                 text.strong()
                             } else {
@@ -1209,14 +1214,11 @@ fn tile_overlays(app: &RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::P
 /// bottom-right of the canvas.
 fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos2>) {
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     tile_overlays(app, ctx, rect, hover);
-    let metres =
-        crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
-    let (_, pixels) = crate::ui::status::nice_scale(
-        metres,
-        crate::ui::status::SCALE_BAR_TARGET_PX,
-    );
-    let (controls_pos, scale_pos) = overlay_positions(rect, pixels as f32);
+    let metres = crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
+    let (_, pixels) = crate::ui::status::nice_scale(metres, crate::ui::status::SCALE_BAR_TARGET_PX);
+    let (controls_pos, scale_pos) = overlay_positions(rect, pixels as f32, scale);
     egui::Area::new(egui::Id::unique("canvas_controls"))
         .fixed_pos(controls_pos)
         .order(egui::Order::Foreground)
@@ -1224,12 +1226,12 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos
         .show(ctx, |ui| {
             Frame::new()
                 .fill(theme::section_bg(true))
-                .corner_radius(CornerRadius::same(8))
-                .inner_margin(Margin::same(4))
+                .corner_radius(CornerRadius::same((8.0 * scale).round() as u8))
+                .inner_margin(Margin::same((4.0 * scale).round() as i8))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        let size = egui::vec2(28.0, 24.0);
+                        ui.spacing_mut().item_spacing.y = 4.0 * scale;
+                        let size = egui::vec2(28.0, 24.0) * scale;
                         if ui
                             .add_sized(size, Button::new("+"))
                             .on_hover_text(tr.t("Zoom in"))
@@ -1259,50 +1261,58 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect, hover: Option<egui::Pos
         .order(egui::Order::Foreground)
         .fade_in(false)
         .show(ctx, |ui| {
-            scale_overlay(ui, metres);
+            scale_overlay(ui, metres, scale);
         });
-    frame_hud(app, ctx, rect);
     improve_controls(app, ctx, rect);
 }
 
+/// The frame HUD's translucent background, so map data stays visible under it.
+pub const HUD_BG: egui::Color32 = egui::Color32::from_rgba_premultiplied(18, 21, 27, 150);
+/// The frame HUD's slightly transparent text.
+pub const HUD_TEXT: egui::Color32 = egui::Color32::from_rgba_premultiplied(196, 200, 208, 225);
+
 /// Frame-time HUD at the bottom-left of the map: smoothed frame time and fps,
-/// the UI build time, the vertices handed to egui and the adaptive level. Off
-/// by default (View → Frame HUD or Preferences → Rendering), but always shown
-/// while an adaptive level is active so reduced detail is never silent.
-fn frame_hud(app: &RosmApp, ctx: &Context, rect: Rect) {
-    if !app.shell.performance.hud && app.perf.level() == crate::adaptive::Level::Full {
+/// the UI build time, the vertices handed to egui and the adaptive level.
+///
+/// Off by default (View → Frame HUD or Preferences → Rendering). An active
+/// adaptive level no longer forces it on: reduced detail is reported in the
+/// status bar instead, so the overlay only appears when the user asked for
+/// it. It is painted into the map background painter before the cursor, so
+/// the cursor and the foreground context menus always stay above it.
+fn frame_hud(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    if !app.shell.performance.hud {
         return;
     }
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::unique("frame_hud"),
-    ));
-    let colour = ctx.style_of(ctx.theme()).visuals.text_color();
-    let font = egui::FontId::monospace(11.0);
+    let scale = app.shell.chrome_scale();
+    let font = egui::FontId::monospace(11.0 * scale);
     let galleys: Vec<_> = app
         .perf
         .hud_lines()
         .into_iter()
-        .map(|line| painter.layout_no_wrap(line, font.clone(), colour))
+        .map(|line| painter.layout_no_wrap(line, font.clone(), HUD_TEXT))
         .collect();
     let width = galleys
         .iter()
         .map(|galley| galley.size().x)
         .fold(0.0, f32::max);
     let height: f32 = galleys.iter().map(|galley| galley.size().y).sum();
+    let margin = OVERLAY_MARGIN * scale;
     let origin = egui::pos2(
-        rect.left() + OVERLAY_MARGIN,
-        rect.bottom() - OVERLAY_MARGIN - height - 4.0,
+        rect.left() + margin,
+        rect.bottom() - margin - height - 4.0 * scale,
     );
     painter.rect_filled(
-        Rect::from_min_size(origin - egui::vec2(7.0, 4.0), egui::vec2(width + 14.0, height + 8.0)),
-        6.0,
-        theme::section_bg(true),
+        Rect::from_min_size(
+            origin - egui::vec2(7.0, 4.0) * scale,
+            egui::vec2(width + 14.0 * scale, height + 8.0 * scale),
+        ),
+        6.0 * scale,
+        HUD_BG,
     );
     let mut y = origin.y;
     for galley in galleys {
         let size = galley.size();
-        painter.galley(egui::pos2(origin.x, y), galley, colour);
+        painter.galley(egui::pos2(origin.x, y), galley, HUD_TEXT);
         y += size.y;
     }
 }
@@ -1329,19 +1339,20 @@ fn improve_controls(app: &mut RosmApp, ctx: &Context, rect: Rect) {
         return;
     }
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     egui::Area::new(egui::Id::unique("canvas_improve_controls"))
-        .fixed_pos(rect.left_top() + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
+        .fixed_pos(rect.left_top() + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN) * scale)
         .order(egui::Order::Foreground)
         .fade_in(false)
         .show(ctx, |ui| {
             Frame::new()
                 .fill(theme::section_bg(true))
-                .corner_radius(CornerRadius::same(8))
-                .inner_margin(Margin::same(5))
+                .corner_radius(CornerRadius::same((8.0 * scale).round() as u8))
+                .inner_margin(Margin::same((5.0 * scale).round() as i8))
                 .show(ui, |ui| {
-                    ui.set_min_width(170.0);
+                    ui.set_min_width(170.0 * scale);
                     ui.label(egui::RichText::new(tr.t("Improve geometry")).strong());
-                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.spacing_mut().item_spacing.y = 3.0 * scale;
                     for command in improve_actions() {
                         menu::command_button(app, ui, tr.t(command.title()), command);
                     }
@@ -1375,35 +1386,17 @@ fn handle_plugin_mode_events(
     if ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Primary))
         && let Some(pos) = pointer.filter(|pos| rect.contains(*pos))
     {
-        app.dispatch_plugin_map_mode_event(
-            Kind::Press,
-            Some((pos.x, pos.y)),
-            rect,
-            1,
-            modifiers,
-        );
+        app.dispatch_plugin_map_mode_event(Kind::Press, Some((pos.x, pos.y)), rect, 1, modifiers);
     }
     if response.dragged_by(egui::PointerButton::Primary)
         && let Some(pos) = pointer
     {
-        app.dispatch_plugin_map_mode_event(
-            Kind::Drag,
-            Some((pos.x, pos.y)),
-            rect,
-            1,
-            modifiers,
-        );
+        app.dispatch_plugin_map_mode_event(Kind::Drag, Some((pos.x, pos.y)), rect, 1, modifiers);
     }
     if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
         && let Some(pos) = pointer.filter(|pos| rect.contains(*pos))
     {
-        app.dispatch_plugin_map_mode_event(
-            Kind::Release,
-            Some((pos.x, pos.y)),
-            rect,
-            0,
-            modifiers,
-        );
+        app.dispatch_plugin_map_mode_event(Kind::Release, Some((pos.x, pos.y)), rect, 0, modifiers);
     } else if !response.dragged_by(egui::PointerButton::Primary)
         && !ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary))
         && let Some(pos) = hover_pos
@@ -1415,13 +1408,7 @@ fn handle_plugin_mode_events(
         if app.headless && app.forced_pointer.is_none() {
             return;
         }
-        app.dispatch_plugin_map_mode_event(
-            Kind::Move,
-            Some((pos.x, pos.y)),
-            rect,
-            0,
-            modifiers,
-        );
+        app.dispatch_plugin_map_mode_event(Kind::Move, Some((pos.x, pos.y)), rect, 0, modifiers);
     }
 }
 
@@ -1463,15 +1450,28 @@ mod tests {
     #[test]
     fn the_zoom_controls_and_scale_sit_at_the_bottom_right() {
         let rect = Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(600.0, 400.0));
-        let (controls, scale) = overlay_positions(rect, 50.0);
+        let (controls, scale) = overlay_positions(rect, 50.0, 1.0);
+        assert!((controls.x + ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN - rect.right()).abs() < 0.01);
+        assert!((controls.y + ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01);
         assert!(
-            (controls.x + ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN - rect.right()).abs() < 0.01
+            scale.x < controls.x,
+            "the scale ruler is left of the buttons"
         );
-        assert!(
-            (controls.y + ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01
-        );
-        assert!(scale.x < controls.x, "the scale ruler is left of the buttons");
         assert!((scale.y + SCALE_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01);
+        // At the 9 pt default everything in the corner shrinks by the same
+        // factor: the overlay stays tucked into the bottom-right.
+        let factor = crate::ui::theme::ui_scale(9.0);
+        let (small_controls, small_scale) = overlay_positions(rect, 50.0, factor);
+        assert!(
+            (small_controls.x - rect.right() + (ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN) * factor)
+                .abs()
+                < 0.01
+        );
+        assert!(small_controls.x > controls.x && small_scale.y > scale.y);
+        assert_eq!(
+            overlay_reserved_rect_scaled(rect, factor).size(),
+            overlay_reserved_rect(rect).size() * factor
+        );
     }
 
     #[test]
@@ -1483,7 +1483,10 @@ mod tests {
             12_345,
         );
         let rect = select_rect();
-        let mut texts = |hud: bool, level: crate::adaptive::Level| {
+        // The HUD is painted into the map painter, then a foreground Area
+        // stands in for a context menu: the HUD text must come first in the
+        // paint order, so the menu (and the cursor painted later) stay above.
+        let mut paint = |hud: bool, level: crate::adaptive::Level| {
             app.perf.set_level(level);
             app.shell.performance.hud = hud;
             let ctx = egui::Context::default();
@@ -1491,38 +1494,58 @@ mod tests {
                 screen_rect: Some(rect),
                 ..Default::default()
             });
-            frame_hud(&app, &ctx, rect);
+            let painter = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Background,
+                egui::Id::unique("hud-test"),
+            ));
+            frame_hud(&app, &painter, rect);
+            // A foreground layer stands in for the context menu: it paints
+            // after every background layer shape.
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("context-menu-test"),
+            ))
+            .text(
+                rect.center(),
+                egui::Align2::LEFT_TOP,
+                "context menu",
+                egui::FontId::proportional(12.0),
+                egui::Color32::WHITE,
+            );
             let mut output = ctx.end_pass();
             output.textures_delta.clear();
-            fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            let mut texts = Vec::new();
+            let mut fills = Vec::new();
+            fn walk(shape: &egui::Shape, out: &mut Vec<String>, fills: &mut Vec<egui::Color32>) {
                 match shape {
                     egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                    egui::Shape::Rect(rect) => fills.push(rect.fill),
                     egui::Shape::Vec(shapes) => {
                         for shape in shapes {
-                            walk(shape, out);
+                            walk(shape, out, fills);
                         }
                     }
                     _ => {}
                 }
             }
-            let mut out = Vec::new();
             for clipped in &output.shapes {
-                walk(&clipped.shape, &mut out);
+                walk(&clipped.shape, &mut texts, &mut fills);
             }
-            out
+            (texts, fills)
         };
+        let (off, _) = paint(false, crate::adaptive::Level::Full);
         assert!(
-            texts(false, crate::adaptive::Level::Full).is_empty(),
-            "the HUD is off by default"
+            !off.iter()
+                .any(|text| text.contains("ms") || text.contains("fps")),
+            "the HUD is off by default: {off:?}"
         );
-        // An active adaptive level forces the HUD on: reduced detail is never
-        // silent, even with the preference off.
-        let active = texts(false, crate::adaptive::Level::NoLabels);
+        // An active adaptive level no longer forces the HUD on.
+        let (active, _) = paint(false, crate::adaptive::Level::NoLabels);
         assert!(
-            active.iter().any(|text| text.contains("LOD no labels")),
-            "{active:?}"
+            !active.iter().any(|text| text.contains("LOD no labels")),
+            "the adaptive level must not re-enable the HUD: {active:?}"
         );
-        let shown = texts(true, crate::adaptive::Level::NoLabels);
+        let (shown, fills) = paint(true, crate::adaptive::Level::NoLabels);
         assert!(
             shown
                 .iter()
@@ -1534,6 +1557,22 @@ mod tests {
                 && text.contains("12k vtx")
                 && text.contains("LOD no labels")),
             "{shown:?}"
+        );
+        // The HUD text is before the foreground context menu, and both the
+        // HUD background and its text are semi-transparent.
+        let hud = shown
+            .iter()
+            .position(|text| text.contains("50 fps"))
+            .expect("the HUD text");
+        let menu = shown
+            .iter()
+            .position(|text| text == "context menu")
+            .unwrap_or_else(|| panic!("the context menu text in {shown:?}"));
+        assert!(hud < menu, "the HUD must be painted under the menu");
+        assert!(HUD_BG.a() < 255 && HUD_TEXT.a() < 255);
+        assert!(
+            fills.iter().any(|fill| *fill == HUD_BG),
+            "the translucent HUD background is painted: {fills:?}"
         );
     }
 
@@ -1623,15 +1662,9 @@ mod tests {
         assert!(!painted);
         // Hiding the system pointer without a sprite would leave no cursor at
         // all, so the ordinary tool icon is requested instead.
-        assert_eq!(
-            cursor_request(&app, painted),
-            Some(egui::CursorIcon::Grab)
-        );
+        assert_eq!(cursor_request(&app, painted), Some(egui::CursorIcon::Grab));
         // Only a sprite that really painted hides the system pointer.
-        assert_eq!(
-            cursor_request(&app, true),
-            Some(egui::CursorIcon::None)
-        );
+        assert_eq!(cursor_request(&app, true), Some(egui::CursorIcon::None));
     }
 
     #[test]
@@ -1640,8 +1673,8 @@ mod tests {
         let rect = select_rect();
         app.map.fit_bounds(rect, 9.999, 19.999, 10.002, 20.002);
         let mid = app.map.screen_pos(rect, 10.0005, 20.0005);
-        let candidate = SelectCandidate::pick(&app.map, rect, mid, app.data())
-            .expect("the segment is picked");
+        let candidate =
+            SelectCandidate::pick(&app.map, rect, mid, app.data()).expect("the segment is picked");
         assert!(matches!(candidate, SelectCandidate::Way(10, _)));
         let before: Vec<(f64, f64)> = app
             .data()
@@ -1685,7 +1718,10 @@ mod tests {
             })
             .collect();
         let delta = (after[0].0 - before[0].0, after[0].1 - before[0].1);
-        assert!(delta.0.abs() > 1e-12 || delta.1.abs() > 1e-12, "the way moved");
+        assert!(
+            delta.0.abs() > 1e-12 || delta.1.abs() > 1e-12,
+            "the way moved"
+        );
         for (moved, original) in after.iter().zip(&before) {
             assert!((moved.0 - original.0 - delta.0).abs() < 1e-12);
             assert!((moved.1 - original.1 - delta.1).abs() < 1e-12);
@@ -1737,7 +1773,10 @@ mod tests {
             alt: false,
         };
         begin_select_move(&mut app, rect, candidate, press);
-        let other = (app.data().node(2).unwrap().lat, app.data().node(2).unwrap().lon);
+        let other = (
+            app.data().node(2).unwrap().lat,
+            app.data().node(2).unwrap().lon,
+        );
         {
             let drag = app.drag.as_mut().expect("a drag started");
             assert_eq!(drag.nodes, vec![1]);
@@ -1748,12 +1787,14 @@ mod tests {
         }
         app.commit_drag(rect);
         assert!(
-            app.data().node(1).unwrap().lat != 10.0
-                || app.data().node(1).unwrap().lon != 20.0,
+            app.data().node(1).unwrap().lat != 10.0 || app.data().node(1).unwrap().lon != 20.0,
             "the grabbed node moved"
         );
         assert_eq!(
-            (app.data().node(2).unwrap().lat, app.data().node(2).unwrap().lon),
+            (
+                app.data().node(2).unwrap().lat,
+                app.data().node(2).unwrap().lon
+            ),
             other,
             "the other node of the way stays"
         );
@@ -1781,17 +1822,17 @@ mod tests {
             center: (10.0, 20.0),
             radius_m: 1.0e7,
         };
-        for zoom in [
-            crate::map::MapView::MIN_ZOOM,
-            crate::map::MapView::MAX_ZOOM,
-        ] {
+        for zoom in [crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM] {
             app.map.zoom = zoom;
             let (center, radius) = app.plugin_circle_screen(rect, &circle);
             assert!(
                 center.x.is_finite() && center.y.is_finite(),
                 "{center:?} at zoom {zoom}"
             );
-            assert!(radius.is_finite() && radius >= 0.0, "{radius} at zoom {zoom}");
+            assert!(
+                radius.is_finite() && radius >= 0.0,
+                "{radius} at zoom {zoom}"
+            );
         }
     }
 
@@ -1802,8 +1843,8 @@ mod tests {
         let rect = select_rect();
         app.map.fit_bounds(rect, 9.999, 19.999, 10.002, 20.002);
         let pos = app.map.screen_pos(rect, 10.0, 20.0);
-        let candidate = SelectCandidate::pick(&app.map, rect, pos, app.data())
-            .expect("the node is picked");
+        let candidate =
+            SelectCandidate::pick(&app.map, rect, pos, app.data()).expect("the node is picked");
         assert_eq!(candidate.primitive(), crate::osm::PrimitiveRef::Node(1));
         let press = SelectPress {
             start: pos,
@@ -1813,7 +1854,9 @@ mod tests {
             alt: false,
         };
         // The node vanishes between press and release.
-        app.editor.delete_detaching(&[Primitive::Node(1)], false).unwrap();
+        app.editor
+            .delete_detaching(&[Primitive::Node(1)], false)
+            .unwrap();
         begin_select_move(&mut app, rect, candidate, press);
         if let Some(drag) = app.drag.as_mut() {
             drag.update(pos + egui::vec2(40.0, 0.0));

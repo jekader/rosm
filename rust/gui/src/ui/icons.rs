@@ -145,16 +145,19 @@ fn icon_button_ex(
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
+    // The corner radius, the glyph and the badge follow the same UI scale the
+    // caller applied to `size`.
+    let scale = crate::ui::theme::scale(ui.ctx());
     let visuals = ui.style().interact_selectable(&response, selected);
     if selected || (enabled && response.hovered()) {
-        ui.painter().rect_filled(rect, 6.0, visuals.bg_fill);
+        ui.painter().rect_filled(rect, 6.0 * scale, visuals.bg_fill);
     }
     match load(name) {
         Some(shape) => svg::paint(
             ui.painter(),
             &shape,
             rect.center(),
-            (size.y - 6.0).max(8.0),
+            (size.y - 6.0 * scale).max(8.0),
             if enabled { 1.0 } else { 0.3 },
         ),
         None => {
@@ -162,15 +165,15 @@ fn icon_button_ex(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "?",
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(12.0 * scale),
                 visuals.text_color(),
             );
         }
     }
     if badge {
         ui.painter().circle_filled(
-            rect.right_top() + egui::vec2(-4.0, 4.0),
-            3.0,
+            rect.right_top() + egui::vec2(-4.0, 4.0) * scale,
+            3.0 * scale,
             crate::ui::theme::ACCENT,
         );
     }

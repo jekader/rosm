@@ -81,10 +81,15 @@ rosm-gui 0.1.0 · debug: cursor=on map-cursor=custom (source=default) session=wa
 ### HiDPI
 
 Every size in the shell is an egui point, not a device pixel: the 300 pt
-right dock, the 32 pt map cursor (with its 16 pt overlay), the 14.5 pt body
-font and the map's tile rectangles. egui multiplies points by
-`pixels_per_point`, which is the monitor's scale factor times the Preferences
-→ Display interface scale. On Wayland a compositor at 125% reports a
+right dock, the 32 pt map cursor (with its 16 pt overlay), the body font and
+the map's tile rectangles. One UI scale, derived from the Preferences body
+font size (`scale = body_size / 14.5`, so 1.0 at the old design baseline and
+about 0.62 at the 9 pt default), multiplies all of those chrome metrics
+together: spacing, paddings, dock widths, icon and toolbar sizes, row heights,
+menu heights, canvas overlays, the cursor sprite and its hot spot. egui
+multiplies points by `pixels_per_point`, which is the monitor's scale factor
+times the Preferences → Display interface scale; the interface scale and the
+font-derived UI scale are separate factors. On Wayland a compositor at 125% reports a
 fractional scale of 1.25 through `wp_fractional_scale_v1` (winit divides the
 protocol value by 120), so the UI is rasterised at 1.25x rather than rounded to
 an integer scale; without that protocol Wayland's `wl_output.scale` is an
@@ -116,9 +121,11 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
 ## The shell
 
 - **System theme by default** (tuned accent, rounded corners, comfortable
-  spacing, 14.5 px body text): the shell follows the desktop's light/dark
+  spacing, 9 pt body text): the shell follows the desktop's light/dark
   setting until Preferences → Display pins Light or Dark. The choice persists;
-  there is no theme button in the main window.
+  there is no theme button in the main window. Changing the font size scales
+  every piece of UI chrome together (see §HiDPI), from spacing and dock widths
+  to the painted map cursor.
 - **Menu bar**: File (Open, Save, Save layers, Download from OSM, Upload
   changes, Quit), Edit (Undo, Redo, Delete, Purge, Paste at source, Users,
   Preferences), View (dock sections, zoom, jump to position, fullscreen,
@@ -1216,6 +1223,9 @@ cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style
 cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/context-menu.png --script fixtures/context-menu.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/file-menu.png --script fixtures/file-menu.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/frame-hud.png --script fixtures/frame-hud.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/frame-hud-context-menu.png --script fixtures/frame-hud-context-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/keyboard-shortcuts.png --script fixtures/keyboard-shortcuts.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/drop-hint.png --script fixtures/drop-hint.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/status-bar.png --script fixtures/status-bar.script fixtures/crossingWays.osm

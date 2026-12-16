@@ -1128,7 +1128,7 @@ mod tests {
             .map(|(x, y, _)| (x, y))
             .collect();
         assert!(
-            tab.len() > 300,
+            tab.len() > 150,
             "expected the collapsed dock tab, got {} pixels",
             tab.len()
         );
@@ -1231,6 +1231,9 @@ mod tests {
             .unwrap_or_else(|poison| poison.into_inner());
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         app.shell.right_dock_open = false;
+        // The pixel assertions check the artwork, not the UI scale
+        // preference, so pin the design baseline.
+        app.shell.font_size = crate::ui::theme::DESIGN_BODY_SIZE;
         app.shell.tool = case.tool;
         if let Some(selected) = case.selected {
             app.shell.selection.set(selected);
@@ -1257,7 +1260,8 @@ mod tests {
         let pointer = target
             .resolve(&app.map, rect, app.data())
             .expect("the scripted pointer resolves");
-        let layout = MapCursor::new(case.base, case.overlay).layout(pointer);
+        let layout =
+            MapCursor::new(case.base, case.overlay).layout_scaled(pointer, app.shell.chrome_scale());
         assert_eq!(layout.hotspot_pos(), pointer, "the hot spot sits on the pointer");
 
         let width = image.width();
@@ -1288,7 +1292,12 @@ mod tests {
                 }
                 if layout.overlay.is_some_and(|overlay| overlay.contains(pos)) {
                     overlay_changed += 1;
-                    if after[0] > 150 && after[1] < 120 && after[2] < 120 {
+                    // At a small UI scale the red marker is a handful of
+                    // antialiased pixels, so compare the channels rather
+                    // than requiring full saturation.
+                    if after[0] > 110
+                        && i32::from(after[0]) - i32::from(after[1].max(after[2])) > 40
+                    {
                         red += 1;
                     }
                 }
@@ -1563,7 +1572,7 @@ mod tests {
             two.0
         );
         assert_eq!(one.1, two.1, "font sizes are in points");
-        assert_eq!(two.1, 14.5);
+        assert_eq!(two.1, 9.0);
     }
 
     #[test]

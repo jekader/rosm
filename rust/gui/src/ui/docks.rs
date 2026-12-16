@@ -15,6 +15,7 @@ use crate::tools::Selection;
 
 pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     if !app.shell.right_dock_open {
         dock_tab(app, ui);
         return;
@@ -34,12 +35,12 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
         .frame(
             egui::Frame::new()
                 .fill(theme::dock_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::same(8)),
+                .inner_margin(theme::scaled_margin(app.shell.font_size, Margin::same(8))),
         )
         .resizable(true)
-        .default_size(300.0)
-        .min_size(240.0)
-        .max_size(520.0)
+        .default_size(300.0 * scale)
+        .min_size(240.0 * scale)
+        .max_size(520.0 * scale)
         .show(ui, |ui| {
             crate::ui::rtl::horizontal(ui, |ui| {
                 ui.label(RichText::new(tr.t("Dock")).strong());
@@ -59,7 +60,7 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .show(ui, |ui| {
                     for section in sections {
                         let label = match section {
-                            DockSection::Relations => relations_header_label(app, tr),
+                            DockSection::Relations => tr.t("Relations").to_owned(),
                             _ => tr.t(section.label()).to_owned(),
                         };
                         CollapsingHeader::new(RichText::new(label).strong())
@@ -76,7 +77,12 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// tall as its title text. Clicking it reopens the dock; there is no separate
 /// toolbar toggle any more.
 fn dock_tab_size(text: egui::Vec2) -> egui::Vec2 {
-    egui::vec2(text.x + 12.0, text.y + 8.0)
+    dock_tab_size_scaled(text, 1.0)
+}
+
+/// [`dock_tab_size`] at a UI scale.
+fn dock_tab_size_scaled(text: egui::Vec2, scale: f32) -> egui::Vec2 {
+    egui::vec2(text.x + 12.0 * scale, text.y + 8.0 * scale)
 }
 
 /// The minimized tab's text: the dock name plus the explicit extend affordance.
@@ -87,11 +93,14 @@ fn dock_tab_text(tr: crate::i18n::Language) -> String {
 fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let dark = ui.visuals().dark_mode;
-    let font = egui::FontId::proportional(10.5);
+    let scale = app.shell.chrome_scale();
+    let font = egui::FontId::proportional(10.5 * scale);
     let color = ui.visuals().strong_text_color();
     let text = dock_tab_text(tr);
-    let galley = ui.painter().layout_no_wrap(text.clone(), font.clone(), color);
-    let size = dock_tab_size(galley.size());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.clone(), font.clone(), color);
+    let size = dock_tab_size_scaled(galley.size(), scale);
     egui::Area::new(egui::Id::new("right_dock_tab"))
         .anchor(
             if app.shell.is_rtl() {
@@ -100,16 +109,16 @@ fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 egui::Align2::RIGHT_TOP
             },
             if app.shell.is_rtl() {
-                egui::vec2(4.0, 6.0)
+                egui::vec2(4.0, 6.0) * scale
             } else {
-                egui::vec2(-4.0, 6.0)
+                egui::vec2(-4.0, 6.0) * scale
             },
         )
         .fade_in(false)
         .show(ui.ctx(), |ui| {
             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
             let painter = ui.painter();
-            painter.rect_filled(rect, 4.0, theme::dock_bg(dark));
+            painter.rect_filled(rect, 4.0 * scale, theme::dock_bg(dark));
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -156,9 +165,13 @@ fn changesets_section(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .map(|count| format!(", {count} change(s)"))
                 .unwrap_or_default();
             ui.label(
-                RichText::new(format!("{} {} ({state}{count})", tr.t("Changeset"), changeset.id))
-                    .weak()
-                    .size(12.0),
+                RichText::new(format!(
+                    "{} {} ({state}{count})",
+                    tr.t("Changeset"),
+                    changeset.id
+                ))
+                .weak()
+                .size(12.0),
             );
         }
         None => {
@@ -200,7 +213,11 @@ fn notes_section(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     if app.services.notes.notes.is_empty() {
-        ui.label(RichText::new(tr.t("No notes loaded yet.")).weak().size(12.0));
+        ui.label(
+            RichText::new(tr.t("No notes loaded yet."))
+                .weak()
+                .size(12.0),
+        );
         return;
     }
     crate::ui::rtl::horizontal_wrapped(ui, |ui| {
@@ -326,9 +343,13 @@ fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     let errors = app.validator.error_count();
     let warnings = app.validator.warning_count();
     ui.label(
-        RichText::new(format!("{errors} {}, {warnings} {}", tr.t("error(s)"), tr.t("warning(s)")))
-            .weak()
-            .size(12.0),
+        RichText::new(format!(
+            "{errors} {}, {warnings} {}",
+            tr.t("error(s)"),
+            tr.t("warning(s)")
+        ))
+        .weak()
+        .size(12.0),
     );
 }
 
@@ -460,7 +481,11 @@ fn paint_layer_drag(
     if let Some(drop) = target
         && let Some((_, rect)) = row_rects.iter().find(|(layer, _)| *layer == drop.layer)
     {
-        let y = if drop.above { rect.top() } else { rect.bottom() };
+        let y = if drop.above {
+            rect.top()
+        } else {
+            rect.bottom()
+        };
         let line = Rect::from_min_max(
             egui::pos2(rect.left(), y - 1.0),
             egui::pos2(rect.right(), y + 1.0),
@@ -475,13 +500,12 @@ fn paint_layer_drag(
         .map(|row| row.name.clone())
         .unwrap_or_default();
     let anchor = drag.pointer.or_else(|| {
-        target
-            .and_then(|drop| {
-                row_rects
-                    .iter()
-                    .find(|(layer, _)| *layer == drop.layer)
-                    .map(|(_, rect)| rect.center())
-            })
+        target.and_then(|drop| {
+            row_rects
+                .iter()
+                .find(|(layer, _)| *layer == drop.layer)
+                .map(|(_, rect)| rect.center())
+        })
     });
     let Some(anchor) = anchor else {
         return;
@@ -495,7 +519,7 @@ fn paint_layer_drag(
         ))
         .show(ui.ctx(), |ui| {
             egui::Frame::menu(ui.style()).show(ui, |ui| {
-                ui.set_min_width(140.0);
+                ui.set_min_width(140.0 * theme::scale(ui.ctx()));
                 ui.label(RichText::new(name).strong());
             });
         });
@@ -513,12 +537,16 @@ fn layer_row(
     dragged: bool,
 ) -> LayerRowLayout {
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     let mut blocked = Vec::new();
     let frame = if row.active {
         egui::Frame::new()
             .fill(ui.visuals().selection.bg_fill.gamma_multiply(0.35))
-            .corner_radius(4.0)
-            .inner_margin(Margin::symmetric(2, 1))
+            .corner_radius(4.0 * scale)
+            .inner_margin(theme::scaled_margin(
+                app.shell.font_size,
+                Margin::symmetric(2, 1),
+            ))
     } else {
         egui::Frame::NONE
     };
@@ -547,22 +575,19 @@ fn layer_row(
             // A small chip behind the icon keeps light-filled JOSM icons (the
             // data layer's white object boxes) readable in both themes.
             let (icon_rect, _) =
-                ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-            ui.painter().rect_filled(
-                icon_rect,
-                4.0,
-                ui.visuals().faint_bg_color,
-            );
+                ui.allocate_exact_size(egui::vec2(18.0, 18.0) * scale, Sense::hover());
+            ui.painter()
+                .rect_filled(icon_rect, 4.0 * scale, ui.visuals().faint_bg_color);
             match icons::load(row.kind.icon()) {
                 Some(shape) => {
-                    crate::svg::paint(ui.painter(), &shape, icon_rect.center(), 14.0, 1.0)
+                    crate::svg::paint(ui.painter(), &shape, icon_rect.center(), 14.0 * scale, 1.0)
                 }
                 None => {
                     ui.painter().text(
                         icon_rect.center(),
                         egui::Align2::CENTER_CENTER,
                         "?",
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(11.0 * scale),
                         ui.visuals().text_color(),
                     );
                 }
@@ -586,10 +611,10 @@ fn layer_row(
             } else {
                 format!("{}\n{}", row.detail, tr.t("Right-click for the layer menu"))
             };
-            let name_width = (ui.available_width() - LAYER_ACTIONS_WIDTH).max(40.0);
+            let name_width = (ui.available_width() - LAYER_ACTIONS_WIDTH * scale).max(40.0 * scale);
             let label = ui
                 .add_sized(
-                    [name_width, 20.0],
+                    [name_width, 20.0 * scale],
                     egui::Label::new(text).sense(Sense::click()).truncate(),
                 )
                 .on_hover_text(hint);
@@ -611,9 +636,7 @@ fn layer_row(
                     .any(|(entry, enabled)| *entry == action && *enabled)
             };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let menu_button = ui
-                    .small_button("...")
-                    .on_hover_text(tr.t("Layer actions"));
+                let menu_button = ui.small_button("...").on_hover_text(tr.t("Layer actions"));
                 blocked.push(menu_button.rect);
                 if menu_button.clicked() {
                     app.layer_dock.keyboard_focus = Some(row.layer);
@@ -633,9 +656,7 @@ fn layer_row(
                     app.layer_dock.keyboard_focus = Some(row.layer);
                     layer_dock::zoom_to_data(app, row.layer);
                 }
-                let info = ui
-                    .small_button("i")
-                    .on_hover_text(tr.t("Layer info"));
+                let info = ui.small_button("i").on_hover_text(tr.t("Layer info"));
                 blocked.push(info.rect);
                 if info.clicked() {
                     app.layer_dock.keyboard_focus = Some(row.layer);
@@ -707,7 +728,7 @@ fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         .fixed_pos(pos)
         .show(ui.ctx(), |ui| {
             egui::Frame::menu(ui.style()).show(ui, |ui| {
-                ui.set_min_width(190.0);
+                ui.set_min_width(190.0 * theme::scale(ui.ctx()));
                 for (action, enabled) in entries {
                     if action.starts_group() {
                         ui.separator();
@@ -730,9 +751,9 @@ fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                     if slider.changed() {
                         layer_dock::set_layer_opacity(app, menu.layer, percent / 100.0);
                     }
-                    slider.on_hover_text(tr.t(
-                        "Layer transparency: 0% hides the painting without hiding the layer",
-                    ));
+                    slider.on_hover_text(
+                        tr.t("Layer transparency: 0% hides the painting without hiding the layer"),
+                    );
                 }
             });
         });
@@ -853,7 +874,10 @@ fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             layer_dock::activate(app, LayerRef::Data(index));
         }
         if ui
-            .add_enabled(!active, egui::Button::new(tr.t("Merge into the active layer")))
+            .add_enabled(
+                !active,
+                egui::Button::new(tr.t("Merge into the active layer")),
+            )
             .clicked()
         {
             if let Err(error) = app.merge_data_layer(index) {
@@ -887,7 +911,11 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     ui.label(format!("{}: {}", tr.t("Extent"), tr.t("none")));
     match layer {
         Layer::Imagery(imagery) => {
-            ui.label(format!("{}: {}", tr.t("Cached tiles"), imagery.cached_tiles()));
+            ui.label(format!(
+                "{}: {}",
+                tr.t("Cached tiles"),
+                imagery.cached_tiles()
+            ));
             if let Some(error) = &imagery.last_error {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
@@ -973,11 +1001,9 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             }
         });
         ui.label(
-            RichText::new(tr.t(
-                "Ctrl+drag the map to move this imagery only; Shift nudges 10 m",
-            ))
-            .weak()
-            .size(11.0),
+            RichText::new(tr.t("Ctrl+drag the map to move this imagery only; Shift nudges 10 m"))
+                .weak()
+                .size(11.0),
         );
         if ui.button(tr.t("Retry tiles")).clicked() {
             imagery.retry_tiles();
@@ -1045,25 +1071,25 @@ fn rename_layer_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::vec2(320.0, 150.0),
     )
     .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
-            let response = ui.add(
-                TextEdit::singleline(&mut state.text)
-                    .desired_width(240.0)
-                    .hint_text(tr.t("Layer name")),
-            );
-            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        let response = ui.add(
+            TextEdit::singleline(&mut state.text)
+                .desired_width(240.0)
+                .hint_text(tr.t("Layer name")),
+        );
+        if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            apply = true;
+        }
+        crate::ui::rtl::horizontal(ui, |ui| {
+            if ui.button(tr.t("OK")).clicked() {
                 apply = true;
             }
-            crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("OK")).clicked() {
-                    apply = true;
-                }
-                if ui.button(tr.t("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
+            if ui.button(tr.t("Cancel")).clicked() {
+                cancel = true;
+            }
         });
+    });
     if apply {
         layer_dock::set_layer_name(app, state.layer, state.text);
         app.layer_dock.rename = None;
@@ -1091,21 +1117,18 @@ fn confirm_delete_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::vec2(360.0, 160.0),
     )
     .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
-            ui.label(tr.tf(
-                "{0} has unsaved changes. Delete it anyway?",
-                &[&name],
-            ));
-            crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("Delete")).clicked() {
-                    delete = true;
-                }
-                if ui.button(tr.t("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        ui.label(tr.tf("{0} has unsaved changes. Delete it anyway?", &[&name]));
+        crate::ui::rtl::horizontal(ui, |ui| {
+            if ui.button(tr.t("Delete")).clicked() {
+                delete = true;
+            }
+            if ui.button(tr.t("Cancel")).clicked() {
+                cancel = true;
+            }
         });
+    });
     if delete {
         layer_dock::delete(app, confirm.layer);
         app.layer_dock.confirm_delete = None;
@@ -1126,52 +1149,59 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let total = nodes + ways + relations;
-            CollapsingHeader::new(RichText::new(format!("{} ({total} {})", tr.t("OSM data"), tr.t("primitives"))).strong())
-                .id_salt("osm_data_tree")
-                .default_open(true)
-                .show(ui, |ui| {
-                    primitive_section(
-                        ui,
-                        tr,
-                        tr.t("Nodes"),
-                        nodes,
-                        selection,
-                        status,
-                        data.nodes
-                            .values()
-                            .filter(|node| !node.deleted)
-                            .map(|node| (PrimitiveRef::Node(node.id), node_label(node, tr))),
-                    );
-                    primitive_section(
-                        ui,
-                        tr,
-                        tr.t("Ways"),
-                        ways,
-                        selection,
-                        status,
-                        data.ways
-                            .values()
-                            .filter(|way| !way.deleted)
-                            .map(|way| (PrimitiveRef::Way(way.id), way_label(way, tr))),
-                    );
-                    primitive_section(
-                        ui,
-                        tr,
-                        tr.t("Relations"),
-                        relations,
-                        selection,
-                        status,
-                        data.relations
-                            .values()
-                            .filter(|relation| !relation.deleted)
-                            .map(|relation| {
-                                (
-                                    PrimitiveRef::Relation(relation.id),
-                                    relation_label(relation, tr),
-                                )
-                            }),
-                    );
-                });
+            CollapsingHeader::new(
+                RichText::new(format!(
+                    "{} ({total} {})",
+                    tr.t("OSM data"),
+                    tr.t("primitives")
+                ))
+                .strong(),
+            )
+            .id_salt("osm_data_tree")
+            .default_open(true)
+            .show(ui, |ui| {
+                primitive_section(
+                    ui,
+                    tr,
+                    tr.t("Nodes"),
+                    nodes,
+                    selection,
+                    status,
+                    data.nodes
+                        .values()
+                        .filter(|node| !node.deleted)
+                        .map(|node| (PrimitiveRef::Node(node.id), node_label(node, tr))),
+                );
+                primitive_section(
+                    ui,
+                    tr,
+                    tr.t("Ways"),
+                    ways,
+                    selection,
+                    status,
+                    data.ways
+                        .values()
+                        .filter(|way| !way.deleted)
+                        .map(|way| (PrimitiveRef::Way(way.id), way_label(way, tr))),
+                );
+                primitive_section(
+                    ui,
+                    tr,
+                    tr.t("Relations"),
+                    relations,
+                    selection,
+                    status,
+                    data.relations
+                        .values()
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| {
+                            (
+                                PrimitiveRef::Relation(relation.id),
+                                relation_label(relation, tr),
+                            )
+                        }),
+                );
+            });
         });
 }
 
@@ -1324,17 +1354,15 @@ fn history_tag_restore(app: &mut RosmApp, ui: &mut egui::Ui, primitive: Primitiv
         egui::Button::new(tr.t("Restore selected tags")),
     );
     let response = if !loaded {
-        button.on_disabled_hover_text(tr.t(
-            "No object history is loaded. Open Edit -> Object history… (Ctrl+H) first.",
-        ))
+        button.on_disabled_hover_text(
+            tr.t("No object history is loaded. Open Edit -> Object history… (Ctrl+H) first."),
+        )
     } else if selected == 0 {
-        button.on_disabled_hover_text(tr.t(
-            "Tick tag rows in the object history window first.",
-        ))
+        button.on_disabled_hover_text(tr.t("Tick tag rows in the object history window first."))
     } else {
-        button.on_hover_text(tr.t(
-            "Copy the ticked history tags onto this primitive as one undoable command.",
-        ))
+        button.on_hover_text(
+            tr.t("Copy the ticked history tags onto this primitive as one undoable command."),
+        )
     };
     if response.clicked() {
         app.restore_history_tags();
@@ -1343,17 +1371,22 @@ fn history_tag_restore(app: &mut RosmApp, ui: &mut egui::Ui, primitive: Primitiv
 
 const TAG_ROW_HEIGHT: f32 = 24.0;
 
+/// One tag table row's height at the current UI scale.
+fn tag_row_height(ui: &egui::Ui) -> f32 {
+    TAG_ROW_HEIGHT * theme::scale(ui.ctx())
+}
+
 fn tag_table_width(ui: &egui::Ui) -> (f32, f32) {
-    let total = ui.available_width().max(160.0);
-    let key = (total * 0.42).round().clamp(70.0, (total - 80.0).max(70.0));
+    let scale = theme::scale(ui.ctx());
+    let total = ui.available_width().max(160.0 * scale);
+    let key = (total * 0.42)
+        .round()
+        .clamp(70.0 * scale, (total - 80.0 * scale).max(70.0 * scale));
     (key, (total - key).max(80.0))
 }
 
 fn tag_grid_stroke(ui: &egui::Ui) -> egui::Stroke {
-    egui::Stroke::new(
-        1.0,
-        ui.visuals().widgets.noninteractive.bg_stroke.color,
-    )
+    egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
 }
 
 fn sort_arrow(sort: Option<(TagField, bool)>, field: TagField) -> &'static str {
@@ -1364,12 +1397,7 @@ fn sort_arrow(sort: Option<(TagField, bool)>, field: TagField) -> &'static str {
     }
 }
 
-fn tag_header_cell(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    label: &str,
-    hover: &str,
-) -> bool {
+fn tag_header_cell(ui: &mut egui::Ui, rect: Rect, label: &str, hover: &str) -> bool {
     let mut clicked = false;
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -1401,7 +1429,10 @@ fn tag_column_rects(row_rect: Rect, key_width: f32, rtl: bool, header: bool) -> 
             ),
         );
         let value_rect = Rect::from_min_max(
-            Pos2::new(row_rect.min.x + if header { 0.0 } else { 1.0 }, row_rect.min.y),
+            Pos2::new(
+                row_rect.min.x + if header { 0.0 } else { 1.0 },
+                row_rect.min.y,
+            ),
             Pos2::new(row_rect.max.x - key_width, row_rect.max.y),
         );
         (key_rect, value_rect)
@@ -1446,7 +1477,7 @@ fn tag_header(
 ) -> Option<TagField> {
     let total_width = key_width + value_width;
     let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+        ui.allocate_exact_size(egui::vec2(total_width, tag_row_height(ui)), Sense::hover());
     ui.painter()
         .rect_filled(rect, 0.0, ui.visuals().widgets.inactive.weak_bg_fill);
     let rtl = crate::ui::rtl::is_rtl();
@@ -1508,9 +1539,8 @@ fn tag_label_cell(ui: &mut egui::Ui, rect: Rect, text: &str, hover: Option<Strin
             .max_rect(rect)
             .layout(crate::ui::rtl::row_layout(crate::ui::rtl::direction())),
         |ui| {
-            let label = ui.add(
-                egui::Label::new(RichText::new(text).monospace().size(12.5)).truncate(),
-            );
+            let label =
+                ui.add(egui::Label::new(RichText::new(text).monospace().size(12.5)).truncate());
             if let Some(hover) = hover {
                 label.on_hover_text(hover);
             }
@@ -1547,16 +1577,12 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
         let total_width = key_width + value_width;
         for index in 0..editor.rows.len() {
             let (row_rect, _) =
-                ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+                ui.allocate_exact_size(egui::vec2(total_width, tag_row_height(ui)), Sense::hover());
             if index % 2 == 1 {
                 ui.painter().rect_filled(row_rect, 0.0, stripe);
             }
-            let (key_rect, value_rect) = tag_column_rects(
-                row_rect,
-                key_width,
-                crate::ui::rtl::is_rtl(),
-                false,
-            );
+            let (key_rect, value_rect) =
+                tag_column_rects(row_rect, key_width, crate::ui::rtl::is_rtl(), false);
             let row = &mut editor.rows[index];
             let key_response = tag_text_cell(
                 ui,
@@ -1574,12 +1600,13 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
                 "",
                 false,
             );
-            ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+            ui.painter()
+                .hline(row_rect.x_range(), row_rect.max.y, stroke);
             ui.painter()
                 .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
 
-            let enter = value_response.has_focus()
-                && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let enter =
+                value_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             if enter || value_response.lost_focus() {
                 if let Some(committed) = editor.commit_row(index) {
                     edit = Some(committed);
@@ -1588,13 +1615,9 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
         }
 
         let (row_rect, _) =
-            ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
-        let (key_rect, value_rect) = tag_column_rects(
-            row_rect,
-            key_width,
-            crate::ui::rtl::is_rtl(),
-            false,
-        );
+            ui.allocate_exact_size(egui::vec2(total_width, tag_row_height(ui)), Sense::hover());
+        let (key_rect, value_rect) =
+            tag_column_rects(row_rect, key_width, crate::ui::rtl::is_rtl(), false);
         let key_response = tag_text_cell(
             ui,
             key_rect,
@@ -1611,9 +1634,13 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             "value",
             false,
         );
-        ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
         ui.painter()
-            .vline(tag_divider_x(row_rect, key_width, crate::ui::rtl::is_rtl()), row_rect.y_range(), stroke);
+            .hline(row_rect.x_range(), row_rect.max.y, stroke);
+        ui.painter().vline(
+            tag_divider_x(row_rect, key_width, crate::ui::rtl::is_rtl()),
+            row_rect.y_range(),
+            stroke,
+        );
         let enter_in_value =
             value_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         let enter_in_key =
@@ -1688,7 +1715,9 @@ fn multi_cell_id(row: usize, rows: usize, field: TagField) -> egui::Id {
 fn focused_tag_field(ui: &egui::Ui, salt: &str, rows: usize) -> Option<(usize, TagField)> {
     (0..=rows)
         .flat_map(|row| [TagField::Key, TagField::Value].map(move |field| (row, field)))
-        .find(|(row, field)| ui.memory(|memory| memory.has_focus(tag_cell_id(salt, *row, rows, *field))))
+        .find(|(row, field)| {
+            ui.memory(|memory| memory.has_focus(tag_cell_id(salt, *row, rows, *field)))
+        })
 }
 
 fn focused_multi_field(ui: &egui::Ui, rows: usize) -> Option<(usize, TagField)> {
@@ -1841,7 +1870,7 @@ fn draw_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut clicked: Option<String> = None;
     ui.add_space(2.0);
     egui::Frame::popup(ui.style()).show(ui, |ui| {
-        ui.set_min_width(ui.available_width().min(280.0));
+        ui.set_min_width(ui.available_width().min(280.0 * theme::scale(ui.ctx())));
         ui.label(RichText::new(tr.t("Suggestions")).weak().size(11.5));
         for (index, candidate) in popup.candidates.iter().enumerate() {
             let selected = index == popup.selected;
@@ -1875,7 +1904,14 @@ fn draw_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui) {
 fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.add_space(4.0);
-    ui.label(RichText::new(format!("{} {}", app.shell.selection.len(), tr.t("primitives selected"))).strong());
+    ui.label(
+        RichText::new(format!(
+            "{} {}",
+            app.shell.selection.len(),
+            tr.t("primitives selected")
+        ))
+        .strong(),
+    );
     ui.add_space(4.0);
     for primitive in app.shell.selection.items() {
         ui.label(RichText::new(primitive.label()).monospace());
@@ -1925,7 +1961,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
         let total_width = key_width + value_width;
         for index in 0..editor.rows.len() {
             let (row_rect, _) =
-                ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+                ui.allocate_exact_size(egui::vec2(total_width, tag_row_height(ui)), Sense::hover());
             if index % 2 == 1 {
                 ui.painter().rect_filled(row_rect, 0.0, stripe);
             }
@@ -1958,7 +1994,8 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                 hint,
                 false,
             );
-            ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+            ui.painter()
+                .hline(row_rect.x_range(), row_rect.max.y, stroke);
             ui.painter()
                 .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
             let enter =
@@ -1970,13 +2007,9 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
         let (row_rect, _) =
-            ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
-        let (key_rect, value_rect) = tag_column_rects(
-            row_rect,
-            key_width,
-            crate::ui::rtl::is_rtl(),
-            false,
-        );
+            ui.allocate_exact_size(egui::vec2(total_width, tag_row_height(ui)), Sense::hover());
+        let (key_rect, value_rect) =
+            tag_column_rects(row_rect, key_width, crate::ui::rtl::is_rtl(), false);
         let key_response = tag_text_cell(
             ui,
             key_rect,
@@ -1993,9 +2026,13 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             "value",
             false,
         );
-        ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
         ui.painter()
-            .vline(tag_divider_x(row_rect, key_width, crate::ui::rtl::is_rtl()), row_rect.y_range(), stroke);
+            .hline(row_rect.x_range(), row_rect.max.y, stroke);
+        ui.painter().vline(
+            tag_divider_x(row_rect, key_width, crate::ui::rtl::is_rtl()),
+            row_rect.y_range(),
+            stroke,
+        );
         let enter_in_value =
             new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         let enter_in_key =
@@ -2071,12 +2108,7 @@ fn memberships_section(app: &mut RosmApp, ui: &mut egui::Ui, primitives: &[Primi
 
 /// One parent-relation row shared by the memberships block and the panel.
 /// The panel includes the relation's member count, the tags block does not.
-fn parent_group_row(
-    app: &mut RosmApp,
-    ui: &mut egui::Ui,
-    group: &ParentGroup,
-    with_count: bool,
-) {
+fn parent_group_row(app: &mut RosmApp, ui: &mut egui::Ui, group: &ParentGroup, with_count: bool) {
     let tr = app.shell.language;
     let summary = app.relation_summary(group.relation);
     let label = relation_row_label(group.relation, summary.as_ref(), tr, with_count);
@@ -2128,10 +2160,7 @@ pub(crate) fn relation_row_label(
     }
     if with_count {
         let count = summary.map(|summary| summary.members).unwrap_or(0);
-        tr.tf(
-            "Relation {0}: {1} ({2} members)",
-            &[&id, &title, &count],
-        )
+        tr.tf("Relation {0}: {1} ({2} members)", &[&id, &title, &count])
     } else {
         format!("{} {}: {title}", tr.t("Relation"), id)
     }
@@ -2181,6 +2210,17 @@ fn relations_header_label(app: &RosmApp, tr: crate::i18n::Language) -> String {
 
 fn relations_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
+    // The counts live in the section body instead of the header: a long
+    // translated header does not wrap and would force the dock wider than its
+    // scaled default.
+    ui.add(
+        egui::Label::new(
+            RichText::new(relations_header_label(app, tr))
+                .weak()
+                .size(11.5),
+        )
+        .truncate(),
+    );
     if let Some(id) = app.relations_panel.target
         && !app
             .editor
@@ -2190,12 +2230,10 @@ fn relations_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         app.relations_panel.target = None;
     }
-    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+    ui.vertical(|ui| {
         if ui
             .button(tr.t("New relation"))
-            .on_hover_text(tr.t(
-                "Create an empty relation, or one from the selection with a role",
-            ))
+            .on_hover_text(tr.t("Create an empty relation, or one from the selection with a role"))
             .clicked()
         {
             if app.shell.selection.is_empty() {
@@ -2361,7 +2399,10 @@ fn empty_inspector(ui: &mut egui::Ui, tr: crate::i18n::Language) {
     ui.separator();
     ui.label(RichText::new(tr.t("Map")).strong());
     ui.label(RichText::new(tr.t("Drag to pan · wheel to zoom · F to fit")).weak());
-    ui.label(RichText::new(tr.t("Way tool: click nodes · Enter finishes · Esc keeps what is drawn")).weak());
+    ui.label(
+        RichText::new(tr.t("Way tool: click nodes · Enter finishes · Esc keeps what is drawn"))
+            .weak(),
+    );
 }
 
 fn missing(ui: &mut egui::Ui, primitive: PrimitiveRef, tr: crate::i18n::Language) {
@@ -2439,7 +2480,9 @@ mod tests {
             "layer row still lists primitive rows: {texts:?}"
         );
         assert!(
-            !texts.iter().any(|text| text.contains("(2)") || text.contains("(1)")),
+            !texts
+                .iter()
+                .any(|text| text.contains("(2)") || text.contains("(1)")),
             "layer row still lists counts: {texts:?}"
         );
         assert!(
@@ -2519,10 +2562,12 @@ mod tests {
                 std::rc::Rc::new(NoTiles),
             )
             .unwrap();
-        app.layers.items.push(Layer::Gpx(crate::layers::GpxLayer::from_gpx(
-            "Track",
-            rosm_core::gpx::Gpx::default(),
-        )));
+        app.layers
+            .items
+            .push(Layer::Gpx(crate::layers::GpxLayer::from_gpx(
+                "Track",
+                rosm_core::gpx::Gpx::default(),
+            )));
         app.services.notes.notes.push(rosm_core::api::Note {
             id: 1,
             lat: 52.9,
@@ -2589,7 +2634,9 @@ mod tests {
         // A primitive outside every relation says so.
         let texts = render_memberships(&mut app, PrimitiveRef::Node(2));
         assert!(
-            texts.iter().any(|text| text == "Not a member of any relation"),
+            texts
+                .iter()
+                .any(|text| text == "Not a member of any relation"),
             "{texts:?}"
         );
     }
@@ -2729,8 +2776,14 @@ mod tests {
         // The member filter uses the relation editor's grammar.
         app.relations_panel.member_filter = "type:way".to_owned();
         let texts = render_relations_section(&mut app);
-        assert!(texts.iter().any(|text| text.contains("Way 10")), "{texts:?}");
-        assert!(!texts.iter().any(|text| text.contains("Node 1")), "{texts:?}");
+        assert!(
+            texts.iter().any(|text| text.contains("Way 10")),
+            "{texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text.contains("Node 1")),
+            "{texts:?}"
+        );
     }
 
     fn render_relations_section(app: &mut RosmApp) -> Vec<String> {
@@ -2781,9 +2834,8 @@ mod tests {
         ));
         // Two passes: the first requests focus, the second sees it.
         for _ in 0..2 {
-            let mut output = ctx.run_ui(input.clone(), |ui| {
-                tag_editor_salted(&mut app, ui, "tags")
-            });
+            let mut output =
+                ctx.run_ui(input.clone(), |ui| tag_editor_salted(&mut app, ui, "tags"));
             output.textures_delta.clear();
         }
         let popup = app

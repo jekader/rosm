@@ -1456,6 +1456,7 @@ Unsaved OSM data	OSM 保存されていないデータ
 Unsaved changes	保存されていない変更
 Unselect all	すべてを削除する
 Up	上
+Update	更新
 Update data	データを更新
 Update failed for {0}: {1}	{0} の更新が失敗しました: {1}
 Update failed: {0}	更新失敗: {0}

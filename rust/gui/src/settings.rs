@@ -284,7 +284,7 @@ impl Default for SavedSettings {
             grid_spacing_m: 100.0,
             grid_rotation: 0.0,
             ui_scale: 1.0,
-            font_size: 14.5,
+            font_size: 9.0,
             map_cursor: String::new(),
             language: crate::i18n::SYSTEM_SETTING.to_owned(),
             text_direction: "auto".to_owned(),
@@ -726,7 +726,7 @@ impl SavedSettings {
             || self.grid_spacing_m != 100.0
             || self.grid_rotation != 0.0
             || self.ui_scale != 1.0
-            || self.font_size != 14.5
+            || self.font_size != 9.0
             || !self.map_cursor.is_empty()
             || self.language != crate::i18n::SYSTEM_SETTING
             || self.text_direction != "auto"

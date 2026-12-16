@@ -221,7 +221,7 @@ impl Default for PreferencesState {
             grid_spacing_m: String::new(),
             grid_rotation: String::new(),
             ui_scale: "1.0".to_owned(),
-            font_size: "14.5".to_owned(),
+            font_size: "9.0".to_owned(),
             language: crate::i18n::SYSTEM_SETTING.to_owned(),
             direction: "auto".to_owned(),
             config_text: String::new(),
@@ -724,10 +724,11 @@ fn display_tab_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     crate::ui::rtl::horizontal(ui, |ui| {
         ui.label(tr.t("Font size"));
+        let font_scale = app.shell.chrome_scale();
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.font_size)
-                .desired_width(60.0)
-                .hint_text("14.5"),
+                .desired_width(60.0 * font_scale)
+                .hint_text("9.0"),
         );
         ui.label("pt");
         if ui.button(tr.t("Apply font size")).clicked() {

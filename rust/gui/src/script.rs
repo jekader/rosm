@@ -1146,6 +1146,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             // Screenshot hook: opens the View menu on the rendered frame.
             app.shell.open_view_menu = true;
         }
+        "file-menu" => {
+            // Screenshot hook: opens the File menu on the rendered frame.
+            app.shell.open_file_menu = true;
+        }
         "dialogs-panel" => {
             // Screenshot hook for Tab / View → Panels → Dialogs panel.
             match rest.trim() {

@@ -482,6 +482,8 @@ pub struct Shell {
     pub open_view_menu: bool,
     /// Screenshot hook: open the Imagery menu on the next frame.
     pub open_imagery_menu: bool,
+    /// Screenshot hook: open the File menu on the next frame.
+    pub open_file_menu: bool,
     /// The plugin log panel (Plugins → Show log).
     pub plugin_log_open: bool,
     /// A message a plugin command asked the host to show.
@@ -581,16 +583,23 @@ impl Default for Shell {
             viewport_follow: false,
             open_view_menu: false,
             open_imagery_menu: false,
+            open_file_menu: false,
             plugin_log_open: false,
             plugin_message: None,
             ui_scale: 1.0,
-            font_size: 14.5,
+            font_size: 9.0,
             performance: crate::adaptive::Settings::default(),
         }
     }
 }
 
 impl Shell {
+    /// The one scale factor for the whole UI chrome, derived from the body
+    /// font size (see [`crate::ui::theme::ui_scale`]).
+    pub fn chrome_scale(&self) -> f32 {
+        crate::ui::theme::ui_scale(self.font_size)
+    }
+
     pub fn set_status(&mut self, message: impl Into<String>) {
         self.status = message.into();
     }

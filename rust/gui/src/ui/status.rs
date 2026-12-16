@@ -79,7 +79,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         .frame(
             egui::Frame::new()
                 .fill(theme::status_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::symmetric(8, 3)),
+                .inner_margin(theme::scaled_margin(
+                    app.shell.font_size,
+                    Margin::symmetric(8, 3),
+                )),
         )
         .show(ui, |ui| {
             let tr = app.shell.language;
@@ -130,6 +133,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 }
                 ui.separator();
+                // Adaptive detail stays visible even with the frame HUD off.
+                let level = app.perf.level();
+                if level != crate::adaptive::Level::Full {
+                    ui.label(RichText::new(format!("LOD {}", level.label())).weak())
+                        .on_hover_text(tr.t("Adaptive detail"));
+                }
                 if app.dirty {
                     ui.label(RichText::new("*").strong())
                         .on_hover_text(tr.t("Unsaved changes"));

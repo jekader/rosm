@@ -124,6 +124,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui, rect: Rect) {
     };
     let ctx = ui.ctx().clone();
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
+    let margin = egui::Margin::symmetric(
+        (6.0 * scale).round() as i8,
+        (5.0 * scale).round() as i8,
+    );
     let entries = entries(app, menu_state.target);
     let mut close = false;
 
@@ -137,10 +142,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui, rect: Rect) {
                 .fill(ui.visuals().window_fill)
                 .stroke(ui.visuals().window_stroke)
                 .corner_radius(ui.visuals().menu_corner_radius)
-                .inner_margin(egui::Margin::symmetric(6, 5))
+                .inner_margin(margin)
                 .show(ui, |ui| {
-                    ui.set_min_width(224.0);
-                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.set_min_width(224.0 * scale);
+                    ui.spacing_mut().item_spacing.y = 3.0 * scale;
                     for entry in entries {
                         if entry.separator {
                             ui.separator();

@@ -62,9 +62,7 @@ impl ToolbarItem {
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|item| item.key() == key.trim())
+        Self::ALL.into_iter().find(|item| item.key() == key.trim())
     }
 
     pub fn label(self) -> &'static str {
@@ -119,10 +117,7 @@ impl ToolbarItem {
     /// Whether moving from this item to the previous one should insert a
     /// separator in the default order.
     fn starts_group(self) -> bool {
-        matches!(
-            self,
-            Self::Download | Self::Undo | Self::Split
-        )
+        matches!(self, Self::Download | Self::Undo | Self::Split)
     }
 }
 
@@ -186,11 +181,17 @@ impl ToolbarPrefs {
     }
 
     pub fn order_keys(&self) -> Vec<String> {
-        self.order.iter().map(|item| item.key().to_owned()).collect()
+        self.order
+            .iter()
+            .map(|item| item.key().to_owned())
+            .collect()
     }
 
     pub fn hidden_keys(&self) -> Vec<String> {
-        self.hidden.iter().map(|item| item.key().to_owned()).collect()
+        self.hidden
+            .iter()
+            .map(|item| item.key().to_owned())
+            .collect()
     }
 
     /// Restores a saved order/hidden set, ignoring unknown keys and appending
@@ -215,11 +216,15 @@ impl ToolbarPrefs {
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
+    let scale = app.shell.chrome_scale();
     egui::Panel::top("toolbar")
         .frame(
             egui::Frame::new()
                 .fill(theme::toolbar_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::symmetric(8, 4)),
+                .inner_margin(theme::scaled_margin(
+                    app.shell.font_size,
+                    Margin::symmetric(8, 4),
+                )),
         )
         .show(ui, |ui| {
             crate::ui::rtl::horizontal_wrapped(ui, |ui| {
@@ -253,7 +258,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                             icon,
                             active,
                             true,
-                            egui::vec2(26.0, 22.0),
+                            egui::vec2(26.0, 22.0) * scale,
                             &label,
                         ) {
                             app.toggle_plugin_map_mode(&plugin_id, &mode.id);
@@ -266,7 +271,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
     let tr = app.shell.language;
-    let icon_size = egui::vec2(26.0, 22.0);
+    let icon_size = egui::vec2(26.0, 22.0) * app.shell.chrome_scale();
     let enabled = match item {
         ToolbarItem::Open
         | ToolbarItem::Save
@@ -351,62 +356,54 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     .resizable(false)
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-            ui.label(
-                RichText::new(tr.t(
-                    "Tick the buttons the toolbar shows and move them up or down. \
+        ui.label(
+            RichText::new(tr.t(
+                "Tick the buttons the toolbar shows and move them up or down. \
                      The left-to-right order here is the toolbar order.",
-                ))
-                .weak()
-                .size(11.5),
-            );
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .id_salt("toolbar_prefs_rows")
-                .max_height(360.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    for (index, item) in app.shell.toolbar.order.clone().into_iter().enumerate() {
-                        crate::ui::rtl::horizontal(ui, |ui| {
-                            let mut visible = app.shell.toolbar.is_visible(item);
-                            if ui.checkbox(&mut visible, tr.t(item.label())).changed() {
-                                visibility = Some((item, visible));
+            ))
+            .weak()
+            .size(11.5),
+        );
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("toolbar_prefs_rows")
+            .max_height(360.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (index, item) in app.shell.toolbar.order.clone().into_iter().enumerate() {
+                    crate::ui::rtl::horizontal(ui, |ui| {
+                        let mut visible = app.shell.toolbar.is_visible(item);
+                        if ui.checkbox(&mut visible, tr.t(item.label())).changed() {
+                            visibility = Some((item, visible));
+                        }
+                        ui.label(RichText::new(tr.t(item.description())).weak().size(11.0));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled(
+                                    index + 1 < app.shell.toolbar.order.len(),
+                                    Button::new(tr.t("Down")),
+                                )
+                                .clicked()
+                            {
+                                move_item = Some((index, 1));
                             }
-                            ui.label(
-                                RichText::new(tr.t(item.description())).weak().size(11.0),
-                            );
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add_enabled(
-                                            index + 1 < app.shell.toolbar.order.len(),
-                                            Button::new(tr.t("Down")),
-                                        )
-                                        .clicked()
-                                    {
-                                        move_item = Some((index, 1));
-                                    }
-                                    if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("Up")))
-                                        .clicked()
-                                    {
-                                        move_item = Some((index, -1));
-                                    }
-                                },
-                            );
+                            if ui.add_enabled(index > 0, Button::new(tr.t("Up"))).clicked() {
+                                move_item = Some((index, -1));
+                            }
                         });
-                    }
-                });
-            ui.separator();
-            crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("Reset to the default toolbar")).clicked() {
-                    reset = true;
-                }
-                if ui.button(tr.t("Close")).clicked() {
-                    app.shell.toolbar.open = false;
+                    });
                 }
             });
+        ui.separator();
+        crate::ui::rtl::horizontal(ui, |ui| {
+            if ui.button(tr.t("Reset to the default toolbar")).clicked() {
+                reset = true;
+            }
+            if ui.button(tr.t("Close")).clicked() {
+                app.shell.toolbar.open = false;
+            }
         });
+    });
     if !open {
         app.shell.toolbar.open = false;
     }

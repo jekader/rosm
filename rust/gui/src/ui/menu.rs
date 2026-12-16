@@ -16,7 +16,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         .frame(
             egui::Frame::new()
                 .fill(theme::menu_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::symmetric(6, 2)),
+                .inner_margin(theme::scaled_margin(
+                    app.shell.font_size,
+                    Margin::symmetric(6, 2),
+                )),
         )
         .show(ui, |ui| {
             if app.shell.is_rtl() {
@@ -81,183 +84,207 @@ fn plugins_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    ui.menu_button(tr.t("File"), |ui| {
-        if item(app, ui, tr.t("Open…"), Command::Open).clicked() {
-            app.run_command(Command::Open, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, tr.t("Save"), Command::Save).clicked() {
-            app.run_command(Command::Save, ui.ctx());
-            ui.close();
-        }
-        if ui.button(tr.t("Save layers…")).clicked() {
-            app.open_save_layers_dialog();
-            ui.close();
-        }
-        let recent = app.shell.recent_files.clone();
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button(tr.t("Open recent"), |ui| {
-                let mut chosen = None;
-                for path in &recent {
-                    if ui
-                        .button(path.display().to_string())
-                        .on_hover_text(path.display().to_string())
-                        .clicked()
-                    {
-                        chosen = Some(path.clone());
-                    }
-                }
-                ui.separator();
-                if ui.button(tr.t("Clear recent")).clicked() {
-                    app.shell.clear_recent_files();
-                    app.remember_ui_settings();
+    let response = ui.menu_button(tr.t("File"), |ui| {
+        // A long File menu must never extend past the window: cap the popup
+        // and scroll instead, so every entry stays reachable on a small
+        // screen while the menu bar itself stays one compact row.
+        let max_height =
+            (ui.ctx().input(|input| input.viewport_rect().height()) * 0.8).max(120.0);
+        egui::ScrollArea::vertical()
+            .max_height(max_height)
+            .show(ui, |ui| {
+                if item(app, ui, tr.t("Open…"), Command::Open).clicked() {
+                    app.run_command(Command::Open, ui.ctx());
                     ui.close();
                 }
-                if let Some(path) = chosen {
-                    match app.open_any_file(&path) {
-                        Ok(_) => {}
-                        Err(error) => app.shell.set_status(app.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
+                let recent = app.shell.recent_files.clone();
+                ui.add_enabled_ui(!recent.is_empty(), |ui| {
+                    ui.menu_button(tr.t("Open recent"), |ui| {
+                        let mut chosen = None;
+                        for path in &recent {
+                            if ui
+                                .button(path.display().to_string())
+                                .on_hover_text(path.display().to_string())
+                                .clicked()
+                            {
+                                chosen = Some(path.clone());
+                            }
+                        }
+                        ui.separator();
+                        if ui.button(tr.t("Clear recent")).clicked() {
+                            app.shell.clear_recent_files();
+                            app.remember_ui_settings();
+                            ui.close();
+                        }
+                        if let Some(path) = chosen {
+                            match app.open_any_file(&path) {
+                                Ok(_) => {}
+                                Err(error) => app.shell.set_status(app.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
+                            }
+                            ui.close();
+                        }
+                    });
+                });
+                if item(app, ui, tr.t("Save"), Command::Save).clicked() {
+                    app.run_command(Command::Save, ui.ctx());
+                    ui.close();
+                }
+                if ui.button(tr.t("Save layers…")).clicked() {
+                    app.open_save_layers_dialog();
+                    ui.close();
+                }
+                ui.separator();
+                let saved_selection = app
+                    .shell
+                    .selection
+                    .items()
+                    .iter()
+                    .any(|primitive| primitive.id() > 0);
+                ui.menu_button(tr.t("Download"), |ui| {
+                    if ui.button(tr.t("Download from OSM…")).clicked() {
+                        app.open_download_dialog();
+                        ui.close();
                     }
+                    if ui.button(tr.t("Download primitive…")).clicked() {
+                        app.open_download_primitive_dialog();
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            !app.shell.selection.is_empty(),
+                            Button::new(tr.t("Download along way…")),
+                        )
+                        .on_hover_text(tr.t("Download the area around the selected ways"))
+                        .clicked()
+                    {
+                        app.open_download_along_dialog();
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            saved_selection,
+                            Button::new(tr.t("Download parent ways/relations…")).shortcut_text(
+                                app.shell.shortcuts.label(Command::DownloadReferrers),
+                            ),
+                        )
+                        .on_hover_text(
+                            tr.t("Download the ways and relations that refer to the selection"),
+                        )
+                        .clicked()
+                    {
+                        app.run_command(Command::DownloadReferrers, ui.ctx());
+                        ui.close();
+                    }
+                });
+                ui.menu_button(tr.t("Update"), |ui| {
+                    if ui
+                        .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
+                        .on_hover_text(tr.t(
+                            "Re-download the active layer's area and merge the result, keeping local edits",
+                        ))
+                        .clicked()
+                    {
+                        app.update_data();
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            saved_selection,
+                            Button::new(tr.t("Update selection")).shortcut_text(
+                                app.shell.shortcuts.label(Command::UpdateSelection),
+                            ),
+                        )
+                        .on_hover_text(tr.t("Re-download the selected objects from the server"))
+                        .clicked()
+                    {
+                        app.run_command(Command::UpdateSelection, ui.ctx());
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            app.can_update_modified(),
+                            Button::new(tr.t("Update modified")).shortcut_text(
+                                app.shell.shortcuts.label(Command::UpdateModified),
+                            ),
+                        )
+                        .on_hover_text(tr.t("Re-download the locally modified saved objects"))
+                        .clicked()
+                    {
+                        app.run_command(Command::UpdateModified, ui.ctx());
+                        ui.close();
+                    }
+                });
+                ui.menu_button(tr.t("Upload"), |ui| {
+                    if ui.button(tr.t("Upload changes…")).clicked() {
+                        app.open_upload_dialog();
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            !app.shell.selection.is_empty(),
+                            Button::new(tr.t("Upload selection…")),
+                        )
+                        .on_hover_text(tr.t("Upload only the selected primitives and their members"))
+                        .clicked()
+                    {
+                        app.open_upload_selection_dialog();
+                        ui.close();
+                    }
+                });
+                ui.menu_button(tr.t("Changesets"), |ui| {
+                    if ui.button(tr.t("Changeset manager…")).clicked() {
+                        app.open_changeset_manager();
+                        ui.close();
+                    }
+                    if ui.button(tr.t("Close changeset…")).clicked() {
+                        app.open_close_changeset_dialog();
+                        ui.close();
+                    }
+                });
+                if ui.button(tr.t("Notes…")).clicked() {
+                    app.open_notes_dialog();
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button(tr.t("Photos/audio…")).clicked() {
+                    app.open_media_dialog();
+                    ui.close();
+                }
+                if ui.button(tr.t("Session…")).clicked() {
+                    app.session.dialog = true;
+                    app.session.error = None;
+                    ui.close();
+                }
+                if ui
+                    .button(tr.t("Export GPX…"))
+                    .on_hover_text(tr.t("Write the active data layer or a GPX layer as GPX"))
+                    .clicked()
+                {
+                    app.open_gpx_export();
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .button(tr.t("Restart"))
+                    .on_hover_text(tr.t("Restart ROSM with the same arguments"))
+                    .clicked()
+                {
+                    if app.request_restart() {
+                        app.restart_now(ui.ctx());
+                    }
+                    ui.close();
+                }
+                if item(app, ui, tr.t("Quit"), Command::Quit).clicked() {
+                    app.run_command(Command::Quit, ui.ctx());
                     ui.close();
                 }
             });
-        });
-        ui.separator();
-        if ui.button(tr.t("Download from OSM…")).clicked() {
-            app.open_download_dialog();
-            ui.close();
-        }
-        if ui.button(tr.t("Download primitive…")).clicked() {
-            app.open_download_primitive_dialog();
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                !app.shell.selection.is_empty(),
-                Button::new(tr.t("Download along way…")),
-            )
-            .on_hover_text(tr.t("Download the area around the selected ways"))
-            .clicked()
-        {
-            app.open_download_along_dialog();
-            ui.close();
-        }
-        if ui
-            .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
-            .on_hover_text(tr.t(
-                "Re-download the active layer's area and merge the result, keeping local edits",
-            ))
-            .clicked()
-        {
-            app.update_data();
-            ui.close();
-        }
-        let saved_selection = app
-            .shell
-            .selection
-            .items()
-            .iter()
-            .any(|primitive| primitive.id() > 0);
-        if ui
-            .add_enabled(
-                saved_selection,
-                Button::new(tr.t("Download parent ways/relations…")).shortcut_text(
-                    app.shell.shortcuts.label(Command::DownloadReferrers),
-                ),
-            )
-            .on_hover_text(tr.t("Download the ways and relations that refer to the selection"))
-            .clicked()
-        {
-            app.run_command(Command::DownloadReferrers, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                saved_selection,
-                Button::new(tr.t("Update selection")).shortcut_text(
-                    app.shell.shortcuts.label(Command::UpdateSelection),
-                ),
-            )
-            .on_hover_text(tr.t("Re-download the selected objects from the server"))
-            .clicked()
-        {
-            app.run_command(Command::UpdateSelection, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                app.can_update_modified(),
-                Button::new(tr.t("Update modified")).shortcut_text(
-                    app.shell.shortcuts.label(Command::UpdateModified),
-                ),
-            )
-            .on_hover_text(tr.t("Re-download the locally modified saved objects"))
-            .clicked()
-        {
-            app.run_command(Command::UpdateModified, ui.ctx());
-            ui.close();
-        }
-        if ui.button(tr.t("Upload changes…")).clicked() {
-            app.open_upload_dialog();
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                !app.shell.selection.is_empty(),
-                Button::new(tr.t("Upload selection…")),
-            )
-            .on_hover_text(tr.t("Upload only the selected primitives and their members"))
-            .clicked()
-        {
-            app.open_upload_selection_dialog();
-            ui.close();
-        }
-        if ui.button(tr.t("Changeset manager…")).clicked() {
-            app.open_changeset_manager();
-            ui.close();
-        }
-        if ui.button(tr.t("Close changeset…")).clicked() {
-            app.open_close_changeset_dialog();
-            ui.close();
-        }
-        if ui.button(tr.t("Notes…")).clicked() {
-            app.open_notes_dialog();
-            ui.close();
-        }
-        ui.separator();
-        if ui.button(tr.t("Photos/audio…")).clicked() {
-            app.open_media_dialog();
-            ui.close();
-        }
-        if ui.button(tr.t("Session…")).clicked() {
-            app.session.dialog = true;
-            app.session.error = None;
-            ui.close();
-        }
-        if ui
-            .button(tr.t("Export GPX…"))
-            .on_hover_text(tr.t("Write the active data layer or a GPX layer as GPX"))
-            .clicked()
-        {
-            app.open_gpx_export();
-            ui.close();
-        }
-        ui.separator();
-        if ui
-            .button(tr.t("Restart"))
-            .on_hover_text(tr.t("Restart ROSM with the same arguments"))
-            .clicked()
-        {
-            if app.request_restart() {
-                app.restart_now(ui.ctx());
-            }
-            ui.close();
-        }
-        if item(app, ui, tr.t("Quit"), Command::Quit).clicked() {
-            app.run_command(Command::Quit, ui.ctx());
-            ui.close();
-        }
     });
+    // Screenshot hook: the first pass opens the menu, the second paints it.
+    if std::mem::take(&mut app.shell.open_file_menu) {
+        let popup = egui::Popup::menu(&response.response);
+        egui::Popup::open_id(ui.ctx(), popup.get_id());
+    }
 }
 
 fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -425,7 +452,8 @@ fn edit_clipboard_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     if ui
         .add_enabled(
             has_saved,
-            Button::new(tr.t("Copy server URLs")).shortcut_text(app.shell.shortcuts.label(Command::CopyUrl)),
+            Button::new(tr.t("Copy server URLs"))
+                .shortcut_text(app.shell.shortcuts.label(Command::CopyUrl)),
         )
         .clicked()
     {
@@ -464,8 +492,7 @@ fn edit_geometry_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ("Unglue node", Command::UnglueNode),
         ("Disconnect node from way", Command::UnjoinNodeFromWay),
     ] {
-        let enabled =
-            command != Command::UpdateMultipolygon || app.can_update_multipolygon();
+        let enabled = command != Command::UpdateMultipolygon || app.can_update_multipolygon();
         if ui
             .add_enabled(
                 enabled,
@@ -539,9 +566,9 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         let mut follow = app.shell.viewport_follow;
         if ui
             .checkbox(&mut follow, tr.t("Follow the pointer"))
-            .on_hover_text(tr.t(
-                "Pan toward the pointer while it stays in the edge margin of the map",
-            ))
+            .on_hover_text(
+                tr.t("Pan toward the pointer while it stays in the edge margin of the map"),
+            )
             .changed()
         {
             app.shell.viewport_follow = follow;
@@ -550,9 +577,9 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         let mut boundaries = app.map.show_downloaded_boundaries;
         if ui
             .checkbox(&mut boundaries, tr.t("Downloaded data boundaries"))
-            .on_hover_text(tr.t(
-                "Hatch the area outside the downloaded extent of each visible layer",
-            ))
+            .on_hover_text(
+                tr.t("Hatch the area outside the downloaded extent of each visible layer"),
+            )
             .changed()
         {
             app.map.show_downloaded_boundaries = boundaries;
@@ -561,9 +588,9 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         let mut hud = app.shell.performance.hud;
         if ui
             .checkbox(&mut hud, tr.t("Frame HUD"))
-            .on_hover_text(tr.t(
-                "Frame time, fps, UI build time, drawn vertices and the adaptive level",
-            ))
+            .on_hover_text(
+                tr.t("Frame time, fps, UI build time, drawn vertices and the adaptive level"),
+            )
             .changed()
         {
             app.shell.performance.hud = hud;
@@ -716,9 +743,7 @@ fn view_grid_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut engineering = app.shell.grid.engineering;
     if ui
         .checkbox(&mut engineering, tr.t("Engineering grid"))
-        .on_hover_text(tr.t(
-            "Constant east/north lines at a spacing in metres, optionally rotated",
-        ))
+        .on_hover_text(tr.t("Constant east/north lines at a spacing in metres, optionally rotated"))
         .changed()
     {
         app.set_grid_engineering(engineering);
@@ -726,7 +751,9 @@ fn view_grid_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if ui
         .button(tr.t("Align grid rotation to selection"))
-        .on_hover_text(tr.t("Rotate the grid so its lines are parallel to a selected way or two nodes"))
+        .on_hover_text(
+            tr.t("Rotate the grid so its lines are parallel to a selected way or two nodes"),
+        )
         .clicked()
     {
         app.align_grid_rotation();
@@ -847,15 +874,24 @@ pub fn command_menu_path(command: Command) -> &'static str {
             | Command::ZoomNext
     ) {
         "view zoom"
-    } else if matches!(command, Command::Inspect | Command::InfoWeb | Command::HistoryWeb | Command::Filter) {
+    } else if matches!(
+        command,
+        Command::Inspect | Command::InfoWeb | Command::HistoryWeb | Command::Filter
+    ) {
         "view data"
-    } else if matches!(command, Command::Fullscreen | Command::ToolbarPreferences | Command::ToggleDialogs) {
+    } else if matches!(
+        command,
+        Command::Fullscreen | Command::ToolbarPreferences | Command::ToggleDialogs
+    ) {
         "view panels"
     } else if matches!(command, Command::JumpToPosition) {
         "view navigate"
     } else if matches!(
         command,
-        Command::ToolSelect | Command::ToolAdd | Command::ToolImprove | Command::ToolSplit
+        Command::ToolSelect
+            | Command::ToolAdd
+            | Command::ToolImprove
+            | Command::ToolSplit
             | Command::ToolExtrude
     ) {
         "view mode"
@@ -905,7 +941,10 @@ mod tests {
             Command::ToolbarPreferences,
             Command::JumpToPosition,
         ] {
-            assert!(command_menu_path(command).starts_with("view"), "{command:?}");
+            assert!(
+                command_menu_path(command).starts_with("view"),
+                "{command:?}"
+            );
         }
     }
 
@@ -979,9 +1018,7 @@ pub fn command_enabled(app: &RosmApp, command: Command) -> bool {
             _ => has_selection,
         },
         Command::Paste | Command::PasteAtSource => !app.clipboard.is_empty(),
-        Command::PasteTags => {
-            has_selection && !app.clipboard.common_tags().is_empty()
-        }
+        Command::PasteTags => has_selection && !app.clipboard.common_tags().is_empty(),
         Command::ZoomToSelection => has_selection,
         Command::ZoomToLayer | Command::Fit => app.data_bounds().is_some(),
         Command::SplitWay
@@ -994,13 +1031,10 @@ pub fn command_enabled(app: &RosmApp, command: Command) -> bool {
         Command::MergeSelection => has_selection && app.data_layers.len() > 1,
         Command::JoinNodeToWay | Command::MoveNodeOntoWay => nodes > 0 && ways > 0,
         Command::UnglueNode | Command::UnjoinNodeFromWay => nodes > 0,
-        Command::FollowLine | Command::Orthogonalize | Command::DistributeNodes => {
+        Command::FollowLine | Command::Orthogonalize | Command::DistributeNodes => has_selection,
+        Command::AlignInLine | Command::AlignInCircle | Command::CreateCircle | Command::Mirror => {
             has_selection
         }
-        Command::AlignInLine
-        | Command::AlignInCircle
-        | Command::CreateCircle
-        | Command::Mirror => has_selection,
         Command::UpdateMultipolygon => app.can_update_multipolygon(),
         _ => true,
     }
@@ -1008,12 +1042,7 @@ pub fn command_enabled(app: &RosmApp, command: Command) -> bool {
 
 /// One command row in the same style as the menus: label, shortcut text and
 /// the shared enabled state. Returns whether the command ran.
-pub fn command_button(
-    app: &mut RosmApp,
-    ui: &mut egui::Ui,
-    label: &str,
-    command: Command,
-) -> bool {
+pub fn command_button(app: &mut RosmApp, ui: &mut egui::Ui, label: &str, command: Command) -> bool {
     let enabled = command_enabled(app, command);
     let response = ui.add_enabled(
         enabled,
@@ -1045,37 +1074,35 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.label(tr.t("Latitude and longitude of the first selected node:"));
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    ui.label(tr.t("Lat"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut app.shell.move_lat)
-                            .desired_width(110.0)
-                            .hint_text(tr.t("52.9003523")),
-                    );
-                    ui.label(tr.t("Lon"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut app.shell.move_lon)
-                            .desired_width(110.0)
-                            .hint_text(tr.t("8.4055171")),
-                    );
-                });
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    if ui.button(tr.t("Move")).clicked() {
-                        app.apply_move_dialog();
-                    }
-                    if ui.button(tr.t("Cancel")).clicked() {
-                        app.shell.move_dialog = false;
-                    }
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "Every other selected node keeps its offset to the first one.",
-                    )
-                    .weak(),
+            ui.label(tr.t("Latitude and longitude of the first selected node:"));
+            crate::ui::rtl::horizontal(ui, |ui| {
+                ui.label(tr.t("Lat"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.move_lat)
+                        .desired_width(110.0)
+                        .hint_text(tr.t("52.9003523")),
+                );
+                ui.label(tr.t("Lon"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.move_lon)
+                        .desired_width(110.0)
+                        .hint_text(tr.t("8.4055171")),
                 );
             });
+            crate::ui::rtl::horizontal(ui, |ui| {
+                if ui.button(tr.t("Move")).clicked() {
+                    app.apply_move_dialog();
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    app.shell.move_dialog = false;
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Every other selected node keeps its offset to the first one.")
+                    .weak(),
+            );
+        });
         if !open {
             app.shell.move_dialog = false;
         }
@@ -1093,32 +1120,32 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.label(tr.t("Maximum error in meters (larger removes more nodes):"));
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut app.shell.simplify_error)
-                            .desired_width(90.0)
-                            .hint_text(tr.t("3.0")),
-                    );
-                    ui.label(tr.t("m"));
-                });
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    if ui.button(tr.t("Simplify")).clicked() {
-                        app.apply_simplify_dialog();
-                    }
-                    if ui.button(tr.t("Cancel")).clicked() {
-                        app.shell.simplify_dialog = false;
-                    }
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "Douglas-Peucker over the selected ways; tagged nodes, shared nodes \
-                         and repeated nodes are kept.",
-                    )
-                    .weak(),
+            ui.label(tr.t("Maximum error in meters (larger removes more nodes):"));
+            crate::ui::rtl::horizontal(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.simplify_error)
+                        .desired_width(90.0)
+                        .hint_text(tr.t("3.0")),
                 );
+                ui.label(tr.t("m"));
             });
+            crate::ui::rtl::horizontal(ui, |ui| {
+                if ui.button(tr.t("Simplify")).clicked() {
+                    app.apply_simplify_dialog();
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    app.shell.simplify_dialog = false;
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "Douglas-Peucker over the selected ways; tagged nodes, shared nodes \
+                         and repeated nodes are kept.",
+                )
+                .weak(),
+            );
+        });
         if !open {
             app.shell.simplify_dialog = false;
         }
@@ -1135,134 +1162,132 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         )
         .open(&mut open)
         .show(&ctx, |ui| {
-                let error_position = app.shell.search_error_position;
-                let mut layouter =
-                    |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
-                        search_input_layout(ui, text.as_str(), wrap_width, error_position)
-                    };
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.shell.search_query)
-                        .desired_width(f32::INFINITY)
-                        .hint_text(tr.t("highway=residential type:way"))
-                        .font(egui::TextStyle::Monospace)
-                        .layouter(&mut layouter),
+            let error_position = app.shell.search_error_position;
+            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
+                search_input_layout(ui, text.as_str(), wrap_width, error_position)
+            };
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut app.shell.search_query)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(tr.t("highway=residential type:way"))
+                    .font(egui::TextStyle::Monospace)
+                    .layouter(&mut layouter),
+            );
+            if response.changed() {
+                app.refresh_search();
+            }
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                app.remember_search();
+            }
+            if let Some(error) = &app.shell.search_error {
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            } else if !app.shell.search_query.trim().is_empty() {
+                let (nodes, ways, relations) =
+                    crate::search::result_counts(&app.shell.search_results);
+                let total = app.shell.search_results.len();
+                ui.label(
+                    RichText::new(tr.tf(
+                        "{0} result(s): {1} node(s), {2} way(s), {3} relation(s)",
+                        &[&total, &nodes, &ways, &relations],
+                    ))
+                    .weak(),
                 );
-                if response.changed() {
-                    app.refresh_search();
-                }
-                if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-                    app.remember_search();
-                }
-                if let Some(error) = &app.shell.search_error {
-                    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
-                } else if !app.shell.search_query.trim().is_empty() {
-                    let (nodes, ways, relations) =
-                        crate::search::result_counts(&app.shell.search_results);
-                    let total = app.shell.search_results.len();
-                    ui.label(
-                        RichText::new(tr.tf(
-                            "{0} result(s): {1} node(s), {2} way(s), {3} relation(s)",
-                            &[&total, &nodes, &ways, &relations],
-                        ))
-                        .weak(),
-                    );
-                }
-                if !app.shell.search_history.is_empty() {
-                    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                        ui.label(RichText::new(tr.t("Recent:")).weak().size(11.5));
-                        for (index, entry) in app.shell.search_history.clone().into_iter().enumerate()
-                        {
-                            if ui
-                                .small_button(short_search(&entry))
-                                .on_hover_text(&entry)
-                                .clicked()
-                            {
-                                app.apply_search_history(index);
-                            }
-                        }
-                        if ui.small_button(tr.t("Clear recent")).clicked() {
-                            app.clear_search_history();
-                        }
-                    });
-                }
-                let found = !app.shell.search_results.is_empty();
-                let mut ran_action = false;
+            }
+            if !app.shell.search_history.is_empty() {
                 crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Select")))
-                        .on_hover_text(tr.t("Replace the selection with the results"))
-                        .clicked()
-                    {
-                        app.select_search_results(false);
-                        ran_action = true;
+                    ui.label(RichText::new(tr.t("Recent:")).weak().size(11.5));
+                    for (index, entry) in app.shell.search_history.clone().into_iter().enumerate() {
+                        if ui
+                            .small_button(short_search(&entry))
+                            .on_hover_text(&entry)
+                            .clicked()
+                        {
+                            app.apply_search_history(index);
+                        }
                     }
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Add to selection")))
-                        .clicked()
-                    {
-                        app.select_search_results(true);
-                        ran_action = true;
-                    }
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Remove from the selection")))
-                        .clicked()
-                    {
-                        app.remove_search_results();
-                    }
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Zoom to matches")))
-                        .on_hover_text(tr.t("Zoom the map to the search results"))
-                        .clicked()
-                    {
-                        app.zoom_to_search_results();
-                    }
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Copy ids")))
-                        .on_hover_text(tr.t("Copy the result ids to the clipboard"))
-                        .clicked()
-                    {
-                        app.copy_search_ids(ui.ctx());
-                    }
-                    if ui
-                        .add_enabled(found, Button::new(tr.t("Export…")))
-                        .on_hover_text(tr.t("Export the result list to a file"))
-                        .clicked()
-                    {
-                        app.pick_search_export_file();
-                    }
-                    if ui.button(tr.t("Close")).clicked() {
-                        app.shell.search_dialog = false;
+                    if ui.small_button(tr.t("Clear recent")).clicked() {
+                        app.clear_search_history();
                     }
                 });
-                if ran_action {
-                    app.remember_search();
+            }
+            let found = !app.shell.search_results.is_empty();
+            let mut ran_action = false;
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Select")))
+                    .on_hover_text(tr.t("Replace the selection with the results"))
+                    .clicked()
+                {
+                    app.select_search_results(false);
+                    ran_action = true;
                 }
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .max_height(220.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        for primitive in app.shell.search_results.clone() {
-                            let selected = app.shell.selection.contains(primitive);
-                            let label = crate::search::result_row(&app.editor.data, primitive);
-                            if ui.selectable_label(selected, label).clicked() {
-                                app.select_primitive(primitive);
-                            }
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Add to selection")))
+                    .clicked()
+                {
+                    app.select_search_results(true);
+                    ran_action = true;
+                }
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Remove from the selection")))
+                    .clicked()
+                {
+                    app.remove_search_results();
+                }
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Zoom to matches")))
+                    .on_hover_text(tr.t("Zoom the map to the search results"))
+                    .clicked()
+                {
+                    app.zoom_to_search_results();
+                }
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Copy ids")))
+                    .on_hover_text(tr.t("Copy the result ids to the clipboard"))
+                    .clicked()
+                {
+                    app.copy_search_ids(ui.ctx());
+                }
+                if ui
+                    .add_enabled(found, Button::new(tr.t("Export…")))
+                    .on_hover_text(tr.t("Export the result list to a file"))
+                    .clicked()
+                {
+                    app.pick_search_export_file();
+                }
+                if ui.button(tr.t("Close")).clicked() {
+                    app.shell.search_dialog = false;
+                }
+            });
+            if ran_action {
+                app.remember_search();
+            }
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(220.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for primitive in app.shell.search_results.clone() {
+                        let selected = app.shell.selection.contains(primitive);
+                        let label = crate::search::result_row(&app.editor.data, primitive);
+                        if ui.selectable_label(selected, label).clicked() {
+                            app.select_primitive(primitive);
                         }
-                    });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "Terms: type:node,way,relation, type:closed, key=value, key!=value, \
+                    }
+                });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "Terms: type:node,way,relation, type:closed, key=value, key!=value, \
                          key~regex, key!~regex, key, key=*, key=, key:contains, id:N, nodes:N, \
                          ways:N, members:N, tags:N, selected, modified, untagged, user:name, \
                          uid:N, role:outer, inview, preset:Name, mapcss:selector, [selector]. \
                          Combine with spaces (and), and, or, xor, - / ! / not and parentheses.",
-                    )
-                    .weak()
-                    .size(11.5),
-                );
-            });
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
         if !open {
             app.shell.search_dialog = false;
         }
@@ -1279,46 +1304,46 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         )
         .open(&mut open)
         .show(&ctx, |ui| {
-                let history = app.editor.history();
-                let position = app.editor.history_position();
-                ui.label(
-                    RichText::new(format!(
-                        "{position} of {} command(s) applied",
-                        history.len()
-                    ))
-                    .weak(),
-                );
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        for (index, entry) in history.iter().enumerate() {
-                            let applied = index < position;
-                            let label = format!(
-                                "{}. {}{}",
-                                index + 1,
-                                entry.label,
-                                if applied { "" } else { "  (undone)" }
-                            );
-                            if ui.selectable_label(applied, label).clicked() {
-                                app.go_to_history(if applied { index } else { index + 1 });
-                            }
+            let history = app.editor.history();
+            let position = app.editor.history_position();
+            ui.label(
+                RichText::new(format!(
+                    "{position} of {} command(s) applied",
+                    history.len()
+                ))
+                .weak(),
+            );
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (index, entry) in history.iter().enumerate() {
+                        let applied = index < position;
+                        let label = format!(
+                            "{}. {}{}",
+                            index + 1,
+                            entry.label,
+                            if applied { "" } else { "  (undone)" }
+                        );
+                        if ui.selectable_label(applied, label).clicked() {
+                            app.go_to_history(if applied { index } else { index + 1 });
                         }
-                        if history.is_empty() {
-                            ui.label(RichText::new(tr.t("No commands yet")).weak());
-                        }
-                    });
-                ui.separator();
-                ui.label(
-                    RichText::new(
-                        "Click a command to undo it and everything after it, or to redo it \
+                    }
+                    if history.is_empty() {
+                        ui.label(RichText::new(tr.t("No commands yet")).weak());
+                    }
+                });
+            ui.separator();
+            ui.label(
+                RichText::new(
+                    "Click a command to undo it and everything after it, or to redo it \
                          and everything before it.",
-                    )
-                    .weak()
-                    .size(11.5),
-                );
-            });
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
         if !open {
             app.shell.history_dialog = false;
         }
@@ -1337,29 +1362,29 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.label(tr.t("The data set has unsaved changes."));
-                ui.label(tr.t("Save them before closing?"));
-                ui.add_space(6.0);
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    if ui
-                        .button(tr.t("Save"))
-                        .on_hover_text(tr.t("Save the OSM file, then close"))
-                        .clicked()
-                    {
-                        outcome = Some(app.confirm_quit_save());
-                    }
-                    if ui
-                        .button(tr.t("Discard"))
-                        .on_hover_text(tr.t("Close without saving the edits"))
-                        .clicked()
-                    {
-                        outcome = Some(app.confirm_quit_discard());
-                    }
-                    if ui.button(tr.t("Cancel")).clicked() {
-                        app.shell.cancel_close();
-                    }
-                });
+            ui.label(tr.t("The data set has unsaved changes."));
+            ui.label(tr.t("Save them before closing?"));
+            ui.add_space(6.0);
+            crate::ui::rtl::horizontal(ui, |ui| {
+                if ui
+                    .button(tr.t("Save"))
+                    .on_hover_text(tr.t("Save the OSM file, then close"))
+                    .clicked()
+                {
+                    outcome = Some(app.confirm_quit_save());
+                }
+                if ui
+                    .button(tr.t("Discard"))
+                    .on_hover_text(tr.t("Close without saving the edits"))
+                    .clicked()
+                {
+                    outcome = Some(app.confirm_quit_discard());
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    app.shell.cancel_close();
+                }
             });
+        });
         if !open {
             app.shell.cancel_close();
         }
@@ -1380,11 +1405,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.label(tr.t("A pure-Rust OpenStreetMap editor and validator."));
-                ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
-                ui.add_space(6.0);
-                ui.label(RichText::new(tr.t("Built with egui and wgpu.")).weak());
-            });
+            ui.label(tr.t("A pure-Rust OpenStreetMap editor and validator."));
+            ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
+            ui.add_space(6.0);
+            ui.label(RichText::new(tr.t("Built with egui and wgpu.")).weak());
+        });
         if !open {
             app.shell.about_dialog = false;
         }
@@ -1412,33 +1437,33 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.label(format!(
-                    "Merge {} selected object(s) into:",
-                    app.shell.selection.len()
-                ));
-                for (index, name) in &layers {
-                    let selected = app.shell.merge_selection_target == Some(*index);
-                    if ui.selectable_label(selected, name).clicked() {
-                        app.shell.merge_selection_target = Some(*index);
-                    }
+            ui.label(format!(
+                "Merge {} selected object(s) into:",
+                app.shell.selection.len()
+            ));
+            for (index, name) in &layers {
+                let selected = app.shell.merge_selection_target == Some(*index);
+                if ui.selectable_label(selected, name).clicked() {
+                    app.shell.merge_selection_target = Some(*index);
                 }
-                if let Some(error) = &app.shell.merge_selection_error {
-                    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if let Some(error) = &app.shell.merge_selection_error {
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.separator();
+            crate::ui::rtl::horizontal(ui, |ui| {
+                let target = app.shell.merge_selection_target;
+                if ui
+                    .add_enabled(target.is_some(), Button::new(tr.t("Merge")))
+                    .clicked()
+                {
+                    chosen = target;
                 }
-                ui.separator();
-                crate::ui::rtl::horizontal(ui, |ui| {
-                    let target = app.shell.merge_selection_target;
-                    if ui
-                        .add_enabled(target.is_some(), Button::new(tr.t("Merge")))
-                        .clicked()
-                    {
-                        chosen = target;
-                    }
-                    if ui.button(tr.t("Cancel")).clicked() {
-                        app.shell.merge_selection_dialog = false;
-                    }
-                });
+                if ui.button(tr.t("Cancel")).clicked() {
+                    app.shell.merge_selection_dialog = false;
+                }
             });
+        });
         if !open {
             app.shell.merge_selection_dialog = false;
         }
@@ -1446,7 +1471,6 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.merge_selection_into(target);
         }
     }
-
 }
 
 /// A short label for a history chip; the full expression is the tooltip.
@@ -1503,4 +1527,3 @@ fn search_input_layout(
     job.wrap.max_width = wrap_width;
     ui.ctx().fonts_mut(|fonts| fonts.layout_job(job))
 }
-

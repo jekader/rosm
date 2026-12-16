@@ -15,6 +15,45 @@ pub const ACCENT: Color32 = Color32::from_rgb(91, 157, 255);
 /// A dimmed accent for selected backgrounds.
 pub const ACCENT_DIM: Color32 = Color32::from_rgb(46, 84, 145);
 
+/// The body font size the shell's layout was designed at. Every UI metric in
+/// the chrome is expressed at this size and multiplied by [`ui_scale`].
+pub const DESIGN_BODY_SIZE: f32 = 14.5;
+/// The smallest body font size Preferences accepts.
+pub const MIN_BODY_SIZE: f32 = 9.0;
+/// The largest body font size Preferences accepts.
+pub const MAX_BODY_SIZE: f32 = 24.0;
+
+/// The one scale factor for the whole UI chrome, derived from the body font
+/// size: at the old 14.5 pt design baseline it is 1.0, at the 9 pt default it
+/// is about 0.62. Apply it to every spacing, icon, dock, overlay and cursor
+/// metric so all of them shrink and grow together.
+pub fn ui_scale(body_size: f32) -> f32 {
+    body_size.clamp(MIN_BODY_SIZE, MAX_BODY_SIZE) / DESIGN_BODY_SIZE
+}
+
+/// Scales a length by the UI scale.
+pub fn scaled(body_size: f32, value: f32) -> f32 {
+    ui_scale(body_size) * value
+}
+
+/// Scales a margin, rounding to whole points.
+pub fn scaled_margin(body_size: f32, margin: Margin) -> Margin {
+    let scale = ui_scale(body_size);
+    Margin {
+        left: (margin.left as f32 * scale).round() as i8,
+        right: (margin.right as f32 * scale).round() as i8,
+        top: (margin.top as f32 * scale).round() as i8,
+        bottom: (margin.bottom as f32 * scale).round() as i8,
+    }
+}
+
+/// The current frame's UI scale, stored by [`apply`]. Falls back to 1.0 when a
+/// context has not had a style applied yet (headless tests, for example).
+pub fn scale(ctx: &egui::Context) -> f32 {
+    ctx.data(|data| data.get_temp::<f32>(egui::Id::new("rosm_ui_scale")))
+        .unwrap_or(1.0)
+}
+
 /// Menu bar background (dark theme).
 const MENU_BG: Color32 = Color32::from_rgb(21, 24, 30);
 /// Toolbar background (dark theme).
@@ -73,6 +112,7 @@ pub fn pixels_per_point(interface_scale: f32, native_scale: Option<f32>) -> f32 
 pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
     install_script_fonts(ctx);
     ctx.set_theme(mode.preference());
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("rosm_ui_scale"), ui_scale(font_size)));
     ctx.set_style_of(egui::Theme::Dark, style_scaled(dark_visuals(), font_size));
     ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
 }
@@ -121,24 +161,36 @@ pub fn install_script_fonts(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(installed, true));
 }
 
-/// Shared spacing and typography around a given [`Visuals`].
+/// Shared spacing and typography around a given [`Visuals`], at the current
+/// design baseline.
 pub fn style(visuals: Visuals) -> Style {
-    style_scaled(visuals, 14.5)
+    style_scaled(visuals, DESIGN_BODY_SIZE)
 }
 
-/// Like [`style`] with the body font size the Preferences set.
+/// Like [`style`] with the body font size the Preferences set. One scale from
+/// [`ui_scale`] drives the typography and every egui spacing metric, so the
+/// widgets shrink and grow with the text instead of leaving large padding
+/// around tiny labels.
 pub fn style_scaled(visuals: Visuals, body_size: f32) -> Style {
-    let body_size = body_size.clamp(9.0, 24.0);
-    let scale = body_size / 14.5;
+    let body_size = body_size.clamp(MIN_BODY_SIZE, MAX_BODY_SIZE);
+    let scale = ui_scale(body_size);
     let mut style = Style::default();
     style.visuals = visuals;
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(8.0, 3.0);
-    style.spacing.menu_margin = Margin::symmetric(8, 5);
-    style.spacing.window_margin = Margin::same(8);
-    style.spacing.indent = 14.0;
-    style.spacing.interact_size = egui::vec2(40.0, 24.0);
-    style.spacing.slider_width = 120.0;
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0) * scale;
+    style.spacing.button_padding = egui::vec2(8.0, 3.0) * scale;
+    style.spacing.menu_margin = scaled_margin(body_size, Margin::symmetric(8, 5));
+    style.spacing.window_margin = scaled_margin(body_size, Margin::same(8));
+    style.spacing.indent = 14.0 * scale;
+    style.spacing.interact_size = egui::vec2(40.0, 24.0) * scale;
+    style.spacing.slider_width = 120.0 * scale;
+    style.spacing.scroll.bar_width *= scale;
+    style.spacing.scroll.handle_min_length *= scale;
+    style.spacing.scroll.bar_inner_margin *= scale;
+    style.spacing.scroll.bar_outer_margin *= scale;
+    style.spacing.scroll.floating_width *= scale;
+    style.spacing.scroll.floating_allocated_width *= scale;
+    style.spacing.scroll.content_margin =
+        scaled_margin(body_size, style.spacing.scroll.content_margin);
     style.animation_time = 0.12;
     style.text_styles = [
         (
@@ -301,10 +353,7 @@ mod tests {
     #[test]
     fn the_interface_scale_multiplies_the_monitor_scale() {
         let close = |actual: f32, expected: f32| {
-            assert!(
-                (actual - expected).abs() < 1e-6,
-                "{actual} != {expected}"
-            );
+            assert!((actual - expected).abs() < 1e-6, "{actual} != {expected}");
         };
         // A 2x monitor at the default preference stays 2x.
         close(pixels_per_point(1.0, Some(2.0)), 2.0);
@@ -317,6 +366,47 @@ mod tests {
         // The preference is clamped, the monitor scale is not.
         close(pixels_per_point(9.0, Some(1.5)), 3.0);
         close(pixels_per_point(0.1, Some(1.5)), 1.05);
+    }
+
+    #[test]
+    fn one_scale_drives_typography_spacing_and_widget_metrics() {
+        assert!((ui_scale(DESIGN_BODY_SIZE) - 1.0).abs() < 1e-6);
+        let factor = ui_scale(9.0);
+        assert!((factor - 9.0 / DESIGN_BODY_SIZE).abs() < 1e-6);
+        // Out-of-range sizes clamp to the Preferences bounds.
+        assert_eq!(ui_scale(2.0), ui_scale(MIN_BODY_SIZE));
+        assert_eq!(ui_scale(99.0), ui_scale(MAX_BODY_SIZE));
+
+        let base = style_scaled(dark_visuals(), DESIGN_BODY_SIZE);
+        let small = style_scaled(dark_visuals(), 9.0);
+        let close =
+            |a: f32, b: f32| assert!((a - b * factor).abs() < 1e-5, "{a} != {b} * {factor}");
+        close(small.spacing.item_spacing.x, base.spacing.item_spacing.x);
+        close(small.spacing.item_spacing.y, base.spacing.item_spacing.y);
+        close(
+            small.spacing.button_padding.x,
+            base.spacing.button_padding.x,
+        );
+        close(small.spacing.interact_size.x, base.spacing.interact_size.x);
+        close(small.spacing.interact_size.y, base.spacing.interact_size.y);
+        close(small.spacing.slider_width, base.spacing.slider_width);
+        close(small.spacing.indent, base.spacing.indent);
+        close(
+            small.spacing.scroll.bar_width,
+            base.spacing.scroll.bar_width,
+        );
+        // Margins are whole points, so the scaled value is rounded.
+        assert!(
+            (f32::from(small.spacing.menu_margin.left)
+                - f32::from(base.spacing.menu_margin.left) * factor)
+                .abs()
+                <= 0.5
+        );
+        let body = small.text_styles.get(&TextStyle::Body).unwrap().size;
+        let heading = small.text_styles.get(&TextStyle::Heading).unwrap().size;
+        let base_heading = base.text_styles.get(&TextStyle::Heading).unwrap().size;
+        assert_eq!(body, 9.0);
+        close(heading, base_heading);
     }
 
     #[test]

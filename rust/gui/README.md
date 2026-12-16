@@ -378,9 +378,13 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   over the JOSM-XML preset catalog - the embedded built-in definitions plus any
   installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and
   `~/.josm/presets`). Results are grouped by their nested group path. A preset
-  with form fields (combos, checks, texts) opens a form first; applying one
-  tags the selection as one undoable command per primitive. Relation presets supply their expected member roles: the relation
-  editor shows them as one-click chips for the new-member role.
+  with form fields (combos, checks, check groups, multiselects and texts with
+  JOSM's length, multiline, auto-increment and last-value options) opens a
+  form first; applying one tags the selection as one undoable command per
+  primitive, and only primitives whose type the preset accepts. Matching uses
+  JOSM's conditions including `match_expression`. Relation presets supply
+  their expected member roles: the relation editor shows them as one-click
+  chips for the new-member role.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Close way
   `Shift+C` (repeats the first node), Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue

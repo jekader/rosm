@@ -43,9 +43,12 @@ originally deferred.
   fixed; known differences are in `rust/HANDOFF.md`.
 - **Preset catalogue.** The full JOSM `defaultpresets.xml` (646 KB,
   **914 presets**) is embedded and parsed, with nested groups, chunks,
-  fields, matching rules, search, relation roles and a GUI form. The
-  upstream-vs-embedded audit, the unported semantics and the custom preset
-  sources are in [`PRESETS.md`](PRESETS.md).
+  fields, matching rules (including `match_expression`), search, relation
+  roles and a GUI form covering every widget in the catalogue (combos with
+  list-entry metadata and `values_from`, multiselects, checks, check groups,
+  optional headings and text options). The upstream-vs-embedded audit, the
+  unported semantics and the custom preset sources are in
+  [`PRESETS.md`](PRESETS.md).
 - **Relation editor and parity pass.** Member table with ordering variants,
   JOSM filter syntax, parent list, hover/zoom, add by id, one-request member
   download, drag reorder, preset roles and create-from-selection.

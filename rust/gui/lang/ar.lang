@@ -172,6 +172,7 @@ Built-in service list (no cached JOSM catalogue)	قائمة الخدمات ال�
 By elevation	بالارتفاع
 By speed	بالسرعة
 By time gap	بالفجوة الزمنية
+Cancel auto-increment	إلغاء الزيادة التلقائية
 CRS	سي آر إس
 Cache directory	دليل ذاكرة التخزين المؤقت
 Cache file	ملف ذاكرة التخزين المؤقت
@@ -1212,6 +1213,7 @@ Select the primitive(s) to tag with the preset	حدد العناصر الأول�
 Select the primitives to put in the relation first	حدد الأوليات لوضعها في العلاقة أولاً
 Select the relation itself so the Tags inspector edits it	حدد العلاقة نفسها حتى يقوم مفتش العلامات بتحريرها
 Select the ways of one multipolygon relation to update it	حدد طرق علاقة واحدة متعددة الأضلاع لتحديثها
+Select this auto-increment	اختر هذه الزيادة التلقائية
 Select this member in the map	حدد هذا العضو في الخريطة
 Select this relation	حدد هذه العلاقة
 Select three nodes, or one way with at most two of its nodes	حدد ثلاث عقد، أو طريقة واحدة بها عقدتين على الأكثر

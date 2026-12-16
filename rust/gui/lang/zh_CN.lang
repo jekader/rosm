@@ -174,6 +174,7 @@ Built-in service list (no cached JOSM catalogue)	内置服务列表（无缓存�
 By elevation	按海拔
 By speed	按速度
 By time gap	按时间间隔
+Cancel auto-increment	取消自动递增
 CRS	慢性RS
 Cache directory	缓存目录
 Cache file	缓存文件
@@ -1216,6 +1217,7 @@ Select the primitive(s) to tag with the preset	选择要使用预设标记的图
 Select the primitives to put in the relation first	首先选择要放入关系中的基元
 Select the relation itself so the Tags inspector edits it	选择关系本身，以便标签检查器对其进行编辑
 Select the ways of one multipolygon relation to update it	选择一个多边形关系的更新路径
+Select this auto-increment	选择此自动递增值
 Select this member in the map	在地图中选择该成员
 Select this relation	选择该关系
 Select three nodes, or one way with at most two of its nodes	选择三个节点，或最多选择两个节点的一种路径

@@ -171,6 +171,7 @@ Built-in service list (no cached JOSM catalogue)	Lista de servicios integrada (s
 By elevation	Por elevación
 By speed	Por velocidad
 By time gap	Por intervalo de tiempo
+Cancel auto-increment	Cancelar incremento automático
 CRS	CRS
 Cache directory	Directorio de caché
 Cache file	Archivo de caché
@@ -937,6 +938,7 @@ Search menu items	Buscar elementos del menú
 Select	Seleccionar
 Select members	Seleccionar miembros
 Select shared child objects	Seleccionar objetos hijos compartidos
+Select this auto-increment	Elegir este incremento automático
 Selection	Selección
 Selection must consist only of ways and nodes.	La selección debe consistir solo de nodos y formas
 Show	Mostrar

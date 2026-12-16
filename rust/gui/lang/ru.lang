@@ -171,6 +171,7 @@ Built-in service list (no cached JOSM catalogue)	Встроенный списо
 By elevation	По высоте
 By speed	По скорости
 By time gap	По разрыву во времени
+Cancel auto-increment	Отменить автоувеличение
 CRS	CRS
 Cache directory	Каталог кэша
 Cache file	Файл кэша
@@ -1211,6 +1212,7 @@ Select the primitive(s) to tag with the preset	Выберите примитив
 Select the primitives to put in the relation first	Сначала выберите примитивы для помещения в связь
 Select the relation itself so the Tags inspector edits it	Выберите саму связь, чтобы инспектор тегов редактировал её
 Select the ways of one multipolygon relation to update it	Выберите линии одной связи-мультиполигона, чтобы обновить её
+Select this auto-increment	Выбрать это автоувеличение
 Select this member in the map	Выбрать этого участника на карте
 Select this relation	Выбрать эту связь
 Select three nodes, or one way with at most two of its nodes	Выберите три точки или одну линию не более чем с двумя её точками

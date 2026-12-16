@@ -172,6 +172,7 @@ Built-in service list (no cached JOSM catalogue)	רשימת שירותים מו�
 By elevation	לפי גובה
 By speed	לפי מהירות
 By time gap	לפי פער זמן
+Cancel auto-increment	בטל הגדלה אוטומטית
 CRS	CRS
 Cache directory	ספריית מטמון
 Cache file	קובץ מטמון
@@ -1212,6 +1213,7 @@ Select the primitive(s) to tag with the preset	בחר את הפרימיטיבי�
 Select the primitives to put in the relation first	בחר את הפרימיטיבים להכניס את היחס ראשון
 Select the relation itself so the Tags inspector edits it	בחר את הקשר עצמו כך שמפקח התגים יערוך אותו
 Select the ways of one multipolygon relation to update it	בחר את הדרכים של יחס רב-מצולע אחד כדי לעדכן אותו
+Select this auto-increment	בחר הגדלה אוטומטית זו
 Select this member in the map	בחר חבר זה במפה
 Select this relation	בחר יחס זה
 Select three nodes, or one way with at most two of its nodes	בחר שלושה צמתים, או דרך אחת עם שניים מהצמתים שלו לכל היותר

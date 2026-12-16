@@ -171,6 +171,7 @@ Built-in service list (no cached JOSM catalogue)	Eingebaute Dienstliste (kein zw
 By elevation	Nach Höhe
 By speed	Nach Geschwindigkeit
 By time gap	Nach Zeitlücke
+Cancel auto-increment	Auto-Inkrement abbrechen
 CRS	CRS
 Cache directory	Cache-Verzeichnis
 Cache file	Cache-Datei
@@ -1211,6 +1212,7 @@ Select the primitive(s) to tag with the preset	Die Primitive auswählen, die mit
 Select the primitives to put in the relation first	Zuerst die Primitive auswählen, die in die Relation kommen
 Select the relation itself so the Tags inspector edits it	Die Relation selbst auswählen, damit der Merkmal-Inspektor sie bearbeitet
 Select the ways of one multipolygon relation to update it	Die Linien einer Multipolygon-Relation auswählen, um sie zu aktualisieren
+Select this auto-increment	Dieses Auto-Inkrement auswählen
 Select this member in the map	Dieses Mitglied auf der Karte auswählen
 Select this relation	Diese Relation auswählen
 Select three nodes, or one way with at most two of its nodes	Drei Punkte oder eine Linie mit höchstens zwei ihrer Punkte auswählen

@@ -447,7 +447,13 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   approximates `feGaussianBlur` shadows with a nine-tap offset kernel. Each
   icon is flattened into the 32 unit canvas, filled through `area.rs`, stroked
   as polylines and cached; `repeat-image` tiles it along a way at its declared
-  size. Missing or unparseable icons fall back to the category marker. Masks,
+  size. Like an SVG renderer, the parse clips everything to the root viewport
+  (the viewBox mapped into the canvas with `preserveAspectRatio` centring):
+  mesh triangles are cut at the edge, stroke runs are clipped, and text
+  anchored outside is dropped. Several bundled JOSM icons carry stray
+  Inkscape shapes or background rects outside their viewBox, and without this
+  clip they paint giant artefacts far from the node that uses them. Missing
+  or unparseable icons fall back to the category marker. Masks,
   embedded images, pattern fills and markers stay out of scope (see
   FEATURES.md); none of the bundled icons needs them visibly.
 - **Cache.** `MapStyle::style_for` caches an `Rc<Style>` per primitive for one

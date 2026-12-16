@@ -4655,6 +4655,50 @@ mod tests {
     }
 
     #[test]
+    fn milestone_icon_stays_inside_its_fixed_sixteen_pixel_box() {
+        // milestone.svg declares a 10x16 viewBox but carries stray Inkscape
+        // shapes at x~657, y~1187 (a huge red "0"), which used to paint far
+        // outside the node's 16x16 icon box.
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='47.0' lon='8.5'><tag k='highway' v='milestone'/></node>
+              <node id='2' lat='47.0' lon='8.5002'><tag k='amenity' v='bench'/></node>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        view.center_lat = 47.0;
+        view.center_lon = 8.5;
+        view.zoom = 2f64.powi(19) * 256.0 / 360.0;
+        assert!(view.zoom_level() >= NODE_DOT_FULL_ZOOM);
+        let vertices = painted_vertices(&view, &data, &Selection::default(), r);
+        let extent = |lat: f64, lon: f64| {
+            let center = view.screen_pos(r, lat, lon);
+            let near: Vec<Pos2> = vertices
+                .iter()
+                .filter(|(_, color)| color.a() > 0)
+                .map(|(pos, _)| *pos)
+                .filter(|pos| pos.distance(center) <= 40.0)
+                .collect();
+            assert!(!near.is_empty(), "no icon geometry painted at {center:?}");
+            near.iter()
+                .map(|pos| pos.distance(center))
+                .fold(0.0_f32, f32::max)
+        };
+        let milestone = extent(47.0, 8.5);
+        let normal = extent(47.0, 8.5002);
+        const BOX: f32 = 9.5;
+        assert!(
+            milestone <= BOX,
+            "the milestone icon escaped its 16x16 box: extent {milestone}"
+        );
+        assert!(
+            normal <= BOX,
+            "the bench icon escaped its 16x16 box: extent {normal}"
+        );
+    }
+
+    #[test]
     fn the_area_fill_opacity_scales_fills_but_not_overlays() {
         let style = crate::mappaint::Style {
             fill_opacity: 0.5,

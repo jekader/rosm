@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use egui::{Align2, Color32, FontId, Mesh, Painter, Pos2, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 
 use crate::mappaint::parse_color;
 
@@ -787,6 +787,287 @@ fn root_size(root: &Element) -> (f32, f32) {
     (width.max(1.0), height.max(1.0))
 }
 
+/// The root viewport in the 32 unit canvas: where the SVG's viewBox lands after
+/// [`root_transform`], including the `preserveAspectRatio` letterboxing.
+///
+/// SVG renderers clip everything to this rectangle. The bundled icons are
+/// hand-drawn in Inkscape and a few carry stray shapes (or background rects)
+/// far outside their viewBox, which without clipping paint giant artefacts
+/// hundreds of pixels away from the node that uses the icon.
+fn root_viewport(root: &Element) -> Rect {
+    let width = root
+        .tag
+        .attr("width")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    let height = root
+        .tag
+        .attr("height")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    let (min_x, min_y, view_width, view_height) = root
+        .tag
+        .attr("viewBox")
+        .map(parse_view_box)
+        .unwrap_or((0.0, 0.0, width, height));
+    let view_width = if view_width > 0.0 { view_width } else { width };
+    let view_height = if view_height > 0.0 { view_height } else { height };
+    let transform = root_transform(root);
+    Rect::from_two_pos(
+        transform.apply(Pos2::new(min_x, min_y)),
+        transform.apply(Pos2::new(min_x + view_width, min_y + view_height)),
+    )
+}
+
+/// Slack around the viewport, in canvas units, so float rounding at the edge
+/// does not drop a shape that ends exactly on it.
+const VIEWPORT_TOLERANCE: f32 = 0.01;
+
+/// Drops or clips everything outside the root viewport, the way an SVG
+/// renderer would: mesh triangles are clipped, stroke runs are cut at the
+/// edge, and text anchored outside is dropped.
+fn clip_to_viewport(shape: &mut IconShape, viewport: Rect) {
+    let rect = viewport.expand(VIEWPORT_TOLERANCE);
+    shape.mesh = clip_mesh(&shape.mesh, rect);
+    shape.strokes = shape
+        .strokes
+        .iter()
+        .flat_map(|stroke| clip_stroke(stroke, rect))
+        .collect();
+    shape.texts.retain(|text| rect.contains(text.position));
+}
+
+/// Clips every triangle of `mesh` to `rect`, interpolating vertex colours at
+/// the cut edges.
+fn clip_mesh(mesh: &Mesh, rect: Rect) -> Mesh {
+    let mut out = Mesh::default();
+    for triangle in mesh.indices.chunks_exact(3) {
+        let Some(a) = mesh.vertices.get(triangle[0] as usize) else {
+            continue;
+        };
+        let Some(b) = mesh.vertices.get(triangle[1] as usize) else {
+            continue;
+        };
+        let Some(c) = mesh.vertices.get(triangle[2] as usize) else {
+            continue;
+        };
+        let polygon = clip_polygon(
+            vec![(a.pos, a.color), (b.pos, b.color), (c.pos, c.color)],
+            rect,
+        );
+        if polygon.len() < 3 {
+            continue;
+        }
+        let base = out.vertices.len() as u32;
+        for (position, color) in &polygon {
+            out.colored_vertex(*position, *color);
+        }
+        for index in 1..polygon.len() - 1 {
+            let (first, second, third) = (
+                polygon[0].0,
+                polygon[index].0,
+                polygon[index + 1].0,
+            );
+            let area = (second.x - first.x) * (third.y - first.y)
+                - (second.y - first.y) * (third.x - first.x);
+            if area.abs() > 1e-6 {
+                out.add_triangle(base, base + index as u32, base + index as u32 + 1);
+            }
+        }
+    }
+    out
+}
+
+/// Sutherland-Hodgman clipping of a coloured polygon against an axis-aligned
+/// rectangle.
+fn clip_polygon(points: Vec<(Pos2, Color32)>, rect: Rect) -> Vec<(Pos2, Color32)> {
+    let mut polygon = points;
+    for edge in [
+        Edge::Left(rect.min.x),
+        Edge::Right(rect.max.x),
+        Edge::Top(rect.min.y),
+        Edge::Bottom(rect.max.y),
+    ] {
+        if polygon.is_empty() {
+            break;
+        }
+        let mut clipped = Vec::with_capacity(polygon.len() + 2);
+        for index in 0..polygon.len() {
+            let (from, from_color) = polygon[index];
+            let (to, to_color) = polygon[(index + 1) % polygon.len()];
+            let from_distance = edge.distance(from);
+            let to_distance = edge.distance(to);
+            let from_inside = from_distance >= 0.0;
+            let to_inside = to_distance >= 0.0;
+            if from_inside {
+                clipped.push((from, from_color));
+            }
+            if from_inside != to_inside {
+                let span = from_distance - to_distance;
+                let t = if span.abs() > 1e-9 {
+                    (from_distance / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                clipped.push((
+                    edge.intersection(from, to, t),
+                    lerp_color(from_color, to_color, t),
+                ));
+            }
+        }
+        polygon = clipped;
+    }
+    polygon
+}
+
+/// One side of the clipping rectangle.
+#[derive(Clone, Copy)]
+enum Edge {
+    Left(f32),
+    Right(f32),
+    Top(f32),
+    Bottom(f32),
+}
+
+impl Edge {
+    /// Positive inside the rectangle, negative outside.
+    fn distance(self, point: Pos2) -> f32 {
+        match self {
+            Edge::Left(x) => point.x - x,
+            Edge::Right(x) => x - point.x,
+            Edge::Top(y) => point.y - y,
+            Edge::Bottom(y) => y - point.y,
+        }
+    }
+
+    fn coordinate(self) -> f32 {
+        match self {
+            Edge::Left(value) | Edge::Right(value) | Edge::Top(value) | Edge::Bottom(value) => value,
+        }
+    }
+
+    fn intersection(self, from: Pos2, to: Pos2, t: f32) -> Pos2 {
+        match self {
+            Edge::Left(_) | Edge::Right(_) => {
+                Pos2::new(self.coordinate(), from.y + (to.y - from.y) * t)
+            }
+            Edge::Top(_) | Edge::Bottom(_) => {
+                Pos2::new(from.x + (to.x - from.x) * t, self.coordinate())
+            }
+        }
+    }
+}
+
+/// Linear blend of two (premultiplied) vertex colours.
+fn lerp_color(from: Color32, to: Color32, t: f32) -> Color32 {
+    let mix = |a: u8, b: u8| {
+        (f32::from(a) + (f32::from(b) - f32::from(a)) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Color32::from_rgba_premultiplied(
+        mix(from.r(), to.r()),
+        mix(from.g(), to.g()),
+        mix(from.b(), to.b()),
+        mix(from.a(), to.a()),
+    )
+}
+
+/// Clips one stroke polyline to `rect`, returning the inside runs as open
+/// strokes. A stroke whose points are all inside is returned unchanged, so
+/// ordinary icons keep their exact geometry and closed outline.
+fn clip_stroke(stroke: &IconStroke, rect: Rect) -> Vec<IconStroke> {
+    if stroke.points.iter().all(|point| rect.contains(*point)) {
+        return vec![stroke.clone()];
+    }
+    let mut points = stroke.points.clone();
+    if stroke.closed && !points.is_empty() {
+        points.push(points[0]);
+    }
+    let mut runs: Vec<Vec<Pos2>> = Vec::new();
+    let mut current: Vec<Pos2> = Vec::new();
+    let flush = |current: &mut Vec<Pos2>, runs: &mut Vec<Vec<Pos2>>| {
+        if current.len() >= 2 {
+            runs.push(std::mem::take(current));
+        } else {
+            current.clear();
+        }
+    };
+    for pair in points.windows(2) {
+        match clip_segment(pair[0], pair[1], rect) {
+            Some((from, to)) => {
+                let joins = current.last().is_some_and(|last| last.distance(from) < 1e-3);
+                if joins {
+                    current.push(to);
+                } else {
+                    flush(&mut current, &mut runs);
+                    current.push(from);
+                    current.push(to);
+                }
+            }
+            None => flush(&mut current, &mut runs),
+        }
+    }
+    flush(&mut current, &mut runs);
+    // A closed outline cut by the viewport may have its seam at the start of
+    // the first run: join the last run to the first so the edge is continuous.
+    if stroke.closed && runs.len() > 1 {
+        let seam_matches = runs
+            .last()
+            .and_then(|run| run.last())
+            .zip(runs.first().and_then(|run| run.first()))
+            .is_some_and(|(end, start)| end.distance(*start) < 1e-3);
+        if seam_matches {
+            let mut last = runs.pop().expect("runs is not empty");
+            last.extend_from_slice(&runs[0]);
+            runs[0] = last;
+        }
+    }
+    runs.into_iter()
+        .map(|points| IconStroke {
+            points,
+            closed: false,
+            color: stroke.color,
+            width: stroke.width,
+            dash: stroke.dash.clone(),
+        })
+        .collect()
+}
+
+/// Liang-Barsky segment/rectangle clipping: the part of `from..to` inside
+/// `rect`, or `None` when the segment misses it.
+fn clip_segment(from: Pos2, to: Pos2, rect: Rect) -> Option<(Pos2, Pos2)> {
+    let delta = to - from;
+    let mut start = 0.0_f32;
+    let mut end = 1.0_f32;
+    for (direction, distance) in [
+        (-delta.x, from.x - rect.min.x),
+        (delta.x, rect.max.x - from.x),
+        (-delta.y, from.y - rect.min.y),
+        (delta.y, rect.max.y - from.y),
+    ] {
+        if direction.abs() < 1e-9 {
+            if distance < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = distance / direction;
+        if direction < 0.0 {
+            if t > end {
+                return None;
+            }
+            start = start.max(t);
+        } else {
+            if t < start {
+                return None;
+            }
+            end = end.min(t);
+        }
+    }
+    Some((from + delta * start, from + delta * end))
+}
+
 fn element_subpaths(tag: &Tag) -> Vec<SubPath> {
     let mut subpaths = Vec::new();
     match local_name(&tag.name) {
@@ -1228,6 +1509,17 @@ fn blur_into(out: &mut IconShape, shape: &IconShape, radius: f32) {
 
 /// Parses one SVG document into an [`IconShape`].
 pub fn parse(text: &str) -> Option<IconShape> {
+    let (mut shape, viewport) = render_document(text)?;
+    // An SVG paints only inside its viewport; stray artwork outside the
+    // viewBox must not leak into the icon.
+    clip_to_viewport(&mut shape, viewport);
+    Some(shape)
+}
+
+/// The rendered shape before viewport clipping, with the viewport it will be
+/// clipped to. Tests use it to audit what the bundled SVGs draw outside their
+/// own viewBox.
+fn render_document(text: &str) -> Option<(IconShape, Rect)> {
     let root = parse_tree(text)?;
     let mut gradients = HashMap::new();
     collect_gradients(text, &mut gradients);
@@ -1250,7 +1542,7 @@ pub fn parse(text: &str) -> Option<IconShape> {
         ..IconShape::default()
     };
     render_element(&root, root_transform(&root), Paint::default(), &ctx, &mut out, None, 0);
-    Some(out)
+    Some((out, root_viewport(&root)))
 }
 
 /// Collects a solid fallback colour for each gradient: the first stop.
@@ -2554,5 +2846,165 @@ mod tests {
             totem.texts.iter().any(|text| text.text == "Store"),
             "the totem's text label is kept"
         );
+    }
+
+    /// Every painted position of a shape, for viewport audits.
+    fn geometry_positions(shape: &IconShape) -> Vec<Pos2> {
+        let mut positions: Vec<Pos2> = shape.mesh.vertices.iter().map(|vertex| vertex.pos).collect();
+        for stroke in &shape.strokes {
+            positions.extend(stroke.points.iter().copied());
+        }
+        positions.extend(shape.texts.iter().map(|text| text.position));
+        positions
+    }
+
+    #[test]
+    fn the_root_viewport_clips_geometry_outside_the_view_box() {
+        let shape = parse(
+            r##"<svg width="10" height="10" viewBox="0 0 10 10">
+                 <rect x="1" y="1" width="4" height="4" fill="#00ff00"/>
+                 <rect x="100" y="100" width="4" height="4" fill="#ff0000"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty(), "the in-bounds rect is kept");
+        // A 10 unit viewBox becomes the full 32 unit canvas.
+        assert!(
+            geometry_positions(&shape)
+                .iter()
+                .all(|position| position.x >= -0.1 && position.x <= 32.1
+                    && position.y >= -0.1 && position.y <= 32.1),
+            "the far-out rect is clipped away"
+        );
+        assert!(
+            shape.mesh.vertices.iter().all(|vertex| vertex.pos.x < 17.0),
+            "only the in-bounds rect remains"
+        );
+    }
+
+    #[test]
+    fn a_partially_overflowing_shape_is_clipped_to_the_viewport() {
+        let shape = parse(
+            r##"<svg width="10" height="10" viewBox="0 0 10 10">
+                 <rect x="8" y="2" width="4" height="4" fill="#00ff00"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty());
+        let max_x = shape
+            .mesh
+            .vertices
+            .iter()
+            .map(|vertex| vertex.pos.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            (max_x - CANVAS).abs() < 0.1,
+            "the overflow is cut at the canvas edge, got {max_x}"
+        );
+        assert!(
+            shape
+                .mesh
+                .vertices
+                .iter()
+                .all(|vertex| vertex.pos.x <= CANVAS + 0.1),
+            "no vertex crosses the viewport"
+        );
+    }
+
+    #[test]
+    fn text_and_strokes_outside_the_viewport_are_dropped_or_clipped() {
+        let shape = parse(
+            r##"<svg width="10" height="10" viewBox="0 0 10 10">
+                 <text x="100" y="100" font-size="4">gone</text>
+                 <path d="M 100 100 L 110 110" fill="none" stroke="#ff0000" stroke-width="1"/>
+                 <path d="M 5 5 L 20 5" fill="none" stroke="#0000ff" stroke-width="1"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(shape.texts.is_empty(), "text outside the viewport is dropped");
+        assert_eq!(shape.strokes.len(), 1, "the far-out stroke is dropped");
+        let stroke = &shape.strokes[0];
+        assert!(
+            stroke.points.iter().all(|point| point.x <= CANVAS + 0.1),
+            "the crossing stroke stops at the viewport edge: {:?}",
+            stroke.points
+        );
+        assert!(
+            stroke.points.last().expect("points").x > CANVAS - 1.0,
+            "the crossing stroke reaches the edge"
+        );
+    }
+
+    #[test]
+    fn milestone_icon_stays_inside_its_viewport() {
+        // The highway milestone declares viewBox 0 0 10 16 but carries stray
+        // Inkscape shapes around x=657..667, y=1187..1199 (a huge red "0").
+        let text = std::str::from_utf8(
+            embedded_bytes("presets/vehicle/milestone.svg").expect("milestone is embedded"),
+        )
+        .expect("utf8");
+        let (unclipped, viewport) = render_document(text).expect("parses");
+        assert!(
+            (viewport.min.x - 6.0).abs() < 0.01
+                && (viewport.max.x - 26.0).abs() < 0.01
+                && (viewport.min.y - 0.0).abs() < 0.01
+                && (viewport.max.y - CANVAS).abs() < 0.01,
+            "a 10x16 viewBox is letterboxed horizontally: {viewport:?}"
+        );
+        assert!(
+            geometry_positions(&unclipped)
+                .iter()
+                .any(|position| !viewport.contains(*position)),
+            "the unclipped rendering does escape the viewport (the bug)"
+        );
+        let shape = load("presets/vehicle/milestone.svg").expect("milestone resolves");
+        assert!(!shape.is_empty(), "the milestone still draws its post");
+        for position in geometry_positions(&shape) {
+            assert!(
+                viewport.expand(0.5).contains(position),
+                "milestone geometry escaped its viewport: {position:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_embedded_svg_stays_inside_its_viewport() {
+        let mut outliers = Vec::new();
+        for (name, bytes) in EMBEDDED_IMAGES {
+            if !name.ends_with(".svg") {
+                continue;
+            }
+            let Ok(text) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            let Some((unclipped, viewport)) = render_document(text) else {
+                continue;
+            };
+            let escapes: Vec<Pos2> = geometry_positions(&unclipped)
+                .into_iter()
+                .filter(|position| !viewport.expand(0.5).contains(*position))
+                .collect();
+            if !escapes.is_empty() {
+                let worst = escapes
+                    .iter()
+                    .map(|position| position.distance(viewport.center()))
+                    .fold(0.0_f32, f32::max);
+                outliers.push((*name, escapes.len(), worst));
+            }
+        }
+        // Informative even when green: these are the icons whose stray
+        // geometry the viewport clip removes.
+        println!("SVGs with geometry outside their viewBox: {outliers:?}");
+        for (name, count, worst) in &outliers {
+            let text = std::str::from_utf8(embedded_bytes(name).expect("embedded")).expect("utf8");
+            let shape = parse(text).expect("parses");
+            let viewport = render_document(text).expect("parses").1;
+            for position in geometry_positions(&shape) {
+                assert!(
+                    viewport.expand(0.5).contains(position),
+                    "{name}: {count} escaping points (worst {worst:.1}) and clipping left {position:?} outside {viewport:?}"
+                );
+            }
+        }
     }
 }

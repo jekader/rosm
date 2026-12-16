@@ -20,8 +20,15 @@ jobs:
     name: Build and publish the release
     runs-on: ubuntu-24.04
     steps:
+      # The repository uses SHA-256 object format. actions/checkout creates a
+      # SHA-1 repository and then tries to fetch the 64-character commit id,
+      # which fails with "couldn't find remote ref <sha>". A plain clone lets
+      # git negotiate the remote's SHA-256 object format itself.
       - name: Check out the tagged tree
-        uses: actions/checkout@v4
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" .
 
       - name: Install the stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable

@@ -484,6 +484,14 @@ pub struct Shell {
     pub open_imagery_menu: bool,
     /// Screenshot hook: open the File menu on the next frame.
     pub open_file_menu: bool,
+    /// Screenshot hook: with the File menu open, also open this submenu.
+    pub open_file_submenu: Option<String>,
+    /// A scripted run asked for a menu screenshot. A popup needs one sizing
+    /// pass before it paints, so the headless renderer runs extra passes.
+    pub menu_screenshot: bool,
+    /// Pointer position injected into the next headless pass so a scripted
+    /// submenu opens by hover, exactly like a real pointer.
+    pub menu_pointer: Option<egui::Pos2>,
     /// The plugin log panel (Plugins → Show log).
     pub plugin_log_open: bool,
     /// A message a plugin command asked the host to show.
@@ -584,6 +592,9 @@ impl Default for Shell {
             open_view_menu: false,
             open_imagery_menu: false,
             open_file_menu: false,
+            open_file_submenu: None,
+            menu_screenshot: false,
+            menu_pointer: None,
             plugin_log_open: false,
             plugin_message: None,
             ui_scale: 1.0,

@@ -1071,6 +1071,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "imagery-menu" => {
             // Screenshot hook: opens the Imagery menu on the rendered frame.
             app.shell.open_imagery_menu = true;
+            app.shell.menu_screenshot = true;
         }
         "imagery-picker" => app.open_imagery_picker(),
         "imagery-enable-all" => {
@@ -1145,10 +1146,19 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "view-menu" => {
             // Screenshot hook: opens the View menu on the rendered frame.
             app.shell.open_view_menu = true;
+            app.shell.menu_screenshot = true;
         }
         "file-menu" => {
-            // Screenshot hook: opens the File menu on the rendered frame.
+            // Screenshot hook: opens the File menu (and optionally one of its
+            // submenus) on the rendered frame.
             app.shell.open_file_menu = true;
+            let submenu = rest.trim();
+            app.shell.open_file_submenu = if submenu.is_empty() {
+                None
+            } else {
+                Some(submenu.to_owned())
+            };
+            app.shell.menu_screenshot = true;
         }
         "dialogs-panel" => {
             // Screenshot hook for Tab / View → Panels → Dialogs panel.

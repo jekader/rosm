@@ -140,7 +140,7 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .items()
                     .iter()
                     .any(|primitive| primitive.id() > 0);
-                ui.menu_button(tr.t("Download"), |ui| {
+                let download = ui.menu_button(tr.t("Download"), |ui| {
                     if ui.button(tr.t("Download from OSM…")).clicked() {
                         app.open_download_dialog();
                         ui.close();
@@ -176,7 +176,8 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.close();
                     }
                 });
-                ui.menu_button(tr.t("Update"), |ui| {
+                remember_file_submenu(app, ui, "Download", &download.response);
+                let update = ui.menu_button(tr.t("Update"), |ui| {
                     if ui
                         .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
                         .on_hover_text(tr.t(
@@ -214,7 +215,8 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.close();
                     }
                 });
-                ui.menu_button(tr.t("Upload"), |ui| {
+                remember_file_submenu(app, ui, "Update", &update.response);
+                let upload = ui.menu_button(tr.t("Upload"), |ui| {
                     if ui.button(tr.t("Upload changes…")).clicked() {
                         app.open_upload_dialog();
                         ui.close();
@@ -231,7 +233,8 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.close();
                     }
                 });
-                ui.menu_button(tr.t("Changesets"), |ui| {
+                remember_file_submenu(app, ui, "Upload", &upload.response);
+                let changesets = ui.menu_button(tr.t("Changesets"), |ui| {
                     if ui.button(tr.t("Changeset manager…")).clicked() {
                         app.open_changeset_manager();
                         ui.close();
@@ -241,6 +244,7 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.close();
                     }
                 });
+                remember_file_submenu(app, ui, "Changesets", &changesets.response);
                 if ui.button(tr.t("Notes…")).clicked() {
                     app.open_notes_dialog();
                     ui.close();
@@ -280,10 +284,39 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
     });
-    // Screenshot hook: the first pass opens the menu, the second paints it.
-    if std::mem::take(&mut app.shell.open_file_menu) {
+    // Screenshot hook: keep the menu open across the scripted passes. A popup
+    // needs an opening, a sizing and a painting pass, and egui may close it
+    // between passes in a headless frame with no pointer.
+    if app.shell.open_file_menu {
         let popup = egui::Popup::menu(&response.response);
+        if !popup.is_open() {
+            egui::Popup::open_id(ui.ctx(), popup.get_id());
+        }
+        if !app.headless {
+            app.shell.open_file_menu = false;
+        }
+    }
+}
+
+/// A scripted submenu is opened the way a pointer would open it: the forced
+/// pointer moves onto the submenu button, so the next headless pass hovers it
+/// and egui runs the submenu's own sizing and painting passes. An interactive
+/// scripted run opens it directly instead.
+fn remember_file_submenu(
+    app: &mut RosmApp,
+    ui: &egui::Ui,
+    title: &str,
+    response: &egui::Response,
+) {
+    if app.shell.open_file_submenu.as_deref() != Some(title) {
+        return;
+    }
+    if app.headless {
+        app.shell.menu_pointer = Some(response.rect.center());
+    } else {
+        let popup = egui::Popup::menu(response);
         egui::Popup::open_id(ui.ctx(), popup.get_id());
+        app.shell.open_file_submenu = None;
     }
 }
 
@@ -903,6 +936,107 @@ pub fn command_menu_path(command: Command) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn menu_app() -> crate::app::RosmApp {
+        crate::app::RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='52.90' lon='8.40'/>\
+               <node id='2' lat='52.91' lon='8.41'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             </osm>",
+        ))
+    }
+
+    /// The texts painted by one `app.show` pass, with their screen positions.
+    fn painted_texts(
+        ctx: &egui::Context,
+        app: &mut crate::app::RosmApp,
+        screen: egui::Rect,
+    ) -> Vec<(String, egui::Pos2)> {
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(screen);
+        if let Some(pos) = app.shell.menu_pointer {
+            input.events.push(egui::Event::PointerMoved(pos));
+        }
+        let output = ctx.run_ui(input, |ui| app.show(ui));
+        let mut textures = output.textures_delta;
+        textures.clear();
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    out.push((text.galley.text().to_owned(), text.pos));
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn the_scripted_file_menu_really_opens_and_paints_its_entries() {
+        for size in [egui::vec2(1280.0, 800.0), egui::vec2(1024.0, 700.0)] {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let ctx = egui::Context::default();
+            let mut app = menu_app();
+            app.headless = true;
+            app.shell.open_file_menu = true;
+            app.shell.menu_screenshot = true;
+            // The hook opens the popup in the first pass, the second sizes it
+            // invisibly and the third paints it.
+            let _first = painted_texts(&ctx, &mut app, screen);
+            let _sizing = painted_texts(&ctx, &mut app, screen);
+            let texts = painted_texts(&ctx, &mut app, screen);
+            let find = |label: &str| {
+                texts
+                    .iter()
+                    .find(|(text, _)| text == label)
+                    .map(|(_, pos)| *pos)
+                    .unwrap_or_else(|| panic!("{label:?} is painted at {size:?}: {texts:?}"))
+            };
+            let file = find("File");
+            for label in [
+                "Open recent",
+                "Save layers…",
+                "Download",
+                "Update",
+                "Upload",
+                "Changesets",
+                "Photos/audio…",
+                "Quit",
+            ] {
+                let pos = find(label);
+                assert!(pos.y > file.y, "{label:?} is below the menu bar at {size:?}");
+                assert!(screen.contains(pos), "{label:?} at {pos:?} is inside {screen:?}");
+            }
+
+            // Then open File -> Download: one pass opens it, one sizes it and
+            // one paints it, on top of the File menu's own passes.
+            app.shell.open_file_submenu = Some("Download".to_owned());
+            let mut texts = Vec::new();
+            for _ in 0..6 {
+                texts = painted_texts(&ctx, &mut app, screen);
+                if texts.iter().any(|(text, _)| text == "Download from OSM…") {
+                    break;
+                }
+            }
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == "Download from OSM…")
+                .map(|(_, pos)| *pos)
+                .unwrap_or_else(|| panic!("the Download submenu paints at {size:?}: {texts:?}"));
+            assert!(pos.y > file.y, "the submenu is below the menu bar at {size:?}");
+            assert!(screen.contains(pos), "the submenu at {pos:?} is inside {screen:?}");
+        }
+    }
 
     #[test]
     fn edit_actions_have_a_submenu_path() {

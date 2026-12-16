@@ -168,17 +168,42 @@ impl HeadlessRenderer {
         app.headless = true;
         let ui_start = Instant::now();
         // Two passes: the first lays the panels out, the second draws with the
-        // cursor position the first pass discovered.
-        let first = self.context.run_ui(self.raw_input.clone(), |ui| app.show(ui));
-        let mut first_textures = first.textures_delta;
-        for (id, deltas) in &first_textures.set {
-            for delta in deltas {
-                self.renderer.update_texture(&self.device, &self.queue, *id, delta);
+        // cursor position the first pass discovered. A scripted menu needs a
+        // third: the pass that opens a popup only runs its invisible sizing
+        // pass, and the next one paints it.
+        let passes = if app.shell.open_file_submenu.is_some() {
+            // The submenu itself needs a hover, sizing and painting pass after
+            // the File menu's own three.
+            6
+        } else if app.shell.menu_screenshot {
+            3
+        } else {
+            2
+        };
+        let mut output = None;
+        for pass_index in 0..passes {
+            let mut raw_input = self.raw_input.clone();
+            // A scripted submenu opens by hover: inject the pointer over its
+            // button once the File menu has laid it out.
+            if let Some(pos) = app.shell.menu_pointer {
+                raw_input.events.push(egui::Event::PointerMoved(pos));
             }
+            let mut pass = self.context.run_ui(raw_input, |ui| app.show(ui));
+            if pass_index == passes - 1 {
+                output = Some(pass);
+                break;
+            }
+            for (id, deltas) in &pass.textures_delta.set {
+                for delta in deltas {
+                    self.renderer.update_texture(&self.device, &self.queue, *id, delta);
+                }
+            }
+            for id in &pass.textures_delta.free {
+                self.renderer.free_texture(id);
+            }
+            pass.textures_delta.clear();
         }
-        first_textures.clear();
-
-        let output = self.context.run_ui(self.raw_input.clone(), |ui| app.show(ui));
+        let output = output.expect("the headless passes run");
         let mut textures_delta = output.textures_delta;
         self.last_cursor_icon = output.platform_output.cursor_icon;
         for (id, deltas) in &textures_delta.set {

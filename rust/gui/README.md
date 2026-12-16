@@ -1224,6 +1224,7 @@ cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Mini
 cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/context-menu.png --script fixtures/context-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/file-menu.png --script fixtures/file-menu.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/file-menu-download.png --script fixtures/file-menu-download.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/frame-hud.png --script fixtures/frame-hud.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/frame-hud-context-menu.png --script fixtures/frame-hud-context-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/keyboard-shortcuts.png --script fixtures/keyboard-shortcuts.script fixtures/crossingWays.osm

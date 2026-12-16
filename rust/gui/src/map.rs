@@ -4606,6 +4606,55 @@ mod tests {
     }
 
     #[test]
+    fn poi_icons_keep_their_fixed_sixteen_pixel_size_at_high_zoom() {
+        // kiosk.svg is sized in millimetres without a viewBox. Parsed as bare
+        // numbers its artwork overflowed the 16x16 icon box by ~3.8x.
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='47.0' lon='8.5'><tag k='shop' v='kiosk'/></node>
+              <node id='2' lat='47.0' lon='8.5002'><tag k='shop' v='convenience'/></node>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        view.center_lat = 47.0;
+        view.center_lon = 8.5;
+        view.zoom = 2f64.powi(19) * 256.0 / 360.0;
+        assert!(view.zoom_level() >= NODE_DOT_FULL_ZOOM);
+        let vertices = painted_vertices(&view, &data, &Selection::default(), r);
+        let extent = |lat: f64, lon: f64| {
+            let center = view.screen_pos(r, lat, lon);
+            let near: Vec<Pos2> = vertices
+                .iter()
+                .filter(|(_, color)| color.a() > 0)
+                .map(|(pos, _)| *pos)
+                .filter(|pos| pos.distance(center) <= 40.0)
+                .collect();
+            assert!(!near.is_empty(), "no icon geometry painted at {center:?}");
+            near.iter()
+                .map(|pos| pos.distance(center))
+                .fold(0.0_f32, f32::max)
+        };
+        let kiosk = extent(47.0, 8.5);
+        let normal = extent(47.0, 8.5002);
+        // The icon box is 16x16 points: 8 points from the node, plus a little
+        // slack for stroke and anti-aliasing overhang.
+        const BOX: f32 = 9.5;
+        assert!(
+            kiosk <= BOX,
+            "the kiosk icon escaped its 16x16 box: extent {kiosk}"
+        );
+        assert!(
+            normal <= BOX,
+            "the convenience icon escaped its 16x16 box: extent {normal}"
+        );
+        assert!(
+            kiosk <= normal * 1.15,
+            "the kiosk icon ({kiosk}) is much larger than a normal icon ({normal})"
+        );
+    }
+
+    #[test]
     fn the_area_fill_opacity_scales_fills_but_not_overlays() {
         let style = crate::mappaint::Style {
             fill_opacity: 0.5,

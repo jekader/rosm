@@ -5,7 +5,7 @@ headless editing core, the `rosm` command-line tool and the `rosm-gui`
 desktop editor. It is a derivative work of [JOSM](https://josm.openstreetmap.de/),
 the Java OpenStreetMap Editor, rewritten in Rust.
 
-![The ROSM shell](rust/gui/docs/map.png)
+![The ROSM shell](rust/gui/docs/map-real.png)
 
 ## What it does
 
@@ -92,6 +92,12 @@ cases - retain their original licenses and notices (JOSM artwork and code
 GPL-2.0-or-later; OpenStreetMap data such as `boundaries.osm` ODbL 1.0,
 © OpenStreetMap contributors; bundled Noto fonts under the SIL Open Font
 License, see `rust/gui/fonts/OFL.txt`).
+
+The initial Rust port was done with the help of **rust-anything**, which
+records the original Java behaviour and replays it against the Rust port as it
+is rewritten one unit at a time (<https://github.com/erkamyaman/rust-anything>,
+<https://rustanything.ai>). It is a development tool used for the port and its
+verification, not a runtime dependency of ROSM.
 
 ## License
 

@@ -2048,16 +2048,31 @@ impl Parser<'_> {
     }
 }
 
+/// Parses an SVG length into CSS pixels. Unitless values and `px` are already
+/// pixels; physical units use the CSS 96 dpi reference (1 in = 96 px).
 fn parse_length(value: &str) -> Option<f32> {
     let value = value.trim();
-    let number: String = value
+    let number_len = value
         .chars()
         .take_while(|character| {
             character.is_ascii_digit()
                 || matches!(character, '.' | '-' | '+' | 'e' | 'E')
         })
-        .collect();
-    number.parse().ok()
+        .map(char::len_utf8)
+        .sum::<usize>();
+    let number: f32 = value[..number_len].parse().ok()?;
+    let unit = value[number_len..].trim().to_ascii_lowercase();
+    let factor = match unit.as_str() {
+        "" | "px" => 1.0,
+        "mm" => 96.0 / 25.4,
+        "cm" => 96.0 / 2.54,
+        "in" => 96.0,
+        "pt" => 96.0 / 72.0,
+        "pc" => 16.0,
+        // Unknown units (%, em, ...) keep the old unitless interpretation.
+        _ => 1.0,
+    };
+    Some(number * factor)
 }
 
 fn parse_float(value: &str) -> Option<f32> {
@@ -2337,6 +2352,16 @@ mod tests {
             "presets/misc/contact.svg",
             "presets/sightseeing/viewpoint.svg",
             "presets/leisure/bench.svg",
+            // Every bundled icon that declares a physical unit must still fit
+            // the canvas after the unit is converted to CSS pixels.
+            "presets/shop/kiosk.svg",
+            "presets/shop/florist.svg",
+            "presets/sport/volleyball.svg",
+            "presets/landmark/heap.svg",
+            "presets/landuse/flowerbed.svg",
+            "presets/barrier/swing_gate.svg",
+            "presets/barrier/lift_gate.svg",
+            "presets/leisure/bird_hide.svg",
         ] {
             let shape = load(icon).unwrap_or_else(|| panic!("{icon} resolves"));
             for vertex in &shape.mesh.vertices {
@@ -2359,6 +2384,60 @@ mod tests {
                         "{icon} stroke escaped the canvas: {point:?}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn length_units_convert_to_css_pixels() {
+        for (value, expected) in [
+            ("16", 16.0),
+            ("16px", 16.0),
+            (" 12.5px ", 12.5),
+            ("1in", 96.0),
+            ("25.4mm", 96.0),
+            ("2.54cm", 96.0),
+            ("72pt", 96.0),
+            ("6pc", 96.0),
+        ] {
+            let got = parse_length(value).unwrap();
+            assert!(
+                (got - expected).abs() < 1e-3,
+                "{value:?} parsed as {got}, expected {expected}"
+            );
+        }
+        assert_eq!(parse_length("not a length"), None);
+    }
+
+    #[test]
+    fn an_icon_without_a_view_box_and_physical_units_fits_the_canvas() {
+        // kiosk.svg declares its size in millimetres and has no viewBox, so
+        // its viewport must be the millimetre size converted to CSS pixels
+        // (~745.9 x 922.9), not the bare numbers 197 x 244.
+        let shape = load("presets/shop/kiosk.svg").expect("kiosk resolves");
+        let mm = 96.0 / 25.4;
+        assert!((shape.natural_width - 197.38622 * mm).abs() < 0.1);
+        assert!((shape.natural_height - 244.17607 * mm).abs() < 0.1);
+        assert!(!shape.is_empty(), "kiosk has no geometry");
+        for vertex in &shape.mesh.vertices {
+            assert!(
+                vertex.pos.x >= -0.5
+                    && vertex.pos.y >= -0.5
+                    && vertex.pos.x <= CANVAS + 0.5
+                    && vertex.pos.y <= CANVAS + 0.5,
+                "kiosk vertex escaped the canvas: {:?}",
+                vertex.pos
+            );
+        }
+        for stroke in &shape.strokes {
+            for point in &stroke.points {
+                assert!(
+                    point.x >= -0.5
+                        && point.y >= -0.5
+                        && point.x <= CANVAS + 0.5
+                        && point.y <= CANVAS + 0.5,
+                    "kiosk stroke escaped the canvas: {point:?}"
+                );
             }
         }
     }

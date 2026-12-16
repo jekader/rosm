@@ -10,7 +10,7 @@ The editor model, OSM XML/PBF I/O and the undoable edit commands come from
 `rosm-core` (a path dependency at `../rosm-core`); the GUI draws and drives
 them. Every change goes through the core's `Editor`, so undo/redo is exact.
 
-![The ROSM shell](docs/map.png)
+![The ROSM shell](docs/map-real.png)
 
 ## Run
 
@@ -1086,6 +1086,17 @@ reported as `layout:` lines and make the command fail. The window sweep
 1280x800 and 1024x700 with that check and saves the frames under
 `target/sweep/`.
 
+The screenshot at the top of this file, `docs/map-real.png`, is a real-data
+render rather than a fixture case: it was made from the 6.6 MB OSM XML demo
+extract around Chișinău at `data.osm` in the `rosm-demo` checkout (an external
+file, not part of this repository), with the view centred on the dense shop
+and amenity cluster at 47.0237, 28.8343. The script was a single line,
+`view 47.0237 28.8343 17.5`, passed to
+`cargo run -- --screenshot docs/map-real.png --script <script> <extract>`.
+The same view can be reproduced from any other extract with real shops; it is
+deliberately not in the sweep manifest below, which must run on a bare
+checkout.
+
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
@@ -1260,7 +1271,7 @@ build went from 2867 ms per frame to 176 ms, and from 6.3 s to 3.4 s for one
 `--screenshot`, after adding the spatial index, culling and node level of
 detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 
-`docs/map.png`,
+`docs/map.png`, `docs/map-real.png` (the real-data view described above),
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/relation-memberships.png`, `docs/relations-panel.png`,
@@ -1548,6 +1559,8 @@ The full JOSM inventory, with status and priorities, is in
 
 ROSM is a derivative work of JOSM, the Java OpenStreetMap Editor, and is
 distributed under GPL-2.0-or-later. The repository root
-[README.md](../../README.md) credits the original JOSM developers, and
+[README.md](../../README.md) credits the original JOSM developers and notes
+that the initial Rust port was done with the help of
+[rust-anything](https://github.com/erkamyaman/rust-anything), and
 [LICENSE](../../LICENSE) has the license terms. Bundled artwork, data and fonts
 keep their original notices: see `resources/README.md` and `fonts/OFL.txt`.

@@ -1628,6 +1628,13 @@ cargo run -- --screenshot docs/photo-thumbnails.png --script fixtures/photos.scr
 cargo run -- --screenshot docs/photo-viewer.png --script fixtures/photo-viewer.script fixtures/crossingWays.osm
 ```
 
+`docs/map-real.png` is the real-data counterpart of `docs/map.png`: it was
+rendered from the 6.6 MB OSM XML demo extract around Chișinău (an external
+`data.osm`, not in this repository) with a one-line script,
+`view 47.0237 28.8343 17.5`, over the dense shop and amenity cluster. It is
+not part of the window-sweep manifest because that gate must run on a bare
+checkout.
+
 `--select KIND:ID` is also handy interactively: it preselects a primitive on
 startup. `--script FILE` replays a small edit script (draw, extend, insert,
 split, tag, move, copy/paste/duplicate, lasso, delete, undo, redo, select)

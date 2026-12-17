@@ -1259,8 +1259,12 @@ fn node_label(
     data: &crate::osm::DataSet,
     presets: &rosm_core::preset::xml::PresetCatalog,
 ) -> String {
-    if let Some(name) = super::presets::preset_display_name(data, presets, PrimitiveRef::Node(node.id))
-    {
+    if let Some(name) = super::presets::preset_display_name(
+        data,
+        presets,
+        PrimitiveRef::Node(node.id),
+        tr,
+    ) {
         return name;
     }
     with_tags(format!("{} {}", tr.t("Node"), node.id), &node.tags)
@@ -1272,8 +1276,12 @@ fn way_label(
     data: &crate::osm::DataSet,
     presets: &rosm_core::preset::xml::PresetCatalog,
 ) -> String {
-    if let Some(name) = super::presets::preset_display_name(data, presets, PrimitiveRef::Way(way.id))
-    {
+    if let Some(name) = super::presets::preset_display_name(
+        data,
+        presets,
+        PrimitiveRef::Way(way.id),
+        tr,
+    ) {
         return name;
     }
     let suffix = if way.is_closed() {
@@ -1290,9 +1298,12 @@ fn relation_label(
     data: &crate::osm::DataSet,
     presets: &rosm_core::preset::xml::PresetCatalog,
 ) -> String {
-    if let Some(name) =
-        super::presets::preset_display_name(data, presets, PrimitiveRef::Relation(relation.id))
-    {
+    if let Some(name) = super::presets::preset_display_name(
+        data,
+        presets,
+        PrimitiveRef::Relation(relation.id),
+        tr,
+    ) {
         return format!(
             "{} ({} {})",
             name,

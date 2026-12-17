@@ -254,7 +254,12 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .presets
         .relation_roles(&relation.tags)
         .into_iter()
-        .map(|role| (role.key.clone(), role.label()))
+        .map(|role| {
+            (
+                role.key.clone(),
+                role.localized_label(&crate::preset_text::PresetTr::new(tr)),
+            )
+        })
         .collect();
     let tree = relation_tree(&app.editor.data, id);
     // Relations that refer to this one: JOSM's "referring relations" browser.
@@ -1092,9 +1097,12 @@ fn tree_row(
 
 fn member_label(app: &RosmApp, member: &Member) -> String {
     let reference = member_primitive(member);
-    if let Some(name) =
-        super::presets::preset_display_name(&app.editor.data, &app.presets, reference)
-    {
+    if let Some(name) = super::presets::preset_display_name(
+        &app.editor.data,
+        &app.presets,
+        reference,
+        app.shell.language,
+    ) {
         return name;
     }
     format!("{} {}", member.kind, member.id)

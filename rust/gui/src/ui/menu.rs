@@ -86,6 +86,8 @@ fn plugins_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 #[derive(Default)]
 struct PresetGroupNode {
     name: String,
+    /// Full group path, for the localized menu label.
+    path: String,
     icon: Option<String>,
     /// Presets, child groups and separators in document order (JOSM's JMenu
     /// children).
@@ -117,6 +119,7 @@ fn preset_group_nodes(catalog: &rosm_core::preset::xml::PresetCatalog) -> Vec<Pr
         let index = nodes.len();
         nodes.push(PresetGroupNode {
             name: group.name.clone(),
+            path: group.path.clone(),
             icon: group.icon.clone(),
             ..PresetGroupNode::default()
         });
@@ -146,15 +149,16 @@ fn preset_group_nodes(catalog: &rosm_core::preset::xml::PresetCatalog) -> Vec<Pr
 
 /// The text JOSM's `PresetTextComparator` sorts a row by: the translated menu
 /// label, which is the preset name or the child group name.
-fn preset_row_text<'a>(
-    row: &'a PresetMenuRow,
-    nodes: &'a [PresetGroupNode],
-    catalog: &'a rosm_core::preset::xml::PresetCatalog,
-) -> &'a str {
+fn preset_row_text(
+    row: &PresetMenuRow,
+    nodes: &[PresetGroupNode],
+    catalog: &rosm_core::preset::xml::PresetCatalog,
+    pt: &crate::preset_text::PresetTr,
+) -> String {
     match row {
-        PresetMenuRow::Item(index) => &catalog.items[*index].name,
-        PresetMenuRow::Group(index) => &nodes[*index].name,
-        PresetMenuRow::Separator => "",
+        PresetMenuRow::Item(index) => pt.item_name(&catalog.items[*index]),
+        PresetMenuRow::Group(index) => pt.group_leaf_name(catalog, &nodes[*index].path),
+        PresetMenuRow::Separator => String::new(),
     }
 }
 
@@ -166,6 +170,7 @@ fn preset_menu_rows(
     nodes: &[PresetGroupNode],
     catalog: &rosm_core::preset::xml::PresetCatalog,
     sort: bool,
+    pt: &crate::preset_text::PresetTr,
 ) -> Vec<PresetMenuRow> {
     let mut rows = node.rows.clone();
     if sort {
@@ -178,8 +183,8 @@ fn preset_menu_rows(
                 .unwrap_or(rows.len());
             rows[start..end].sort_by(|left, right| {
                 rosm_core::preset::xml::alphanum_cmp(
-                    preset_row_text(left, nodes, catalog),
-                    preset_row_text(right, nodes, catalog),
+                    &preset_row_text(left, nodes, catalog, pt),
+                    &preset_row_text(right, nodes, catalog, pt),
                 )
             });
             start = end + 1;
@@ -195,17 +200,18 @@ fn show_preset_child(
     child: usize,
     catalog: &rosm_core::preset::xml::PresetCatalog,
     sort: bool,
+    pt: &crate::preset_text::PresetTr,
     action: &mut Option<usize>,
 ) {
     ui.horizontal(|ui| {
         super::presets::preset_icon(ui, nodes[child].icon.as_deref(), 16);
-        ui.menu_button(nodes[child].name.clone(), |ui| {
+        ui.menu_button(pt.group_leaf_name(catalog, &nodes[child].path), |ui| {
             let max_height =
                 (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
             egui::ScrollArea::vertical()
                 .max_height(max_height)
                 .show(ui, |ui| {
-                    show_preset_group(ui, nodes, child, catalog, sort, action);
+                    show_preset_group(ui, nodes, child, catalog, sort, pt, action);
                 });
         });
     });
@@ -219,10 +225,11 @@ fn show_preset_group(
     node_index: usize,
     catalog: &rosm_core::preset::xml::PresetCatalog,
     sort: bool,
+    pt: &crate::preset_text::PresetTr,
     action: &mut Option<usize>,
 ) {
     let node = &nodes[node_index];
-    for row in preset_menu_rows(node, nodes, catalog, sort) {
+    for row in preset_menu_rows(node, nodes, catalog, sort, pt) {
         match row {
             PresetMenuRow::Separator => {
                 ui.separator();
@@ -231,18 +238,18 @@ fn show_preset_group(
                 let item = &catalog.items[index];
                 ui.horizontal(|ui| {
                     super::presets::preset_icon(ui, item.icon.as_deref(), 16);
-                    let response = ui.button(&item.name);
+                    let response = ui.button(pt.item_name(item));
                     if response.clicked() {
                         *action = Some(index);
                         ui.close();
                     }
                     if !item.group.is_empty() {
-                        response.on_hover_text(&item.group);
+                        response.on_hover_text(pt.group_path(catalog, &item.group));
                     }
                 });
             }
             PresetMenuRow::Group(child) => {
-                show_preset_child(ui, nodes, child, catalog, sort, action);
+                show_preset_child(ui, nodes, child, catalog, sort, pt, action);
             }
         }
     }
@@ -278,12 +285,13 @@ fn presets_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The full catalogue is parsed on first use, never at startup.
         app.ensure_presets();
         let sort = app.preset_sort_menu;
+        let pt = crate::preset_text::PresetTr::new(tr);
         let nodes = preset_group_nodes(&app.presets);
         let max_height = (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
         egui::ScrollArea::vertical()
             .max_height(max_height)
             .show(ui, |ui| {
-                show_preset_group(ui, &nodes, 0, &app.presets, sort, &mut action);
+                show_preset_group(ui, &nodes, 0, &app.presets, sort, &pt, &mut action);
             });
     });
     // Screenshot hook: the first pass opens the menu, the next ones paint it.
@@ -1156,6 +1164,11 @@ pub fn command_menu_path(command: Command) -> &'static str {
 mod tests {
     use super::*;
 
+    /// English preset text, the identity translator.
+    fn english_pt() -> crate::preset_text::PresetTr {
+        crate::preset_text::PresetTr::new(crate::i18n::Language::english())
+    }
+
     fn menu_app() -> crate::app::RosmApp {
         crate::app::RosmApp::new(rosm_core::xml::parse_str(
             "<osm version='0.6'>\
@@ -1348,7 +1361,7 @@ mod tests {
         assert_eq!(nodes[0].children, vec![1, 2]);
         assert_eq!(nodes[1].name, "G");
         assert!(nodes[1].children.is_empty());
-        let rows = preset_menu_rows(&nodes[1], &nodes, &catalog, true);
+        let rows = preset_menu_rows(&nodes[1], &nodes, &catalog, true, &english_pt());
         assert_eq!(
             rows,
             vec![
@@ -1359,7 +1372,7 @@ mod tests {
             ],
             "the segment before the separator is C, the one after is A/B sorted"
         );
-        let unsorted = preset_menu_rows(&nodes[1], &nodes, &catalog, false);
+        let unsorted = preset_menu_rows(&nodes[1], &nodes, &catalog, false, &english_pt());
         assert_eq!(
             unsorted,
             vec![
@@ -1391,7 +1404,7 @@ mod tests {
         assert_eq!(nodes[2].name, "Apple");
         assert_eq!(nodes[3].name, "Cherry");
         assert_eq!(
-            preset_menu_rows(&nodes[1], &nodes, &catalog, true),
+            preset_menu_rows(&nodes[1], &nodes, &catalog, true, &english_pt()),
             vec![
                 PresetMenuRow::Group(2),
                 PresetMenuRow::Item(1),
@@ -1402,7 +1415,7 @@ mod tests {
             "Apple, Beta and Zebra share one sorted segment; Cherry stays after the separator"
         );
         assert_eq!(
-            preset_menu_rows(&nodes[1], &nodes, &catalog, false),
+            preset_menu_rows(&nodes[1], &nodes, &catalog, false, &english_pt()),
             vec![
                 PresetMenuRow::Item(0),
                 PresetMenuRow::Group(2),

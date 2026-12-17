@@ -12,10 +12,11 @@ use std::collections::HashMap;
 use egui::{RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
+use crate::preset_text::PresetTr;
 use rosm_core::model::Tags;
 use rosm_core::preset::xml::{
     DIFFERENT_VALUE, FieldKind, PresetField, PresetFieldValue, PresetItem, PresetListEntry,
-    PresetUsage, TemplatePrimitives,
+    PresetUsage, TemplatePrimitives, fix_preset_string,
 };
 
 /// How many primitives a template context snapshot may keep for one form.
@@ -68,11 +69,14 @@ impl PresetForm {
         // JOSM evaluates a value template only for one selected primitive; the
         // context snapshot lets `!{...}` switches walk its parents/children.
         let template_context = match selected.as_slice() {
-            [primitive] => Some(TemplatePrimitives::from_dataset(
-                &app.editor.data,
-                core_primitive(*primitive),
-                TEMPLATE_PRIMITIVE_BUDGET,
-            )),
+            [primitive] => Some(
+                TemplatePrimitives::from_dataset(
+                    &app.editor.data,
+                    core_primitive(*primitive),
+                    TEMPLATE_PRIMITIVE_BUDGET,
+                )
+                .with_name_prefixes(&app.shell.language.osm_name_prefixes()),
+            ),
             _ => None,
         };
         // JOSM's `presetInitiallyMatches`: the selection is not empty and every
@@ -104,11 +108,13 @@ pub fn preset_display_name(
     data: &rosm_core::model::DataSet,
     catalog: &rosm_core::preset::xml::PresetCatalog,
     primitive: crate::osm::PrimitiveRef,
+    language: crate::i18n::Language,
 ) -> Option<String> {
     if !catalog.has_name_templates {
         return None;
     }
-    catalog.format_name_for(data, core_primitive(primitive), 512)
+    let prefixes = language.osm_name_prefixes();
+    catalog.format_name_for_locale(data, core_primitive(primitive), 512, &prefixes)
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -122,6 +128,7 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     app.ensure_presets();
     let tr = app.shell.language;
+    let pt = PresetTr::new(tr);
     let ctx = ui.ctx().clone();
     let mut open = true;
     // Set by Select, Enter or a double click; applied after the window.
@@ -194,10 +201,11 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let only_applicable = has_selection && app.preset_only_applicable;
             let rows: Vec<SearchRow> = app
                 .presets
-                .ranked_search(
+                .ranked_search_with(
                     &app.shell.preset_query,
                     app.preset_search_in_tags,
                     &app.preset_favorites,
+                    &pt,
                 )
                 .into_iter()
                 .filter(|result| {
@@ -205,11 +213,13 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 })
                 .map(|result| SearchRow {
                     id: result.item.id(),
-                    name: result.item.name.clone(),
-                    group: result.item.group.clone(),
+                    name: pt.item_name(result.item),
+                    group: pt.group_path(&app.presets, &result.item.group),
                     icon: result.item.icon.clone(),
                     classification: result.classification,
-                    links: result.item.links.clone(),
+                    links: (0..result.item.links.len())
+                        .filter_map(|index| pt.link_url(result.item, index))
+                        .collect(),
                 })
                 .collect();
             if rows.is_empty() {
@@ -351,6 +361,8 @@ fn preset_problems(app: &RosmApp, ui: &mut egui::Ui) {
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.ensure_presets();
     let tr = app.shell.language;
+    let pt = PresetTr::new(tr);
+    let sort_menu = app.preset_sort_menu;
     let Some(mut form) = app.preset_form.clone() else {
         return;
     };
@@ -359,11 +371,11 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut apply = false;
     let mut cancel = false;
     let mut jump: Option<String> = None;
-    let title = format!("{}: {}", tr.t("Preset"), form.item.name);
+    let title = format!("{}: {}", tr.t("Preset"), pt.item_name(&form.item));
     // The title already names the preset; the heading follows JOSM's
     // `preset_name_label` (icon and name in the form) or the group when the
     // preset name alone is ambiguous.
-    let heading = form.item.label();
+    let heading = pt.item_label(&app.presets, &form.item);
     let mut state = FieldEditorState {
         auto_increment: app.preset_auto_increment,
         last_values: app.preset_last_values.clone(),
@@ -385,13 +397,13 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     if form.item.preset_name_label {
                         ui.horizontal(|ui| {
                             preset_icon(ui, form.item.icon.as_deref(), 24);
-                            ui.heading(&form.item.name);
+                            ui.heading(pt.item_name(&form.item));
                         });
                         if !form.item.group.is_empty() {
-                            ui.label(RichText::new(&form.item.group).weak());
+                            ui.label(RichText::new(pt.group_path(&app.presets, &form.item.group)).weak());
                         }
                         ui.separator();
-                    } else if heading != form.item.name {
+                    } else if heading != pt.item_name(&form.item) {
                         ui.label(RichText::new(&heading).strong());
                         ui.separator();
                     }
@@ -424,6 +436,8 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             values,
                             &mut state,
                             tr,
+                            pt,
+                            sort_menu,
                             template_tags.as_ref(),
                             template_context.as_ref(),
                         );
@@ -432,14 +446,18 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.separator();
                         crate::ui::rtl::horizontal_wrapped(ui, |ui| {
                             for link in &item.preset_links {
-                                if ui.link(&link.text).clicked() {
+                                if ui.link(pt.preset_link_text(link)).clicked() {
                                     jump = Some(link.preset_name.clone());
                                 }
                             }
                         });
                     }
-                    for link in &item.links {
-                        ui.hyperlink_to(tr.t("More information"), link);
+                    for (index, link) in item.links.iter().enumerate() {
+                        let text = pt
+                            .link_text(item, index)
+                            .unwrap_or_else(|| tr.t("More information").to_owned());
+                        let url = pt.link_url(item, index).unwrap_or_else(|| link.clone());
+                        ui.hyperlink_to(text, url);
                     }
                 });
             ui.separator();
@@ -526,6 +544,8 @@ fn field_editor(
     values: &mut HashMap<String, PresetFieldValue>,
     state: &mut FieldEditorState,
     tr: crate::i18n::Language,
+    pt: PresetTr,
+    sort_menu: bool,
     template_tags: Option<&Tags>,
     template_context: Option<&TemplatePrimitives>,
 ) {
@@ -537,7 +557,13 @@ fn field_editor(
         FieldKind::Label { text } => {
             ui.horizontal(|ui| {
                 preset_icon(ui, field.icon.as_deref(), field.icon_size);
-                ui.label(RichText::new(text).italics());
+                ui.label(
+                    RichText::new(pt.trc(
+                        field.text_context.as_deref(),
+                        &fix_preset_string(text),
+                    ))
+                    .italics(),
+                );
             });
             return;
         }
@@ -545,13 +571,19 @@ fn field_editor(
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 preset_icon(ui, field.icon.as_deref(), field.icon_size);
-                ui.label(RichText::new(text).strong());
+                ui.label(
+                    RichText::new(pt.trc(
+                        field.text_context.as_deref(),
+                        &fix_preset_string(text),
+                    ))
+                    .strong(),
+                );
             });
             ui.add_space(2.0);
             return;
         }
         FieldKind::CheckGroup { columns, checks } => {
-            checkgroup_editor(ui, *columns, checks, values, tr);
+            checkgroup_editor(ui, *columns, checks, values, tr, pt);
             return;
         }
         _ => {}
@@ -562,11 +594,11 @@ fn field_editor(
     ui.horizontal(|ui| {
         ui.horizontal(|ui| {
             preset_icon(ui, field.icon.as_deref(), field.icon_size);
-            ui.label(&field.label);
+            ui.label(pt.field_label(field));
         });
         match &field.kind {
-            FieldKind::Combo { .. } => combo_editor(ui, field, value, &usage, tr),
-            FieldKind::Check { .. } => check_editor(ui, field, value, tr),
+            FieldKind::Combo { .. } => combo_editor(ui, field, value, &usage, tr, pt, sort_menu),
+            FieldKind::Check { .. } => check_editor(ui, field, value, tr, pt),
             FieldKind::Text { .. } => {
                 let rendered = field.value_template.as_ref().and_then(|template| {
                     template_context
@@ -585,7 +617,9 @@ fn field_editor(
                     text_editor(ui, field, value, state, tr);
                 }
             }
-            FieldKind::MultiSelect { .. } => multiselect_editor(ui, field, value, &usage, tr),
+            FieldKind::MultiSelect { .. } => {
+                multiselect_editor(ui, field, value, &usage, pt, sort_menu)
+            }
             FieldKind::CheckGroup { .. }
             | FieldKind::Space
             | FieldKind::Label { .. }
@@ -601,6 +635,7 @@ fn checkgroup_editor(
     checks: &[PresetField],
     values: &mut HashMap<String, PresetFieldValue>,
     tr: crate::i18n::Language,
+    pt: PresetTr,
 ) {
     let columns = columns.max(1);
     let rows = checks.len().div_ceil(columns);
@@ -616,7 +651,7 @@ fn checkgroup_editor(
                 match checks.get(index) {
                     Some(check) => {
                         let entry = values.entry(check.key.clone()).or_default();
-                        check_editor(ui, check, &mut entry.value, tr);
+                        check_editor(ui, check, &mut entry.value, tr, pt);
                     }
                     // JOSM fills the remaining grid cells with empty labels.
                     None => {
@@ -637,6 +672,7 @@ fn check_editor(
     field: &PresetField,
     value: &mut String,
     tr: crate::i18n::Language,
+    pt: PresetTr,
 ) {
     let FieldKind::Check {
         value_on,
@@ -658,13 +694,16 @@ fn check_editor(
             // QuadStateCheckBox's PARTIAL state: the first click sets the
             // on value, then the ordinary on/off/unset cycle continues.
             if ui
-                .checkbox(&mut checked, format!("{} ({})", field.label, tr.t("<different>")))
+                .checkbox(
+                    &mut checked,
+                    format!("{} ({})", pt.field_label(field), pt.different()),
+                )
                 .changed()
             {
                 *value = value_on.clone();
             }
         } else {
-            if ui.checkbox(&mut checked, &field.label).changed() {
+            if ui.checkbox(&mut checked, pt.field_label(field)).changed() {
                 changed = true;
             }
             if was_set
@@ -698,6 +737,8 @@ fn combo_editor(
     value: &mut String,
     usage: &PresetUsage,
     tr: crate::i18n::Language,
+    pt: PresetTr,
+    sort_menu: bool,
 ) {
     let FieldKind::Combo {
         editable, default, ..
@@ -706,7 +747,7 @@ fn combo_editor(
         return;
     };
     let mixed = value == DIFFERENT_VALUE;
-    let mut entries: Vec<PresetListEntry> = field.list_entries.clone();
+    let mut entries: Vec<PresetListEntry> = pt.entries(field, sort_menu);
     let add = |entry: PresetListEntry, entries: &mut Vec<PresetListEntry>| {
         if !entries.iter().any(|known| known.value == entry.value) {
             entries.push(entry);
@@ -744,11 +785,11 @@ fn combo_editor(
     let mut picked: Option<String> = None;
     egui::ComboBox::from_id_salt(("preset-combo", &field.key))
         .selected_text(if mixed {
-            tr.t("<different>").to_owned()
+            pt.different()
         } else if value.is_empty() {
             "-".to_owned()
         } else {
-            field.display_value(value)
+            pt.display_value(field, value)
         })
         .show_ui(ui, |ui| {
             if ui.selectable_label(value.is_empty(), "-").clicked() {
@@ -758,10 +799,16 @@ fn combo_editor(
                 ui.horizontal(|ui| {
                     preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
                     let selected = value == &entry.value;
-                    let response = ui.selectable_label(selected, entry.label());
+                    let label = entry.localized_display_value(
+                        field.values_context.as_deref(),
+                        field.values_no_i18n,
+                        &pt,
+                    );
+                    let response = ui.selectable_label(selected, label);
                     let clicked = response.clicked();
-                    if !entry.short_description.is_empty() {
-                        response.on_hover_text(&entry.short_description);
+                    let description = entry.localized_short_description(&pt);
+                    if !description.is_empty() {
+                        response.on_hover_text(&description);
                     }
                     if clicked {
                         picked = Some(entry.value.clone());
@@ -894,7 +941,8 @@ fn multiselect_editor(
     field: &PresetField,
     value: &mut String,
     usage: &PresetUsage,
-    tr: crate::i18n::Language,
+    pt: PresetTr,
+    sort_menu: bool,
 ) {
     let FieldKind::MultiSelect { delimiter, .. } = &field.kind else {
         return;
@@ -915,7 +963,7 @@ fn multiselect_editor(
         value.split(delimiter.as_str()).map(str::to_owned).collect()
     };
     // Keep values from the data that the preset does not list.
-    let mut entries = field.list_entries.clone();
+    let mut entries = pt.entries(field, sort_menu);
     for known in chosen.iter().chain(split.values.keys()) {
         if !entries.iter().any(|entry| &entry.value == known) {
             entries.push(PresetListEntry {
@@ -932,15 +980,21 @@ fn multiselect_editor(
             let partial = mixed && count > 0 && count < split.selected_count;
             ui.horizontal(|ui| {
                 preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
+                let shown = entry.localized_display_value(
+                    field.values_context.as_deref(),
+                    field.values_no_i18n,
+                    &pt,
+                );
                 let label = if partial {
-                    format!("{} ({})", entry.label(), tr.t("<different>"))
+                    format!("{} ({})", shown, pt.different())
                 } else {
-                    entry.label().to_owned()
+                    shown
                 };
                 let response = ui.checkbox(&mut on, label);
                 let toggled = response.changed();
-                if !entry.short_description.is_empty() {
-                    response.on_hover_text(&entry.short_description);
+                let description = entry.localized_short_description(&pt);
+                if !description.is_empty() {
+                    response.on_hover_text(&description);
                 }
                 if toggled {
                     if on {
@@ -1118,6 +1172,8 @@ mod tests {
                         &mut values,
                         &mut state,
                         crate::i18n::Language::english(),
+                        PresetTr::new(crate::i18n::Language::english()),
+                        true,
                         None,
                         None,
                     );
@@ -1146,9 +1202,23 @@ mod tests {
         bench.tags.put("amenity", "bench");
         data.nodes.insert(2, bench);
         assert_eq!(
-            preset_display_name(&data, &catalog, PrimitiveRef::Node(1)).as_deref(),
+            preset_display_name(
+                &data,
+                &catalog,
+                PrimitiveRef::Node(1),
+                crate::i18n::Language::english()
+            )
+            .as_deref(),
             Some("Café (cafe)")
         );
-        assert_eq!(preset_display_name(&data, &catalog, PrimitiveRef::Node(2)), None);
+        assert_eq!(
+            preset_display_name(
+                &data,
+                &catalog,
+                PrimitiveRef::Node(2),
+                crate::i18n::Language::english()
+            ),
+            None
+        );
     }
 }

@@ -36,6 +36,7 @@ mod mcp_renderer;
 mod media;
 mod merge;
 mod osm;
+mod preset_text;
 mod relations;
 mod remote_control;
 mod restart;

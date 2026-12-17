@@ -4030,15 +4030,24 @@ impl RosmApp {
         let mine = item.mine.as_ref().and_then(|data| data.relation(id)).map(|relation| &relation.members);
         let theirs = server.relation(id).map(|relation| &relation.members);
         let count = mine.map_or(0, Vec::len).max(theirs.map_or(0, Vec::len));
+        let label = |member: &rosm_core::model::Member| {
+            let reference = member_primitive(member);
+            crate::ui::presets::preset_display_name(
+                &self.editor.data,
+                &self.presets,
+                reference,
+                self.shell.language,
+            )
+            .unwrap_or_else(|| member_label(member))
+        };
         (0..count)
             .map(|member| {
                 (
                     member,
-                    mine.and_then(|members| members.get(member))
-                        .map(member_label),
+                    mine.and_then(|members| members.get(member)).map(&label),
                     theirs
                         .and_then(|members| members.get(member))
-                        .map(member_label),
+                        .map(&label),
                 )
             })
             .collect()

@@ -1163,7 +1163,16 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         });
     let query = app.shell.preferences.preset_filter.clone();
-    let found = app.presets.search(&query);
+    let pt = crate::preset_text::PresetTr::new(tr);
+    let found: Vec<&rosm_core::preset::xml::PresetItem> = app
+        .presets
+        .items
+        .iter()
+        .filter(|item| {
+            item.matches_query(&query)
+                || item.matches_query_with(&query, &app.presets, &pt)
+        })
+        .collect();
     ui.label(
         RichText::new(format!("{} match(es)", found.len()))
             .weak()
@@ -1180,8 +1189,8 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .striped(true)
                 .show(ui, |ui| {
                     for item in found {
-                        ui.label(&item.name);
-                        ui.label(RichText::new(&item.group).weak());
+                        ui.label(pt.item_name(item));
+                        ui.label(RichText::new(pt.group_path(&app.presets, &item.group)).weak());
                         ui.end_row();
                     }
                 });

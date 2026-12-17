@@ -2088,7 +2088,13 @@ impl RosmApp {
         }
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(self.shell.tf("Applied preset {0} to {1} primitive(s)", &[&item.name, &applied])),
+            None => {
+                let name = crate::preset_text::PresetTr::new(self.shell.language).item_name(item);
+                self.shell.set_status(self.shell.tf(
+                    "Applied preset {0} to {1} primitive(s)",
+                    &[&name, &applied],
+                ));
+            }
         }
     }
 
@@ -2125,9 +2131,10 @@ impl RosmApp {
         }
         let count = found.len();
         self.shell.selection.set_many(found);
+        let name = crate::preset_text::PresetTr::new(self.shell.language).item_name(item);
         self.shell.set_status(self.shell.tf(
             "Selected {0} object(s) matching preset {1}",
-            &[&count, &item.name],
+            &[&count, &name],
         ));
     }
 
@@ -7509,6 +7516,31 @@ mod tests {
             app.shell.language.code(),
             crate::i18n::Language::from_setting(crate::i18n::SYSTEM_SETTING).code()
         );
+    }
+
+    #[test]
+    fn switching_the_language_relocalizes_preset_names_in_place() {
+        let mut app = app();
+        app.presets = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><item name="Parking" name_context="car" /></presets>"#,
+        );
+        app.presets_full = true;
+        let item = app.presets.items[0].clone();
+        let name = |app: &RosmApp| crate::preset_text::PresetTr::new(app.shell.language).item_name(&item);
+        assert_eq!(name(&app), "Parking");
+        app.set_language("de");
+        assert_eq!(name(&app), "Parken");
+        app.set_language("ja");
+        let japanese = name(&app);
+        assert_ne!(japanese, "Parking");
+        app.set_language("ar");
+        let arabic = name(&app);
+        assert!(
+            arabic.chars().any(|ch| ('\u{0600}'..='\u{06FF}').contains(&ch)),
+            "{arabic}"
+        );
+        app.set_language("en");
+        assert_eq!(name(&app), "Parking");
     }
 
     #[test]

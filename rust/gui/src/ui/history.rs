@@ -27,7 +27,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             let title = app
                 .history
                 .primitive
-                .map(|primitive| primitive.label())
+                .map(|primitive| {
+                    super::presets::preset_display_name(
+                        &app.editor.data,
+                        &app.presets,
+                        primitive,
+                        tr,
+                    )
+                    .unwrap_or_else(|| primitive.label())
+                })
                 .unwrap_or_else(|| "No primitive".to_owned());
             ui.heading(title);
             ui.separator();

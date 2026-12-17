@@ -1048,7 +1048,14 @@ fn conflict_item_panel(
 
     egui::Frame::group(ui.style()).show(ui, |ui| {
         crate::ui::rtl::horizontal(ui, |ui| {
-            ui.label(RichText::new(item.primitive.label()).strong());
+            let primitive_label = super::presets::preset_display_name(
+                &app.editor.data,
+                &app.presets,
+                item.primitive,
+                tr,
+            )
+            .unwrap_or_else(|| item.primitive.label());
+            ui.label(RichText::new(primitive_label).strong());
             ui.label(RichText::new(item.kind.label()).weak());
             if item.resolved {
                 ui.label(RichText::new(format!("OK {}", tr.t("resolved"))).color(MINE_COLOR));

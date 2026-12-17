@@ -40,8 +40,12 @@
 //! (`{nodes,ways,relations}` counts), `selection_summary` (ids split by type),
 //! `selection` (an array of `{type,id,tags}` plus `lat`/`lon` for a node),
 //! `nodes` (`{id,lat,lon,tags,deleted}`), `ways` (`{id,nodes,tags,deleted}`) and
-//! `relations` (`{id,members:[{type,ref,role}],tags,deleted}`). Findings are an
-//! array of `{message,description?,severity?,primitives:[{type,id}]}` and
+//! `relations` (`{id,members:[{type,ref,role}],tags,deleted}`). The
+//! `map_overlays` hook may get a smaller document: when the full one would
+//! exceed the input limit, the host keeps the selection and fills up with
+//! primitives of the current viewport instead of failing the hook (no
+//! viewport, no trimming). Every other hook keeps the all-or-nothing limit.
+//! Findings are an array of `{message,description?,severity?,primitives:[{type,id}]}` and
 //! overlays are an array of `{kind:"marker"|"line"|"arrow"|"text",...}`;
 //! DESIGN.md documents the exact fields.
 //!
@@ -73,7 +77,7 @@ use wasmi::{
     StoreLimits, StoreLimitsBuilder, ValType,
 };
 
-use crate::model::{DataSet, Tags};
+use crate::model::{DataSet, Relation, Tags, Way};
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{
     ActiveLayer, HoverTarget, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_ADDRESS_NODES,
@@ -612,6 +616,20 @@ impl WasmPlugin {
         self.call_guest(export, &input)
     }
 
+    /// Runs the `map_overlays` hook. Unlike the other hooks it may get a
+    /// trimmed document: overlays paint the current view, so a document over
+    /// the input limit is reduced to what the view can show instead of
+    /// failing the whole hook.
+    fn run_overlay_hook(&self, context: &PluginContext<'_>) -> Result<Vec<u8>, WasmError> {
+        let input = overlay_context_json(context, self.limits.max_input_bytes).ok_or_else(|| {
+            WasmError::new(format!(
+                "the document is larger than the {} byte input limit",
+                self.limits.max_input_bytes
+            ))
+        })?;
+        self.call_guest("map_overlays", &input)
+    }
+
     /// Calls a `(ptr, len) -> packed` guest export with `input` as its argument.
     fn call_guest(&self, export: &'static str, input: &[u8]) -> Result<Vec<u8>, WasmError> {
         let (mut store, instance) = self
@@ -986,7 +1004,7 @@ impl Plugin for WasmPlugin {
         if self.is_disabled() {
             return Vec::new();
         }
-        match self.run_hook("map_overlays", context) {
+        match self.run_overlay_hook(context) {
             Ok(bytes) => match self.parse_overlays(&bytes) {
                 Ok(overlays) => overlays,
                 Err(error) => {
@@ -2828,6 +2846,178 @@ fn context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec<u8>> {
     (bytes.len() <= limit).then_some(bytes)
 }
 
+/// Adds `node` to `data` when it is missing and fits in the remaining budget.
+fn add_node_to_subset(
+    data: &mut DataSet,
+    source: &DataSet,
+    id: i64,
+    size: &mut usize,
+    limit: usize,
+) -> bool {
+    if data.nodes.contains_key(&id) {
+        return true;
+    }
+    let Some(node) = source.nodes.get(&id) else {
+        return false;
+    };
+    let cost = 64 + tags_size(&node.tags);
+    if size.saturating_add(cost) > limit {
+        return false;
+    }
+    *size += cost;
+    data.nodes.insert(id, node.clone());
+    true
+}
+
+/// Adds `way` and every node it uses when the whole geometry fits.
+fn add_way_to_subset(
+    data: &mut DataSet,
+    source: &DataSet,
+    way: &Way,
+    size: &mut usize,
+    limit: usize,
+) -> bool {
+    if data.ways.contains_key(&way.id) {
+        return true;
+    }
+    let mut cost = 64 + way.nodes.len().saturating_mul(8) + tags_size(&way.tags);
+    let mut missing = Vec::new();
+    for id in &way.nodes {
+        if data.nodes.contains_key(id) {
+            continue;
+        }
+        let Some(node) = source.nodes.get(id) else {
+            continue;
+        };
+        cost = cost.saturating_add(64 + tags_size(&node.tags));
+        missing.push(*id);
+    }
+    if size.saturating_add(cost) > limit {
+        return false;
+    }
+    *size += cost;
+    for id in missing {
+        data.nodes.insert(id, source.nodes[&id].clone());
+    }
+    data.ways.insert(way.id, way.clone());
+    true
+}
+
+/// Adds `relation` when its entry fits in the remaining budget.
+fn add_relation_to_subset(
+    data: &mut DataSet,
+    relation: &Relation,
+    size: &mut usize,
+    limit: usize,
+) -> bool {
+    if data.relations.contains_key(&relation.id) {
+        return true;
+    }
+    let cost = 64 + relation.members.len().saturating_mul(24) + tags_size(&relation.tags);
+    if size.saturating_add(cost) > limit {
+        return false;
+    }
+    *size += cost;
+    data.relations.insert(relation.id, relation.clone());
+    true
+}
+
+/// Whether one relation member is already part of the subset.
+fn member_in_subset(data: &DataSet, member: &crate::model::Member) -> bool {
+    match member.kind.as_str() {
+        "node" => data.nodes.contains_key(&member.id),
+        "way" => data.ways.contains_key(&member.id),
+        "relation" => data.relations.contains_key(&member.id),
+        _ => false,
+    }
+}
+
+/// The hook input for `map_overlays`: the full document when it fits the
+/// limit, otherwise as much of the current view as fits, with the selection
+/// kept first.
+///
+/// Overlays are painted over the map, so a country-sized document must not
+/// make the hook fail as a whole. The guest sees the same JSON shape and the
+/// same limits; only the data set is the visible subset. Without a viewport
+/// there is nothing to trim to, and the hook keeps the old
+/// all-or-nothing behaviour.
+fn overlay_context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec<u8>> {
+    if input_fits(
+        context.data,
+        &context.selection,
+        context.active_layer.as_ref(),
+        limit,
+    ) {
+        return context_json(context, limit);
+    }
+    let viewport = context.viewport?;
+    let mut data = DataSet::default();
+    data.bounds = context.data.bounds;
+    // The same accounting as `input_fits`, so the trimmed document is
+    // guaranteed to pass its check.
+    let mut size = 160usize;
+    for selected in &context.selection {
+        size = size.saturating_add(96 + tags_size(&selected.tags));
+    }
+    if let Some(layer) = &context.active_layer {
+        size = size.saturating_add(64 + layer.name.len().saturating_mul(2));
+    }
+    // The selection is never dropped: a guest that only labels the selected
+    // object keeps working in a huge document.
+    for selected in &context.selection {
+        match selected.primitive {
+            EditorPrimitive::Node(id) => {
+                add_node_to_subset(&mut data, context.data, id, &mut size, limit);
+            }
+            EditorPrimitive::Way(id) => {
+                if let Some(way) = context.data.ways.get(&id) {
+                    add_way_to_subset(&mut data, context.data, way, &mut size, limit);
+                }
+            }
+            EditorPrimitive::Relation(id) => {
+                if let Some(relation) = context.data.relations.get(&id) {
+                    add_relation_to_subset(&mut data, relation, &mut size, limit);
+                }
+            }
+        }
+    }
+    // Ways that cross the view keep all their nodes, then standalone nodes
+    // in the view, then the relations whose members made it in.
+    for way in context.data.ways.values() {
+        let visible = way.nodes.iter().any(|id| {
+            context
+                .data
+                .nodes
+                .get(id)
+                .is_some_and(|node| viewport.contains(node.lon, node.lat))
+        });
+        if visible {
+            add_way_to_subset(&mut data, context.data, way, &mut size, limit);
+        }
+    }
+    for node in context.data.nodes.values() {
+        if viewport.contains(node.lon, node.lat) {
+            add_node_to_subset(&mut data, context.data, node.id, &mut size, limit);
+        }
+    }
+    for relation in context.data.relations.values() {
+        if relation
+            .members
+            .iter()
+            .any(|member| member_in_subset(&data, member))
+        {
+            add_relation_to_subset(&mut data, relation, &mut size, limit);
+        }
+    }
+    let trimmed = PluginContext {
+        data: &data,
+        selection: context.selection.clone(),
+        viewport: context.viewport,
+        active_layer: context.active_layer.clone(),
+    };
+    context_json(&trimmed, limit)
+}
+
 fn tags_json(tags: &crate::model::Tags) -> serde_json::Value {
     let mut object = serde_json::Map::new();
     for (key, value) in tags.iter() {
@@ -3283,6 +3473,121 @@ mod tests {
         }
         assert!(dataset_json(&data, 1024).is_none());
         assert!(dataset_json(&data, MAX_INPUT_BYTES).is_some());
+    }
+
+    /// A data set whose JSON is comfortably over `MAX_INPUT_BYTES`.
+    fn oversized_nodes() -> DataSet {
+        let mut data = DataSet::default();
+        for id in 1..=4000 {
+            let mut node = Node::new(id, 1.0, 2.0);
+            node.tags.put("description", "x".repeat(300));
+            data.insert_node(node);
+        }
+        data
+    }
+
+    #[test]
+    fn a_small_document_is_passed_whole_to_overlays() {
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(1, 1.0, 2.0));
+        let context = PluginContext {
+            data: &data,
+            selection: Vec::new(),
+            // The node is outside this view, but the whole document fits, so
+            // nothing is trimmed.
+            viewport: Some(crate::model::Bounds {
+                min_lat: 50.0,
+                min_lon: 10.0,
+                max_lat: 51.0,
+                max_lon: 11.0,
+            }),
+            active_layer: None,
+        };
+        let json = overlay_context_json(&context, MAX_INPUT_BYTES).unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(parsed["nodes"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn overlays_see_the_visible_subset_of_a_large_document() {
+        // The example guest has 1 MiB of memory; a smaller input budget keeps
+        // the test fast while still forcing the trimming path.
+        let limits = Limits {
+            max_input_bytes: 16 * 1024,
+            ..Limits::default()
+        };
+        // The example's scratch buffer sits above its static answers here, so
+        // a 16 KiB input does not overwrite the overlay JSON.
+        let source = BASIC.replace("(i32.const 1024)", "(i32.const 32768)");
+        let plugin =
+            WasmPlugin::from_bytes(source.as_bytes(), limits.clone()).expect("loads");
+        let data = oversized_nodes();
+        let context = PluginContext {
+            data: &data,
+            selection: Vec::new(),
+            viewport: Some(crate::model::Bounds {
+                min_lat: 0.5,
+                min_lon: 1.5,
+                max_lat: 1.5,
+                max_lon: 2.5,
+            }),
+            active_layer: None,
+        };
+        let json = overlay_context_json(&context, limits.max_input_bytes)
+            .expect("the visible subset fits the limit");
+        assert!(json.len() <= limits.max_input_bytes, "{}", json.len());
+        let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let nodes = parsed["nodes"].as_array().unwrap();
+        assert!(!nodes.is_empty(), "the view still gets data");
+        assert!(
+            nodes.len() < data.nodes.len(),
+            "the document was trimmed: {} of {}",
+            nodes.len(),
+            data.nodes.len()
+        );
+        // The guest runs and answers instead of being skipped with a warning.
+        assert_eq!(plugin.map_overlays_with(&context).len(), 1);
+    }
+
+    #[test]
+    fn overlays_keep_the_selection_and_need_a_viewport_to_trim() {
+        use crate::plugin::SelectedPrimitive;
+        let data = oversized_nodes();
+        let selection = vec![SelectedPrimitive {
+            primitive: crate::editor::Primitive::Node(4000),
+            tags: data.nodes[&4000].tags.clone(),
+        }];
+        let context = PluginContext {
+            data: &data,
+            selection,
+            // Nothing is in this view; the selected node must still arrive.
+            viewport: Some(crate::model::Bounds {
+                min_lat: 50.0,
+                min_lon: 10.0,
+                max_lat: 51.0,
+                max_lon: 11.0,
+            }),
+            active_layer: None,
+        };
+        let json = overlay_context_json(&context, MAX_INPUT_BYTES).unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let ids: Vec<i64> = parsed["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| node["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(ids, vec![4000], "only the selection is in view");
+
+        // Without a viewport there is nothing to trim to: the hook keeps its
+        // documented all-or-nothing limit.
+        let context = PluginContext {
+            data: &data,
+            selection: Vec::new(),
+            viewport: None,
+            active_layer: None,
+        };
+        assert!(overlay_context_json(&context, MAX_INPUT_BYTES).is_none());
     }
 
     #[test]

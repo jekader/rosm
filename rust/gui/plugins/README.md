@@ -342,7 +342,12 @@ described above.
 
 A data set that would serialise over the input limit is skipped before the
 JSON is built, so a country-sized extract does not allocate a huge temporary
-buffer.
+buffer. The `map_overlays` hook is the one exception: overlays paint the
+current view, so when the whole document is over the limit the host hands it
+the selection first and then as many primitives of the current viewport as
+fit, still under the same limit (no viewport, no trimming). A guest should
+therefore treat the overlay input as "what is visible", not as the complete
+data set.
 
 ### 4.2 Failure policy
 

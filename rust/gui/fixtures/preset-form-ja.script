@@ -1,0 +1,4 @@
+# Scripted state for docs/preset-form-ja.png: a parking preset form in Japanese.
+language ja
+select way:-103749
+preset-form parking

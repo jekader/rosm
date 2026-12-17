@@ -2,12 +2,13 @@
 
 Snapshot 2026-12-16, branch `master`. This is the audit behind item 99
 ("start porting JOSM presets for all sorts of tagging") and item 135 stages 1
-to 3: what the embedded catalogue contains, what the reader does with it, and
+to 4: what the embedded catalogue contains, what the reader does with it, and
 what is honestly not ported. Stage 1 ported matching and form widgets; stage 2
 ported the menu structure, ranked selector, multi-selection form state and the
 preset preferences; stage 3 ported region semantics, template context
 switches, preset name templates, the relation-role applicability exception and
-JOSM's interleaved menu sorting. Localization remains Stage 4.
+JOSM's interleaved menu sorting; stage 4 ported JOSM's preset localization
+(contexts, `MessageFormat` quoting and the bundled `.lang` translations).
 
 ## Reference
 
@@ -95,18 +96,20 @@ vendored here. Custom files are covered by the `ROSM_PRESETS_DIR` directory
 
 ### Tagging semantics that differ
 
-Stage 1 of item 134 ported the remaining XML matching semantics and form
-widgets. What is still not applied:
+Stages 1-4 ported every preset-reader semantic the catalogue uses: matching
+(including `match_expression`), all widgets, regions, the menu structure and
+ranked selector, multi-selection form state, preset preferences, links,
+template context switches, name templates and localization. The detailed
+bullets below are the port record. What still differs in a visible way:
 
 | Area | JOSM | ROSM today |
 | --- | --- | --- |
-| `regions` / `exclude_regions` | the TagChecker validates presets, `<key>`s, fields and list entries against `Territories`; the preset selector itself does not filter by region | the same TagChecker paths are ported (preset with group-inherited regions, `<key>`, text/combo/multiselect/check, checkgroup checks and list entries, with `exclude_regions` inverted and way/relation members considered); `Territories` now knows ISO3166-1 and ISO3166-2 codes from `boundaries.osm`; the Addresses country filter and MapCSS `inside()` keep their own territory use |
-| Localization (`name_context`, `text_context`, `values_context`, `locale_*` overrides) | translates names, labels and values | items and groups store `name_context`, fields store their contexts, but the English text is shown; `locale_display_name`/`locale_display_value`/`locale_short_description` are not parsed (`values_no_i18n` is honoured: the raw value is shown); Stage 4 |
-| Preset menu parity | group and item icons, menu separators, favorites and name templates | the Presets menu has the Search preset… (F3), Search for objects by preset… (Shift+F3), Preset preferences… entries and nested group submenus with separators; with JOSM's `SORT_MENU` (default on) child submenus and preset entries are interleaved in one alphanumeric order per separator segment; favorites boost the search ranking but are not persisted (JOSM has the same TODO); name templates are evaluated for the OSM data tree labels |
-| Multi-selection form state | per-field mixed values (`<different>`), partial check boxes | ported: per-field usage over the accepted selection, mixed text/combo/multiselect/check state, partial check boxes, per-primitive apply filtering, one undo step |
-| `PROP_FILL_DEFAULT` / `SORT_MENU` preferences | two user preferences | exposed in Preferences → Presets (plus the two search dialog options) and persisted under `[presets]` with JOSM's preference keys |
-| `<link href>` | external links besides the wiki page | both are stored as resolved URLs and shown in the form |
-| `value_template` | computed field values, with `!{…}` context switches | the tag-map subset (`{key}`, `{special:everything}`, `?{ search 'text' or 'fallback' }`) plus JOSM's context-switch grammar (`parent()`, `child()`, `&`, `|`, nesting) when the form has exactly one selected primitive; without a primitive `!{…}` renders nothing (Stage 2 behaviour) |
+| Preset link and help labels | a run of `<preset_link>`s gets one "Edit also …" heading and each link shows the target preset's localized name; a `<link>` without text shows the translated "More information about this feature" | each preset link shows its own `text` (localized), and a help link shows the UI catalog's "More information" (translated) |
+| Translation availability for custom presets | any string in JOSM's catalog translates, including strings only custom presets use | the bundled preset tables are filtered to the embedded catalogue and the preset UI strings, so a custom preset string translates only when the same key also occurs there or in the UI catalog |
+| `special:localname` locale chain | tries the running locale's full chain (`name:de_DE`, `name:de`, ...) | tries the shipped language's chain (`name:de`, `name:pt_BR` then `name:pt`, the Chinese `zh-Hans`/`zh-Hant` variants) and then `name`; the shipped languages carry no country of their own |
+
+Hebrew is not a difference: JOSM also has no `he.lang`, so both show preset
+content in English there; ROSM's Hebrew UI catalog stays complete.
 
 Ported in this round:
 
@@ -142,8 +145,8 @@ Ported in this round:
   `text_context`, the default-off state (`value_off`, not unset) and
   `<label icon icon_size>`. A check writes its on or off value; only the unset
   state removes the key, like JOSM's QuadStateCheckBox.
-- **Preset metadata**: `name_context` is stored for the localization stage and
-  `preset_name_label` drives the form heading (icon and name, like JOSM).
+- **Preset metadata**: `name_context` is stored and used for the localized name
+  and `preset_name_label` drives the form heading (icon and name, like JOSM).
 - **Menu structure**: group icons and `name_context`, and every menu
   `<separator>` with its group and position, are kept in document order.
 - **Preset selector ranking**: JOSM's classification is ported
@@ -193,15 +196,16 @@ Ported in this round:
   evaluated over a bounded primitive snapshot when a template has a real
   primitive context: preset name templates always, value templates only for a
   one-primitive selection. The special variables `id` and `localname` read the
-  primitive (`localname` is its `name` tag until localization lands). Without
+  primitive; `localname` follows JOSM's `getLocalName` (`name:<language>`
+  variants of the current language, then `name`). Without
   a primitive the switch renders nothing, preserving the Stage 2 subset.
 - **Preset name templates.** `name_template` and `name_template_filter` on
   `<item>` are parsed and ported from `TaggingPresetNameTemplateList`: the
   first preset whose type matches, whose filter matches (or whose own tag
   conditions match without a filter), renders the primitive's display name in
-  the OSM data tree and the relation member table. JOSM uses it in every
-  `DefaultNameFormatter` list; ROSM's history and merge lists still show
-  type/id labels.
+  the OSM data tree, the relation member table, the object history header and
+  the merge/conflict header. JOSM uses it in every `DefaultNameFormatter` list,
+  which these are.
 - **Relation-role applicability.** The *Show only applicable to selection*
   filter now matches `TaggingPresetSelector.filterItems`: when the selection's
   types do not all fit, a relation preset with roles stays available if a
@@ -211,6 +215,69 @@ Ported in this round:
   submenus and preset entries together in one alphanumeric order per
   separator-delimited segment (the ROSM menu previously sorted groups after
   items); separators keep their document position.
+
+### Localization (Stage 4)
+
+JOSM has one translation catalog; preset strings are looked up with `tr(text)`
+(plain key) or `trc(context, text)` (key `_:<context>\n<text>`). A contextual
+miss returns the English text, never the plain key. Preset-provided text is
+first passed through `fixPresetString` (each `'` becomes `''`) in
+`TaggingPreset.getLocaleName` and `TaggingPresetItem.getLocaleText`, then the
+result goes through `MessageFormat`, which turns `''` back into `'` and, for
+`trc` (which always passes one null argument), `{0}` into `null`. ROSM ports
+that pipeline in `Language::preset_t`/`preset_trc`; the tests cover quotes,
+the null placeholder and the context-only fallback.
+
+ROSM keeps two catalogs so the GUI catalogs' coverage contract is untouched:
+`lang/<code>.lang` for the interface (unchanged) and `lang/presets/<code>.lang`
+for preset content, generated by:
+
+```sh
+cargo run --manifest-path tools/josm-translations/Cargo.toml -- presets \
+    --josm ../../../josm/resources/data \
+    --presets ../resources/data/defaultpresets.xml \
+    --out lang/presets --report lang/presets/COVERAGE.md \
+    --langs de,fr,es,nl,it,pt_BR,ru,ar,zh_CN,zh_TW,ja,he
+```
+
+(from `rust/gui`). The tool parses the embedded catalogue with the same reader
+as the GUI, asks it for every catalog lookup (`translatable_strings`), pairs
+JOSM's `en.lang` with each `<code>.lang` positionally (first occurrence of a
+duplicate key wins, like JOSM's loader) and writes only translated entries. The
+tables are `include_str!` assets parsed lazily: one self-contained binary with
+no runtime dependency on the JOSM tree. The eleven shipped JOSM languages
+cover 81% (Japanese) to 98% (Simplified Chinese) of the preset strings; the
+per-language numbers are in `lang/presets/COVERAGE.md`. Hebrew has no JOSM
+`he.lang`, so preset content falls back to English while the Hebrew UI catalog
+stays complete.
+
+Localized strings are used for item and group names, field labels,
+`<label>`/`<optional>` text, check texts, combo/multiselect display values and
+short descriptions, roles, preset links and link texts. Combo/multiselect
+entries are sorted by their localized display text (JOSM sorts
+`PresetListEntry.getDisplayValue` when `values_sort` and `SORT_MENU` are on),
+and the ranked preset search matches localized names, group names and
+`values_searchable` display values. A `values_no_i18n` field never translates
+or swaps its display values (the raw tag value is shown), exactly like JOSM.
+Equal-score search results keep the raw-name tie-break (JOSM compares the
+localized full name); the English result order is deliberately unchanged.
+
+The `locale_*` XML overrides are really named `<language>.<attribute>`: JOSM's
+`XmlObjectParser` prefixes attributes with `LanguageInfo.getLanguageCodeXML()`
+(the language code plus a dot, e.g. `de.name`, `pt_BR.text`). The attributes
+that map to a real JOSM field are `name` on items and groups, `text` on fields,
+labels, optionals, links, preset links and roles, `display_values` and
+`short_descriptions` on combo/multiselect, `display_value` and
+`short_description` on list entries, and `href` on links. All are parsed; ROSM
+keeps every language's override (keyed by code) so switching the language does
+not need a reload, whereas JOSM reads only the language it was started in. No
+`locale_*`-named attribute exists in JOSM's schema, and the embedded catalogue
+uses none of these overrides.
+
+One wording difference remains: JOSM labels a `<link>` without text with its
+translated default "More information about this feature", while ROSM keeps the
+shorter UI-catalog label "More information" (translated by every complete UI
+catalog). Explicit link texts and `locale_href` are localized.
 
 The `<combo>`/`<multiselect>` delimiter rules (`|` for the 14 combos that
 declare it, `;` for the multiselects, backslash escapes) and applying a preset

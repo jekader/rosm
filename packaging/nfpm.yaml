@@ -1,0 +1,80 @@
+# nFPM packaging for the rosm/rosm-gui release binaries.
+#
+# Built by .github/workflows/release.yml for every v* tag:
+#
+#   VERSION=1.2.3 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+#   VERSION=1.2.3 nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+#
+# The paths are relative to the repository root, so run it from there after
+# `cargo build --release` in rust/app and rust/gui.
+name: rosm
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: Jeka Der <jekader@gmail.com>
+description: |
+  ROSM is a pure-Rust OpenStreetMap editor: a headless editing core,
+  the rosm command-line tool and the rosm-gui desktop editor.
+  It opens OSM XML and PBF, edits nodes, ways and relations with exact
+  undo/redo, draws the map with JOSM's MapCSS style and runs the ported
+  JOSM validator suite.
+vendor: ROSM
+homepage: https://github.com/jekader/rosm
+license: GPL-2.0-or-later
+contents:
+  - src: rust/app/target/release/rosm
+    dst: /usr/bin/rosm
+    file_info:
+      mode: 0755
+  - src: rust/gui/target/release/rosm-gui
+    dst: /usr/bin/rosm-gui
+    file_info:
+      mode: 0755
+  - src: packaging/rosm-gui.desktop
+    dst: /usr/share/applications/rosm-gui.desktop
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/rosm/README.md
+  - src: LICENSE
+    dst: /usr/share/doc/rosm/LICENSE
+  - src: gpl-2.0.txt
+    dst: /usr/share/doc/rosm/gpl-2.0.txt
+  - src: gpl-3.0.txt
+    dst: /usr/share/doc/rosm/gpl-3.0.txt
+overrides:
+  # The release job runs on Ubuntu 24.04; the X11/Wayland and GPU libraries
+  # are loaded at runtime by winit/wgpu, so they are not in ldd.
+  deb:
+    depends:
+      - libc6
+      - libgcc-s1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libwayland-client0
+      - libx11-6
+      - libxrandr2
+      - libxi6
+      - libxcursor1
+      - libxinerama1
+      - libgl1
+      - libegl1
+      - libvulkan1
+  # Fedora/RHEL package names for the same runtime libraries.
+  rpm:
+    depends:
+      - glibc
+      - libgcc
+      - libxkbcommon
+      - libxkbcommon-x11
+      - wayland-libs-client
+      - libX11
+      - libXrandr
+      - libXi
+      - libXcursor
+      - libXinerama
+      - mesa-libGL
+      - mesa-libEGL
+      - vulkan-loader

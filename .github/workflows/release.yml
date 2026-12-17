@@ -52,6 +52,23 @@ jobs:
       - name: Build the rosm-gui desktop editor
         run: cargo build --release --locked --manifest-path rust/gui/Cargo.toml
 
+      # nFPM turns the two binaries into a .deb and a .rpm from one config.
+      # The version is pinned and its release archive is checked by SHA-256 so
+      # a tag build always packages with the same tool.
+      - name: Install nFPM
+        env:
+          NFPM_VERSION: 2.49.2
+          NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+        run: |
+          set -euo pipefail
+          archive="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/${archive}"
+          echo "${NFPM_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum -c -
+          tar -C "${RUNNER_TEMP}" -xzf "${RUNNER_TEMP}/${archive}" nfpm
+          sudo install -m 0755 "${RUNNER_TEMP}/nfpm" /usr/local/bin/nfpm
+          nfpm --version
+
       - name: Check the release binaries
         run: |
           set -euo pipefail
@@ -73,6 +90,12 @@ jobs:
           cp README.md LICENSE gpl-2.0.txt gpl-3.0.txt "dist/${name}/"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+          # The same binaries as installable packages. The architecture is
+          # spelled the way each package format expects it.
+          version="${GITHUB_REF_NAME#v}"
+          VERSION="${version}" ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+          VERSION="${version}" ARCH=x86_64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+          (cd dist && sha256sum rosm_*.deb rosm-*.rpm > packages.sha256)
 
       - name: Create the GitHub release
         env:
@@ -82,4 +105,4 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --title "ROSM ${GITHUB_REF_NAME}" \
             --generate-notes \
-            dist/*.tar.gz dist/*.sha256
+            dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.sha256

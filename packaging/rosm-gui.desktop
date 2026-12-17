@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ROSM
+GenericName=OpenStreetMap editor
+Comment=Edit, validate and upload OpenStreetMap data
+Exec=rosm-gui %F
+Icon=rosm-gui
+Terminal=false
+Categories=Utility;Science;Geography;
+Keywords=OpenStreetMap;OSM;map;editor;

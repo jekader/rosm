@@ -52,7 +52,21 @@ Buildings tools plugin lives in `rust/gui/plugins/buildings_tools`.
 Tagged releases are built by `.github/workflows/release.yml` and published on
 the GitHub Releases page: each `v*` tag produces
 `rosm-<tag>-linux-x86_64.tar.gz` with the `rosm` and `rosm-gui` binaries,
-this README, the license files and a `.sha256` checksum.
+this README, the license files and a `.sha256` checksum, plus x86_64 packages
+built with [nFPM](https://nfpm.goreleaser.com/) from `packaging/nfpm.yaml`:
+`rosm_<version>_amd64.deb` (Debian/Ubuntu) and
+`rosm-<version>-1.x86_64.rpm` (Fedora/RHEL). Both install `rosm` and
+`rosm-gui` under `/usr/bin`, a desktop entry, and this README and the
+licenses under `/usr/share/doc/rosm`:
+
+```sh
+sudo apt install ./rosm_<version>_amd64.deb      # Debian, Ubuntu, Mint
+sudo dnf install ./rosm-<version>-1.x86_64.rpm   # Fedora, RHEL, openSUSE
+```
+
+The RPM dependency names are the Fedora ones; on another RPM distribution
+install the equivalent X11/Wayland/GPU libraries if `dnf` cannot resolve
+them.
 
 ## Documentation
 

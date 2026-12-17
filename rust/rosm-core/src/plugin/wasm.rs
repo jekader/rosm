@@ -2951,10 +2951,37 @@ fn overlay_context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec
         return context_json(context, limit);
     }
     let viewport = context.viewport?;
+    // The size estimate above is conservative but does not model the JSON
+    // prologue exactly, so keep a margin and shrink further if the real
+    // serialisation still does not fit.
+    let mut budget = limit.saturating_sub(1024);
+    loop {
+        let data = visible_subset(context, viewport, budget);
+        let trimmed = PluginContext {
+            data: &data,
+            selection: context.selection.clone(),
+            viewport: context.viewport,
+            active_layer: context.active_layer.clone(),
+        };
+        if let Some(bytes) = context_json(&trimmed, limit) {
+            return Some(bytes);
+        }
+        if budget < 4096 {
+            return None;
+        }
+        budget /= 2;
+    }
+}
+
+/// The selection plus as many primitives of `viewport` as fit in `limit`
+/// bytes, estimated like [`input_fits`].
+fn visible_subset(
+    context: &PluginContext<'_>,
+    viewport: crate::model::Bounds,
+    limit: usize,
+) -> DataSet {
     let mut data = DataSet::default();
     data.bounds = context.data.bounds;
-    // The same accounting as `input_fits`, so the trimmed document is
-    // guaranteed to pass its check.
     let mut size = 160usize;
     for selected in &context.selection {
         size = size.saturating_add(96 + tags_size(&selected.tags));
@@ -3009,13 +3036,7 @@ fn overlay_context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec
             add_relation_to_subset(&mut data, relation, &mut size, limit);
         }
     }
-    let trimmed = PluginContext {
-        data: &data,
-        selection: context.selection.clone(),
-        viewport: context.viewport,
-        active_layer: context.active_layer.clone(),
-    };
-    context_json(&trimmed, limit)
+    data
 }
 
 fn tags_json(tags: &crate::model::Tags) -> serde_json::Value {
@@ -3486,6 +3507,41 @@ mod tests {
         data
     }
 
+    /// A data set large enough that its visible subset fills the whole
+    /// `MAX_INPUT_BYTES` budget. The long coordinate decimals are the point:
+    /// the estimate allows 64 bytes per node, the real JSON needs more.
+    fn country_sized_nodes() -> DataSet {
+        let mut data = DataSet::default();
+        for id in 1..=100_000 {
+            data.insert_node(Node::new(id, 47.14123456789012, 9.523456789012345));
+        }
+        data
+    }
+
+    /// Data whose real JSON is larger than the size estimate: a relation
+    /// member's `type`/`ref`/`role` object costs far more than the fixed 24
+    /// bytes the estimate allows.
+    fn relation_heavy_dataset() -> DataSet {
+        let mut data = DataSet::default();
+        for id in 1..=5000 {
+            let mut node = Node::new(id, 1.0, 2.0);
+            node.tags.put("name", "n");
+            data.insert_node(node);
+        }
+        for id in 1..=5000 {
+            let mut relation = Relation::new(id);
+            for member in [1, 2] {
+                relation.members.push(crate::model::Member {
+                    kind: "node".to_owned(),
+                    id: member,
+                    role: "outer".to_owned(),
+                });
+            }
+            data.insert_relation(relation);
+        }
+        data
+    }
+
     #[test]
     fn a_small_document_is_passed_whole_to_overlays() {
         let mut data = DataSet::default();
@@ -3547,6 +3603,26 @@ mod tests {
         );
         // The guest runs and answers instead of being skipped with a warning.
         assert_eq!(plugin.map_overlays_with(&context).len(), 1);
+    }
+
+    #[test]
+    fn a_budget_trimmed_document_stays_under_the_limit() {
+        for data in [country_sized_nodes(), relation_heavy_dataset()] {
+            let context = PluginContext {
+                data: &data,
+                selection: Vec::new(),
+                viewport: Some(crate::model::Bounds {
+                    min_lat: -90.0,
+                    min_lon: -180.0,
+                    max_lat: 90.0,
+                    max_lon: 180.0,
+                }),
+                active_layer: None,
+            };
+            let json = overlay_context_json(&context, MAX_INPUT_BYTES)
+                .expect("the trimmed document fits");
+            assert!(json.len() <= MAX_INPUT_BYTES, "{}", json.len());
+        }
     }
 
     #[test]

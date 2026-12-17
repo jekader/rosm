@@ -5792,6 +5792,16 @@ impl RosmApp {
         self.shell.set_status(self.shell.tf("Opened {0} {1} page(s) in the browser", &[&opened, &what]));
     }
 
+    /// Opens one external link (a preset help link, a wiki page) in the
+    /// system browser. A failure shows in the status bar and the log instead
+    /// of vanishing.
+    pub fn open_external_url(&mut self, url: &str) {
+        if let Err(error) = crate::links::open_url(url) {
+            self.shell.set_status(&error);
+            self.log_line("error", &error);
+        }
+    }
+
     /// View → Advanced info (web): open the selection (or the current
     /// location) on osm.org.
     pub fn open_info_web(&mut self) {
@@ -7207,6 +7217,11 @@ impl eframe::App for RosmApp {
         }
         self.map.set_adaptive_level(self.perf.level());
         self.show(ui);
+        // egui queues browser requests as output commands; the native eframe
+        // backend does not act on them, so the app opens them itself.
+        for url in crate::links::take_open_urls(ui.ctx()) {
+            self.open_external_url(&url);
+        }
         self.perf
             .finish(start.elapsed(), self.map.last_stats().estimated_vertices());
     }

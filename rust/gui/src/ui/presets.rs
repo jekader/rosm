@@ -238,7 +238,7 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .show_rows(ui, row_height, rows.len(), |ui, range| {
                     for index in range {
                         let row = &rows[index];
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             preset_icon(ui, row.icon.as_deref(), 16);
                             let response =
                                 ui.selectable_label(index == selected_index, &row.name);
@@ -262,6 +262,17 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         });
                     }
                 });
+            // The hover text lists a preset's links; show them as real
+            // hyperlinks for the selected row so they can actually be opened.
+            if let Some(row) = rows.get(selected_index)
+                && !row.links.is_empty()
+            {
+                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+                    for link in &row.links {
+                        ui.hyperlink_to(short_link(link), link).on_hover_text(link);
+                    }
+                });
+            }
             if enter && chosen.is_none() {
                 chosen = rows.get(selected_index).map(|row| row.id.clone());
             }
@@ -321,6 +332,20 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+/// A compact label for a link: no scheme, truncated to a readable length.
+fn short_link(url: &str) -> String {
+    let stripped = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url);
+    const MAX: usize = 48;
+    let mut text: String = stripped.chars().take(MAX).collect();
+    if stripped.chars().count() > MAX {
+        text.push('…');
+    }
+    text
+}
+
 /// One ranked search hit, owned so the dialog can mutate the app while it is
 /// drawn.
 struct SearchRow {
@@ -358,6 +383,20 @@ fn preset_problems(app: &RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+/// The shown text and resolved URL of one preset help link: JOSM's default
+/// "More information about this feature" for a link without text, and the
+/// localized `href` when one is declared.
+fn preset_link(item: &PresetItem, index: usize, pt: &PresetTr) -> (String, String) {
+    let text = pt
+        .link_text(item, index)
+        .unwrap_or_else(|| pt.t("More information about this feature"));
+    let url = pt
+        .link_url(item, index)
+        .or_else(|| item.links.get(index).cloned())
+        .unwrap_or_default();
+    (text, url)
+}
+
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.ensure_presets();
     let tr = app.shell.language;
@@ -391,11 +430,16 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(&ctx, |ui| {
+            // The label column is as wide as the longest field label, so
+            // every section's input fields start at the same x (or end at the
+            // same edge in RTL), independent of the current label lengths.
+            let label_width = preset_label_width(ui, &form.item.fields, &pt);
             ScrollArea::vertical()
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
+                    crate::ui::rtl::top_down(ui, |ui| {
                     if form.item.preset_name_label {
-                        ui.horizontal(|ui| {
+                        crate::ui::rtl::horizontal(ui, |ui| {
                             preset_icon(ui, form.item.icon.as_deref(), 24);
                             ui.heading(pt.item_name(&form.item));
                         });
@@ -440,6 +484,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             sort_menu,
                             template_tags.as_ref(),
                             template_context.as_ref(),
+                            label_width,
                         );
                     }
                     if !item.preset_links.is_empty() {
@@ -452,13 +497,11 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                         });
                     }
-                    for (index, link) in item.links.iter().enumerate() {
-                        let text = pt
-                            .link_text(item, index)
-                            .unwrap_or_else(|| tr.t("More information").to_owned());
-                        let url = pt.link_url(item, index).unwrap_or_else(|| link.clone());
-                        ui.hyperlink_to(text, url);
+                    for index in 0..item.links.len() {
+                        let (text, url) = preset_link(item, index, &pt);
+                        ui.hyperlink_to(text, &url).on_hover_text(&url);
                     }
+                    });
                 });
             ui.separator();
             crate::ui::rtl::horizontal(ui, |ui| {
@@ -537,6 +580,62 @@ pub(crate) fn preset_icon(ui: &mut egui::Ui, icon: Option<&str>, size: u16) {
     crate::svg::paint(ui.painter(), &shape, rect.center(), size, 1.0);
 }
 
+/// The width of the form's label column: the longest label of a field that
+/// gets one, plus its icon, clamped so the editor column keeps usable room.
+fn preset_label_width(ui: &egui::Ui, fields: &[PresetField], pt: &PresetTr) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let scale = crate::ui::theme::scale(ui.ctx());
+    let spacing = ui.spacing().item_spacing.x;
+    let mut width: f32 = 0.0;
+    for field in fields {
+        if !matches!(
+            field.kind,
+            FieldKind::Combo { .. } | FieldKind::Text { .. } | FieldKind::MultiSelect { .. }
+        ) {
+            continue;
+        }
+        let text = ui.ctx().fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(pt.field_label(field), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        let icon = match field.icon.as_deref().filter(|name| !name.is_empty()) {
+            Some(name) if crate::svg::describe(name).is_ok() => {
+                let size = if field.icon_size == 0 {
+                    16.0
+                } else {
+                    f32::from(field.icon_size)
+                };
+                size * scale + spacing
+            }
+            _ => 0.0,
+        };
+        width = width.max(text + icon);
+    }
+    let available = ui.available_width();
+    width.max(48.0).min((available - 140.0).max(48.0))
+}
+
+/// A two-column form row: a fixed label column and an editor that fills the
+/// rest of the width. Both columns follow the interface direction, so the
+/// label sits on the right and the editor on the left in RTL.
+fn form_row(
+    ui: &mut egui::Ui,
+    label_width: f32,
+    add_label: impl FnOnce(&mut egui::Ui),
+    add_editor: impl FnOnce(&mut egui::Ui),
+) {
+    crate::ui::rtl::horizontal(ui, |ui| {
+        crate::ui::rtl::top_down(ui, |ui| {
+            ui.set_min_width(label_width);
+            ui.set_max_width(label_width);
+            add_label(ui);
+        });
+        crate::ui::rtl::top_down(ui, add_editor);
+    });
+}
+
 /// Renders one preset field, including its label and layout elements.
 fn field_editor(
     ui: &mut egui::Ui,
@@ -548,6 +647,7 @@ fn field_editor(
     sort_menu: bool,
     template_tags: Option<&Tags>,
     template_context: Option<&TemplatePrimitives>,
+    label_width: f32,
 ) {
     match &field.kind {
         FieldKind::Space => {
@@ -555,28 +655,22 @@ fn field_editor(
             return;
         }
         FieldKind::Label { text } => {
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 preset_icon(ui, field.icon.as_deref(), field.icon_size);
                 ui.label(
-                    RichText::new(pt.trc(
-                        field.text_context.as_deref(),
-                        &fix_preset_string(text),
-                    ))
-                    .italics(),
+                    RichText::new(pt.trc(field.text_context.as_deref(), &fix_preset_string(text)))
+                        .italics(),
                 );
             });
             return;
         }
         FieldKind::Optional { text } => {
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 preset_icon(ui, field.icon.as_deref(), field.icon_size);
                 ui.label(
-                    RichText::new(pt.trc(
-                        field.text_context.as_deref(),
-                        &fix_preset_string(text),
-                    ))
-                    .strong(),
+                    RichText::new(pt.trc(field.text_context.as_deref(), &fix_preset_string(text)))
+                        .strong(),
                 );
             });
             ui.add_space(2.0);
@@ -586,19 +680,29 @@ fn field_editor(
             checkgroup_editor(ui, *columns, checks, values, tr, pt);
             return;
         }
+        FieldKind::Check { .. } => {
+            // JOSM adds a check as one full-width row, not a label/editor
+            // pair: the checkbox carries the label itself.
+            let entry = values.entry(field.key.clone()).or_default();
+            check_editor(ui, field, &mut entry.value, tr, pt);
+            return;
+        }
         _ => {}
     }
     let entry = values.entry(field.key.clone()).or_default();
     let usage = entry.usage.clone();
     let value = &mut entry.value;
-    ui.horizontal(|ui| {
-        ui.horizontal(|ui| {
-            preset_icon(ui, field.icon.as_deref(), field.icon_size);
-            ui.label(pt.field_label(field));
-        });
-        match &field.kind {
+    form_row(
+        ui,
+        label_width,
+        |ui| {
+            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+                preset_icon(ui, field.icon.as_deref(), field.icon_size);
+                ui.add(egui::Label::new(pt.field_label(field)).wrap());
+            });
+        },
+        |ui| match &field.kind {
             FieldKind::Combo { .. } => combo_editor(ui, field, value, &usage, tr, pt, sort_menu),
-            FieldKind::Check { .. } => check_editor(ui, field, value, tr, pt),
             FieldKind::Text { .. } => {
                 let rendered = field.value_template.as_ref().and_then(|template| {
                     template_context
@@ -611,7 +715,7 @@ fn field_editor(
                     *value = rendered;
                     ui.add_enabled(
                         false,
-                        TextEdit::singleline(value).desired_width(180.0),
+                        TextEdit::singleline(value).desired_width(ui.available_width()),
                     );
                 } else {
                     text_editor(ui, field, value, state, tr);
@@ -623,9 +727,10 @@ fn field_editor(
             FieldKind::CheckGroup { .. }
             | FieldKind::Space
             | FieldKind::Label { .. }
-            | FieldKind::Optional { .. } => {}
-        }
-    });
+            | FieldKind::Optional { .. }
+            | FieldKind::Check { .. } => {}
+        },
+    );
 }
 
 /// A `<checkgroup columns="N">`: JOSM's grid of checks, padded to full rows.
@@ -643,12 +748,20 @@ fn checkgroup_editor(
         "preset-checkgroup",
         checks.first().map(|check| check.key.clone()).unwrap_or_default(),
     );
+    let mirrored = crate::ui::rtl::is_rtl();
     egui::Grid::new(id)
         .num_columns(columns)
         .spacing([12.0, 2.0])
         .show(ui, |ui| {
             for index in 0..rows * columns {
-                match checks.get(index) {
+                // JOSM's grid mirrors with the component orientation; egui's
+                // Grid keeps left-to-right cells, so reverse each row here.
+                let cell = if mirrored {
+                    (index / columns) * columns + (columns - 1 - index % columns)
+                } else {
+                    index
+                };
+                match checks.get(cell) {
                     Some(check) => {
                         let entry = values.entry(check.key.clone()).or_default();
                         check_editor(ui, check, &mut entry.value, tr, pt);
@@ -688,7 +801,7 @@ fn check_editor(
     let was_off = *value == *value_off;
     let mut checked = *value == *value_on;
     let mut changed = false;
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         preset_icon(ui, field.icon.as_deref(), field.icon_size);
         if mixed {
             // QuadStateCheckBox's PARTIAL state: the first click sets the
@@ -784,6 +897,7 @@ fn combo_editor(
     }
     let mut picked: Option<String> = None;
     egui::ComboBox::from_id_salt(("preset-combo", &field.key))
+        .width(ui.available_width())
         .selected_text(if mixed {
             pt.different()
         } else if value.is_empty() {
@@ -796,7 +910,7 @@ fn combo_editor(
                 picked = Some(String::new());
             }
             for entry in &entries {
-                ui.horizontal(|ui| {
+                crate::ui::rtl::horizontal(ui, |ui| {
                     preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
                     let selected = value == &entry.value;
                     let label = entry.localized_display_value(
@@ -824,7 +938,7 @@ fn combo_editor(
     }
     if *editable {
         let mut edit = TextEdit::singleline(value)
-            .desired_width(120.0)
+            .desired_width(ui.available_width())
             .hint_text(tr.t("value"));
         if field.length > 0 {
             edit = edit.char_limit(field.length);
@@ -842,12 +956,13 @@ fn text_editor(
     state: &mut FieldEditorState,
     tr: crate::i18n::Language,
 ) {
+    let width = ui.available_width();
     let mut edit = if field.multiline {
         TextEdit::multiline(value)
             .desired_rows(4)
-            .desired_width(220.0)
+            .desired_width(width)
     } else {
-        TextEdit::singleline(value).desired_width(180.0)
+        TextEdit::singleline(value).desired_width(width)
     };
     if field.length > 0 {
         edit = edit.char_limit(field.length);
@@ -859,7 +974,7 @@ fn text_editor(
     if field.auto_increment.is_empty() {
         return;
     }
-    ui.horizontal(|ui| {
+    crate::ui::rtl::horizontal(ui, |ui| {
         for step in &field.auto_increment {
             let selected = state.auto_increment == *step;
             if ui
@@ -978,7 +1093,7 @@ fn multiselect_editor(
             let mut on = chosen.iter().any(|known| known == &entry.value);
             let count = split.values.get(&entry.value).copied().unwrap_or(0);
             let partial = mixed && count > 0 && count < split.selected_count;
-            ui.horizontal(|ui| {
+            crate::ui::rtl::horizontal(ui, |ui| {
                 preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
                 let shown = entry.localized_display_value(
                     field.values_context.as_deref(),
@@ -1037,6 +1152,111 @@ pub fn field_widget(field: &PresetField) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn form_rows_align_their_editor_column_in_both_directions() {
+        use crate::i18n::Direction;
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            crate::bidi::set_current_direction(direction);
+            for pixels_per_point in [1.0, 1.5] {
+                let ctx = egui::Context::default();
+                ctx.set_pixels_per_point(pixels_per_point);
+                let mut input = egui::RawInput::default();
+                input.screen_rect = Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640.0, 480.0),
+                ));
+                let mut labels = Vec::new();
+                let mut editors = Vec::new();
+                let mut gap = 0.0;
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.set_width(420.0);
+                    gap = ui.spacing().item_spacing.x;
+                    for label in ["Name", "A much longer field label", "HW"] {
+                        form_row(
+                            ui,
+                            140.0,
+                            |ui| {
+                                labels.push(ui.label(label).rect);
+                            },
+                            |ui| {
+                                editors.push(ui.label("field").rect);
+                            },
+                        );
+                    }
+                });
+                output.textures_delta.clear();
+                assert_eq!(labels.len(), 3);
+                assert_eq!(editors.len(), 3);
+                match direction {
+                    Direction::Ltr => {
+                        for label in &labels {
+                            assert!(
+                                label.left().abs() < 0.5,
+                                "labels start at the left edge: {} ({pixels_per_point})",
+                                label.left()
+                            );
+                        }
+                        for editor in &editors {
+                            assert!(
+                                (editor.left() - (140.0 + gap)).abs() < 0.5,
+                                "every editor starts at the same x: {} ({pixels_per_point})",
+                                editor.left()
+                            );
+                        }
+                    }
+                    Direction::Rtl => {
+                        for label in &labels {
+                            assert!(
+                                (label.right() - 420.0).abs() < 0.5,
+                                "labels end at the right edge: {} ({pixels_per_point})",
+                                label.right()
+                            );
+                        }
+                        for editor in &editors {
+                            assert!(
+                                (editor.right() - (280.0 - gap)).abs() < 0.5,
+                                "every editor ends at the same x: {} ({pixels_per_point})",
+                                editor.right()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        crate::bidi::set_current_direction(Direction::Ltr);
+    }
+
+    #[test]
+    fn a_help_link_resolves_its_text_and_url() {
+        let catalog = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><item name="X">
+                 <link wiki="Page" />
+                 <link href="https://example.org/x" text="Help" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        let pt = PresetTr::new(crate::i18n::Language::english());
+        let (text, url) = preset_link(item, 0, &pt);
+        assert_eq!(text, "More information about this feature");
+        assert_eq!(url, "https://wiki.openstreetmap.org/wiki/Page");
+        let (text, url) = preset_link(item, 1, &pt);
+        assert_eq!(text, "Help");
+        assert_eq!(url, "https://example.org/x");
+    }
+
+    #[test]
+    fn a_short_link_drops_the_scheme_and_truncates() {
+        assert_eq!(
+            short_link("https://wiki.openstreetmap.org/wiki/Page"),
+            "wiki.openstreetmap.org/wiki/Page"
+        );
+        assert_eq!(short_link("http://example.test"), "example.test");
+        let long = format!("https://example.test/{}", "x".repeat(80));
+        let short = short_link(&long);
+        assert_eq!(short.chars().count(), 49);
+        assert!(short.ends_with('…'));
+    }
 
     #[test]
     fn applicability_needs_every_type_in_the_selection() {        use rosm_core::preset::xml::PresetSelection;
@@ -1176,6 +1396,7 @@ mod tests {
                         true,
                         None,
                         None,
+                        120.0,
                     );
                 });
             });

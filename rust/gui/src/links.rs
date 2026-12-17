@@ -95,6 +95,26 @@ pub fn open_url(url: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not open the browser with {program}: {error}"))
 }
 
+/// Removes and returns the URLs egui asked the integration to open this frame.
+///
+/// egui widgets (`hyperlink_to`, `Link`, Markdown links) queue
+/// [`egui::OutputCommand::OpenUrl`] instead of launching anything themselves;
+/// eframe's native backend does not consume those, so the app drains them and
+/// hands them to [`open_url`].
+pub fn take_open_urls(ctx: &egui::Context) -> Vec<String> {
+    ctx.output_mut(|output| {
+        let mut urls = Vec::new();
+        output.commands.retain(|command| match command {
+            egui::OutputCommand::OpenUrl(open) => {
+                urls.push(open.url.clone());
+                false
+            }
+            _ => true,
+        });
+        urls
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,5 +169,21 @@ mod tests {
         assert_eq!(program, "open");
         #[cfg(target_os = "windows")]
         assert_eq!(program, "cmd");
+    }
+
+    #[test]
+    fn url_commands_are_drained_and_other_commands_kept() {
+        let ctx = egui::Context::default();
+        ctx.send_cmd(egui::OutputCommand::OpenUrl(egui::OpenUrl::new_tab(
+            "https://example.test/a",
+        )));
+        ctx.send_cmd(egui::OutputCommand::CopyText("copied".to_owned()));
+        assert_eq!(take_open_urls(&ctx), vec!["https://example.test/a".to_owned()]);
+        assert!(take_open_urls(&ctx).is_empty(), "a drained command is gone");
+        assert_eq!(
+            ctx.output(|output| output.commands.clone()),
+            vec![egui::OutputCommand::CopyText("copied".to_owned())],
+            "commands the app does not handle stay for the integration"
+        );
     }
 }

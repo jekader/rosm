@@ -104,7 +104,7 @@ bullets below are the port record. What still differs in a visible way:
 
 | Area | JOSM | ROSM today |
 | --- | --- | --- |
-| Preset link and help labels | a run of `<preset_link>`s gets one "Edit also …" heading and each link shows the target preset's localized name; a `<link>` without text shows the translated "More information about this feature" | each preset link shows its own `text` (localized), and a help link shows the UI catalog's "More information" (translated) |
+| Preset link labels | a run of `<preset_link>`s gets one "Edit also …" heading and each link shows the target preset's localized name | each preset link shows its own `text` (localized); a `<link>` without text now shows the translated "More information about this feature" like JOSM |
 | Translation availability for custom presets | any string in JOSM's catalog translates, including strings only custom presets use | the bundled preset tables are filtered to the embedded catalogue and the preset UI strings, so a custom preset string translates only when the same key also occurs there or in the UI catalog |
 | `special:localname` locale chain | tries the running locale's full chain (`name:de_DE`, `name:de`, ...) | tries the shipped language's chain (`name:de`, `name:pt_BR` then `name:pt`, the Chinese `zh-Hans`/`zh-Hant` variants) and then `name`; the shipped languages carry no country of their own |
 
@@ -274,10 +274,13 @@ not need a reload, whereas JOSM reads only the language it was started in. No
 `locale_*`-named attribute exists in JOSM's schema, and the embedded catalogue
 uses none of these overrides.
 
-One wording difference remains: JOSM labels a `<link>` without text with its
-translated default "More information about this feature", while ROSM keeps the
-shorter UI-catalog label "More information" (translated by every complete UI
-catalog). Explicit link texts and `locale_href` are localized.
+A `<link>` without text uses JOSM's default "More information about this
+feature": ROSM looks it up in the preset catalog first and the UI catalog
+second, so the shipped languages that JOSM translates show the same wording.
+Explicit link texts and `locale_href` are localized. Clicking a link hands its
+URL to the system browser (with the URL as hover hint); egui only queues an
+`OpenUrl` output command, which ROSM's native shell now drains itself because
+eframe's native backend does not.
 
 The `<combo>`/`<multiselect>` delimiter rules (`|` for the 14 combos that
 declare it, `;` for the multiselects, backslash escapes) and applying a preset

@@ -494,6 +494,9 @@ pub struct Shell {
     pub open_presets_menu: bool,
     /// Screenshot hook: with the File menu open, also open this submenu.
     pub open_file_submenu: Option<String>,
+    /// Screenshot hook: with the Presets menu open, also open the submenu of
+    /// this child group (its leaf label).
+    pub open_presets_submenu: Option<String>,
     /// A scripted run asked for a menu screenshot. A popup needs one sizing
     /// pass before it paints, so the headless renderer runs extra passes.
     pub menu_screenshot: bool,
@@ -604,6 +607,7 @@ impl Default for Shell {
             open_file_menu: false,
             open_file_submenu: None,
             open_presets_menu: false,
+            open_presets_submenu: None,
             menu_screenshot: false,
             menu_pointer: None,
             plugin_log_open: false,

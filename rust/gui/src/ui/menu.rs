@@ -103,6 +103,18 @@ enum PresetMenuRow {
     Separator,
 }
 
+/// Scripted submenu hover for the Presets menu screenshot hook. While the next
+/// target matches a child group's leaf label, a headless pass puts the pointer
+/// on that row so egui opens the submenu exactly like a real hover; an
+/// interactive scripted run opens the popup directly instead.
+#[derive(Default)]
+struct PresetHover {
+    /// Child group labels still to open, outermost first.
+    targets: Vec<String>,
+    pointer: Option<egui::Pos2>,
+    headless: bool,
+}
+
 /// The group tree of the loaded catalogue: groups keep document order and an
 /// item without a known group lands at the root.
 fn preset_group_nodes(catalog: &rosm_core::preset::xml::PresetCatalog) -> Vec<PresetGroupNode> {
@@ -239,21 +251,28 @@ fn show_preset_child(
     sort: bool,
     pt: &crate::preset_text::PresetTr,
     action: &mut Option<usize>,
+    hover: &mut PresetHover,
 ) {
-    preset_submenu(
-        ui,
-        nodes[child].icon.as_deref(),
-        pt.group_leaf_name(catalog, &nodes[child].path),
-        |ui| {
-            let max_height =
-                (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
-            egui::ScrollArea::vertical()
-                .max_height(max_height)
-                .show(ui, |ui| {
-                    show_preset_group(ui, nodes, child, catalog, sort, pt, action);
-                });
-        },
-    );
+    let label = pt.group_leaf_name(catalog, &nodes[child].path);
+    let response = preset_submenu(ui, nodes[child].icon.as_deref(), label.clone(), |ui| {
+        let max_height =
+            (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
+        egui::ScrollArea::vertical()
+            .max_height(max_height)
+            .show(ui, |ui| {
+                show_preset_group(ui, nodes, child, catalog, sort, pt, action, hover);
+            });
+    });
+    if hover.targets.first().is_some_and(|target| *target == label) {
+        hover.targets.remove(0);
+        if hover.headless {
+            hover.pointer = Some(response.rect.center());
+        } else {
+            let popup = egui::Popup::menu(&response);
+            egui::Popup::open_id(ui.ctx(), popup.get_id());
+            hover.targets.clear();
+        }
+    }
 }
 
 /// Renders one group's menu rows: presets and child group submenus interleaved
@@ -266,6 +285,7 @@ fn show_preset_group(
     sort: bool,
     pt: &crate::preset_text::PresetTr,
     action: &mut Option<usize>,
+    hover: &mut PresetHover,
 ) {
     let node = &nodes[node_index];
     for row in preset_menu_rows(node, nodes, catalog, sort, pt) {
@@ -288,7 +308,7 @@ fn show_preset_group(
                 });
             }
             PresetMenuRow::Group(child) => {
-                show_preset_child(ui, nodes, child, catalog, sort, pt, action);
+                show_preset_child(ui, nodes, child, catalog, sort, pt, action, hover);
             }
         }
     }
@@ -327,11 +347,38 @@ fn presets_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         let pt = crate::preset_text::PresetTr::new(tr);
         let nodes = preset_group_nodes(&app.presets);
         let max_height = (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
+        let mut hover = PresetHover {
+            targets: app
+                .shell
+                .open_presets_submenu
+                .take()
+                .map(|path| path.split('>').map(|part| part.trim().to_owned()).collect())
+                .unwrap_or_default(),
+            pointer: None,
+            headless: app.headless,
+        };
         egui::ScrollArea::vertical()
             .max_height(max_height)
             .show(ui, |ui| {
-                show_preset_group(ui, &nodes, 0, &app.presets, sort, &pt, &mut action);
+                show_preset_group(
+                    ui,
+                    &nodes,
+                    0,
+                    &app.presets,
+                    sort,
+                    &pt,
+                    &mut action,
+                    &mut hover,
+                );
             });
+        if let Some(pointer) = hover.pointer {
+            app.shell.menu_pointer = Some(pointer);
+        }
+        // Keep the rest of a nested scripted path for the next pass: only the
+        // pointer input carries over between passes.
+        if !hover.targets.is_empty() {
+            app.shell.open_presets_submenu = Some(hover.targets.join(">"));
+        }
     });
     // Screenshot hook: the first pass opens the menu, the next ones paint it.
     if std::mem::take(&mut app.shell.open_presets_menu) {
@@ -1571,6 +1618,31 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn the_scripted_presets_menu_opens_nested_group_submenus() {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let ctx = egui::Context::default();
+        let mut app = menu_app();
+        app.headless = true;
+        app.ensure_presets();
+        app.shell.open_presets_menu = true;
+        app.shell.open_presets_submenu = Some("Geography>Land use".to_owned());
+        app.shell.menu_screenshot = true;
+        app.shell.menu_pointer = Some(screen.center());
+        // Every submenu level needs a hover, a sizing and a painting pass.
+        let mut texts = Vec::new();
+        for _ in 0..12 {
+            texts = painted_texts(&ctx, &mut app, screen);
+        }
+        for label in ["Boundaries", "Land use", "Nature", "Places", "Farmland"] {
+            assert!(
+                texts.iter().any(|(text, _)| text == label),
+                "{label:?} is painted after opening Geography > Land use: {texts:?}"
+            );
+        }
+    }
+
 }
 
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {

@@ -1148,6 +1148,7 @@ cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/c
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-menu.png --script fixtures/presets-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-menu-de.png --script fixtures/presets-menu-de.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets-geography.png --script fixtures/presets-geography.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preset-form-ja.png --script fixtures/preset-form-ja.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preset-multi-form.png --script fixtures/preset-multi-form.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/tags.png --script fixtures/tag.script fixtures/crossingWays.osm
@@ -1308,6 +1309,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/relation-memberships.png`, `docs/relations-panel.png`,
 `docs/relation-add-to.png`,
 `docs/presets.png`, `docs/presets-menu.png`, `docs/presets-menu-de.png`,
+`docs/presets-geography.png`,
 `docs/preset-form-ja.png`, `docs/preset-multi-form.png`,
 `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,

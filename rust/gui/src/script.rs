@@ -1161,8 +1161,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.menu_screenshot = true;
         }
         "presets-menu" => {
-            // Screenshot hook: opens the Presets menu on the rendered frame.
+            // Screenshot hook: opens the Presets menu on the rendered frame,
+            // and the submenu of the named child group when one is given.
             app.shell.open_presets_menu = true;
+            let submenu = rest.trim();
+            app.shell.open_presets_submenu =
+                (!submenu.is_empty()).then(|| submenu.to_owned());
             app.shell.menu_screenshot = true;
         }
         "dialogs-panel" => {

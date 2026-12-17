@@ -106,6 +106,7 @@ SUBSET = [
     "help-browser",
     "preferences",
     "plugins",
+    "presets-geography",
 ]
 
 

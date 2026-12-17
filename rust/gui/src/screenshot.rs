@@ -175,6 +175,10 @@ impl HeadlessRenderer {
             // The submenu itself needs a hover, sizing and painting pass after
             // the File menu's own three.
             6
+        } else if app.shell.open_presets_submenu.is_some() {
+            // Preset submenus nest: every level costs a hover, a sizing and a
+            // painting pass, and the last one fades in.
+            12
         } else if app.shell.menu_screenshot {
             3
         } else {

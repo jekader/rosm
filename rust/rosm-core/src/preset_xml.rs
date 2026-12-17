@@ -423,6 +423,13 @@ pub struct PresetListEntry {
     pub exclude_regions: bool,
     /// Whether the entry declared `regions` (JOSM checks `regions() != null`).
     pub regions_declared: bool,
+    /// `<language>.display_value="…"` overrides, by language code.
+    pub locale_display_values: LocaleStrings,
+    /// `<language>.short_description="…"` overrides, by language code.
+    pub locale_short_descriptions: LocaleStrings,
+    /// Position in the document, before JOSM's display-value sort. The GUI
+    /// restores it when the *Sort the Presets menu* preference is off.
+    pub document_order: usize,
 }
 
 impl PresetListEntry {
@@ -432,6 +439,134 @@ impl PresetListEntry {
         } else {
             &self.display_value
         }
+    }
+
+    /// JOSM's `getDisplayValue`: a `values_no_i18n` field shows the raw value,
+    /// otherwise the entry's language override, then the translated display
+    /// value, then the translated value.
+    pub fn localized_display_value(
+        &self,
+        context: Option<&str>,
+        no_i18n: bool,
+        tr: &dyn PresetTranslator,
+    ) -> String {
+        if no_i18n {
+            return self.value.clone();
+        }
+        if let Some(text) = self.locale_display_values.get(tr.locale()) {
+            return text.to_owned();
+        }
+        if !self.display_value.is_empty() {
+            return tr.text(context, &self.display_value);
+        }
+        tr.text(context, &self.value)
+    }
+
+    /// JOSM's `getShortDescription`: the language override, else the plain
+    /// translation of the short description (never the values context).
+    pub fn localized_short_description(&self, tr: &dyn PresetTranslator) -> String {
+        if let Some(text) = self.locale_short_descriptions.get(tr.locale()) {
+            return text.to_owned();
+        }
+        tr.translate(&self.short_description)
+    }
+}
+
+/// Per-language text overrides read from JOSM's `<language>.<attribute>`
+/// attributes (the XML prefix is the language code plus a dot, e.g.
+/// `de.name="Wohnstraße"`; `XmlObjectParser` maps it onto the `locale_*`
+/// field of the element).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocaleStrings {
+    entries: BTreeMap<String, String>,
+}
+
+impl LocaleStrings {
+    /// The override for one language code.
+    pub fn get(&self, locale: Option<&str>) -> Option<&str> {
+        locale
+            .and_then(|code| self.entries.get(code))
+            .map(String::as_str)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Collects `<code>.<base>` attributes of one element.
+    fn from_node(node: &XmlNode, base: &str) -> Self {
+        let mut entries = BTreeMap::new();
+        for (name, value) in &node.attrs {
+            let Some((code, attribute)) = name.split_once('.') else {
+                continue;
+            };
+            if attribute == base && !code.is_empty() && !value.is_empty() {
+                entries.insert(code.to_owned(), value.clone());
+            }
+        }
+        Self { entries }
+    }
+
+    fn insert(&mut self, code: &str, value: &str) {
+        if !value.is_empty() {
+            self.entries.insert(code.to_owned(), value.to_owned());
+        }
+    }
+}
+
+/// JOSM's `TaggingPresetItem.fixPresetString`: preset XML is read through
+/// `MessageFormat`, which treats a single quote as a quoting character, so the
+/// preset strings double their apostrophes before the translation lookup.
+pub fn fix_preset_string(text: &str) -> String {
+    text.replace('\'', "''")
+}
+
+/// The key JOSM's `trc` looks up: `":_" + context + "\n" + text`.
+pub fn preset_context_key(context: &str, text: &str) -> String {
+    format!("_:{context}\n{text}")
+}
+
+/// Translates preset text for one display language.
+///
+/// This mirrors JOSM's two lookups: `translate` is `tr(text)` and
+/// `translate_context` is `trc(context, text)`. A contextual miss returns the
+/// English text, never the plain key (JOSM does not fall back either).
+pub trait PresetTranslator {
+    /// The current language code, for `<language>.<attribute>` overrides.
+    fn locale(&self) -> Option<&str> {
+        None
+    }
+
+    /// JOSM's `tr(text)`.
+    fn translate(&self, text: &str) -> String;
+
+    /// JOSM's `trc(context, text)`.
+    fn translate_context(&self, context: &str, text: &str) -> String;
+
+    /// `trc` when a context is present, `tr` otherwise.
+    fn text(&self, context: Option<&str>, text: &str) -> String {
+        match context {
+            Some(context) => self.translate_context(context, text),
+            None => self.translate(text),
+        }
+    }
+}
+
+/// The identity translator: every string stays English.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoTranslation;
+
+impl PresetTranslator for NoTranslation {
+    fn translate(&self, text: &str) -> String {
+        text.to_owned()
+    }
+
+    fn translate_context(&self, _context: &str, text: &str) -> String {
+        text.to_owned()
     }
 }
 
@@ -490,6 +625,10 @@ pub struct TemplatePrimitive {
 pub struct TemplatePrimitives {
     primitives: Vec<TemplatePrimitive>,
     root: usize,
+    /// Tag prefixes tried for `special:localname`, most specific first
+    /// (JOSM's `LanguageInfo.getOSMLocaleCodes("name:")`). Empty means the
+    /// plain `name` tag.
+    name_prefixes: Vec<String>,
 }
 
 impl Default for TemplatePrimitives {
@@ -497,6 +636,7 @@ impl Default for TemplatePrimitives {
         Self {
             primitives: vec![TemplatePrimitive::default()],
             root: 0,
+            name_prefixes: Vec::new(),
         }
     }
 }
@@ -517,7 +657,11 @@ impl TemplatePrimitives {
         ) else {
             return Self::default();
         };
-        Self { primitives, root }
+        Self {
+            primitives,
+            root,
+            name_prefixes: Vec::new(),
+        }
     }
 
     /// Builds the snapshot reachable from `root`, visiting at most `budget`
@@ -573,7 +717,20 @@ impl TemplatePrimitives {
         Self {
             primitives,
             root: root_index,
+            name_prefixes: Vec::new(),
         }
+    }
+
+    /// Sets the tag prefixes `special:localname` tries, most specific first
+    /// (the language's `name:<code>` variants); `name` is always the last
+    /// fallback.
+    pub fn with_name_prefixes(mut self, prefixes: &[String]) -> Self {
+        self.name_prefixes = prefixes
+            .iter()
+            .filter(|prefix| !prefix.is_empty())
+            .cloned()
+            .collect();
+        self
     }
 
     /// The primitive the template is rendered for.
@@ -772,6 +929,18 @@ impl PrimitiveProvider<'_> {
     fn primitive(&self) -> &TemplatePrimitive {
         &self.context.primitives[self.index]
     }
+
+    /// JOSM's `getLocalName`: the first language-specific `name:<code>` tag,
+    /// else `name`.
+    fn local_name(&self) -> Option<String> {
+        let primitive = self.primitive();
+        for prefix in &self.context.name_prefixes {
+            if let Some(value) = primitive.tags.get(prefix) {
+                return Some(value.to_owned());
+            }
+        }
+        primitive.tags.get("name").map(str::to_owned)
+    }
 }
 
 impl TemplateProvider for PrimitiveProvider<'_> {
@@ -788,7 +957,7 @@ impl TemplateProvider for PrimitiveProvider<'_> {
             if key.eq_ignore_ascii_case("id") {
                 Some(primitive.id.to_string())
             } else if key.eq_ignore_ascii_case("localname") {
-                primitive.local_name.clone()
+                self.local_name()
             } else {
                 None
             }
@@ -913,9 +1082,10 @@ fn render_template_parts(parts: &[TemplatePart], provider: &dyn TemplateProvider
                 // JOSM's ContextSwitchTemplate.appendText: when the provider
                 // is a primitive, render the template for the first primitive
                 // of the set, then render it once more with the empty
-                // provider (which yields a condition's fallback). Without a
-                // primitive context the switch renders nothing.
+                // provider (which yields a condition's fallback); without a
+                // primitive only the empty-provider pass runs.
                 let Some(context) = provider.context() else {
+                    render_template_parts(template, &EmptyProvider, out);
                     continue;
                 };
                 let primitives = context_primitives(expression, context);
@@ -1748,6 +1918,8 @@ pub struct PresetField {
     /// `text_context="…"`: translation context of the label, for later
     /// localization.
     pub text_context: Option<String>,
+    /// `<language>.text="…"` overrides of the label, by language code.
+    pub locale_texts: LocaleStrings,
     /// `icon="…"`: the icon shown with the label or entry.
     pub icon: Option<String>,
     /// `icon_size="…"`: the icon size in px (JOSM default 16 for text items).
@@ -1816,12 +1988,19 @@ impl PresetField {
 
     /// The label shown for `value` in a combo or multiselect.
     pub fn display_value(&self, value: &str) -> String {
+        self.display_value_with(value, &NoTranslation)
+    }
+
+    /// [`Self::display_value`] with a localization: JOSM's
+    /// `PresetListEntry.getDisplayValue` (a `values_no_i18n` field never
+    /// translates), including the `values_context` lookup.
+    pub fn display_value_with(&self, value: &str, tr: &dyn PresetTranslator) -> String {
         // JOSM never translates a values_no_i18n field: the tag value is shown.
         if self.values_no_i18n {
             return value.to_owned();
         }
         if let Some(entry) = self.list_entries.iter().find(|entry| entry.value == value) {
-            return entry.label().to_owned();
+            return entry.localized_display_value(self.values_context.as_deref(), false, tr);
         }
         match &self.kind {
             FieldKind::Combo {
@@ -1838,10 +2017,45 @@ impl PresetField {
                 .position(|candidate| candidate == value)
                 .and_then(|index| display_values.get(index))
                 .filter(|label| !label.is_empty())
-                .cloned()
+                .map(|label| tr.text(self.values_context.as_deref(), label))
                 .unwrap_or_else(|| value.to_owned()),
             _ => value.to_owned(),
         }
+    }
+
+    /// The localized label shown above a field (JOSM's `locale_text`).
+    pub fn localized_label(&self, tr: &dyn PresetTranslator) -> String {
+        if let Some(text) = self.locale_texts.get(tr.locale()) {
+            return text.to_owned();
+        }
+        tr.text(
+            self.text_context.as_deref(),
+            &fix_preset_string(&self.label),
+        )
+    }
+
+    /// The entries in JOSM's display order: by localized display text when
+    /// `values_sort` and the *Sort the Presets menu* preference are on,
+    /// otherwise the document order.
+    pub fn entries_for_display(
+        &self,
+        tr: &dyn PresetTranslator,
+        sort_menu: bool,
+    ) -> Vec<PresetListEntry> {
+        let mut entries = self.list_entries.clone();
+        if self.values_sort && sort_menu {
+            let context = self.values_context.as_deref();
+            let no_i18n = self.values_no_i18n;
+            entries.sort_by(|left, right| {
+                alphanum_cmp(
+                    &left.localized_display_value(context, no_i18n, tr),
+                    &right.localized_display_value(context, no_i18n, tr),
+                )
+            });
+        } else {
+            entries.sort_by_key(|entry| entry.document_order);
+        }
+        entries
     }
 
     /// The list entry for `value`, with its description, icon and regions.
@@ -1853,6 +2067,13 @@ impl PresetField {
     pub fn short_description(&self, value: &str) -> String {
         self.list_entry(value)
             .map(|entry| entry.short_description.clone())
+            .unwrap_or_default()
+    }
+
+    /// [`Self::short_description`] in the display language.
+    pub fn short_description_with(&self, value: &str, tr: &dyn PresetTranslator) -> String {
+        self.list_entry(value)
+            .map(|entry| entry.localized_short_description(tr))
             .unwrap_or_default()
     }
 
@@ -1973,6 +2194,10 @@ pub struct PresetItem {
     /// `name_context="…"`: translation context of the name, for later
     /// localization.
     pub name_context: Option<String>,
+    /// `<language>.name="…"` overrides of the name, by language code.
+    pub locale_names: LocaleStrings,
+    /// Display metadata of every entry of `links`, in the same order.
+    pub link_info: Vec<PresetLinkInfo>,
     /// `name_template="…"`: the template JOSM's name formatter uses for this
     /// preset's primitives instead of the default name.
     pub name_template: Option<ValueTemplate>,
@@ -1991,6 +2216,34 @@ pub struct PresetLink {
     pub text: String,
     /// `text_context="…"`: translation context, for later localization.
     pub text_context: Option<String>,
+    /// `<language>.text="…"` overrides of the link text, by language code.
+    pub locale_texts: LocaleStrings,
+}
+
+impl PresetLink {
+    /// The link text in the display language.
+    pub fn localized_text(&self, tr: &dyn PresetTranslator) -> String {
+        if let Some(text) = self.locale_texts.get(tr.locale()) {
+            return text.to_owned();
+        }
+        tr.text(
+            self.text_context.as_deref(),
+            &fix_preset_string(&self.text),
+        )
+    }
+}
+
+/// The display metadata of one `<link>` help entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetLinkInfo {
+    /// `text="…"`: the label; empty means the UI's own "More information".
+    pub text: String,
+    /// `text_context="…"`: translation context of the label.
+    pub text_context: Option<String>,
+    /// `<language>.text="…"` overrides of the label, by language code.
+    pub locale_texts: LocaleStrings,
+    /// `<language>.href="…"` overrides of the URL, by language code.
+    pub locale_hrefs: LocaleStrings,
 }
 
 /// One expected relation member role of a preset (`<role>`).
@@ -2000,6 +2253,10 @@ pub struct PresetRole {
     pub key: String,
     /// The human-readable label; falls back to `key`.
     pub text: String,
+    /// `text_context="…"`: translation context of `text`.
+    pub text_context: Option<String>,
+    /// `<language>.text="…"` overrides of the label, by language code.
+    pub locale_texts: LocaleStrings,
     /// Accepted primitive types for members with this role.
     pub types: Vec<PresetKind>,
     /// Whether `key` is a regular expression (JOSM's `regexp` attribute).
@@ -2023,6 +2280,22 @@ impl PresetRole {
             self.key.clone()
         } else {
             format!("{} ({})", self.text, self.key)
+        }
+    }
+
+    /// [`Self::label`] with the text translated (JOSM's `locale_text`).
+    pub fn localized_label(&self, tr: &dyn PresetTranslator) -> String {
+        let text = match self.locale_texts.get(tr.locale()) {
+            Some(text) => text.to_owned(),
+            None => tr.text(
+                self.text_context.as_deref(),
+                &fix_preset_string(&self.text),
+            ),
+        };
+        if text.is_empty() || text == self.key {
+            self.key.clone()
+        } else {
+            format!("{} ({})", text, self.key)
         }
     }
 
@@ -2151,6 +2424,56 @@ impl PresetItem {
         }
     }
 
+    /// JOSM's `getLocaleName`: the language override, else the translated name
+    /// (contextual when `name_context` is set, with `fixPresetString`).
+    pub fn localized_name(&self, tr: &dyn PresetTranslator) -> String {
+        if let Some(text) = self.locale_names.get(tr.locale()) {
+            return text.to_owned();
+        }
+        tr.text(
+            self.name_context.as_deref(),
+            &fix_preset_string(&self.name),
+        )
+    }
+
+    /// [`Self::label`] with the name and every group segment localized.
+    pub fn localized_label(&self, catalog: &PresetCatalog, tr: &dyn PresetTranslator) -> String {
+        let group = catalog.localized_group_path(&self.group, tr);
+        if group.is_empty() {
+            self.localized_name(tr)
+        } else {
+            format!("{} ({})", self.localized_name(tr), group)
+        }
+    }
+
+    /// JOSM's `getName`: the localized group path joined by `/` and the
+    /// localized preset name. Used as the selector's tie-break order.
+    pub fn localized_full_name(&self, catalog: &PresetCatalog, tr: &dyn PresetTranslator) -> String {
+        let mut segments = Vec::new();
+        let mut path = String::new();
+        for segment in self.group.split(" / ").filter(|segment| !segment.is_empty()) {
+            if !path.is_empty() {
+                path.push_str(" / ");
+            }
+            path.push_str(segment);
+            segments.push(catalog.group_name(&path, tr));
+        }
+        segments.push(self.localized_name(tr));
+        segments.join("/")
+    }
+
+    /// The URL of `links[index]` in the display language: JOSM resolves
+    /// `locale_href` before `href`.
+    pub fn localized_link(&self, index: usize, tr: &dyn PresetTranslator) -> Option<String> {
+        let url = self.links.get(index)?;
+        if let Some(info) = self.link_info.get(index)
+            && let Some(href) = info.locale_hrefs.get(tr.locale())
+        {
+            return Some(href.to_owned());
+        }
+        Some(url.clone())
+    }
+
     /// The identity used to detect a custom preset that clashes with a loaded
     /// one: the group path, name and accepted types. JOSM presets have no id
     /// attribute, so this is the stable key derived from the document.
@@ -2218,6 +2541,39 @@ impl PresetItem {
                             .values()
                             .iter()
                             .any(|value| in_text(&field.display_value(value))))
+            })
+    }
+
+    /// [`Self::matches_query`] over the localized name, group path, field
+    /// labels and searchable display values.
+    pub fn matches_query_with(
+        &self,
+        query: &str,
+        catalog: &PresetCatalog,
+        tr: &dyn PresetTranslator,
+    ) -> bool {
+        let query = query.trim().to_ascii_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        let in_text = |text: &str| text.to_ascii_lowercase().contains(&query);
+        in_text(&self.localized_name(tr))
+            || in_text(&catalog.localized_group_path(&self.group, tr))
+            || self.fixed_tags.iter().any(|(key, value)| {
+                in_text(key) || in_text(value) || in_text(&format!("{key}={value}"))
+            })
+            || self.fields.iter().any(|field| {
+                in_text(&field.key)
+                    || in_text(&field.localized_label(tr))
+                    || (field.values_searchable
+                        && matches!(
+                            field.kind,
+                            FieldKind::Combo { .. } | FieldKind::MultiSelect { .. }
+                        )
+                        && field
+                            .values()
+                            .iter()
+                            .any(|value| in_text(&field.display_value_with(value, tr))))
             })
     }
 
@@ -2461,12 +2817,27 @@ pub struct PresetGroup {
     pub icon: Option<String>,
     /// `name_context="…"`: translation context of the group name.
     pub name_context: Option<String>,
+    /// `<language>.name="…"` overrides of the group name, by language code.
+    pub locale_names: LocaleStrings,
     /// `regions="…"`: presets inside the group inherit these ISO3166 codes
     /// when they declare no regions of their own (JOSM's
     /// `TaggingPreset.regions()` walks up to the group).
     pub regions: Vec<String>,
     /// Whether the group declared `regions` itself.
     pub regions_declared: bool,
+}
+
+impl PresetGroup {
+    /// The group name in the display language (JOSM's `TaggingPresetMenu.getName`).
+    pub fn localized_name(&self, tr: &dyn PresetTranslator) -> String {
+        if let Some(text) = self.locale_names.get(tr.locale()) {
+            return text.to_owned();
+        }
+        tr.text(
+            self.name_context.as_deref(),
+            &fix_preset_string(&self.name),
+        )
+    }
 }
 
 /// One menu `<separator>` in a group (the empty group is the presets menu
@@ -2518,6 +2889,16 @@ pub struct PresetSource {
 pub struct PresetSearchResult<'a> {
     pub item: &'a PresetItem,
     pub classification: i32,
+}
+
+/// One string the preset display looks up in the translation catalog: the
+/// lookup context (JOSM's `trc` context, `None` for a plain `tr`), the text,
+/// and whether `fixPresetString` doubles its apostrophes first.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PresetTextKey {
+    pub context: Option<String>,
+    pub text: String,
+    pub fixed: bool,
 }
 
 /// Every parsed preset, in document order.
@@ -2817,6 +3198,20 @@ impl PresetCatalog {
         search_in_tags: bool,
         favorites: &HashMap<String, i32>,
     ) -> Vec<PresetSearchResult<'_>> {
+        self.ranked_search_with(query, search_in_tags, favorites, &NoTranslation)
+    }
+
+    /// [`Self::ranked_search`] with preset names, group names and searchable
+    /// values translated for the display language, like JOSM's
+    /// `PresetClassification` (which is built from `getLocaleName` and
+    /// `getDisplayValues`).
+    pub fn ranked_search_with(
+        &self,
+        query: &str,
+        search_in_tags: bool,
+        favorites: &HashMap<String, i32>,
+        tr: &dyn PresetTranslator,
+    ) -> Vec<PresetSearchResult<'_>> {
         let query = query.to_lowercase();
         let (group_words, name_words) = match query.rfind('/') {
             Some(slash) => {
@@ -2834,11 +3229,13 @@ impl PresetCatalog {
         let mut results = Vec::new();
         for item in &self.items {
             let classification = classify_preset(
+                self,
                 item,
                 group_words.as_deref(),
                 &name_words,
                 search_in_tags,
                 favorites.get(&item.id()).copied().unwrap_or(0),
+                tr,
             );
             if classification > 0 {
                 results.push(PresetSearchResult {
@@ -2911,6 +3308,60 @@ impl PresetCatalog {
         roles
     }
 
+    /// The localized name of one group path (the last segment's name).
+    pub fn group_name(&self, path: &str, tr: &dyn PresetTranslator) -> String {
+        match self.groups.iter().find(|group| group.path == path) {
+            Some(group) => group.localized_name(tr),
+            None => path.rsplit(" / ").next().unwrap_or(path).to_owned(),
+        }
+    }
+
+    /// A full group path with every segment localized.
+    pub fn localized_group_path(&self, path: &str, tr: &dyn PresetTranslator) -> String {
+        let mut names = Vec::new();
+        let mut current = String::new();
+        for segment in path.split(" / ").filter(|segment| !segment.is_empty()) {
+            if !current.is_empty() {
+                current.push_str(" / ");
+            }
+            current.push_str(segment);
+            names.push(self.group_name(&current, tr));
+        }
+        names.join(" / ")
+    }
+
+    /// Every string the preset display looks up in the translation catalog
+    /// (names, group names, field labels, labels, preset links, roles, link
+    /// texts, combo/multiselect display values and short descriptions), in a
+    /// stable order. The catalog generator filters JOSM's `.lang` data with
+    /// this list.
+    pub fn translatable_strings(&self) -> Vec<PresetTextKey> {
+        let mut out = Vec::new();
+        for group in &self.groups {
+            push_text_key(&mut out, group.name_context.as_deref(), &group.name, true);
+        }
+        for item in &self.items {
+            push_text_key(&mut out, item.name_context.as_deref(), &item.name, true);
+            for field in &item.fields {
+                collect_field_text_keys(field, &mut out);
+            }
+            for link in &item.preset_links {
+                push_text_key(&mut out, link.text_context.as_deref(), &link.text, true);
+            }
+            for role in &item.roles {
+                push_text_key(&mut out, role.text_context.as_deref(), &role.text, true);
+            }
+            for (index, _) in item.links.iter().enumerate() {
+                if let Some(info) = item.link_info.get(index) {
+                    push_text_key(&mut out, info.text_context.as_deref(), &info.text, true);
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// The regions that apply to `item`: its own `regions`, or the nearest
     /// enclosing group's (JOSM's `TaggingPreset.regions()` inherits from the
     /// group chain). `None` means the preset is not region-specific.
@@ -2967,6 +3418,18 @@ impl PresetCatalog {
         root: Primitive,
         budget: usize,
     ) -> Option<String> {
+        self.format_name_for_locale(data, root, budget, &[])
+    }
+
+    /// [`Self::format_name_for`] with the language's `name:<code>` prefixes
+    /// for `special:localname` (JOSM's `getLocalName`).
+    pub fn format_name_for_locale(
+        &self,
+        data: &DataSet,
+        root: Primitive,
+        budget: usize,
+        name_prefixes: &[String],
+    ) -> Option<String> {
         if !self.has_name_templates {
             return None;
         }
@@ -3001,7 +3464,7 @@ impl PresetCatalog {
         } else {
             TemplatePrimitives::single(data, root)
         };
-        Some(template.render_context(&context))
+        Some(template.render_context(&context.with_name_prefixes(name_prefixes)))
     }
 
     /// The name JOSM's name formatter would show for the root primitive of
@@ -3041,6 +3504,7 @@ impl PresetCatalog {
                             path: path.clone(),
                             icon: child.attr("icon").map(str::to_owned),
                             name_context: child.attr("name_context").map(str::to_owned),
+                            locale_names: LocaleStrings::from_node(child, "name"),
                             regions: split_regions(child.attr("regions")),
                             regions_declared: child.attr("regions").is_some(),
                         });
@@ -3139,6 +3603,7 @@ impl PresetCatalog {
             match_query,
             overrides: node.attr("override") == Some("true"),
             name_context: node.attr("name_context").map(str::to_owned),
+            locale_names: LocaleStrings::from_node(node, "name"),
             name_template,
             name_template_filter,
             preset_name_label: node.attr("preset_name_label") == Some("true"),
@@ -3325,6 +3790,7 @@ impl PresetCatalog {
                             preset_name: preset_name.to_owned(),
                             text: part.attr("text").unwrap_or(preset_name).to_owned(),
                             text_context: part.attr("text_context").map(str::to_owned),
+                            locale_texts: LocaleStrings::from_node(part, "text"),
                         });
                     }
                 }
@@ -3332,13 +3798,22 @@ impl PresetCatalog {
                     // The help link JOSM shows: the OSM wiki page, or the
                     // external href. Resolved to a URL here so the form and
                     // the search details can open it directly.
-                    if let Some(wiki) = part.attr("wiki") {
-                        item.links.push(format!(
+                    let url = if let Some(wiki) = part.attr("wiki") {
+                        Some(format!(
                             "https://wiki.openstreetmap.org/wiki/{}",
                             wiki.trim_start_matches('/')
-                        ));
-                    } else if let Some(href) = part.attr("href") {
-                        item.links.push(href.to_owned());
+                        ))
+                    } else {
+                        part.attr("href").map(str::to_owned)
+                    };
+                    if let Some(url) = url {
+                        item.links.push(url);
+                        item.link_info.push(PresetLinkInfo {
+                            text: part.attr("text").unwrap_or("").to_owned(),
+                            text_context: part.attr("text_context").map(str::to_owned),
+                            locale_texts: LocaleStrings::from_node(part, "text"),
+                            locale_hrefs: LocaleStrings::from_node(part, "href"),
+                        });
                     }
                 }
                 other => self.skip(other),
@@ -3442,19 +3917,27 @@ fn search_score(values: &[String], words: &[String]) -> i32 {
 
 /// One preset's score (JOSM `PresetClassifications.getMatchingPresets`).
 fn classify_preset(
+    catalog: &PresetCatalog,
     item: &PresetItem,
     group_words: Option<&[String]>,
     name_words: &[String],
     search_in_tags: bool,
     favorite_index: i32,
+    tr: &dyn PresetTranslator,
 ) -> i32 {
     let mut groups: Vec<String> = Vec::new();
+    let mut group_path = String::new();
     for segment in item
         .group
         .split(" / ")
         .filter(|segment| !segment.is_empty())
     {
-        for word in segment.split_whitespace() {
+        if !group_path.is_empty() {
+            group_path.push_str(" / ");
+        }
+        group_path.push_str(segment);
+        // JOSM adds every ancestor group's localized name words.
+        for word in catalog.group_name(&group_path, tr).split_whitespace() {
             let simplified = simplify_search_string(word);
             if !groups.contains(&simplified) {
                 groups.push(simplified);
@@ -3462,7 +3945,7 @@ fn classify_preset(
         }
     }
     let mut names: Vec<String> = Vec::new();
-    for word in item.name.split_whitespace() {
+    for word in item.localized_name(tr).split_whitespace() {
         let simplified = simplify_search_string(word);
         if !names.contains(&simplified) {
             names.push(simplified);
@@ -3488,7 +3971,7 @@ fn classify_preset(
             )
         {
             for value in field.values() {
-                push_tag(&field.display_value(&value), &mut tags);
+                push_tag(&field.display_value_with(&value, tr), &mut tags);
             }
         }
     }
@@ -3553,6 +4036,8 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
     Some(PresetRole {
         key,
         text,
+        text_context: node.attr("text_context").map(str::to_owned),
+        locale_texts: LocaleStrings::from_node(node, "text"),
         types,
         regexp: node.attr("regexp") == Some("true"),
         required: node.attr("requisite") == Some("required"),
@@ -3628,6 +4113,92 @@ fn simple_regex_matches(pattern: &str, text: &str) -> bool {
         pattern_pos += 1;
     }
     pattern_pos == tokens.len()
+}
+
+/// Appends one catalog lookup, skipping empty text.
+fn push_text_key(out: &mut Vec<PresetTextKey>, context: Option<&str>, text: &str, fixed: bool) {
+    if text.is_empty() {
+        return;
+    }
+    out.push(PresetTextKey {
+        context: context.map(str::to_owned),
+        text: text.to_owned(),
+        fixed,
+    });
+}
+
+/// The catalog lookups of one field, descending into a check group.
+fn collect_field_text_keys(field: &PresetField, out: &mut Vec<PresetTextKey>) {
+    // A field without a `text` attribute shows its key; JOSM has no label to
+    // translate then, so the key is not a catalog string.
+    if field.label != field.key {
+        push_text_key(out, field.text_context.as_deref(), &field.label, true);
+    }
+    match &field.kind {
+        FieldKind::Combo { .. } | FieldKind::MultiSelect { .. } => {
+            // JOSM's getDisplayValue: no lookup at all for values_no_i18n,
+            // then the display value, else the value, both in values_context.
+            if !field.values_no_i18n {
+                for entry in &field.list_entries {
+                    if entry.display_value.is_empty() {
+                        push_text_key(out, field.values_context.as_deref(), &entry.value, false);
+                    } else {
+                        push_text_key(
+                            out,
+                            field.values_context.as_deref(),
+                            &entry.display_value,
+                            false,
+                        );
+                    }
+                }
+            }
+            // getShortDescription always goes through tr(), no context.
+            for entry in &field.list_entries {
+                push_text_key(out, None, &entry.short_description, false);
+            }
+        }
+        FieldKind::CheckGroup { checks, .. } => {
+            for check in checks {
+                collect_field_text_keys(check, out);
+            }
+        }
+        FieldKind::Label { text } | FieldKind::Optional { text } => {
+            push_text_key(out, field.text_context.as_deref(), text, true);
+        }
+        _ => {}
+    }
+}
+
+/// `<language>.<base>` attributes of one element, each split like JOSM's
+/// `ComboMultiSelect.locale_*` lists. A list whose length does not match the
+/// values is ignored with a warning, like JOSM's `checkListsSameLength`.
+fn locale_lists(
+    node: &XmlNode,
+    base: &str,
+    delimiter: char,
+    expected: usize,
+    warnings: &mut Vec<String>,
+    key: &str,
+) -> BTreeMap<String, Vec<String>> {
+    let mut out = BTreeMap::new();
+    for (name, value) in &node.attrs {
+        let Some((code, attribute)) = name.split_once('.') else {
+            continue;
+        };
+        if attribute != base || code.is_empty() {
+            continue;
+        }
+        let list = split_escaped(delimiter, value);
+        if list.len() != expected {
+            warnings.push(format!(
+                "field {key:?}: {name} has {} entries, values has {expected}; ignored",
+                list.len()
+            ));
+            continue;
+        }
+        out.insert(code.to_owned(), list);
+    }
+    out
 }
 
 fn split_regions(text: Option<&str>) -> Vec<String> {
@@ -3830,6 +4401,7 @@ fn collect_list_entries(
     node: &XmlNode,
     chunks: &HashMap<String, XmlNode>,
     depth: usize,
+    order: &mut usize,
     out: &mut Vec<PresetListEntry>,
 ) {
     if depth > 16 {
@@ -3847,14 +4419,18 @@ fn collect_list_entries(
                     regions: split_regions(child.attr("regions")),
                     exclude_regions: child.attr("exclude_regions") == Some("true"),
                     regions_declared: child.attr("regions").is_some(),
+                    locale_display_values: LocaleStrings::from_node(child, "display_value"),
+                    locale_short_descriptions: LocaleStrings::from_node(child, "short_description"),
+                    document_order: *order,
                     value,
                 });
+                *order += 1;
             }
             "reference" => {
                 if let Some(reference) = child.attr("ref")
                     && let Some(chunk) = chunks.get(reference)
                 {
-                    collect_list_entries(chunk, chunks, depth + 1, out);
+                    collect_list_entries(chunk, chunks, depth + 1, order, out);
                 }
             }
             _ => {}
@@ -3880,10 +4456,15 @@ fn parse_field(
         ","
     });
     let delimiter_char = delimiter.chars().next().unwrap_or(',');
+    let values_no_i18n = boolean_attr(node, "values_no_i18n", false);
     // `<list_entry>` children are the full form; when any is present JOSM
     // ignores the values/display_values attributes.
     let mut entries: Vec<PresetListEntry> = Vec::new();
-    collect_list_entries(node, chunks, 0, &mut entries);
+    let mut order = 0usize;
+    collect_list_entries(node, chunks, 0, &mut order, &mut entries);
+    // JOSM builds the attribute-based entries only from the values list; the
+    // locale_display_values/short_descriptions overrides are positional to it.
+    let entries_from_values = entries.is_empty();
     if entries.is_empty() {
         let value_list = match node.attr("values_from") {
             Some(source) => match values_from(source) {
@@ -3914,9 +4495,47 @@ fn parse_field(
             entries.push(PresetListEntry {
                 display_value: display_list.get(index).cloned().unwrap_or_default(),
                 short_description: short_list.get(index).cloned().unwrap_or_default(),
+                document_order: index,
                 value,
                 ..PresetListEntry::default()
             });
+        }
+    }
+    // `<language>.display_values` / `<language>.short_descriptions` are
+    // positional overrides of the entry lists (JOSM's
+    // ComboMultiSelect.locale_display_values).
+    let locale_display_lists = if values_no_i18n {
+        BTreeMap::new()
+    } else {
+        locale_lists(
+            node,
+            "display_values",
+            delimiter_char,
+            entries.len(),
+            warnings,
+            &key,
+        )
+    };
+    let locale_short_lists = locale_lists(
+        node,
+        "short_descriptions",
+        delimiter_char,
+        entries.len(),
+        warnings,
+        &key,
+    );
+    for entry in &mut entries {
+        if entries_from_values {
+            for (code, list) in &locale_display_lists {
+                if let Some(text) = list.get(entry.document_order) {
+                    entry.locale_display_values.insert(code, text);
+                }
+            }
+        }
+        for (code, list) in &locale_short_lists {
+            if entries_from_values && let Some(text) = list.get(entry.document_order) {
+                entry.locale_short_descriptions.insert(code, text);
+            }
         }
     }
     let values_sort = boolean_attr(node, "values_sort", true);
@@ -3924,9 +4543,8 @@ fn parse_field(
         // JOSM sorts by the display value (the raw value for
         // values_no_i18n) before the combo/multiselect model drops
         // duplicates.
-        let no_i18n = boolean_attr(node, "values_no_i18n", false);
         let label = |entry: &PresetListEntry| {
-            if no_i18n {
+            if values_no_i18n {
                 entry.value.clone()
             } else {
                 entry.label().to_owned()
@@ -3985,6 +4603,7 @@ fn parse_field(
         regions_declared: node.attr("regions").is_some(),
         list_entries: entries,
         text_context: node.attr("text_context").map(str::to_owned),
+        locale_texts: LocaleStrings::from_node(node, "text"),
         icon: node.attr("icon").map(str::to_owned),
         icon_size: icon_size(node).unwrap_or(16),
         multiline: boolean_attr(node, "multiline", false),
@@ -4002,7 +4621,7 @@ fn parse_field(
         values_sort,
         values_searchable: boolean_attr(node, "values_searchable", false),
         values_context: node.attr("values_context").map(str::to_owned),
-        values_no_i18n: boolean_attr(node, "values_no_i18n", false),
+        values_no_i18n,
         rows: node
             .attr("rows")
             .and_then(|rows| rows.trim().parse().ok())
@@ -5641,7 +6260,9 @@ mod tests {
     #[test]
     fn value_template_context_switch_parses_and_degrades_without_a_primitive() {
         let catalog = PresetCatalog::parse(
-            r#"<presets><item name="X"><text key="label" value_template="!{ parent 'name' }" /></item></presets>"#,
+            r#"<presets><item name="X">
+                 <text key="label" value_template="!{ parent 'name' }" />
+               </item></presets>"#,
         );
         assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
         let template = catalog.items[0].fields[0]
@@ -5649,8 +6270,9 @@ mod tests {
             .as_ref()
             .expect("parsed template");
         assert!(template.has_context_switch());
-        // A bare tag map has no primitive to walk: Stage 2 behaviour.
-        assert_eq!(template.render(&tags(&[("name", "Main")])), "");
+        // A bare tag map has no primitive to walk: JOSM still runs the
+        // empty-provider pass, so static text renders.
+        assert_eq!(template.render(&tags(&[("name", "Main")])), "name");
     }
 
     #[test]
@@ -6031,5 +6653,284 @@ mod tests {
         );
         assert!(plain.items[0].applies_to_selection(&[stop]));
         assert!(!plain.items[0].applies_to_selection(&[way]));
+    }
+
+    /// A translator over a fixed catalog, for the localization tests.
+    struct TestTranslator {
+        entries: HashMap<String, String>,
+        locale: Option<String>,
+    }
+
+    impl TestTranslator {
+        fn new(locale: Option<&str>, entries: &[(&str, &str)]) -> Self {
+            Self {
+                entries: entries
+                    .iter()
+                    .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                    .collect(),
+                locale: locale.map(str::to_owned),
+            }
+        }
+    }
+
+    impl PresetTranslator for TestTranslator {
+        fn locale(&self) -> Option<&str> {
+            self.locale.as_deref()
+        }
+
+        fn translate(&self, text: &str) -> String {
+            self.entries
+                .get(text)
+                .cloned()
+                .unwrap_or_else(|| text.to_owned())
+        }
+
+        fn translate_context(&self, context: &str, text: &str) -> String {
+            let key = preset_context_key(context, text);
+            self.entries
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| text.to_owned())
+        }
+    }
+
+    #[test]
+    fn context_keys_and_fixed_strings_follow_josm() {
+        assert_eq!(
+            preset_context_key("Highway", "Residential"),
+            "_:Highway\nResidential"
+        );
+        assert_eq!(fix_preset_string("Doctor's Office"), "Doctor''s Office");
+        assert_eq!(fix_preset_string("no quotes"), "no quotes");
+    }
+
+    #[test]
+    fn localized_names_use_the_context_without_a_plain_fallback() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><group name="Highway" name_context="group"><item name="Residential" name_context="Highway" /></group></presets>"#,
+        );
+        let item = &catalog.items[0];
+        let de = TestTranslator::new(
+            Some("de"),
+            &[
+                ("_:Highway\nResidential", "Wohngebiet"),
+                ("_:group\nHighway", "Straßen"),
+                ("Residential", "Nur ohne Kontext"),
+            ],
+        );
+        assert_eq!(item.localized_name(&de), "Wohngebiet");
+        assert_eq!(
+            catalog.localized_group_path(&item.group, &de),
+            "Straßen"
+        );
+        // The plain key is not a fallback for a contextual lookup.
+        let only_plain = TestTranslator::new(Some("de"), &[("Residential", "Wohngebiet")]);
+        assert_eq!(item.localized_name(&only_plain), "Residential");
+        // English keeps the source text.
+        assert_eq!(item.localized_name(&NoTranslation), "Residential");
+    }
+
+    #[test]
+    fn locale_prefixed_attributes_override_names_labels_and_values() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Shop" de.name="Geschäft">
+                   <combo key="kind" text="Kind" text_context="shop"
+                          values="a,b" display_values="Alpha,Beta"
+                          short_descriptions="First,Second" values_context="kind"
+                          de.text="Art" de.display_values="A,B" de.short_descriptions="Eins,Zwei" />
+                   <combo key="other">
+                     <list_entry value="c" display_value="Gamma" short_description="Third"
+                                 de.display_value="Gamma (de)" de.short_description="Drei" />
+                   </combo>
+                 </item>
+               </presets>"#,
+        );
+        let item = &catalog.items[0];
+        let de = TestTranslator::new(Some("de"), &[]);
+        assert_eq!(item.localized_name(&de), "Geschäft");
+        let field = &item.fields[0];
+        assert_eq!(field.localized_label(&de), "Art");
+        assert_eq!(field.display_value_with("a", &de), "A");
+        assert_eq!(field.short_description_with("a", &de), "Eins");
+        let other = &item.fields[1];
+        assert_eq!(other.display_value_with("c", &de), "Gamma (de)");
+        assert_eq!(other.short_description_with("c", &de), "Drei");
+        // Without a language the XML attributes do not apply.
+        assert_eq!(item.localized_name(&NoTranslation), "Shop");
+        assert_eq!(field.localized_label(&NoTranslation), "Kind");
+        assert_eq!(field.display_value_with("a", &NoTranslation), "Alpha");
+    }
+
+    #[test]
+    fn values_no_i18n_never_swaps_the_display_value() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X">
+                 <combo key="k" values="yes,no" display_values="Yes,No" values_no_i18n="true" />
+               </item></presets>"#,
+        );
+        let field = &catalog.items[0].fields[0];
+        let de = TestTranslator::new(Some("de"), &[("Yes", "Ja"), ("yes", "ja")]);
+        assert_eq!(field.display_value_with("yes", &de), "yes");
+        // The label still translates.
+        let labeled = PresetCatalog::parse(
+            r#"<presets><item name="X"><check key="k" text="Bridge" values_no_i18n="true" /></item></presets>"#,
+        );
+        let de = TestTranslator::new(Some("de"), &[("Bridge", "Brücke")]);
+        assert_eq!(labeled.items[0].fields[0].localized_label(&de), "Brücke");
+    }
+
+    #[test]
+    fn entries_sort_by_the_localized_display_value() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X">
+                 <combo key="k" values="a,b" display_values="Apple,Banana" />
+               </item></presets>"#,
+        );
+        let field = &catalog.items[0].fields[0];
+        // English order: Apple, Banana.
+        let english: Vec<String> = field
+            .entries_for_display(&NoTranslation, true)
+            .iter()
+            .map(|entry| entry.value.clone())
+            .collect();
+        assert_eq!(english, vec!["a", "b"]);
+        // German: Apfel, Banane - still a, b; make b sort first.
+        let de = TestTranslator::new(Some("de"), &[("Apple", "Zitrone"), ("Banana", "Ananas")]);
+        let german: Vec<String> = field
+            .entries_for_display(&de, true)
+            .iter()
+            .map(|entry| entry.value.clone())
+            .collect();
+        assert_eq!(german, vec!["b", "a"]);
+        // With sorting off the document order is kept.
+        let unsorted: Vec<String> = field
+            .entries_for_display(&de, false)
+            .iter()
+            .map(|entry| entry.value.clone())
+            .collect();
+        assert_eq!(unsorted, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn ranked_search_uses_localized_names_and_values() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Restaurant" type="node"><key key="amenity" value="restaurant" /></item>
+                 <item name="Bench" type="node"><key key="amenity" value="bench" /></item>
+               </presets>"#,
+        );
+        let de = TestTranslator::new(
+            Some("de"),
+            &[
+                ("Restaurant", "Gaststätte"),
+                ("Bench", "Sitzbank"),
+            ],
+        );
+        let favorites = HashMap::new();
+        let names: Vec<&str> = catalog
+            .ranked_search_with("sitzbank", false, &favorites, &de)
+            .iter()
+            .map(|result| result.item.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["Bench"]);
+        // The English name still matches too: JOSM matches the localized set,
+        // and the plain name is not part of it once translated.
+        assert!(catalog
+            .ranked_search_with("gaststätte", false, &favorites, &de)
+            .iter()
+            .any(|result| result.item.name == "Restaurant"));
+        assert!(catalog
+            .ranked_search("gaststätte", false, &favorites)
+            .is_empty());
+    }
+
+    #[test]
+    fn localname_prefers_language_specific_name_tags() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node" name_template="{special:localname}" /></presets>"#,
+        );
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("name", "English"), ("name:de", "Deutsch")]);
+        let template = catalog.items[0].name_template.clone().unwrap();
+        let context = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 10);
+        assert_eq!(template.render_context(&context), "English");
+        let context = context.with_name_prefixes(&["name:de".to_owned()]);
+        assert_eq!(template.render_context(&context), "Deutsch");
+        // An absent language tag falls back to name.
+        let context = context.with_name_prefixes(&["name:ja".to_owned()]);
+        assert_eq!(template.render_context(&context), "English");
+    }
+
+    #[test]
+    fn translatable_strings_cover_names_fields_values_roles_and_links() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <group name="G" name_context="group">
+                   <item name="I">
+                     <text key="t" text="Label" />
+                     <combo key="c" values="v1,v2" display_values="One,Two"
+                            short_descriptions="S1,S2" values_context="ctx" />
+                     <combo key="raw" values="r" display_values="R" values_no_i18n="true" />
+                     <roles><role key="outer" text="Outer" /></roles>
+                     <preset_link preset_name="I" text="Also" text_context="link" />
+                     <link href="https://example.org" text="Help" text_context="help" />
+                   </item>
+                 </group>
+               </presets>"#,
+        );
+        let keys = catalog.translatable_strings();
+        let has = |context: Option<&str>, text: &str, fixed: bool| {
+            keys.contains(&PresetTextKey {
+                context: context.map(str::to_owned),
+                text: text.to_owned(),
+                fixed,
+            })
+        };
+        assert!(has(Some("group"), "G", true));
+        assert!(has(None, "I", true));
+        assert!(has(None, "Label", true));
+        assert!(has(Some("ctx"), "One", false));
+        assert!(has(None, "S1", false));
+        assert!(has(None, "Outer", true));
+        assert!(has(Some("link"), "Also", true));
+        assert!(has(Some("help"), "Help", true));
+        // values_no_i18n fields never look up their values.
+        assert!(!has(None, "R", false));
+        assert!(!has(None, "r", false));
+    }
+
+    #[test]
+    fn preset_link_and_help_link_localize_with_overrides() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X">
+                 <preset_link preset_name="Y" text="Edit also" text_context="ctx" de.text="Auch bearbeiten" />
+                 <link href="https://example.org/en" text="Help" de.text="Hilfe" de.href="https://example.org/de" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        let de = TestTranslator::new(Some("de"), &[]);
+        assert_eq!(item.preset_links[0].localized_text(&de), "Auch bearbeiten");
+        assert_eq!(
+            item.localized_link(0, &de).as_deref(),
+            Some("https://example.org/de")
+        );
+        assert_eq!(
+            item.localized_link(0, &NoTranslation).as_deref(),
+            Some("https://example.org/en")
+        );
+    }
+
+    #[test]
+    fn roles_localize_their_text_and_keep_the_key_when_it_differs() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><roles>
+                 <role key="outer" text="Outer" text_context="role" de.text="Außen" />
+                 <role key="inner" text="inner" />
+               </roles></item></presets>"#,
+        );
+        let de = TestTranslator::new(Some("de"), &[]);
+        assert_eq!(catalog.items[0].roles[0].localized_label(&de), "Außen (outer)");
+        assert_eq!(catalog.items[0].roles[1].localized_label(&de), "inner");
     }
 }

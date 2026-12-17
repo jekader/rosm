@@ -1,0 +1,6 @@
+# The preset form over two ways with different values: mixed fields show
+# <different> and stay untouched until edited.
+preset-xml fixtures/presets-multi.xml
+select way:-103749
+select-add way:-103752
+preset-form Multi selection demo

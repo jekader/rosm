@@ -1728,3 +1728,19 @@ way	路径
 {0}: no earlier filter action	{0}：没有更早的过滤器操作
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}：{2} 个选定图元中有 {1} 个具有此键
+Selected {0} object(s) matching preset {1}	已选择 {0} 个与预设 {1} 匹配的对象
+Search presets	搜索预设
+Search for objects by preset	按预设搜索对象
+Show only applicable to selection	仅显示适用于所选对象的
+Search in tags	在标签中搜索
+match score: {0}	匹配得分：{0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	按 Enter 或“选择”将应用所选预设。带字段的预设会先打开表单；每个对象都会在一次可撤销的命令中获得这些标签。
+<different>	<不同>
+Search preset…	搜索预设…
+Search for objects by preset…	按预设搜索对象…
+Select all objects matching a preset	选择所有匹配某个预设的对象
+Preset preferences…	预设设置…
+Fill default values for tagged primitives	为已标记对象填充默认值
+Sort the Presets menu	对预设菜单排序
+Preset file warnings	预设文件警告
+Skipped preset elements	已跳过的预设元素

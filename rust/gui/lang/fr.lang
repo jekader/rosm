@@ -965,3 +965,19 @@ none	aucun
 open	ouvert
 role	rôle
 unknown	inconnu
+Selected {0} object(s) matching preset {1}	{0} objet(s) sélectionné(s) correspondant au préréglage {1}
+Search presets	Rechercher des préréglages
+Search for objects by preset	Rechercher des objets par préréglage
+Show only applicable to selection	Afficher seulement ceux applicables à la sélection
+Search in tags	Rechercher dans les tags
+match score: {0}	score de correspondance : {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Entrée ou Sélectionner applique le préréglage choisi. Les préréglages avec des champs ouvrent d'abord un formulaire ; chaque objet reçoit les tags en une seule commande annulable.
+<different>	<différent>
+Search preset…	Rechercher un préréglage…
+Search for objects by preset…	Rechercher des objets par préréglage…
+Select all objects matching a preset	Sélectionner tous les objets correspondant à un préréglage
+Preset preferences…	Préférences des préréglages…
+Fill default values for tagged primitives	Remplir les valeurs par défaut pour les objets déjà tagués
+Sort the Presets menu	Trier le menu des préréglages
+Preset file warnings	Avertissements des fichiers de préréglages
+Skipped preset elements	Éléments de préréglages ignorés

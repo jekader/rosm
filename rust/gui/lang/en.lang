@@ -1736,3 +1736,19 @@ Left to right	Left to right
 Right to left	Right to left
 Agent API (MCP and HTTP)	Agent API (MCP and HTTP)
 # Agent API (MCP and HTTP)\n\nROSM can be driven by an AI agent, headless, over MCP or HTTP:\n\n- `rosm-gui --mcp [map.osm]` speaks MCP JSON-RPC on stdin/stdout.\n- `rosm-gui --agent-http 8112 --token secret` serves the JSON API on\n  127.0.0.1 only; every request needs `Authorization: Bearer secret`.\n- `--allow-write-dir DIR` lets an agent save under DIR; without it only a\n  file the session opened can be saved.\n\nThe same commands read state and objects, apply one undoable edit batch,\nundo/redo, save/open, set the view, search, validate, screenshot and manage\nimagery. See `rust/gui/AGENT-API.md` for the endpoints, op list, error codes\nand MCP tools.\n	# Agent API (MCP and HTTP)\n\nROSM can be driven by an AI agent, headless, over MCP or HTTP:\n\n- `rosm-gui --mcp [map.osm]` speaks MCP JSON-RPC on stdin/stdout.\n- `rosm-gui --agent-http 8112 --token secret` serves the JSON API on\n  127.0.0.1 only; every request needs `Authorization: Bearer secret`.\n- `--allow-write-dir DIR` lets an agent save under DIR; without it only a\n  file the session opened can be saved.\n\nThe same commands read state and objects, apply one undoable edit batch,\nundo/redo, save/open, set the view, search, validate, screenshot and manage\nimagery. See `rust/gui/AGENT-API.md` for the endpoints, op list, error codes\nand MCP tools.\n
+Selected {0} object(s) matching preset {1}	Selected {0} object(s) matching preset {1}
+Search presets	Search presets
+Search for objects by preset	Search for objects by preset
+Show only applicable to selection	Show only applicable to selection
+Search in tags	Search in tags
+match score: {0}	match score: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.
+<different>	<different>
+Search preset…	Search preset…
+Search for objects by preset…	Search for objects by preset…
+Select all objects matching a preset	Select all objects matching a preset
+Preset preferences…	Preset preferences…
+Fill default values for tagged primitives	Fill default values for tagged primitives
+Sort the Presets menu	Sort the Presets menu
+Preset file warnings	Preset file warnings
+Skipped preset elements	Skipped preset elements

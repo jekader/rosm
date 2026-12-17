@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A custom preset file for the multi-selection form screenshot: every
+     field can differ between the two selected ways. -->
+<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+  <group name="Multi-selection demo">
+    <item name="Multi selection demo" type="way">
+      <text key="testsel" text="Test selection" />
+      <combo key="highway" text="Highway" values="footway,path,cycleway" />
+      <check key="bridge" text="Bridge" value_on="yes" value_off="no" />
+    </item>
+  </group>
+</presets>

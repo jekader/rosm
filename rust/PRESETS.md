@@ -1,9 +1,11 @@
 # Tagging presets: coverage audit
 
 Snapshot 2026-12-16, branch `master`. This is the audit behind item 99
-("start porting JOSM presets for all sorts of tagging") and item 134 stage 1:
-what the embedded catalogue contains, what the reader does with it, and what
-is honestly not ported.
+("start porting JOSM presets for all sorts of tagging") and item 135 stages 1
+and 2: what the embedded catalogue contains, what the reader does with it, and
+what is honestly not ported. Stage 1 ported matching and form widgets; stage 2
+ported the menu structure, ranked selector, multi-selection form state and the
+preset preferences. Region filtering and localization remain Stage 3.
 
 ## Reference
 
@@ -46,9 +48,10 @@ semantic.
 | fixed `<key>` tags | 1,008 | 1,008 |
 | relation roles | 157 | 157 |
 | preset links | 987 | 987 |
-| wiki links | 915 | 915 |
+| help links | 915 | 915 |
+| groups | 73 | 73 |
+| menu separators | 97 | 97 |
 | parse warnings | 0 | 0 |
-| top-level `<separator>` skipped | 97 | 97 |
 
 Items upstream but missing here: **0**. Items here but not upstream: **0**.
 Presets with differing fields or fixed tags: **0** (the two documents are the
@@ -74,8 +77,10 @@ JOSM's preset schema has no number, URL or colour widget: those are ordinary
 is text, combo, multiselect, check, checkgroup, optional, space, separator,
 item_separator, label, link, preset_link and roles. Everything present in the
 catalogue is implemented, and `<item_separator>` is mapped like `<space>`.
-Top-level `<separator>` menu entries (97) are recorded as skipped: they are
-menu structure, not presets.
+Menu `<separator>` entries (97) are kept as menu structure in
+`PresetCatalog::separators`, together with the group metadata
+(`PresetCatalog::groups`: 73 groups with their icons and name contexts); they
+are not presets and never appear in the form.
 
 ### Preset sources upstream ships
 
@@ -93,13 +98,13 @@ widgets. What is still not applied:
 
 | Area | JOSM | ROSM today |
 | --- | --- | --- |
-| `regions` / `exclude_regions` | filters presets, fields and list entries by the current region | parsed and kept, not applied (there is no region selector in the GUI) |
-| Localization (`name_context`, `text_context`, `values_context`, `locale_*` overrides) | translates names, labels and values | contexts are stored, the English text is shown; `locale_display_value`/`locale_short_description` are not parsed (`values_no_i18n` is honoured: the raw value is shown) |
-| Preset menu parity | group and item icons, menu separators, favorites and name templates | the item icon is shown in the form when its artwork resolves; group icons are not modeled, the search lists plain names, top-level separators stay skipped |
-| Multi-selection form state | per-field mixed values (`<different>`), partial check boxes | the form prefills from a single selected primitive |
-| `PROP_FILL_DEFAULT` / `SORT_MENU` preferences | two user preferences | not exposed; JOSM's defaults are used (fill defaults off, sort values on) |
-| `<link href>` | external links besides the wiki page | only `wiki` is stored |
-| `value_template` | computed field values | not parsed |
+| `regions` / `exclude_regions` | filters presets, fields and list entries by the current region | parsed and kept, not applied (there is no region selector in the GUI); Stage 3 |
+| Localization (`name_context`, `text_context`, `values_context`, `locale_*` overrides) | translates names, labels and values | items and groups store `name_context`, fields store their contexts, but the English text is shown; `locale_display_name`/`locale_display_value`/`locale_short_description` are not parsed (`values_no_i18n` is honoured: the raw value is shown); Stage 3 |
+| Preset menu parity | group and item icons, menu separators, favorites and name templates | the Presets menu has the Search preset… (F3), Search for objects by preset… (Shift+F3), Preset preferences… entries, nested group submenus with separators, alphanumeric sorting per separator segment (JOSM `SORT_MENU`, default on) and group/item icons when the artwork resolves; a group's preset entries are sorted per separator segment while child submenus are sorted after them (JOSM interleaves both in one segment); favorites boost the search ranking but are not persisted (JOSM has the same TODO); preset name templates are not evaluated |
+| Multi-selection form state | per-field mixed values (`<different>`), partial check boxes | ported: per-field usage over the accepted selection, mixed text/combo/multiselect/check state, partial check boxes, per-primitive apply filtering, one undo step |
+| `PROP_FILL_DEFAULT` / `SORT_MENU` preferences | two user preferences | exposed in Preferences → Presets (plus the two search dialog options) and persisted under `[presets]` with JOSM's preference keys |
+| `<link href>` | external links besides the wiki page | both are stored as resolved URLs and shown in the form |
+| `value_template` | computed field values | a tag-map subset is evaluated (`{key}`, `{special:everything}`, `?{ search 'text' or 'fallback' }`); context switches (`!{…}`) need a primitive and are reported, not evaluated |
 
 Ported in this round:
 
@@ -137,6 +142,35 @@ Ported in this round:
   state removes the key, like JOSM's QuadStateCheckBox.
 - **Preset metadata**: `name_context` is stored for the localization stage and
   `preset_name_label` drives the form heading (icon and name, like JOSM).
+- **Menu structure**: group icons and `name_context`, and every menu
+  `<separator>` with its group and position, are kept in document order.
+- **Preset selector ranking**: JOSM's classification is ported
+  (`PresetCatalog::ranked_search`): name match 300, group match 200, tag match
+  100 (only with *Search in tags*), favorite boost 300 decaying by one per
+  selection, empty-query behaviour, punctuation/whitespace splitting,
+  de-accented simplified matching over names, group names, keys,
+  `values_searchable` display values, fixed tag values and role keys, and the
+  `group/name` query form.
+- **Search dialog**: flat ranked result list with icons, *Show only applicable
+  to selection* (enabled only with a selection) and *Search in tags*
+  checkboxes persisted with JOSM's defaults, Enter/Select/double-click apply
+  (form or direct), Cancel closes, warnings and skipped counts stay visible.
+- **Multi-selection form**: `PresetUsage` and `PresetFieldValue` mirror
+  `KeyedItem.Usage`/`determineTextUsage`/`determineBooleanUsage` and JOSM's
+  initial values: a shared value is shown, differing values show
+  `<different>`, a check can be partial, the combo offers the existing distinct
+  values, the multiselect hints at partially present values, and untouched
+  fields are not applied. The apply path writes only changed fields (plus
+  fixed `<key>` tags) and filters each primitive like
+  `ChangePropertyCommand`, in one undo step.
+- **Preferences**: *Fill default values for tagged primitives*,
+  *Sort the Presets menu*, *Search in tags* and *Show only applicable to
+  selection* are in Preferences → Presets and persist under `[presets]` with
+  JOSM's keys (`taggingpreset.fill-default-for-tagged-primitives`,
+  `taggingpreset.sortvalues`, `taggingpreset.dialog.search-in-tags`,
+  `taggingpreset.dialog.only-applicable-to-selection`).
+- **`<link href>`** is stored next to the wiki link (both resolved to URLs),
+  and **`value_template`** is parsed and evaluated for the tag-map subset.
 
 The `<combo>`/`<multiselect>` delimiter rules (`|` for the 14 combos that
 declare it, `;` for the multiselects, backslash escapes) and applying a preset

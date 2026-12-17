@@ -1727,3 +1727,19 @@ Text direction	اتجاه النص
 Automatic (follow the language)	تلقائي (حسب اللغة)
 Left to right	من اليسار إلى اليمين
 Right to left	من اليمين إلى اليسار
+Selected {0} object(s) matching preset {1}	تم تحديد {0} عنصر (عناصر) مطابقة للمحدد مسبقًا {1}
+Search presets	البحث في المحددات مسبقًا
+Search for objects by preset	البحث عن العناصر بواسطة المحدد مسبقًا
+Show only applicable to selection	إظهار ما ينطبق على التحديد فقط
+Search in tags	البحث في الوسوم
+match score: {0}	درجة المطابقة: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter أو تحديد يطبق المحدد مسبقًا المختار. المحددات مسبقًا ذات الحقول تفتح نموذجًا أولاً؛ يحصل كل عنصر على الوسوم بأمر واحد قابل للتراجع.
+<different>	<مختلف>
+Search preset…	بحث عن محدد مسبقًا…
+Search for objects by preset…	البحث عن العناصر بواسطة المحدد مسبقًا…
+Select all objects matching a preset	تحديد كل العناصر المطابقة لمحدد مسبقًا
+Preset preferences…	تفضيلات المحددات مسبقًا…
+Fill default values for tagged primitives	تعبئة القيم الافتراضية للعناصر الموسومة
+Sort the Presets menu	فرز قائمة المحددات مسبقًا
+Preset file warnings	تحذيرات ملفات المحددات مسبقًا
+Skipped preset elements	عناصر المحددات مسبقًا المتخطاة

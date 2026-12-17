@@ -1727,3 +1727,19 @@ Text direction	כיוון טקסט
 Automatic (follow the language)	אוטומטי (לפי השפה)
 Left to right	משמאל לימין
 Right to left	מימין לשמאל
+Selected {0} object(s) matching preset {1}	נבחרו {0} אובייקטים המתאימים למוגדר מראש {1}
+Search presets	חיפוש מוגדרים מראש
+Search for objects by preset	חיפוש אובייקטים לפי מוגדר מראש
+Show only applicable to selection	הצג רק החלים על הבחירה
+Search in tags	חיפוש בתגיות
+match score: {0}	ציון התאמה: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter או בחירה מיישמים את המוגדר מראש הנבחר. מוגדרים מראש עם שדות פותחים תחילה טופס; כל אובייקט מקבל את התגיות בפקודה אחת הניתנת לביטול.
+<different>	<שונה>
+Search preset…	חיפוש מוגדר מראש…
+Search for objects by preset…	חיפוש אובייקטים לפי מוגדר מראש…
+Select all objects matching a preset	בחירת כל האובייקטים המתאימים למוגדר מראש
+Preset preferences…	הגדרות מוגדרים מראש…
+Fill default values for tagged primitives	מלא ערכי ברירת מחדל גם לאובייקטים מתויגים
+Sort the Presets menu	מיין את תפריט המוגדרים מראש
+Preset file warnings	אזהרות לגבי קובצי מוגדרים מראש
+Skipped preset elements	רכיבי מוגדרים מראש שדולגו

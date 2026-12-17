@@ -1726,3 +1726,19 @@ Text direction	Направление текста
 Automatic (follow the language)	Автоматически (по языку)
 Left to right	Слева направо
 Right to left	Справа налево
+Selected {0} object(s) matching preset {1}	Выбрано объектов: {0} по заготовке {1}
+Search presets	Поиск заготовок
+Search for objects by preset	Поиск объектов по заготовке
+Show only applicable to selection	Показывать только подходящие к выделению
+Search in tags	Искать в тегах
+match score: {0}	Оценка совпадения: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter или «Выбрать» применяет выбранную заготовку. Заготовки с полями сначала открывают форму; каждый объект получает теги одной отменяемой командой.
+<different>	<различается>
+Search preset…	Поиск заготовки…
+Search for objects by preset…	Поиск объектов по заготовке…
+Select all objects matching a preset	Выбрать все объекты, подходящие под заготовку
+Preset preferences…	Параметры заготовок…
+Fill default values for tagged primitives	Заполнять значения по умолчанию для уже отмеченных объектов
+Sort the Presets menu	Сортировать меню заготовок
+Preset file warnings	Предупреждения о файлах заготовок
+Skipped preset elements	Пропущенные элементы заготовок

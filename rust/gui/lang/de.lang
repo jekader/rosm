@@ -1726,3 +1726,19 @@ Text direction	Textrichtung
 Automatic (follow the language)	Automatisch (folgt der Sprache)
 Left to right	Links nach rechts
 Right to left	Rechts nach links
+Selected {0} object(s) matching preset {1}	{0} Objekt(e) passend zur Voreinstellung {1} ausgewählt
+Search presets	Voreinstellungen durchsuchen
+Search for objects by preset	Objekte nach Voreinstellung suchen
+Show only applicable to selection	Nur auf Auswahl anwendbare anzeigen
+Search in tags	In Merkmalen suchen
+match score: {0}	Übereinstimmungswert: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Eingabe oder Auswählen wendet die gewählte Voreinstellung an. Voreinstellungen mit Feldern öffnen zuerst ein Formular; jedes Objekt erhält die Merkmale in einem rückgängig machbaren Befehl.
+<different>	<unterschiedlich>
+Search preset…	Voreinstellung suchen…
+Search for objects by preset…	Objekte nach Voreinstellung suchen…
+Select all objects matching a preset	Alle Objekte passend zu einer Voreinstellung auswählen
+Preset preferences…	Voreinstellungs-Einstellungen…
+Fill default values for tagged primitives	Standardwerte auch für bereits markierte Objekte setzen
+Sort the Presets menu	Voreinstellungsmenü sortieren
+Preset file warnings	Warnungen zu Voreinstellungsdateien
+Skipped preset elements	Übersprungene Voreinstellungselemente

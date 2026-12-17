@@ -13,7 +13,7 @@ possible:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ File  Edit  View  Help                                           │  menu bar
+│ File  Edit  View  Presets  Imagery  Plugins  Help                 │  menu bar
 ├──────────────────────────────────────────────────────────────────┤
 │ Open Save │ ⬇ ⬆ │ Undo Redo │ Split Combine … Mirror │ Dock Dark │  toolbar
 ├────┬─────────────────────────────────────────────┬───────────────┤
@@ -795,15 +795,22 @@ session-restore and Backup-tab screenshots are headless renders.
   selection with a draft role. A relation preset's `<roles>` list supplies the
   expected role values as one-click chips. Every change is one undoable core
   command; `Esc` closes the editor, then the list.
-- **Presets**: `F3` (or Edit → Presets…) searches the full JOSM catalogue
-  (the vendored `defaultpresets.xml`, 914 entries, parsed once and lazily from
-  `rosm_core::preset::xml`) by name, group or tag and shows the real nested
-  group tree. Clicking one (or Enter on the first match) applies its fixed tags
-  and form values to every selected primitive as one undoable command. The form
-  renders combos (with JOSM display values and editable entries), checks,
-  texts, multiselects (checkbox tokens joined by the delimiter), space/label
-  layout elements, preset links and wiki links; unknown elements are skipped
-  and counted, never fatal. To regenerate the catalogue, replace
+- **Presets**: the Presets menu lists the full JOSM catalogue (the vendored
+  `defaultpresets.xml`, 914 entries, parsed once and lazily from
+  `rosm_core::preset::xml`) as nested group submenus with separators, icons and
+  JOSM's separator-segment sorting, after Search preset… (`F3`), Search for
+  objects by preset… and Preset preferences…. `F3` opens a flat ranked result
+  list (JOSM's name/group/tag classification plus favorite boost) with *Show
+  only applicable to selection* and *Search in tags*; Enter, Select or a
+  double click applies the chosen preset. Clicking one applies its fixed tags
+  and form values to every accepted selected primitive as one undoable
+  command. The form renders combos (with JOSM display values and editable
+  entries), checks, texts, multiselects (checkbox tokens joined by the
+  delimiter), space/label layout elements, preset links and help links over
+  the whole selection: a shared value is shown, mixed values as `<different>`,
+  checks can be partial, and only edited fields are applied. `value_template`
+  expressions are evaluated for a single primitive; unknown elements are
+  skipped and counted, never fatal. To regenerate the catalogue, replace
   `resources/data/defaultpresets.xml` with JOSM's upstream file and rebuild.
 - **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
   view layers (and the notes overlay when notes are loaded), one row each: a

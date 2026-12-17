@@ -1728,3 +1728,19 @@ way	如何使用
 {0}: no earlier filter action	{0}：沒有更早的篩選動作
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}：{2} 個選取圖元中有 {1} 個具有此鍵
+Selected {0} object(s) matching preset {1}	已選取 {0} 個符合預設集 {1} 的物件
+Search presets	搜尋預設集
+Search for objects by preset	依預設集搜尋物件
+Show only applicable to selection	只顯示適用於選取項目的
+Search in tags	在標籤中搜尋
+match score: {0}	符合分數：{0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	按 Enter 或「選取」會套用所選預設集。含欄位的預設集會先開啟表單；每個物件都會在同一個可復原的指令中取得標籤。
+<different>	<不同>
+Search preset…	搜尋預設集…
+Search for objects by preset…	依預設集搜尋物件…
+Select all objects matching a preset	選取所有符合某個預設集的物件
+Preset preferences…	預設集偏好設定…
+Fill default values for tagged primitives	為已有標籤的物件填入預設值
+Sort the Presets menu	排序預設集功能表
+Preset file warnings	預設集檔案警告
+Skipped preset elements	已略過的預設集元素

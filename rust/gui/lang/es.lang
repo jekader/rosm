@@ -977,3 +977,19 @@ none	ninguno
 open	abierto
 role	rol
 unknown	desconocido
+Selected {0} object(s) matching preset {1}	{0} objeto(s) seleccionado(s) que coinciden con el preajuste {1}
+Search presets	Buscar preajustes
+Search for objects by preset	Buscar objetos por preajuste
+Show only applicable to selection	Mostrar solo los aplicables a la selección
+Search in tags	Buscar en las etiquetas
+match score: {0}	puntuación de coincidencia: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Intro o Seleccionar aplica el preajuste elegido. Los preajustes con campos abren antes un formulario; cada objeto recibe las etiquetas en un único comando deshacible.
+<different>	<diferente>
+Search preset…	Buscar preajuste…
+Search for objects by preset…	Buscar objetos por preajuste…
+Select all objects matching a preset	Seleccionar todos los objetos que coinciden con un preajuste
+Preset preferences…	Preferencias de preajustes…
+Fill default values for tagged primitives	Rellenar valores predeterminados en objetos ya etiquetados
+Sort the Presets menu	Ordenar el menú de preajustes
+Preset file warnings	Advertencias de archivos de preajustes
+Skipped preset elements	Elementos de preajustes omitidos

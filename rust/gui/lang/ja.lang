@@ -1728,3 +1728,19 @@ way	ウェイ
 {0}: no earlier filter action	{0}: フィルター動作がない
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} の {2} の選択したプリミティブは,この鍵を持っている
+Selected {0} object(s) matching preset {1}	プリセット {1} に一致する {0} 個のオブジェクトを選択しました
+Search presets	プリセットを検索
+Search for objects by preset	プリセットでオブジェクトを検索
+Show only applicable to selection	選択に適用可能なものだけ表示
+Search in tags	タグ内を検索
+match score: {0}	一致スコア: {0}
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter または「選択」で選択したプリセットを適用します。フィールドのあるプリセットは先にフォームを開きます。各オブジェクトには取り消し可能な 1 つのコマンドでタグが設定されます。
+<different>	<異なる>
+Search preset…	プリセットを検索...
+Search for objects by preset…	プリセットでオブジェクトを検索...
+Select all objects matching a preset	プリセットに一致するすべてのオブジェクトを選択
+Preset preferences…	プリセット設定...
+Fill default values for tagged primitives	タグ付きオブジェクトにも既定値を入力
+Sort the Presets menu	プリセットメニューを並べ替え
+Preset file warnings	プリセットファイルの警告
+Skipped preset elements	スキップされたプリセット要素

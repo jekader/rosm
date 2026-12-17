@@ -193,6 +193,43 @@ fn preset_menu_rows(
     rows
 }
 
+/// One preset submenu row: its icon, then a submenu button that fills the rest
+/// of the menu width.
+///
+/// A plain `ui.menu_button` inside `ui.horizontal` shrinks to its label, so its
+/// arrow would sit right after the text instead of on the menu edge. The
+/// justified vertical scope makes the button take the remaining width, exactly
+/// like a top-level menu entry, and the arrow is put on the reading edge: the
+/// right in LTR, the left in RTL (egui's atom layout itself is always LTR).
+fn preset_submenu(
+    ui: &mut egui::Ui,
+    icon: Option<&str>,
+    label: String,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    crate::ui::rtl::horizontal(ui, |ui| {
+        super::presets::preset_icon(ui, icon, 16);
+        let size = ui.available_size();
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::top_down_justified(egui::Align::Min),
+            |ui| {
+                let arrow = egui::containers::menu::SubMenuButton::arrow_atom(None);
+                let button = if crate::ui::rtl::is_rtl() {
+                    Button::new(label).left_text(arrow)
+                } else {
+                    Button::new(label).right_text(arrow)
+                };
+                egui::containers::menu::SubMenuButton::from_button(button)
+                    .ui(ui, add_contents)
+                    .0
+            },
+        )
+        .inner
+    })
+    .inner
+}
+
 /// Renders one child group as a menu button with its own scroll area.
 fn show_preset_child(
     ui: &mut egui::Ui,
@@ -203,9 +240,11 @@ fn show_preset_child(
     pt: &crate::preset_text::PresetTr,
     action: &mut Option<usize>,
 ) {
-    ui.horizontal(|ui| {
-        super::presets::preset_icon(ui, nodes[child].icon.as_deref(), 16);
-        ui.menu_button(pt.group_leaf_name(catalog, &nodes[child].path), |ui| {
+    preset_submenu(
+        ui,
+        nodes[child].icon.as_deref(),
+        pt.group_leaf_name(catalog, &nodes[child].path),
+        |ui| {
             let max_height =
                 (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
             egui::ScrollArea::vertical()
@@ -213,8 +252,8 @@ fn show_preset_child(
                 .show(ui, |ui| {
                     show_preset_group(ui, nodes, child, catalog, sort, pt, action);
                 });
-        });
-    });
+        },
+    );
 }
 
 /// Renders one group's menu rows: presets and child group submenus interleaved
@@ -1342,6 +1381,113 @@ mod tests {
                 "{label:?} is painted: {texts:?}"
             );
         }
+    }
+
+    /// The centers of the three-point path shapes (the submenu arrows) in one
+    /// frame's output, in paint order.
+    fn triangle_centers(output: &egui::FullOutput) -> Vec<egui::Pos2> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::Pos2>) {
+            match shape {
+                egui::Shape::Path(path) if path.points.len() == 3 => {
+                    let sum = path
+                        .points
+                        .iter()
+                        .fold(egui::Vec2::ZERO, |sum, point| sum + point.to_vec2());
+                    out.push(egui::pos2(sum.x / 3.0, sum.y / 3.0));
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn preset_submenu_arrows_sit_on_the_menu_edge_in_both_directions() {
+        use crate::i18n::Direction;
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            crate::bidi::set_current_direction(direction);
+            for pixels_per_point in [1.0, 1.5] {
+                for enabled in [true, false] {
+                    let ctx = egui::Context::default();
+                    ctx.set_pixels_per_point(pixels_per_point);
+                    let mut input = egui::RawInput::default();
+                    input.screen_rect = Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(640.0, 480.0),
+                    ));
+                    let mut column = egui::Rect::NOTHING;
+                    let mut row = egui::Rect::NOTHING;
+                    let mut interact = 0.0;
+                    let mut output = ctx.run_ui(input, |ui| {
+                        ui.set_width(360.0);
+                        column = ui.available_rect_before_wrap();
+                        interact = ui.spacing().interact_size.y;
+                        ui.add_enabled_ui(enabled, |ui| {
+                            row = preset_submenu(
+                                ui,
+                                None,
+                                "Child group".to_owned(),
+                                |ui| {
+                                    ui.label("entry");
+                                },
+                            )
+                            .rect;
+                        });
+                    });
+                    output.textures_delta.clear();
+                    let arrows = triangle_centers(&output);
+                    let arrow = arrows.first().copied().unwrap_or_else(|| {
+                        panic!("the submenu arrow is painted ({direction:?}, {pixels_per_point}, {enabled})")
+                    });
+                    assert_eq!(arrows.len(), 1, "{direction:?} {pixels_per_point} {enabled}");
+                    assert!(
+                        (row.height() - interact).abs() < 0.5,
+                        "the row keeps one interact row: {} vs {interact} ({direction:?} {enabled})",
+                        row.height()
+                    );
+                    match direction {
+                        Direction::Ltr => {
+                            assert!(
+                                (row.right() - column.right()).abs() < 1.0,
+                                "the row fills the menu width: {} vs {} ({pixels_per_point}, {enabled})",
+                                row.right(),
+                                column.right()
+                            );
+                            assert!(
+                                (arrow.x - column.right()).abs() < 20.0,
+                                "the arrow is on the right edge: {} vs {} ({pixels_per_point}, {enabled})",
+                                arrow.x,
+                                column.right()
+                            );
+                        }
+                        Direction::Rtl => {
+                            assert!(
+                                (row.left() - column.left()).abs() < 1.0,
+                                "the row fills the menu width: {} vs {} ({pixels_per_point}, {enabled})",
+                                row.left(),
+                                column.left()
+                            );
+                            assert!(
+                                (arrow.x - column.left()).abs() < 20.0,
+                                "the arrow is on the left edge: {} vs {} ({pixels_per_point}, {enabled})",
+                                arrow.x,
+                                column.left()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        crate::bidi::set_current_direction(Direction::Ltr);
     }
 
     #[test]

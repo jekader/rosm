@@ -82,22 +82,22 @@ fn plugins_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 }
 
-/// One `<group>` of the Presets menu, with its presets in document order.
+/// One `<group>` of the Presets menu, with its menu entries in document order.
 #[derive(Default)]
 struct PresetGroupNode {
     name: String,
     icon: Option<String>,
-    /// Indices into the catalogue, in document order.
-    items: Vec<usize>,
-    /// For each separator, how many items of the group preceded it.
-    separators: Vec<usize>,
+    /// Presets, child groups and separators in document order (JOSM's JMenu
+    /// children).
+    rows: Vec<PresetMenuRow>,
     children: Vec<usize>,
 }
 
-/// One row of a group: a preset or a separator.
+/// One row of a group: a preset, a child group or a separator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PresetMenuRow {
     Item(usize),
+    Group(usize),
     Separator,
 }
 
@@ -123,35 +123,51 @@ fn preset_group_nodes(catalog: &rosm_core::preset::xml::PresetCatalog) -> Vec<Pr
         nodes[parent_index].children.push(index);
         by_path.insert(group.path.clone(), index);
     }
-    for (index, item) in catalog.items.iter().enumerate() {
-        let group = by_path.get(&item.group).copied().unwrap_or(0);
-        nodes[group].items.push(index);
-    }
-    for separator in &catalog.separators {
-        let group = by_path.get(&separator.group).copied().unwrap_or(0);
-        nodes[group].separators.push(separator.before);
+    // The catalogue's menu entries (items, child groups and separators in
+    // document order) become rows of their group.
+    for entry in &catalog.menu {
+        let group = by_path.get(&entry.group).copied().unwrap_or(0);
+        let row = match &entry.entry {
+            rosm_core::preset::xml::PresetMenuEntryKind::Item(index) => {
+                PresetMenuRow::Item(*index)
+            }
+            rosm_core::preset::xml::PresetMenuEntryKind::Group(path) => {
+                let Some(child) = by_path.get(path).copied() else {
+                    continue;
+                };
+                PresetMenuRow::Group(child)
+            }
+            rosm_core::preset::xml::PresetMenuEntryKind::Separator => PresetMenuRow::Separator,
+        };
+        nodes[group].rows.push(row);
     }
     nodes
 }
 
-/// The rows of one group with its separators in place, sorted per segment
-/// (JOSM's `TaggingPresetMenu.sortMenu`).
+/// The text JOSM's `PresetTextComparator` sorts a row by: the translated menu
+/// label, which is the preset name or the child group name.
+fn preset_row_text<'a>(
+    row: &'a PresetMenuRow,
+    nodes: &'a [PresetGroupNode],
+    catalog: &'a rosm_core::preset::xml::PresetCatalog,
+) -> &'a str {
+    match row {
+        PresetMenuRow::Item(index) => &catalog.items[*index].name,
+        PresetMenuRow::Group(index) => &nodes[*index].name,
+        PresetMenuRow::Separator => "",
+    }
+}
+
+/// The rows of one group sorted per separator-delimited segment (JOSM's
+/// `TaggingPresetMenu.sortMenu`): group submenus and preset items share one
+/// alphanumeric order, and separators keep their document position.
 fn preset_menu_rows(
     node: &PresetGroupNode,
+    nodes: &[PresetGroupNode],
     catalog: &rosm_core::preset::xml::PresetCatalog,
     sort: bool,
 ) -> Vec<PresetMenuRow> {
-    let mut rows: Vec<PresetMenuRow> = node
-        .items
-        .iter()
-        .map(|index| PresetMenuRow::Item(*index))
-        .collect();
-    let mut separators = node.separators.clone();
-    separators.sort_by_key(|before| *before);
-    for (offset, before) in separators.into_iter().enumerate() {
-        let position = (before + offset).min(rows.len());
-        rows.insert(position, PresetMenuRow::Separator);
-    }
+    let mut rows = node.rows.clone();
     if sort {
         let mut start = 0;
         while start < rows.len() {
@@ -160,14 +176,11 @@ fn preset_menu_rows(
                 .position(|row| matches!(row, PresetMenuRow::Separator))
                 .map(|offset| start + offset)
                 .unwrap_or(rows.len());
-            rows[start..end].sort_by(|left, right| match (left, right) {
-                (PresetMenuRow::Item(left), PresetMenuRow::Item(right)) => {
-                    rosm_core::preset::xml::alphanum_cmp(
-                        &catalog.items[*left].name,
-                        &catalog.items[*right].name,
-                    )
-                }
-                _ => std::cmp::Ordering::Equal,
+            rows[start..end].sort_by(|left, right| {
+                rosm_core::preset::xml::alphanum_cmp(
+                    preset_row_text(left, nodes, catalog),
+                    preset_row_text(right, nodes, catalog),
+                )
             });
             start = end + 1;
         }
@@ -175,9 +188,31 @@ fn preset_menu_rows(
     rows
 }
 
-/// Renders one group's presets with JOSM's separator-delimited sorting: every
-/// segment between two separators is sorted on its own, and separators keep
-/// their document position.
+/// Renders one child group as a menu button with its own scroll area.
+fn show_preset_child(
+    ui: &mut egui::Ui,
+    nodes: &[PresetGroupNode],
+    child: usize,
+    catalog: &rosm_core::preset::xml::PresetCatalog,
+    sort: bool,
+    action: &mut Option<usize>,
+) {
+    ui.horizontal(|ui| {
+        super::presets::preset_icon(ui, nodes[child].icon.as_deref(), 16);
+        ui.menu_button(nodes[child].name.clone(), |ui| {
+            let max_height =
+                (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
+            egui::ScrollArea::vertical()
+                .max_height(max_height)
+                .show(ui, |ui| {
+                    show_preset_group(ui, nodes, child, catalog, sort, action);
+                });
+        });
+    });
+}
+
+/// Renders one group's menu rows: presets and child group submenus interleaved
+/// in JOSM's separator-delimited sorting, with separators in place.
 fn show_preset_group(
     ui: &mut egui::Ui,
     nodes: &[PresetGroupNode],
@@ -187,8 +222,7 @@ fn show_preset_group(
     action: &mut Option<usize>,
 ) {
     let node = &nodes[node_index];
-    let rows = preset_menu_rows(node, catalog, sort);
-    for row in rows {
+    for row in preset_menu_rows(node, nodes, catalog, sort) {
         match row {
             PresetMenuRow::Separator => {
                 ui.separator();
@@ -207,27 +241,10 @@ fn show_preset_group(
                     }
                 });
             }
+            PresetMenuRow::Group(child) => {
+                show_preset_child(ui, nodes, child, catalog, sort, action);
+            }
         }
-    }
-    let mut children: Vec<usize> = node.children.clone();
-    if sort {
-        children.sort_by(|left, right| {
-            rosm_core::preset::xml::alphanum_cmp(&nodes[*left].name, &nodes[*right].name)
-        });
-    }
-    for child in children {
-        ui.horizontal(|ui| {
-            super::presets::preset_icon(ui, nodes[child].icon.as_deref(), 16);
-            ui.menu_button(nodes[child].name.clone(), |ui| {
-                let max_height =
-                    (ui.ctx().input(|input| input.viewport_rect().height()) * 0.7).max(120.0);
-                egui::ScrollArea::vertical()
-                    .max_height(max_height)
-                    .show(ui, |ui| {
-                        show_preset_group(ui, nodes, child, catalog, sort, action);
-                    });
-            });
-        });
     }
 }
 
@@ -1331,7 +1348,7 @@ mod tests {
         assert_eq!(nodes[0].children, vec![1, 2]);
         assert_eq!(nodes[1].name, "G");
         assert!(nodes[1].children.is_empty());
-        let rows = preset_menu_rows(&nodes[1], &catalog, true);
+        let rows = preset_menu_rows(&nodes[1], &nodes, &catalog, true);
         assert_eq!(
             rows,
             vec![
@@ -1342,7 +1359,7 @@ mod tests {
             ],
             "the segment before the separator is C, the one after is A/B sorted"
         );
-        let unsorted = preset_menu_rows(&nodes[1], &catalog, false);
+        let unsorted = preset_menu_rows(&nodes[1], &nodes, &catalog, false);
         assert_eq!(
             unsorted,
             vec![
@@ -1353,6 +1370,47 @@ mod tests {
             ]
         );
         assert_eq!(nodes[1].icon.as_deref(), Some("presets/way.svg"));
+    }
+
+    #[test]
+    fn the_preset_menu_interleaves_groups_and_items_per_segment() {
+        let catalog = rosm_core::preset::xml::PresetCatalog::parse(
+            r#"<presets>
+                 <group name="G">
+                   <item name="Zebra" />
+                   <group name="Apple" />
+                   <item name="Beta" />
+                   <separator />
+                   <group name="Cherry" />
+                 </group>
+               </presets>"#,
+        );
+        let nodes = preset_group_nodes(&catalog);
+        // Groups keep document order: G, Apple, Cherry.
+        assert_eq!(nodes[1].name, "G");
+        assert_eq!(nodes[2].name, "Apple");
+        assert_eq!(nodes[3].name, "Cherry");
+        assert_eq!(
+            preset_menu_rows(&nodes[1], &nodes, &catalog, true),
+            vec![
+                PresetMenuRow::Group(2),
+                PresetMenuRow::Item(1),
+                PresetMenuRow::Item(0),
+                PresetMenuRow::Separator,
+                PresetMenuRow::Group(3),
+            ],
+            "Apple, Beta and Zebra share one sorted segment; Cherry stays after the separator"
+        );
+        assert_eq!(
+            preset_menu_rows(&nodes[1], &nodes, &catalog, false),
+            vec![
+                PresetMenuRow::Item(0),
+                PresetMenuRow::Group(2),
+                PresetMenuRow::Item(1),
+                PresetMenuRow::Separator,
+                PresetMenuRow::Group(3),
+            ]
+        );
     }
 }
 

@@ -19,8 +19,6 @@ use rosm_core::model::{DataSet, Tags};
 use rosm_core::preset_xml::PresetCatalog;
 use rosm_core::validation::{Primitive, Severity, ValidationError};
 
-use crate::mapcss::expr::inside_territory;
-
 const TEST_NAME: &str = "Tag checker";
 const MULTIPOLYGON_TAGS: &str = "Multipolygon tags";
 const NO_AREA_KEYS: &[&str] = &["name", "area", "ref", "access", "operator"];
@@ -278,7 +276,7 @@ fn error(
 
 fn check_primitive(
     data: &DataSet,
-    mapcss_data: &crate::mapcss::data::DataSet,
+    _mapcss_data: &crate::mapcss::data::DataSet,
     prim: Primitive,
     tags: &Tags,
     include_other: bool,
@@ -317,7 +315,7 @@ fn check_primitive(
     {
         check_multipolygon_tags(data, id, tags, errors);
     }
-    check_regions(data, mapcss_data, prim, tags, errors);
+    check_regions(data, prim, tags, errors);
 }
 
 // ---------------------------------------------------------------------------
@@ -1054,70 +1052,26 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
 // Region-specific presets
 // ---------------------------------------------------------------------------
 
-fn codes(regions: &[String]) -> String {
-    regions.join(",")
-}
-
-fn in_region(
-    data: &crate::mapcss::data::DataSet,
-    prim: Primitive,
-    regions: &[String],
-) -> bool {
-    !regions.is_empty() && inside_territory(data, to_mapcss(prim), &codes(regions))
-}
-
-fn to_mapcss(prim: Primitive) -> crate::mapcss::data::Prim {
+fn to_ref(prim: Primitive) -> crate::osm::PrimitiveRef {
     match prim {
-        Primitive::Node(id) => crate::mapcss::data::Prim::Node(id),
-        Primitive::Way(id) => crate::mapcss::data::Prim::Way(id),
-        Primitive::Relation(id) => crate::mapcss::data::Prim::Relation(id),
+        Primitive::Node(id) => crate::osm::PrimitiveRef::Node(id),
+        Primitive::Way(id) => crate::osm::PrimitiveRef::Way(id),
+        Primitive::Relation(id) => crate::osm::PrimitiveRef::Relation(id),
     }
 }
 
-/// `TagChecker.primitiveInRegions`: a way/relation is in the region when any
-/// of its nodes is; an incomplete relation is assumed to be.
-fn primitive_in_regions(
-    data: &DataSet,
-    mapcss_data: &crate::mapcss::data::DataSet,
-    prim: Primitive,
-    regions: &[String],
-    exclude: bool,
-) -> bool {
-    match prim {
-        Primitive::Node(_) => in_region(mapcss_data, prim, regions) != exclude,
-        Primitive::Way(id) => data.way(id).is_some_and(|way| {
-            way.nodes.iter().any(|node| {
-                primitive_in_regions(data, mapcss_data, Primitive::Node(*node), regions, exclude)
-            })
-        }),
-        Primitive::Relation(id) => data.relation(id).is_some_and(|relation| {
-            if has_incomplete_members(data, relation) {
-                return true;
-            }
-            relation.members.iter().any(|member| {
-                let member = match member.kind.as_str() {
-                    "node" => Primitive::Node(member.id),
-                    "way" => Primitive::Way(member.id),
-                    _ => Primitive::Relation(member.id),
-                };
-                primitive_in_regions(data, mapcss_data, member, regions, exclude)
-            })
-        }),
-    }
+/// The center of the primitive as `(lat, lon)`, like JOSM's
+/// `TagChecker.checkRegions`.
+fn center_of(data: &DataSet, prim: Primitive) -> Option<(f64, f64)> {
+    crate::territories::primitive_center(data, to_ref(prim))
 }
 
-fn has_incomplete_members(data: &DataSet, relation: &rosm_core::model::Relation) -> bool {
-    relation.members.iter().any(|member| match member.kind.as_str() {
-        "node" => data.node(member.id).is_none(),
-        "way" => data.way(member.id).is_none(),
-        "relation" => data.relation(member.id).is_none(),
-        _ => true,
-    })
+fn in_regions(center: Option<(f64, f64)>, regions: &[String]) -> bool {
+    center.is_some_and(|(lat, lon)| crate::territories::lat_lon_in_regions(lat, lon, regions))
 }
 
 fn check_regions(
     data: &DataSet,
-    mapcss_data: &crate::mapcss::data::DataSet,
     prim: Primitive,
     tags: &Tags,
     errors: &mut Vec<ValidationError>,
@@ -1132,14 +1086,17 @@ fn check_regions(
     // index visits presets by key.
     candidates.sort_unstable();
     candidates.dedup();
+    let center = center_of(data, prim);
     let items = &catalog().items;
     for &index in &candidates {
         let preset = &items[index as usize];
         if !preset.matches_tags(tags) {
             continue;
         }
-        if !preset.regions.is_empty()
-            && in_region(mapcss_data, prim, &preset.regions) == preset.exclude_regions
+        // JOSM's TaggingPreset.regions() inherits the group's regions; the
+        // exclusion flag is the item's own.
+        if let Some(regions) = catalog().effective_regions(preset)
+            && in_regions(center, regions) == preset.exclude_regions
         {
             errors.push(error(
                 "Preset is invalid in this region".to_owned(),
@@ -1151,58 +1108,118 @@ fn check_regions(
                 vec![prim],
             ));
         }
-        for field in &preset.fields {
-            if !tags.contains_key(&field.key) {
+        check_preset_field_regions(data, prim, tags, center, preset, &preset.fields, errors);
+        for key_region in &preset.key_regions {
+            if !key_region.regions_declared {
                 continue;
             }
-            if !field.regions.is_empty()
-                && in_region(mapcss_data, prim, &field.regions) == field.exclude_regions
-                && !primitive_in_regions(
+            let Some(value) = tags.get(&key_region.key) else {
+                continue;
+            };
+            if key_region.value.as_deref().is_some_and(|fixed| fixed != value) {
+                continue;
+            }
+            let bad = in_regions(center, &key_region.regions) == key_region.exclude_regions
+                && !crate::territories::primitive_in_regions(
                     data,
-                    mapcss_data,
-                    prim,
-                    &field.regions,
-                    field.exclude_regions,
-                )
-            {
-                errors.push(error(
+                    to_ref(prim),
+                    &key_region.regions,
+                    key_region.exclude_regions,
+                );
+            if !bad {
+                continue;
+            }
+            match &key_region.value {
+                None => errors.push(error(
                     "Key from a preset is invalid in this region".to_owned(),
                     Some(format!(
                         "Preset {} should not have the key {}",
-                        preset.name, field.key
+                        preset.name, key_region.key
                     )),
                     Severity::Warning,
                     vec![prim],
-                ));
+                )),
+                Some(value) => errors.push(error(
+                    "Value from a preset is invalid in this region".to_owned(),
+                    Some(format!(
+                        "Preset {} should not have the tag {}={}",
+                        preset.name, key_region.key, value
+                    )),
+                    Severity::Warning,
+                    vec![prim],
+                )),
             }
-            let Some(value) = tags.get(&field.key) else {
-                continue;
-            };
-            for entry in &field.list_entries {
-                if &entry.value != value || entry.regions.is_empty() {
+        }
+    }
+}
+
+/// JOSM's `TagChecker.tagCheck`: combo/multiselect list entries and checkgroup
+/// checks are region-checked too, then the field itself.
+fn check_preset_field_regions(
+    data: &DataSet,
+    prim: Primitive,
+    tags: &Tags,
+    center: Option<(f64, f64)>,
+    preset: &rosm_core::preset_xml::PresetItem,
+    fields: &[rosm_core::preset_xml::PresetField],
+    errors: &mut Vec<ValidationError>,
+) {
+    use rosm_core::preset_xml::FieldKind;
+    for field in fields {
+        match &field.kind {
+            FieldKind::CheckGroup { checks, .. } => {
+                check_preset_field_regions(data, prim, tags, center, preset, checks, errors);
+            }
+            FieldKind::Combo { .. } | FieldKind::MultiSelect { .. } => {
+                let Some(value) = tags.get(&field.key) else {
                     continue;
-                }
-                let regions = &entry.regions;
-                let bad = in_region(mapcss_data, prim, regions) == entry.exclude_regions
-                    && !primitive_in_regions(
-                        data,
-                        mapcss_data,
-                        prim,
-                        regions,
-                        entry.exclude_regions,
-                    );
-                if bad {
-                    errors.push(error(
-                        "Value from a preset is invalid in this region".to_owned(),
-                        Some(format!(
-                            "Preset {} should not have the tag {}={}",
-                            preset.name, field.key, entry.value
-                        )),
-                        Severity::Warning,
-                        vec![prim],
-                    ));
+                };
+                for entry in &field.list_entries {
+                    if &entry.value != value || !entry.regions_declared {
+                        continue;
+                    }
+                    let bad = in_regions(center, &entry.regions) == entry.exclude_regions
+                        && !crate::territories::primitive_in_regions(
+                            data,
+                            to_ref(prim),
+                            &entry.regions,
+                            entry.exclude_regions,
+                        );
+                    if bad {
+                        errors.push(error(
+                            "Value from a preset is invalid in this region".to_owned(),
+                            Some(format!(
+                                "Preset {} should not have the tag {}={}",
+                                preset.name, field.key, entry.value
+                            )),
+                            Severity::Warning,
+                            vec![prim],
+                        ));
+                    }
                 }
             }
+            _ => {}
+        }
+        if !field.regions_declared || !tags.contains_key(&field.key) {
+            continue;
+        }
+        let bad = in_regions(center, &field.regions) == field.exclude_regions
+            && !crate::territories::primitive_in_regions(
+                data,
+                to_ref(prim),
+                &field.regions,
+                field.exclude_regions,
+            );
+        if bad {
+            errors.push(error(
+                "Key from a preset is invalid in this region".to_owned(),
+                Some(format!(
+                    "Preset {} should not have the key {}",
+                    preset.name, field.key
+                )),
+                Severity::Warning,
+                vec![prim],
+            ));
         }
     }
 }

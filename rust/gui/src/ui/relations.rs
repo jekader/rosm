@@ -246,6 +246,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     };
     app.shell.relation_editor.sync(&relation);
+    app.ensure_presets();
 
     // The roles the matching JOSM presets expect, shown as one-click chips
     // for the draft role of a new member.
@@ -469,11 +470,11 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     }
                                 });
                                 let text = if present {
-                                    member_label(member)
+                                    member_label(app, member)
                                 } else {
                                     format!(
                                         "{} ({})",
-                                        member_label(member),
+                                        member_label(app, member),
                                         tr.t("missing")
                                     )
                                 };
@@ -1089,7 +1090,13 @@ fn tree_row(
     });
 }
 
-fn member_label(member: &Member) -> String {
+fn member_label(app: &RosmApp, member: &Member) -> String {
+    let reference = member_primitive(member);
+    if let Some(name) =
+        super::presets::preset_display_name(&app.editor.data, &app.presets, reference)
+    {
+        return name;
+    }
     format!("{} {}", member.kind, member.id)
 }
 

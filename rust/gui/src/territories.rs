@@ -1,15 +1,20 @@
-//! Country lookup at a geographic point, ported from JOSM's `Territories`.
+//! Country and subdivision lookup at a geographic point, ported from JOSM's
+//! `Territories`.
 //!
 //! JOSM ships `resources/data/boundaries.osm` (OSM data, ODbL) with the
-//! country outlines and their `ISO3166-1:alpha2` tags. This module embeds the
-//! same file, parses it lazily on the first lookup, and answers with the codes
-//! of every territory containing the point. A bounding-box prefilter keeps the
-//! point-in-polygon test to the few candidate rings.
+//! country outlines, their `ISO3166-1:alpha2` tags and some `ISO3166-2`
+//! subdivision codes. This module embeds the same file, parses it lazily on
+//! the first lookup, and answers with the codes of every territory containing
+//! the point. A bounding-box prefilter keeps the point-in-polygon test to the
+//! few candidate rings; JOSM's `GeoPropertyIndex` is the same lookup with a
+//! spatial cache.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use rosm_core::model::DataSet;
+
+use crate::osm::PrimitiveRef;
 
 /// The country boundaries, copied from JOSM's `resources/data/boundaries.osm`;
 /// see `resources/README.md` for the attribution.
@@ -17,6 +22,8 @@ const BOUNDARIES_OSM: &str = include_str!("../resources/boundaries.osm");
 
 /// The OSM tag with the ISO 3166-1 alpha-2 code.
 const ISO3166_1: &str = "ISO3166-1:alpha2";
+/// The OSM tag with the ISO 3166-2 subdivision code (e.g. `DE-BE`).
+const ISO3166_2: &str = "ISO3166-2";
 
 /// A closed ring of (longitude, latitude) points with its bounding box.
 #[derive(Clone, Debug)]
@@ -110,16 +117,44 @@ pub fn country_codes_at(lat: f64, lon: f64) -> Vec<String> {
         .codes_at(lat, lon)
 }
 
+/// Whether the point is inside the territory with the given ISO 3166-1 or
+/// ISO 3166-2 code (JOSM's `Territories.isIso3166Code`). An unknown code is
+/// not a match.
+pub fn is_iso3166_code(code: &str, lat: f64, lon: f64) -> bool {
+    TERRITORIES
+        .get_or_init(Territories::from_embedded)
+        .is_iso3166_code(code, lat, lon)
+}
+
+/// Every ISO 3166-1 and ISO 3166-2 code the boundary data knows, sorted.
+pub fn known_iso3166_codes() -> Vec<String> {
+    TERRITORIES
+        .get_or_init(Territories::from_embedded)
+        .known_iso3166_codes()
+}
+
+/// Whether the point is inside any of `regions` (JOSM's `latLonInRegions`).
+pub fn lat_lon_in_regions(lat: f64, lon: f64, regions: &[String]) -> bool {
+    regions
+        .iter()
+        .any(|region| is_iso3166_code(region, lat, lon))
+}
+
 /// The country code to show for a location: the first code that is not a
 /// supranational area such as the European Union, which the boundary file
-/// also carries as a polygon.
+/// also carries as a polygon, and not a subdivision (`AU-ACT`), preferring
+/// the ISO3166-1 country code.
 pub fn primary_country(codes: &[String]) -> Option<&str> {
     const SUPRANATIONAL: &[&str] = &["EU"];
+    let country = |code: &&String| {
+        !SUPRANATIONAL.contains(&code.as_str()) && !code.contains('-')
+    };
     codes
         .iter()
-        .find(|code| !SUPRANATIONAL.contains(&code.as_str()))
+        .find(country)
+        .or_else(|| codes.iter().find(|code| !SUPRANATIONAL.contains(&code.as_str())))
+        .or_else(|| codes.first())
         .map(String::as_str)
-        .or_else(|| codes.first().map(String::as_str))
 }
 
 /// The display name of a country code (`DE` -> `Germany`), if the boundaries
@@ -131,6 +166,105 @@ pub fn country_name(code: &str) -> Option<String> {
         .iter()
         .find(|territory| territory.codes.iter().any(|candidate| candidate == code))
         .and_then(|territory| territory.name.clone())
+}
+
+/// The center of a primitive like JOSM's `TagChecker.checkRegions`: a node's
+/// coordinate, otherwise the center of the bounding box (a relation's box
+/// includes its members recursively). Returns `(lat, lon)`.
+pub fn primitive_center(data: &DataSet, primitive: PrimitiveRef) -> Option<(f64, f64)> {
+    let mut visited = HashSet::new();
+    let (min_lat, min_lon, max_lat, max_lon) = primitive_bbox(data, primitive, &mut visited)?;
+    Some(((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0))
+}
+
+fn primitive_bbox(
+    data: &DataSet,
+    primitive: PrimitiveRef,
+    visited: &mut HashSet<PrimitiveRef>,
+) -> Option<(f64, f64, f64, f64)> {
+    if !visited.insert(primitive) {
+        return None;
+    }
+    let add = |bbox: Option<(f64, f64, f64, f64)>, other: Option<(f64, f64, f64, f64)>| {
+        match (bbox, other) {
+            (Some(a), Some(b)) => Some((
+                a.0.min(b.0),
+                a.1.min(b.1),
+                a.2.max(b.2),
+                a.3.max(b.3),
+            )),
+            (Some(a), None) => Some(a),
+            (None, other) => other,
+        }
+    };
+    match primitive {
+        PrimitiveRef::Node(id) => data
+            .node(id)
+            .map(|node| (node.lat, node.lon, node.lat, node.lon)),
+        PrimitiveRef::Way(id) => {
+            let way = data.way(id)?;
+            let mut bbox = None;
+            for node in &way.nodes {
+                bbox = add(bbox, primitive_bbox(data, PrimitiveRef::Node(*node), visited));
+            }
+            bbox
+        }
+        PrimitiveRef::Relation(id) => {
+            let relation = data.relation(id)?;
+            let mut bbox = None;
+            for member in &relation.members {
+                let reference = match member.kind.as_str() {
+                    "node" => PrimitiveRef::Node(member.id),
+                    "way" => PrimitiveRef::Way(member.id),
+                    "relation" => PrimitiveRef::Relation(member.id),
+                    _ => continue,
+                };
+                bbox = add(bbox, primitive_bbox(data, reference, visited));
+            }
+            bbox
+        }
+    }
+}
+
+/// JOSM's `TagChecker.primitiveInRegions`: a node is in the regions (or not,
+/// when `exclude` inverts the meaning); a way when any of its nodes is; a
+/// relation when any member is, and an incomplete relation is assumed to be
+/// (so a partially downloaded object is never reported).
+pub fn primitive_in_regions(
+    data: &DataSet,
+    primitive: PrimitiveRef,
+    regions: &[String],
+    exclude: bool,
+) -> bool {
+    match primitive {
+        PrimitiveRef::Node(id) => data.node(id).is_some_and(|node| {
+            lat_lon_in_regions(node.lat, node.lon, regions) != exclude
+        }),
+        PrimitiveRef::Way(id) => data.way(id).is_some_and(|way| {
+            way.nodes.iter().any(|node| {
+                primitive_in_regions(data, PrimitiveRef::Node(*node), regions, exclude)
+            })
+        }),
+        PrimitiveRef::Relation(id) => data.relation(id).is_some_and(|relation| {
+            let incomplete = relation.members.iter().any(|member| match member.kind.as_str() {
+                "node" => data.node(member.id).is_none(),
+                "way" => data.way(member.id).is_none(),
+                "relation" => data.relation(member.id).is_none(),
+                _ => true,
+            });
+            if incomplete {
+                return true;
+            }
+            relation.members.iter().any(|member| {
+                let reference = match member.kind.as_str() {
+                    "node" => PrimitiveRef::Node(member.id),
+                    "way" => PrimitiveRef::Way(member.id),
+                    _ => PrimitiveRef::Relation(member.id),
+                };
+                primitive_in_regions(data, reference, regions, exclude)
+            })
+        }),
+    }
 }
 
 impl Territories {
@@ -220,6 +354,33 @@ impl Territories {
         codes
     }
 
+    /// JOSM's `Territories.isIso3166Code`: whether the point is inside the
+    /// territory with `code` (ISO 3166-1 or ISO 3166-2). A point can lie in
+    /// several overlapping territories (a country and a subdivision).
+    pub fn is_iso3166_code(&self, code: &str, lat: f64, lon: f64) -> bool {
+        let code = code.trim();
+        self.territories.iter().any(|territory| {
+            territory
+                .codes
+                .iter()
+                .any(|candidate| candidate.eq_ignore_ascii_case(code))
+                && territory.contains(lon, lat)
+        })
+    }
+
+    /// Every ISO 3166-1 and ISO 3166-2 code in the boundary data, sorted and
+    /// unique (JOSM's `Territories.getKnownIso3166Codes`).
+    pub fn known_iso3166_codes(&self) -> Vec<String> {
+        let mut codes: Vec<String> = self
+            .territories
+            .iter()
+            .flat_map(|territory| territory.codes.iter().cloned())
+            .collect();
+        codes.sort();
+        codes.dedup();
+        codes
+    }
+
     /// How many country outlines were parsed.
     pub fn len(&self) -> usize {
         self.territories.len()
@@ -253,12 +414,18 @@ impl Territory {
 }
 
 fn iso_codes(tags: &rosm_core::model::Tags) -> Option<Vec<String>> {
-    let value = tags.get(ISO3166_1)?;
-    let codes: Vec<String> = value
-        .split([',', ';'])
-        .map(|code| code.trim().to_ascii_uppercase())
-        .filter(|code| !code.is_empty())
-        .collect();
+    let mut codes = Vec::new();
+    for key in [ISO3166_1, ISO3166_2] {
+        let Some(value) = tags.get(key) else {
+            continue;
+        };
+        for code in value.split([',', ';']) {
+            let code = code.trim().to_ascii_uppercase();
+            if !code.is_empty() && !codes.contains(&code) {
+                codes.push(code);
+            }
+        }
+    }
     (!codes.is_empty()).then_some(codes)
 }
 
@@ -397,5 +564,81 @@ mod tests {
             later < std::time::Duration::from_millis(500),
             "100 cached lookups took {later:?}"
         );
+    }
+
+    #[test]
+    fn subdivisions_and_known_codes_come_from_the_boundaries() {
+        let territories = territories();
+        let known = territories.known_iso3166_codes();
+        assert!(known_iso3166_codes().iter().any(|code| code == "DE"));
+        for code in ["DE", "US", "AU-ACT", "BE-BRU", "NL-SX"] {
+            assert!(known.iter().any(|known| known == code), "{code} in {known:?}");
+        }
+        // A subdivision outline contains its capital, a different one does not.
+        for (code, name, lat, lon) in [
+            ("AU-ACT", "Canberra", -35.2809, 149.1300),
+            ("BE-BRU", "Brussels", 50.8503, 4.3517),
+            ("NL-SX", "Philipsburg", 18.0425, -63.0548),
+        ] {
+            assert!(
+                territories.is_iso3166_code(code, lat, lon),
+                "{name} should be in {code}"
+            );
+        }
+        assert!(territories.is_iso3166_code("DE", 52.52, 13.405));
+        assert!(!territories.is_iso3166_code("DE", 48.8566, 2.3522));
+        assert!(!territories.is_iso3166_code("FR", 52.52, 13.405));
+        // A subdivision code never shadows the country in the status bar.
+        let brussels = territories.codes_at(50.8503, 4.3517);
+        assert!(brussels.iter().any(|code| code == "BE-BRU"), "{brussels:?}");
+        assert_eq!(primary_country(&brussels), Some("BE"));
+        // An unknown code is never a match (JOSM warns and returns false).
+        assert!(!territories.is_iso3166_code("XX", 52.52, 13.405));
+        assert!(lat_lon_in_regions(52.52, 13.405, &["FR".to_owned(), "DE".to_owned()]));
+        assert!(!lat_lon_in_regions(48.8566, 2.3522, &["DE".to_owned()]));
+    }
+
+    #[test]
+    fn primitive_in_regions_checks_nodes_ways_relations_and_exclusion() {
+        use rosm_core::model::{Member, Node, Relation, Way};
+        let mut data = DataSet::default();
+        // Berlin is in DE, Paris in FR.
+        let mut berlin = Node::new(1, 52.52, 13.405);
+        berlin.tags.put("place", "city");
+        data.nodes.insert(1, berlin);
+        data.nodes.insert(2, Node::new(2, 48.8566, 2.3522));
+        let mut way = Way::new(10);
+        way.nodes = vec![2, 1];
+        data.ways.insert(10, way);
+        let mut relation = Relation::new(20);
+        relation.members.push(Member {
+            kind: "node".to_owned(),
+            id: 1,
+            role: String::new(),
+        });
+        data.relations.insert(20, relation);
+        let de = vec!["DE".to_owned()];
+        let node = PrimitiveRef::Node(1);
+        assert!(primitive_in_regions(&data, node, &de, false));
+        assert!(!primitive_in_regions(&data, node, &de, true));
+        let paris = PrimitiveRef::Node(2);
+        assert!(!primitive_in_regions(&data, paris, &de, false));
+        assert!(primitive_in_regions(&data, paris, &de, true));
+        // A way is in the region when any node is.
+        assert!(primitive_in_regions(&data, PrimitiveRef::Way(10), &de, false));
+        assert!(primitive_in_regions(&data, PrimitiveRef::Relation(20), &de, false));
+        // The bbox center of the way is between the two nodes.
+        let center = primitive_center(&data, PrimitiveRef::Way(10)).unwrap();
+        assert!((center.0 - 50.6883).abs() < 0.001, "{center:?}");
+        // An incomplete relation is assumed to be in a valid area.
+        let mut incomplete = Relation::new(21);
+        incomplete.members.push(Member {
+            kind: "way".to_owned(),
+            id: 999,
+            role: String::new(),
+        });
+        data.relations.insert(21, incomplete);
+        let fr = vec!["FR".to_owned()];
+        assert!(primitive_in_regions(&data, PrimitiveRef::Relation(21), &fr, false));
     }
 }

@@ -15,8 +15,20 @@ use crate::app::RosmApp;
 use rosm_core::model::Tags;
 use rosm_core::preset::xml::{
     DIFFERENT_VALUE, FieldKind, PresetField, PresetFieldValue, PresetItem, PresetListEntry,
-    PresetUsage,
+    PresetUsage, TemplatePrimitives,
 };
+
+/// How many primitives a template context snapshot may keep for one form.
+const TEMPLATE_PRIMITIVE_BUDGET: usize = 2048;
+
+/// The core's primitive reference for a GUI selection reference.
+fn core_primitive(primitive: crate::osm::PrimitiveRef) -> rosm_core::editor::Primitive {
+    match primitive {
+        crate::osm::PrimitiveRef::Node(id) => rosm_core::editor::Primitive::Node(id),
+        crate::osm::PrimitiveRef::Way(id) => rosm_core::editor::Primitive::Way(id),
+        crate::osm::PrimitiveRef::Relation(id) => rosm_core::editor::Primitive::Relation(id),
+    }
+}
 
 /// The form of one preset with editable fields.
 #[derive(Clone, Debug)]
@@ -27,6 +39,9 @@ pub struct PresetForm {
     pub values: HashMap<String, PresetFieldValue>,
     /// The tags of the accepted selected primitives, for value templates.
     pub tags: Vec<Tags>,
+    /// The primitive context of a single selection, for context switches in
+    /// value templates.
+    pub template_context: Option<TemplatePrimitives>,
 }
 
 impl PresetForm {
@@ -50,6 +65,16 @@ impl PresetForm {
             .iter()
             .filter_map(|primitive| crate::osm::tags_of(&app.editor.data, *primitive).cloned())
             .collect();
+        // JOSM evaluates a value template only for one selected primitive; the
+        // context snapshot lets `!{...}` switches walk its parents/children.
+        let template_context = match selected.as_slice() {
+            [primitive] => Some(TemplatePrimitives::from_dataset(
+                &app.editor.data,
+                core_primitive(*primitive),
+                TEMPLATE_PRIMITIVE_BUDGET,
+            )),
+            _ => None,
+        };
         // JOSM's `presetInitiallyMatches`: the selection is not empty and every
         // primitive already matches the preset.
         let initially_matches = !selected.is_empty()
@@ -68,8 +93,22 @@ impl PresetForm {
             app.preset_fill_default,
             app.preset_auto_increment,
         );
-        Self { item, values, tags }
+        Self { item, values, tags, template_context }
     }
+}
+
+/// The name a preset `name_template` gives a primitive, when the loaded
+/// catalogue has any (JOSM's `DefaultNameFormatter`). The snapshot is bounded;
+/// without name templates this is a cheap `None`.
+pub fn preset_display_name(
+    data: &rosm_core::model::DataSet,
+    catalog: &rosm_core::preset::xml::PresetCatalog,
+    primitive: crate::osm::PrimitiveRef,
+) -> Option<String> {
+    if !catalog.has_name_templates {
+        return None;
+    }
+    catalog.format_name_for(data, core_primitive(primitive), 512)
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -133,12 +172,24 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.separator();
             // Owned rows so the list can stay drawn while the dialog changes
             // app state (selection, favorites).
-            let selected_kinds: Vec<rosm_core::preset::PresetKind> = app
+            // JOSM's applicability filter sees the selected primitives with
+            // their types and tags: a relation preset with member expressions
+            // stays available when a selected member could join the new
+            // relation.
+            let selections: Vec<rosm_core::preset::xml::PresetSelection<'_>> = app
                 .shell
                 .selection
                 .items()
                 .iter()
-                .map(|primitive| crate::app::preset_kind_of(&app.editor.data, *primitive))
+                .filter_map(|primitive| {
+                    crate::osm::tags_of(&app.editor.data, *primitive).map(|tags| {
+                        rosm_core::preset::xml::PresetSelection {
+                            kind: crate::app::preset_kind_of(&app.editor.data, *primitive),
+                            id: primitive.id(),
+                            tags,
+                        }
+                    })
+                })
                 .collect();
             let only_applicable = has_selection && app.preset_only_applicable;
             let rows: Vec<SearchRow> = app
@@ -150,7 +201,7 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 )
                 .into_iter()
                 .filter(|result| {
-                    !only_applicable || preset_applies_to_kinds(result.item, &selected_kinds)
+                    !only_applicable || result.item.applies_to_selection(&selections)
                 })
                 .map(|result| SearchRow {
                     id: result.item.id(),
@@ -271,15 +322,8 @@ struct SearchRow {
     links: Vec<String>,
 }
 
-/// JOSM's `typeMatches`: when the preset declares types, every type in the
-/// selection must be one of them. (The relation-role exception for creating a
-/// new relation is left to a later stage.)
-fn preset_applies_to_kinds(
-    item: &PresetItem,
-    kinds: &[rosm_core::preset::PresetKind],
-) -> bool {
-    item.types.is_empty() || kinds.iter().all(|kind| item.types.contains(kind))
-}
+/// JOSM's `typeMatches` plus the relation-role exception is ported in
+/// [`PresetItem::applies_to_selection`].
 
 /// The file warnings and skipped elements, folded away by default.
 fn preset_problems(app: &RosmApp, ui: &mut egui::Ui) {
@@ -352,7 +396,8 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.separator();
                     }
                     // A value template needs one primitive: its tags merged
-                    // with the values currently shown in the form.
+                    // with the values currently shown in the form, and the
+                    // primitive context for `!{...}` switches.
                     let template_tags = (form.tags.len() == 1).then(|| {
                         let mut tags = form.tags[0].clone();
                         for (key, value) in &form.values {
@@ -364,6 +409,11 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                         tags
                     });
+                    let template_context = form
+                        .template_context
+                        .as_ref()
+                        .zip(template_tags.as_ref())
+                        .map(|(context, tags)| context.with_root_tags(tags));
                     // `item` and `values` are disjoint fields of the form, so
                     // the field list can be borrowed while values are edited.
                     let PresetForm { item, values, .. } = &mut form;
@@ -375,6 +425,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             &mut state,
                             tr,
                             template_tags.as_ref(),
+                            template_context.as_ref(),
                         );
                     }
                     if !item.preset_links.is_empty() {
@@ -476,6 +527,7 @@ fn field_editor(
     state: &mut FieldEditorState,
     tr: crate::i18n::Language,
     template_tags: Option<&Tags>,
+    template_context: Option<&TemplatePrimitives>,
 ) {
     match &field.kind {
         FieldKind::Space => {
@@ -516,12 +568,15 @@ fn field_editor(
             FieldKind::Combo { .. } => combo_editor(ui, field, value, &usage, tr),
             FieldKind::Check { .. } => check_editor(ui, field, value, tr),
             FieldKind::Text { .. } => {
-                if let Some(template) = &field.value_template
-                    && let Some(tags) = template_tags
-                {
+                let rendered = field.value_template.as_ref().and_then(|template| {
+                    template_context
+                        .map(|context| template.render_context(context))
+                        .or_else(|| template_tags.map(|tags| template.render(tags)))
+                });
+                if let Some(rendered) = rendered {
                     // A computed value: shown read-only, recomputed from the
                     // primitive's tags and the form's current values.
-                    *value = template.render(tags);
+                    *value = rendered;
                     ui.add_enabled(
                         false,
                         TextEdit::singleline(value).desired_width(180.0),
@@ -930,28 +985,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn applicability_needs_every_type_in_the_selection() {
+    fn applicability_needs_every_type_in_the_selection() {        use rosm_core::preset::xml::PresetSelection;
         let mut item = PresetItem {
             name: "Node only".to_owned(),
             ..PresetItem::default()
         };
         item.types.push(rosm_core::preset::PresetKind::Node);
-        assert!(preset_applies_to_kinds(
-            &item,
-            &[rosm_core::preset::PresetKind::Node]
-        ));
-        assert!(!preset_applies_to_kinds(
-            &item,
-            &[
-                rosm_core::preset::PresetKind::Node,
-                rosm_core::preset::PresetKind::Way
-            ]
-        ));
+        let tags = Tags::new();
+        let node = PresetSelection {
+            kind: rosm_core::preset::PresetKind::Node,
+            id: 1,
+            tags: &tags,
+        };
+        let way = PresetSelection {
+            kind: rosm_core::preset::PresetKind::Way,
+            id: 2,
+            tags: &tags,
+        };
+        assert!(item.applies_to_selection(&[node]));
+        assert!(!item.applies_to_selection(&[node, way]));
         let any = PresetItem::default();
-        assert!(preset_applies_to_kinds(
-            &any,
-            &[rosm_core::preset::PresetKind::Relation]
-        ));
+        assert!(any.applies_to_selection(&[way]));
     }
 
     #[test]
@@ -1065,11 +1119,36 @@ mod tests {
                         &mut state,
                         crate::i18n::Language::english(),
                         None,
+                        None,
                     );
                 });
             });
             // Headless runs have no painter that consumes the font atlas.
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn a_name_template_names_primitives_in_the_data_tree() {
+        use crate::osm::{DataSet, Node, PrimitiveRef};
+        let catalog = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Cafe" type="node" name_template_filter="amenity=cafe"
+                       name_template="{name} (cafe)" />
+               </presets>"#,
+        );
+        let mut data = DataSet::default();
+        let mut cafe = Node::new(1, 52.5, 13.4);
+        cafe.tags.put("amenity", "cafe");
+        cafe.tags.put("name", "Café");
+        data.nodes.insert(1, cafe);
+        let mut bench = Node::new(2, 52.5, 13.4);
+        bench.tags.put("amenity", "bench");
+        data.nodes.insert(2, bench);
+        assert_eq!(
+            preset_display_name(&data, &catalog, PrimitiveRef::Node(1)).as_deref(),
+            Some("Café (cafe)")
+        );
+        assert_eq!(preset_display_name(&data, &catalog, PrimitiveRef::Node(2)), None);
     }
 }

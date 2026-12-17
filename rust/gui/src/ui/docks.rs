@@ -1140,7 +1140,13 @@ fn confirm_delete_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let (nodes, ways, relations) = app.live_counts();
-    let RosmApp { editor, shell, .. } = app;
+    app.ensure_presets();
+    let RosmApp {
+        editor,
+        shell,
+        presets,
+        ..
+    } = app;
     let data = &editor.data;
     let selection = &mut shell.selection;
     let status = &mut shell.status;
@@ -1170,7 +1176,12 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                     data.nodes
                         .values()
                         .filter(|node| !node.deleted)
-                        .map(|node| (PrimitiveRef::Node(node.id), node_label(node, tr))),
+                        .map(|node| {
+                            (
+                                PrimitiveRef::Node(node.id),
+                                node_label(node, tr, data, presets),
+                            )
+                        }),
                 );
                 primitive_section(
                     ui,
@@ -1182,7 +1193,9 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                     data.ways
                         .values()
                         .filter(|way| !way.deleted)
-                        .map(|way| (PrimitiveRef::Way(way.id), way_label(way, tr))),
+                        .map(|way| {
+                            (PrimitiveRef::Way(way.id), way_label(way, tr, data, presets))
+                        }),
                 );
                 primitive_section(
                     ui,
@@ -1197,7 +1210,7 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .map(|relation| {
                             (
                                 PrimitiveRef::Relation(relation.id),
-                                relation_label(relation, tr),
+                                relation_label(relation, tr, data, presets),
                             )
                         }),
                 );
@@ -1240,11 +1253,29 @@ fn primitive_section(
         });
 }
 
-fn node_label(node: &Node, tr: crate::i18n::Language) -> String {
+fn node_label(
+    node: &Node,
+    tr: crate::i18n::Language,
+    data: &crate::osm::DataSet,
+    presets: &rosm_core::preset::xml::PresetCatalog,
+) -> String {
+    if let Some(name) = super::presets::preset_display_name(data, presets, PrimitiveRef::Node(node.id))
+    {
+        return name;
+    }
     with_tags(format!("{} {}", tr.t("Node"), node.id), &node.tags)
 }
 
-fn way_label(way: &Way, tr: crate::i18n::Language) -> String {
+fn way_label(
+    way: &Way,
+    tr: crate::i18n::Language,
+    data: &crate::osm::DataSet,
+    presets: &rosm_core::preset::xml::PresetCatalog,
+) -> String {
+    if let Some(name) = super::presets::preset_display_name(data, presets, PrimitiveRef::Way(way.id))
+    {
+        return name;
+    }
     let suffix = if way.is_closed() {
         format!("{} {}, closed", way.nodes.len(), tr.t("nodes"))
     } else {
@@ -1253,7 +1284,22 @@ fn way_label(way: &Way, tr: crate::i18n::Language) -> String {
     with_tags(format!("{} {} ({suffix})", tr.t("Way"), way.id), &way.tags)
 }
 
-fn relation_label(relation: &Relation, tr: crate::i18n::Language) -> String {
+fn relation_label(
+    relation: &Relation,
+    tr: crate::i18n::Language,
+    data: &crate::osm::DataSet,
+    presets: &rosm_core::preset::xml::PresetCatalog,
+) -> String {
+    if let Some(name) =
+        super::presets::preset_display_name(data, presets, PrimitiveRef::Relation(relation.id))
+    {
+        return format!(
+            "{} ({} {})",
+            name,
+            relation.members.len(),
+            tr.t("members")
+        );
+    }
     with_tags(
         format!(
             "{} {} ({} {})",

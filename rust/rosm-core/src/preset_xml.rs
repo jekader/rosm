@@ -12,7 +12,7 @@
 //! The XML reader is a small self-contained scanner (the core has no XML
 //! dependency); OSM XML has its own reader in [`crate::xml`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -431,6 +431,357 @@ impl PresetListEntry {
     }
 }
 
+/// The value JOSM shows when a key has more than one value in the selection
+/// (`KeyedItem.DIFFERENT`). It is never written to a tag.
+pub const DIFFERENT_VALUE: &str = "<different>";
+
+/// A parsed `value_template="..."` expression (JOSM's template engine): static
+/// text, `{key}` variables and `?{ 'search' 'text' | 'fallback' }` conditions.
+///
+/// A context switch (`!{...}`) needs a primitive and its parent/child objects,
+/// which a tag map cannot provide; it is parsed and kept as
+/// [`TemplatePart::Unsupported`], renders as nothing, and is reported by
+/// [`Self::unsupported`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ValueTemplate {
+    parts: Vec<TemplatePart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum TemplatePart {
+    Text(String),
+    Variable(String),
+    /// Alternatives of (search expression, text); an empty expression always
+    /// matches and the last alternative is the fallback.
+    Condition(Vec<(String, Vec<TemplatePart>)>),
+    Unsupported(String),
+}
+
+impl ValueTemplate {
+    /// Parses a template, returning a message for a malformed one.
+    pub fn parse(pattern: &str) -> Result<Self, String> {
+        let chars: Vec<char> = pattern.chars().collect();
+        let mut pos = 0;
+        let parts = parse_template_parts(&chars, &mut pos, None)?;
+        if pos < chars.len() {
+            return Err(format!("unexpected {:?} at {}", chars[pos], pos));
+        }
+        Ok(Self { parts })
+    }
+
+    /// Whether nothing in this template can be rendered (an empty pattern, or
+    /// only context switches).
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+
+    /// The first context switch that could not be represented, if any.
+    pub fn unsupported(&self) -> Option<&str> {
+        fn find(parts: &[TemplatePart]) -> Option<&str> {
+            for part in parts {
+                match part {
+                    TemplatePart::Unsupported(text) => return Some(text),
+                    TemplatePart::Condition(alternatives) => {
+                        for (_, text) in alternatives {
+                            if let Some(found) = find(text) {
+                                return Some(found);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        find(&self.parts)
+    }
+
+    /// Renders the template against a tag map (JOSM's
+    /// `TemplateEngineDataProvider` over one primitive's tags).
+    pub fn render(&self, tags: &Tags) -> String {
+        let mut out = String::new();
+        render_template_parts(&self.parts, tags, &mut out);
+        out
+    }
+}
+
+fn render_template_parts(parts: &[TemplatePart], tags: &Tags, out: &mut String) {
+    for part in parts {
+        match part {
+            TemplatePart::Text(text) => out.push_str(text),
+            TemplatePart::Variable(name) => {
+                if name.eq_ignore_ascii_case("special:everything") {
+                    for (index, (key, value)) in tags.iter().enumerate() {
+                        if index > 0 {
+                            out.push_str(", ");
+                        }
+                        out.push_str(key);
+                        out.push('=');
+                        out.push_str(value);
+                    }
+                } else if let Some(value) = tags.get(name) {
+                    out.push_str(value);
+                }
+            }
+            TemplatePart::Condition(alternatives) => {
+                let mut chosen = alternatives.len().saturating_sub(1);
+                for (index, (expression, _)) in alternatives.iter().enumerate() {
+                    let matches = if expression.trim().is_empty() {
+                        true
+                    } else {
+                        SearchQuery::parse(expression)
+                            .map(|query| query.matches_tags(tags))
+                            .unwrap_or(false)
+                    };
+                    if matches {
+                        chosen = index;
+                        break;
+                    }
+                }
+                if let Some((_, text)) = alternatives.get(chosen) {
+                    render_template_parts(text, tags, out);
+                }
+            }
+            TemplatePart::Unsupported(_) => {}
+        }
+    }
+}
+
+fn parse_template_parts(
+    chars: &[char],
+    pos: &mut usize,
+    stop: Option<char>,
+) -> Result<Vec<TemplatePart>, String> {
+    let mut parts = Vec::new();
+    let mut text = String::new();
+    while *pos < chars.len() {
+        let ch = chars[*pos];
+        if Some(ch) == stop {
+            break;
+        }
+        match ch {
+            '\\' => {
+                *pos += 1;
+                match chars.get(*pos) {
+                    Some('n') => text.push('\n'),
+                    Some(other) => text.push(*other),
+                    None => text.push('\\'),
+                }
+                *pos += 1;
+            }
+            '{' => {
+                if !text.is_empty() {
+                    parts.push(TemplatePart::Text(std::mem::take(&mut text)));
+                }
+                *pos += 1;
+                let start = *pos;
+                while *pos < chars.len() && chars[*pos] != '}' {
+                    *pos += 1;
+                }
+                let name: String = chars[start..*pos].iter().collect();
+                if *pos < chars.len() {
+                    *pos += 1;
+                }
+                parts.push(TemplatePart::Variable(name.trim().to_owned()));
+            }
+            '?' if chars.get(*pos + 1) == Some(&'{') => {
+                if !text.is_empty() {
+                    parts.push(TemplatePart::Text(std::mem::take(&mut text)));
+                }
+                *pos += 2;
+                parts.push(TemplatePart::Condition(parse_template_condition(
+                    chars, pos,
+                )?));
+            }
+            '!' if chars.get(*pos + 1) == Some(&'{') => {
+                if !text.is_empty() {
+                    parts.push(TemplatePart::Text(std::mem::take(&mut text)));
+                }
+                let start = *pos;
+                *pos += 1;
+                let mut depth = 0i32;
+                while *pos < chars.len() {
+                    match chars[*pos] {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                *pos += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    *pos += 1;
+                }
+                let raw: String = chars[start..*pos].iter().collect();
+                parts.push(TemplatePart::Unsupported(raw));
+            }
+            _ => {
+                text.push(ch);
+                *pos += 1;
+            }
+        }
+    }
+    if !text.is_empty() {
+        parts.push(TemplatePart::Text(text));
+    }
+    Ok(parts)
+}
+
+fn parse_template_condition(
+    chars: &[char],
+    pos: &mut usize,
+) -> Result<Vec<(String, Vec<TemplatePart>)>, String> {
+    let mut alternatives = Vec::new();
+    loop {
+        // JOSM's grammar: an optional unquoted search expression, then the
+        // template text in single quotes. An empty expression always matches.
+        let start = *pos;
+        while *pos < chars.len() && chars[*pos] != '\'' {
+            if chars[*pos] == '\\' {
+                *pos += 1;
+            }
+            *pos += 1;
+        }
+        let expression: String = chars[start..*pos].iter().collect();
+        if *pos < chars.len() {
+            *pos += 1;
+        }
+        let text = parse_template_parts(chars, pos, Some('\''))?;
+        if chars.get(*pos) == Some(&'\'') {
+            *pos += 1;
+        }
+        alternatives.push((expression, text));
+        while *pos < chars.len() && chars[*pos].is_whitespace() {
+            *pos += 1;
+        }
+        match chars.get(*pos) {
+            Some('|') => {
+                *pos += 1;
+            }
+            Some('}') => {
+                *pos += 1;
+                return Ok(alternatives);
+            }
+            _ => return Err(format!("expected | or }} in condition at {pos}")),
+        }
+    }
+}
+
+/// Usage information about one key over a whole selection (JOSM's
+/// `KeyedItem.Usage`): every distinct value with its count, whether a primitive
+/// lacked the key, and whether any primitive had tags at all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetUsage {
+    pub values: BTreeMap<String, usize>,
+    pub had_keys: bool,
+    pub had_empty: bool,
+    pub selected_count: usize,
+}
+
+impl PresetUsage {
+    /// JOSM's `determineTextUsage`.
+    pub fn determine(tag_maps: &[&Tags], key: &str) -> Self {
+        let mut usage = Self {
+            selected_count: tag_maps.len(),
+            ..Self::default()
+        };
+        for tags in tag_maps {
+            match tags.get(key) {
+                Some(value) => *usage.values.entry(value.to_owned()).or_insert(0) += 1,
+                None => usage.had_empty = true,
+            }
+            if !tags.is_empty() {
+                usage.had_keys = true;
+            }
+        }
+        usage
+    }
+
+    /// JOSM's `determineBooleanUsage`: values are normalized with
+    /// `OsmUtils.getNamedOsmBoolean` (`true`/`1`/`on` become `yes`).
+    pub fn determine_boolean(tag_maps: &[&Tags], key: &str) -> Self {
+        let mut usage = Self {
+            selected_count: tag_maps.len(),
+            ..Self::default()
+        };
+        for tags in tag_maps {
+            if let Some(value) = tags.get(key) {
+                let named = osm_utils_rs::port::get_named_osm_boolean(value.to_owned())
+                    .unwrap_or_else(|_| value.to_owned());
+                *usage.values.entry(named).or_insert(0) += 1;
+            }
+            if !tags.is_empty() {
+                usage.had_keys = true;
+            }
+        }
+        usage
+    }
+
+    /// Exactly one value and no primitive without the key.
+    pub fn has_unique_value(&self) -> bool {
+        self.values.len() == 1 && !self.had_empty
+    }
+
+    /// No primitive has the key.
+    pub fn unused(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// The first value in sorted order (JOSM's `getFirst`).
+    pub fn first(&self) -> Option<&str> {
+        self.values.keys().next().map(String::as_str)
+    }
+
+    /// Splits every value on `delimiter`, keeping the counts (JOSM's
+    /// `Usage.splitValues`, used by multiselect).
+    pub fn split_values(&self, delimiter: &str) -> Self {
+        let mut usage = Self {
+            had_keys: self.had_keys,
+            had_empty: self.had_empty,
+            selected_count: self.selected_count,
+            ..Self::default()
+        };
+        for (value, count) in &self.values {
+            if delimiter.is_empty() {
+                *usage.values.entry(value.clone()).or_insert(0) += count;
+                continue;
+            }
+            for part in value.split(delimiter) {
+                *usage.values.entry(part.to_owned()).or_insert(0) += count;
+            }
+        }
+        usage
+    }
+}
+
+/// The initial state of one form field over the whole selection (JOSM's
+/// `KeyedItem` initial value plus the value it must be compared with when the
+/// form is applied).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetFieldValue {
+    /// What the widget shows; [`DIFFERENT_VALUE`] for mixed values.
+    pub value: String,
+    /// The value an untouched field keeps; `None` means "always apply" (a
+    /// default was filled in, like JOSM's `originalValue == null`).
+    pub original: Option<String>,
+    /// The per-primitive usage the widget offers choices from.
+    pub usage: PresetUsage,
+}
+
+impl PresetFieldValue {
+    /// Whether applying the form should write this field: unchanged fields are
+    /// left out, exactly like JOSM's `addCommands` (an untouched empty field
+    /// with no original is left out too).
+    pub fn changed(&self) -> bool {
+        match &self.original {
+            Some(original) => original != &self.value,
+            None => !self.value.is_empty(),
+        }
+    }
+}
+
 /// The form widget of one preset field.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum FieldKind {
@@ -525,6 +876,9 @@ pub struct PresetField {
     /// `normalize` (JOSM default true): trim and collapse the whitespace of a
     /// text value when it is applied.
     pub normalize: bool,
+    /// `value_template="..."`: a computed text value (JOSM's template
+    /// engine). Only rendered for a single selected primitive, like JOSM.
+    pub value_template: Option<ValueTemplate>,
 }
 
 impl PresetField {
@@ -629,6 +983,20 @@ impl PresetField {
             }
         }
         result
+    }
+
+    /// Whether applying the form should write this field. A check differs
+    /// from the other widgets: JOSM applies it whenever an effective default
+    /// was shown (`def != null`), even in the unset state (which removes the
+    /// key).
+    pub fn value_changed(&self, value: &PresetFieldValue) -> bool {
+        match self.kind {
+            FieldKind::Check { .. } => match &value.original {
+                Some(original) => original != &value.value,
+                None => true,
+            },
+            _ => value.changed(),
+        }
     }
 
     /// Every keyed field, descending into a check group.
@@ -936,6 +1304,33 @@ impl PresetItem {
         fill_default: bool,
         auto_increment_selected: i32,
     ) -> HashMap<String, String> {
+        let tag_maps: Vec<&Tags> = tags.into_iter().collect();
+        self.form_values(
+            &tag_maps,
+            last_values,
+            preset_initially_matches,
+            fill_default,
+            auto_increment_selected,
+        )
+        .into_iter()
+        .map(|(key, value)| (key, value.value))
+        .collect()
+    }
+
+    /// The form state of every keyed field for a whole selection: the common
+    /// value (or [`DIFFERENT_VALUE`] when they differ), the value an untouched
+    /// field keeps, and the per-primitive usage the widgets offer choices
+    /// from. This is JOSM's `determineTextUsage`/`determineBooleanUsage` plus
+    /// `getInitialValue`, so a form over several primitives no longer shows
+    /// only the first one.
+    pub fn form_values(
+        &self,
+        tag_maps: &[&Tags],
+        last_values: &HashMap<String, String>,
+        preset_initially_matches: bool,
+        fill_default: bool,
+        auto_increment_selected: i32,
+    ) -> HashMap<String, PresetFieldValue> {
         let mut values = HashMap::new();
         let mut fields = Vec::new();
         for field in &self.fields {
@@ -944,7 +1339,7 @@ impl PresetItem {
         for field in fields {
             let value = initial_field_value(
                 field,
-                tags,
+                tag_maps,
                 last_values,
                 preset_initially_matches,
                 fill_default,
@@ -956,43 +1351,52 @@ impl PresetItem {
     }
 }
 
-/// One field's initial value, following JOSM `Text.addToPanel` /
-/// `ComboMultiSelect.getInitialValue`.
+/// One field's initial value, following JOSM `Text.addToPanel`,
+/// `ComboMultiSelect.getInitialValue` and `Check.addToPanel` over the whole
+/// selection.
 fn initial_field_value(
     field: &PresetField,
-    tags: Option<&Tags>,
+    tag_maps: &[&Tags],
     last_values: &HashMap<String, String>,
     preset_initially_matches: bool,
     fill_default: bool,
     auto_increment_selected: i32,
-) -> String {
-    let existing = tags.and_then(|tags| tags.get(&field.key));
-    if let Some(value) = existing {
-        return value.to_owned();
-    }
-    let had_keys = tags.is_some_and(|tags| !tags.is_empty());
+) -> PresetFieldValue {
     match &field.kind {
         FieldKind::Text { default }
         | FieldKind::Combo { default, .. }
         | FieldKind::MultiSelect { default, .. } => {
-            if !had_keys || fill_default || field.use_last_as_default.is_force() {
-                if !field.auto_increment.is_empty()
+            let usage = PresetUsage::determine(tag_maps, &field.key);
+            let mut value = String::new();
+            let mut original = None;
+            if usage.has_unique_value() {
+                value = usage.first().unwrap_or_default().to_owned();
+                original = Some(value.clone());
+            } else if !usage.unused() {
+                value = DIFFERENT_VALUE.to_owned();
+                original = Some(value.clone());
+            } else if !usage.had_keys || fill_default || field.use_last_as_default.is_force() {
+                if matches!(field.kind, FieldKind::Text { .. })
+                    && !field.auto_increment.is_empty()
                     && auto_increment_selected != 0
                     && field.auto_increment.contains(&auto_increment_selected)
                     && let Some(last) = last_values.get(&field.key)
                     && let Ok(number) = last.parse::<i64>()
                 {
-                    return (number + i64::from(auto_increment_selected)).to_string();
-                }
-                if !preset_initially_matches
+                    value = (number + i64::from(auto_increment_selected)).to_string();
+                } else if !preset_initially_matches
                     && field.use_last_as_default.is_use()
                     && let Some(last) = last_values.get(&field.key)
                 {
-                    return last.clone();
+                    value = last.clone();
+                } else {
+                    value = default.clone().unwrap_or_default();
                 }
-                default.clone().unwrap_or_default()
-            } else {
-                String::new()
+            }
+            PresetFieldValue {
+                value,
+                original,
+                usage,
             }
         }
         FieldKind::Check {
@@ -1001,23 +1405,47 @@ fn initial_field_value(
             value_off,
             ..
         } => {
-            // JOSM shows a default-off check in the NOT_SELECTED state, which
-            // writes `value_off`; without a default the state is UNSET.
-            if (!had_keys || fill_default)
-                && let Some(on) = default
-            {
-                return if *on {
-                    value_on.clone()
-                } else {
-                    value_off.clone()
-                };
+            let usage = PresetUsage::determine_boolean(tag_maps, &field.key);
+            // JOSM takes the last key of the sorted map, not the first.
+            let one_value = usage.values.keys().next_back().cloned();
+            let mut def = *default;
+            if def.is_some() && !fill_default && usage.had_keys {
+                // A default only applies to untagged primitives unless the
+                // user asked to fill defaults.
+                def = None;
             }
-            String::new()
+            let state = if usage.values.len() < 2
+                && (one_value.is_none()
+                    || one_value.as_deref() == Some(value_on.as_str())
+                    || one_value.as_deref() == Some(value_off.as_str()))
+            {
+                if one_value.as_deref() == Some(value_on.as_str()) || def == Some(true) {
+                    value_on.clone()
+                } else if one_value.as_deref() == Some(value_off.as_str()) || def == Some(false) {
+                    value_off.clone()
+                } else {
+                    String::new()
+                }
+            } else {
+                DIFFERENT_VALUE.to_owned()
+            };
+            // A check with an effective default is always applied, like JOSM
+            // (`def != null` bypasses the unchanged check).
+            let original = if def.is_some() {
+                None
+            } else {
+                Some(state.clone())
+            };
+            PresetFieldValue {
+                value: state,
+                original,
+                usage,
+            }
         }
         FieldKind::CheckGroup { .. }
         | FieldKind::Space
         | FieldKind::Label { .. }
-        | FieldKind::Optional { .. } => String::new(),
+        | FieldKind::Optional { .. } => PresetFieldValue::default(),
     }
 }
 
@@ -1049,6 +1477,28 @@ fn apply_field(field: &PresetField, tags: &mut Tags, values: &HashMap<String, St
     }
 }
 
+/// One `<group>` of the preset menu: its full path and the metadata JOSM shows
+/// in the menu (`icon`, `name_context`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetGroup {
+    /// Full path joined with `" / "`, e.g. `Highways / Streets`.
+    pub path: String,
+    /// The last path segment (the menu label).
+    pub name: String,
+    pub icon: Option<String>,
+    /// `name_context="…"`: translation context of the group name.
+    pub name_context: Option<String>,
+}
+
+/// One menu `<separator>` in a group (the empty group is the presets menu
+/// itself). `before` is how many presets of that group preceded it, so the
+/// menu can keep JOSM's separator-delimited sort segments.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetSeparator {
+    pub group: String,
+    pub before: usize,
+}
+
 /// One loaded preset document: the built-in catalogue or an XML file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PresetSource {
@@ -1064,6 +1514,14 @@ pub struct PresetSource {
     pub notes: Vec<String>,
 }
 
+/// One ranked search hit: the preset and JOSM's classification score (higher
+/// is better).
+#[derive(Clone, Copy, Debug)]
+pub struct PresetSearchResult<'a> {
+    pub item: &'a PresetItem,
+    pub classification: i32,
+}
+
 /// Every parsed preset, in document order.
 #[derive(Clone, Debug, Default)]
 pub struct PresetCatalog {
@@ -1074,6 +1532,10 @@ pub struct PresetCatalog {
     pub skipped: Vec<(String, usize)>,
     /// The built-in catalogue and every loaded file, in load order.
     pub sources: Vec<PresetSource>,
+    /// Every `<group>` in document order, without duplicates.
+    pub groups: Vec<PresetGroup>,
+    /// Menu separators, each placed among its group's presets.
+    pub separators: Vec<PresetSeparator>,
 }
 
 impl PresetCatalog {
@@ -1098,7 +1560,8 @@ impl PresetCatalog {
             .filter_map(|chunk| chunk.attr("id").map(|id| (id.to_owned(), chunk.clone())))
             .collect();
         let mut group_path = Vec::new();
-        catalog.walk(&root, &chunks, &mut group_path, 0);
+        let mut group_counts = HashMap::new();
+        catalog.walk(&root, &chunks, &mut group_path, &mut group_counts, 0);
         catalog
     }
 
@@ -1161,6 +1624,12 @@ impl PresetCatalog {
         }
         for file in files {
             let before_file = added;
+            // Menu separators of this file are placed after the presets that
+            // were already loaded into the same group.
+            let mut base_counts: HashMap<String, usize> = HashMap::new();
+            for item in &self.items {
+                *base_counts.entry(item.group.clone()).or_insert(0) += 1;
+            }
             let mut source = PresetSource {
                 name: file.display().to_string(),
                 path: Some(file.clone()),
@@ -1219,6 +1688,27 @@ impl PresetCatalog {
                         known_ids.insert(item.id(), self.items.len());
                         self.items.push(item);
                         added += 1;
+                    }
+                    for group in parsed.groups {
+                        match self
+                            .groups
+                            .iter_mut()
+                            .find(|known| known.path == group.path)
+                        {
+                            Some(known) => {
+                                if known.icon.is_none() {
+                                    known.icon = group.icon;
+                                }
+                                if known.name_context.is_none() {
+                                    known.name_context = group.name_context;
+                                }
+                            }
+                            None => self.groups.push(group),
+                        }
+                    }
+                    for mut separator in parsed.separators {
+                        separator.before += base_counts.get(&separator.group).copied().unwrap_or(0);
+                        self.separators.push(separator);
                     }
                     source.preset_count = added - before_file;
                 }
@@ -1290,6 +1780,60 @@ impl PresetCatalog {
             .collect()
     }
 
+    /// The presets matching `query`, ranked like JOSM's preset selector:
+    /// name match 300, group match 200 and tag match 100, plus the favorite
+    /// boost (`favorites` maps a preset id to JOSM's `favoriteIndex`).
+    ///
+    /// Matching is case-insensitive, de-accented and punctuation-free over the
+    /// preset name, its group names, its keys, the display values of
+    /// `values_searchable` fields, its fixed tag values and its role keys.
+    /// `query` may be `group/name` to constrain the group. An empty query
+    /// matches every preset (JOSM's empty word matches everything).
+    pub fn ranked_search(
+        &self,
+        query: &str,
+        search_in_tags: bool,
+        favorites: &HashMap<String, i32>,
+    ) -> Vec<PresetSearchResult<'_>> {
+        let query = query.to_lowercase();
+        let (group_words, name_words) = match query.rfind('/') {
+            Some(slash) => {
+                let groups = query[..slash]
+                    .split(|ch: char| ch.is_whitespace() || ch == '/')
+                    .collect::<Vec<_>>();
+                let names = split_whitespace_java(&query[slash + 1..]);
+                (Some(groups), names)
+            }
+            None => (None, split_whitespace_java(&query)),
+        };
+        let group_words: Option<Vec<String>> =
+            group_words.map(|words| words.into_iter().map(simplify_search_string).collect());
+        let name_words: Vec<String> = name_words.into_iter().map(simplify_search_string).collect();
+        let mut results = Vec::new();
+        for item in &self.items {
+            let classification = classify_preset(
+                item,
+                group_words.as_deref(),
+                &name_words,
+                search_in_tags,
+                favorites.get(&item.id()).copied().unwrap_or(0),
+            );
+            if classification > 0 {
+                results.push(PresetSearchResult {
+                    item,
+                    classification,
+                });
+            }
+        }
+        results.sort_by(|left, right| {
+            right
+                .classification
+                .cmp(&left.classification)
+                .then_with(|| left.item.name.cmp(&right.item.name))
+        });
+        results
+    }
+
     /// Every preset that matches a primitive with `tags` and `kind`, most
     /// specific (most positively matching conditions) first, then document
     /// order, as JOSM's preset selector orders them.
@@ -1350,6 +1894,7 @@ impl PresetCatalog {
         node: &XmlNode,
         chunks: &HashMap<String, XmlNode>,
         group_path: &mut Vec<String>,
+        group_counts: &mut HashMap<String, usize>,
         depth: usize,
     ) {
         if depth > 16 {
@@ -1361,13 +1906,30 @@ impl PresetCatalog {
                 "group" => {
                     let name = child.attr("name").unwrap_or("").to_owned();
                     group_path.push(name);
-                    self.walk(child, chunks, group_path, depth + 1);
+                    let path = group_path.join(" / ");
+                    if !self.groups.iter().any(|group| group.path == path) {
+                        self.groups.push(PresetGroup {
+                            name: group_path.last().cloned().unwrap_or_default(),
+                            path: path.clone(),
+                            icon: child.attr("icon").map(str::to_owned),
+                            name_context: child.attr("name_context").map(str::to_owned),
+                        });
+                    }
+                    self.walk(child, chunks, group_path, group_counts, depth + 1);
                     group_path.pop();
                 }
                 "item" => {
                     if let Some(item) = self.parse_item(child, chunks, group_path, depth) {
                         self.items.push(item);
+                        *group_counts.entry(group_path.join(" / ")).or_insert(0) += 1;
                     }
+                }
+                "separator" => {
+                    // A menu separator, not a field: JOSM adds a
+                    // TaggingPresetSeparator to the current group's menu.
+                    let group = group_path.join(" / ");
+                    let before = group_counts.get(&group).copied().unwrap_or(0);
+                    self.separators.push(PresetSeparator { group, before });
                 }
                 "chunk" => {}
                 other => self.skip(other),
@@ -1589,14 +2151,203 @@ impl PresetCatalog {
                     }
                 }
                 "link" => {
+                    // The help link JOSM shows: the OSM wiki page, or the
+                    // external href. Resolved to a URL here so the form and
+                    // the search details can open it directly.
                     if let Some(wiki) = part.attr("wiki") {
-                        item.links.push(wiki.to_owned());
+                        item.links.push(format!(
+                            "https://wiki.openstreetmap.org/wiki/{}",
+                            wiki.trim_start_matches('/')
+                        ));
+                    } else if let Some(href) = part.attr("href") {
+                        item.links.push(href.to_owned());
                     }
                 }
                 other => self.skip(other),
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Preset selector ranking (JOSM's TaggingPresetSelector)
+// ---------------------------------------------------------------------------
+
+/// The favorite boost JOSM gives the preset selected last (and decrements
+/// for every other favorite on each new selection).
+pub const CLASSIFICATION_IN_FAVORITES: i32 = 300;
+const CLASSIFICATION_NAME_MATCH: i32 = 300;
+const CLASSIFICATION_GROUP_MATCH: i32 = 200;
+const CLASSIFICATION_TAGS_MATCH: i32 = 100;
+
+/// Java `Pattern.split(text, -1)` on `\s`: one empty entry for empty input and
+/// a kept trailing empty entry.
+fn split_whitespace_java(text: &str) -> Vec<&str> {
+    text.split(|ch: char| ch.is_whitespace()).collect()
+}
+
+/// JOSM `PresetClassification.simplifyString`: de-accent, lowercase and drop
+/// punctuation.
+fn simplify_search_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars().flat_map(|ch| ch.to_lowercase()) {
+        match ch {
+            'æ' => out.push_str("ae"),
+            'œ' => out.push_str("oe"),
+            'ß' => out.push_str("ss"),
+            'þ' => out.push_str("th"),
+            _ => {
+                let plain = deaccent_char(ch);
+                if plain.is_alphanumeric() || plain.is_whitespace() {
+                    out.push(plain);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The base letter of a Latin character with a diacritic; other characters
+/// stay unchanged.
+fn deaccent_char(ch: char) -> char {
+    match ch {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'ǎ' => 'a',
+        'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
+        'ď' | 'đ' | 'ð' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => 'g',
+        'ĥ' | 'ħ' => 'h',
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' | 'ǐ' => 'i',
+        'ĵ' => 'j',
+        'ķ' => 'k',
+        'ĺ' | 'ļ' | 'ľ' | 'ł' | 'ŀ' => 'l',
+        'ñ' | 'ń' | 'ņ' | 'ň' | 'ŉ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' | 'ǒ' => 'o',
+        'ŕ' | 'ŗ' | 'ř' => 'r',
+        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => 's',
+        'ţ' | 'ť' | 'ŧ' | 'ț' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' | 'ǔ' => 'u',
+        'ŵ' => 'w',
+        'ý' | 'ÿ' | 'ŷ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        other => other,
+    }
+}
+
+/// JOSM `PresetClassification.isMatching`: every word must occur; a word at
+/// the start of a value scores 2, elsewhere 1, no occurrence scores 0.
+fn search_score(values: &[String], words: &[String]) -> i32 {
+    let mut sum = 0;
+    for word in words {
+        let mut found = false;
+        let mut found_first = false;
+        for value in values {
+            match value.find(word.as_str()) {
+                Some(0) => {
+                    found_first = true;
+                    break;
+                }
+                Some(_) => found = true,
+                None => {}
+            }
+        }
+        if found_first {
+            sum += 2;
+        } else if found {
+            sum += 1;
+        } else {
+            return 0;
+        }
+    }
+    sum
+}
+
+/// One preset's score (JOSM `PresetClassifications.getMatchingPresets`).
+fn classify_preset(
+    item: &PresetItem,
+    group_words: Option<&[String]>,
+    name_words: &[String],
+    search_in_tags: bool,
+    favorite_index: i32,
+) -> i32 {
+    let mut groups: Vec<String> = Vec::new();
+    for segment in item
+        .group
+        .split(" / ")
+        .filter(|segment| !segment.is_empty())
+    {
+        for word in segment.split_whitespace() {
+            let simplified = simplify_search_string(word);
+            if !groups.contains(&simplified) {
+                groups.push(simplified);
+            }
+        }
+    }
+    let mut names: Vec<String> = Vec::new();
+    for word in item.name.split_whitespace() {
+        let simplified = simplify_search_string(word);
+        if !names.contains(&simplified) {
+            names.push(simplified);
+        }
+    }
+    let mut tags: Vec<String> = Vec::new();
+    let push_tag = |text: &str, tags: &mut Vec<String>| {
+        let simplified = simplify_search_string(text);
+        if !simplified.is_empty() && !tags.contains(&simplified) {
+            tags.push(simplified);
+        }
+    };
+    let mut fields = Vec::new();
+    for field in &item.fields {
+        field.keyed_fields(&mut fields);
+    }
+    for field in fields {
+        push_tag(&field.key, &mut tags);
+        if field.values_searchable
+            && matches!(
+                field.kind,
+                FieldKind::Combo { .. } | FieldKind::MultiSelect { .. }
+            )
+        {
+            for value in field.values() {
+                push_tag(&field.display_value(&value), &mut tags);
+            }
+        }
+    }
+    for (key, value) in &item.fixed_tags {
+        push_tag(key, &mut tags);
+        push_tag(value, &mut tags);
+    }
+    for role in &item.roles {
+        push_tag(&role.key, &mut tags);
+    }
+    if let Some(group_words) = group_words
+        && search_score(&groups, group_words) == 0
+    {
+        return 0;
+    }
+    let match_name = search_score(&names, name_words);
+    let mut classification = 0;
+    if match_name == 0 {
+        if group_words.is_none() {
+            let group_match = search_score(&groups, name_words);
+            if group_match > 0 {
+                classification = CLASSIFICATION_GROUP_MATCH + group_match;
+            }
+        }
+        if classification == 0 && search_in_tags {
+            let tags_match = search_score(&tags, name_words);
+            if tags_match > 0 {
+                classification = CLASSIFICATION_TAGS_MATCH + tags_match;
+            }
+        }
+    } else {
+        classification = CLASSIFICATION_NAME_MATCH + match_name;
+    }
+    if classification > 0 {
+        classification += favorite_index;
+    }
+    classification
 }
 
 /// Reads one `<role>` of a preset's `<roles>` list.
@@ -1841,7 +2592,7 @@ fn ascii_text_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// A natural (alphanumeric) comparison like JOSM's `AlphanumComparator`:
 /// digit runs compare numerically, text runs by the ASCII collation order.
-fn alphanum_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub fn alphanum_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     #[derive(PartialEq)]
     enum Chunk<'a> {
@@ -2041,7 +2792,7 @@ fn parse_field(
         _ => (FieldKind::Text { default }, MatchMode::None),
     };
     Some(PresetField {
-        key,
+        key: key.clone(),
         label,
         kind,
         match_mode: MatchMode::parse(node.attr("match").unwrap_or(""), default_mode),
@@ -2072,6 +2823,26 @@ fn parse_field(
             .and_then(|rows| rows.trim().parse().ok())
             .unwrap_or(0),
         normalize: boolean_attr(node, "normalize", true),
+        value_template: match node.attr("value_template") {
+            Some(pattern) => match ValueTemplate::parse(pattern) {
+                Ok(template) => {
+                    if let Some(unsupported) = template.unsupported() {
+                        warnings.push(format!(
+                            "field {key:?}: value_template context switch {unsupported:?} \
+                             needs a primitive and is not evaluated"
+                        ));
+                    }
+                    Some(template)
+                }
+                Err(error) => {
+                    warnings.push(format!(
+                        "field {key:?}: invalid value_template {pattern:?}: {error}"
+                    ));
+                    None
+                }
+            },
+            None => None,
+        },
     })
 }
 
@@ -3084,8 +3855,11 @@ mod tests {
             .any(|field| matches!(field.kind, FieldKind::Space))));
         assert!(catalog.items.iter().any(|item| !item.preset_links.is_empty()));
         assert!(catalog.items.iter().any(|item| !item.links.is_empty()));
-        // Top-level menu separators have no tagging meaning and are recorded.
-        assert!(catalog.skipped.iter().any(|(name, count)| name == "separator" && *count > 0));
+        // Menu separators are structure, kept for the Presets menu instead of
+        // being reported as skipped elements.
+        assert!(!catalog.separators.is_empty());
+        assert!(!catalog.groups.is_empty());
+        assert!(!catalog.skipped.iter().any(|(name, _)| name == "separator"));
     }
 
     /// The element names of a preset document, for the catalogue audit.
@@ -3442,6 +4216,202 @@ mod tests {
             }
             other => panic!("expected a text field, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn menu_groups_and_separators_keep_document_order() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <group name="Highways" icon="presets/way.svg" name_context="menu">
+                   <item name="Residential" type="way" />
+                   <separator />
+                   <group name="Streets">
+                     <item name="Service" type="way" />
+                   </group>
+                 </group>
+                 <item name="Bench" type="node" />
+               </presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let highways = catalog
+            .groups
+            .iter()
+            .find(|group| group.path == "Highways")
+            .expect("Highways group");
+        assert_eq!(highways.name, "Highways");
+        assert_eq!(highways.icon.as_deref(), Some("presets/way.svg"));
+        assert_eq!(highways.name_context.as_deref(), Some("menu"));
+        assert!(catalog.groups.iter().any(|group| group.path == "Highways / Streets"));
+        assert_eq!(catalog.separators.len(), 1);
+        assert_eq!(catalog.separators[0].group, "Highways");
+        assert_eq!(catalog.separators[0].before, 1);
+        assert!(catalog.skipped.is_empty());
+    }
+
+    #[test]
+    fn ranked_search_scores_name_group_tags_and_favorites() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Bus stop" type="node"><key key="highway" value="bus_stop" /></item>
+                 <item name="Restaurant" type="node"><key key="amenity" value="restaurant" /></item>
+                 <item name="Bench" type="node"><key key="amenity" value="bench" /></item>
+               </presets>"#,
+        );
+        let favorites = HashMap::new();
+        let ids = |results: Vec<PresetSearchResult<'_>>| -> Vec<(String, i32)> {
+            results
+                .into_iter()
+                .map(|result| (result.item.name.clone(), result.classification))
+                .collect()
+        };
+        // A name match scores 300 + 2 for a prefix match.
+        assert_eq!(ids(catalog.ranked_search("rest", false, &favorites)), vec![("Restaurant".to_owned(), 302)]);
+        // Group matches are 200 + 2, tied presets sorted by name.
+        assert_eq!(
+            ids(catalog.ranked_search("amenities", false, &favorites)),
+            Vec::<(String, i32)>::new(),
+            "the group is not called amenities"
+        );
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <group name="Amenities">
+                   <item name="Restaurant" type="node"><key key="amenity" value="restaurant" /></item>
+                   <item name="Bench" type="node"><key key="amenity" value="bench" /></item>
+                 </group>
+               </presets>"#,
+        );
+        assert_eq!(
+            ids(catalog.ranked_search("amenities", false, &favorites)),
+            vec![("Bench".to_owned(), 202), ("Restaurant".to_owned(), 202)]
+        );
+        // Tag matches count only when "Search in tags" is on.
+        assert!(catalog.ranked_search("bench", false, &favorites).iter().any(|result| result.item.name == "Bench"));
+        assert_eq!(
+            ids(catalog.ranked_search("restaurant", true, &favorites)),
+            vec![("Restaurant".to_owned(), 302)]
+        );
+        // Favorites add JOSM's boost to every hit.
+        let mut favorites = HashMap::new();
+        favorites.insert(catalog.items[1].id(), CLASSIFICATION_IN_FAVORITES);
+        assert_eq!(
+            ids(catalog.ranked_search("amenities", false, &favorites)),
+            vec![("Bench".to_owned(), 502), ("Restaurant".to_owned(), 202)]
+        );
+        // An empty query matches every preset.
+        assert_eq!(catalog.ranked_search("", false, &favorites).len(), 2);
+    }
+
+    #[test]
+    fn deaccented_punctuation_free_matching_finds_names() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="Café de l'Église" type="node" /></presets>"#,
+        );
+        let favorites = HashMap::new();
+        assert_eq!(catalog.ranked_search("cafe eglise", false, &favorites).len(), 1);
+        assert_eq!(catalog.ranked_search("CAFÉ", false, &favorites).len(), 1);
+        // A group/name query constrains the group first.
+        assert!(catalog.ranked_search("nowhere/cafe", false, &favorites).is_empty());
+    }
+
+    #[test]
+    fn usage_reports_unique_mixed_unused_and_split_values() {
+        let a = tags(&[("surface", "asphalt"), ("bridge", "yes")]);
+        let b = tags(&[("surface", "gravel"), ("bridge", "yes")]);
+        let c = tags(&[("name", "x"), ("bridge", "yes")]);
+        let maps = [&a, &b, &c];
+        let surface = PresetUsage::determine(&maps, "surface");
+        assert!(!surface.has_unique_value());
+        assert!(!surface.unused());
+        assert!(surface.had_empty, "one primitive lacks surface");
+        assert_eq!(surface.values.len(), 2);
+        let bridge = PresetUsage::determine(&maps, "bridge");
+        assert!(bridge.has_unique_value());
+        assert_eq!(bridge.first(), Some("yes"));
+        let missing = PresetUsage::determine(&maps, "missing");
+        assert!(missing.unused());
+        assert!(missing.had_keys);
+        let multi = tags(&[("route", "bus;tram")]);
+        let split = PresetUsage::determine(&[&multi], "route").split_values(";");
+        assert_eq!(split.values.keys().cloned().collect::<Vec<_>>(), vec!["bus", "tram"]);
+    }
+
+    #[test]
+    fn form_values_show_common_mixed_and_josm_defaults() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="surface" default="asphalt" values="asphalt,gravel" />
+                 <check key="bridge" default="on" value_on="yes" value_off="no" />
+                 <text key="name" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        let a = tags(&[("surface", "gravel"), ("bridge", "yes"), ("name", "Main")]);
+        let b = tags(&[("surface", "asphalt"), ("bridge", "no"), ("name", "Main")]);
+        let values = item.form_values(&[&a, &b], &HashMap::new(), false, false, 0);
+        assert_eq!(values["surface"].value, DIFFERENT_VALUE);
+        assert_eq!(values["surface"].original.as_deref(), Some(DIFFERENT_VALUE));
+        assert!(!values["surface"].changed(), "an untouched mixed value is not applied");
+        assert_eq!(values["bridge"].value, DIFFERENT_VALUE);
+        assert!(!values["bridge"].changed());
+        assert_eq!(values["name"].value, "Main");
+        assert_eq!(values["name"].original.as_deref(), Some("Main"));
+        // An untagged primitive gets the defaults, which are then applied.
+        let empty = item.form_values(&[], &HashMap::new(), false, false, 0);
+        assert_eq!(empty["surface"].value, "asphalt");
+        assert_eq!(empty["surface"].original, None);
+        assert!(empty["surface"].changed());
+        assert_eq!(empty["bridge"].value, "yes");
+        assert!(empty["bridge"].changed());
+        // A tagged primitive without the key gets no default.
+        let tagged = tags(&[("name", "Main")]);
+        let tagged = item.form_values(&[&tagged], &HashMap::new(), false, false, 0);
+        assert_eq!(tagged["surface"].value, "");
+        assert!(!tagged["surface"].changed());
+        // Editing a mixed value makes it apply.
+        let mut edited = values["surface"].clone();
+        edited.value = "gravel".to_owned();
+        assert!(edited.changed());
+    }
+
+    #[test]
+    fn a_link_href_is_kept_next_to_the_wiki_link() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><link wiki="Page" /><link href="https://example.org/x" /></item></presets>"#,
+        );
+        assert_eq!(
+            catalog.items[0].links,
+            vec![
+                "https://wiki.openstreetmap.org/wiki/Page".to_owned(),
+                "https://example.org/x".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn value_template_renders_variables_and_conditions() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><text key="label" value_template="{name} ?{ highway 'road' | 'other' }" /></item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let template = catalog.items[0].fields[0]
+            .value_template
+            .as_ref()
+            .expect("parsed template");
+        assert_eq!(
+            template.render(&tags(&[("name", "Main"), ("highway", "residential")])),
+            "Main road"
+        );
+        assert_eq!(template.render(&tags(&[("name", "Main")])), "Main other");
+        assert!(template.unsupported().is_none());
+    }
+
+    #[test]
+    fn value_template_context_switch_is_reported() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X"><text key="label" value_template="!{ parent 'name' }" /></item></presets>"#,
+        );
+        assert!(catalog.items[0].fields[0].value_template.is_some());
+        assert!(catalog.warnings.iter().any(|warning| warning.contains("context switch")));
     }
 
     #[test]

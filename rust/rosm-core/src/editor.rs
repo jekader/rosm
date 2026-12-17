@@ -1582,6 +1582,34 @@ impl Editor {
         if tags.is_empty() && remove.is_empty() {
             return err("there are no tag changes to apply");
         }
+        // JOSM's ChangePropertyCommand only carries the objects that really
+        // change; when a tag already has the target value nothing is marked
+        // modified and no undo step is created.
+        let needs_change = |target: &crate::model::Tags| {
+            tags.iter()
+                .any(|(key, value)| target.get(key) != Some(value))
+                || remove.iter().any(|key| target.contains_key(key))
+        };
+        let any_change = primitives.iter().any(|primitive| match primitive {
+            Primitive::Node(id) => self
+                .data
+                .node(*id)
+                .filter(|node| !node.deleted)
+                .is_some_and(|node| needs_change(&node.tags)),
+            Primitive::Way(id) => self
+                .data
+                .way(*id)
+                .filter(|way| !way.deleted)
+                .is_some_and(|way| needs_change(&way.tags)),
+            Primitive::Relation(id) => self
+                .data
+                .relation(*id)
+                .filter(|relation| !relation.deleted)
+                .is_some_and(|relation| needs_change(&relation.tags)),
+        });
+        if !any_change {
+            return Ok(());
+        }
         self.apply("Apply preset", |data, _| {
             for primitive in primitives {
                 let target = match primitive {
@@ -1604,13 +1632,22 @@ impl Editor {
                         primitive.id()
                     ));
                 };
+                let mut changed = false;
                 for (key, value) in tags.iter() {
-                    target_tags.put(key, value);
+                    if target_tags.get(key) != Some(value) {
+                        target_tags.put(key, value);
+                        changed = true;
+                    }
                 }
                 for key in remove {
-                    target_tags.remove(key);
+                    if target_tags.contains_key(key) {
+                        target_tags.remove(key);
+                        changed = true;
+                    }
                 }
-                *modified = true;
+                if changed {
+                    *modified = true;
+                }
             }
             Ok(())
         })

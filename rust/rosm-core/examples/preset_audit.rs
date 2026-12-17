@@ -156,7 +156,9 @@ fn catalogue_summary(name: &str, xml: &str) -> PresetCatalog {
     println!("| fixed tags | {fixed_tags} |");
     println!("| relation roles | {roles} |");
     println!("| preset links | {preset_links} |");
-    println!("| wiki links | {wiki_links} |");
+    println!("| help links | {wiki_links} |");
+    println!("| groups | {} |", catalog.groups.len());
+    println!("| menu separators | {} |", catalog.separators.len());
     println!("| parse warnings | {} |", catalog.warnings.len());
     for (element, count) in &catalog.skipped {
         println!("| skipped `<{element}>` | {count} |");

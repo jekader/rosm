@@ -48,10 +48,12 @@ originally deferred.
   form covering every widget in the catalogue (combos with list-entry
   metadata and `values_from`, multiselects, checks, check groups, optional
   headings and text options) with multi-selection mixed/partial state and
-  per-primitive apply filtering. The Presets menu mirrors JOSM's structure and
-  the preset preferences are exposed. The upstream-vs-embedded audit, the
-  unported semantics (region filtering and localization) and the custom
-  preset sources are in [`PRESETS.md`](PRESETS.md).
+  per-primitive apply filtering. Regions are validated where JOSM validates
+  them, template context switches and name templates are evaluated, the
+  relation-role applicability exception is ported and the Presets menu
+  interleaves groups and items like JOSM. The preset preferences are exposed.
+  The upstream-vs-embedded audit, the remaining localization stage and the
+  custom preset sources are in [`PRESETS.md`](PRESETS.md).
 - **Relation editor and parity pass.** Member table with ordering variants,
   JOSM filter syntax, parent list, hover/zoom, add by id, one-request member
   download, drag reorder, preset roles and create-from-selection.

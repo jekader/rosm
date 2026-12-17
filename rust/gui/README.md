@@ -377,11 +377,13 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
 - **Presets**: the Presets menu lists the JOSM-XML preset catalog - the
   embedded built-in definitions plus any installed preset files
   (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`) - as
-  nested group submenus with separators, icons and JOSM's sorting, after
+  nested group submenus with separators, icons and JOSM's sorting (group
+  submenus and presets interleaved per separator segment), after
   Search preset… (`F3`), Search for objects by preset… and Preset
   preferences…. `F3` opens a flat ranked result list with JOSM's
   classification (name, group, tags and favorites), *Show only applicable to
-  selection* and *Search in tags* checkboxes; Enter, Select or a double click
+  selection* (with the relation-role exception) and *Search in tags*
+  checkboxes; Enter, Select or a double click
   applies the chosen preset. A preset with form fields (combos, checks, check
   groups, multiselects and texts with JOSM's length, multiline, auto-increment,
   last-value and `value_template` options) opens a form first, prefilled from
@@ -391,7 +393,8 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   undoable command, and only primitives whose type the preset accepts.
   Matching uses JOSM's conditions including `match_expression`. Relation
   presets supply their expected member roles: the relation editor shows them
-  as one-click chips for the new-member role.
+  as one-click chips for the new-member role. Name templates give the OSM
+  data tree and the relation member table JOSM-style primitive names.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Close way
   `Shift+C` (repeats the first node), Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue

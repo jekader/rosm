@@ -2,10 +2,12 @@
 
 Snapshot 2026-12-16, branch `master`. This is the audit behind item 99
 ("start porting JOSM presets for all sorts of tagging") and item 135 stages 1
-and 2: what the embedded catalogue contains, what the reader does with it, and
+to 3: what the embedded catalogue contains, what the reader does with it, and
 what is honestly not ported. Stage 1 ported matching and form widgets; stage 2
 ported the menu structure, ranked selector, multi-selection form state and the
-preset preferences. Region filtering and localization remain Stage 3.
+preset preferences; stage 3 ported region semantics, template context
+switches, preset name templates, the relation-role applicability exception and
+JOSM's interleaved menu sorting. Localization remains Stage 4.
 
 ## Reference
 
@@ -98,13 +100,13 @@ widgets. What is still not applied:
 
 | Area | JOSM | ROSM today |
 | --- | --- | --- |
-| `regions` / `exclude_regions` | filters presets, fields and list entries by the current region | parsed and kept, not applied (there is no region selector in the GUI); Stage 3 |
-| Localization (`name_context`, `text_context`, `values_context`, `locale_*` overrides) | translates names, labels and values | items and groups store `name_context`, fields store their contexts, but the English text is shown; `locale_display_name`/`locale_display_value`/`locale_short_description` are not parsed (`values_no_i18n` is honoured: the raw value is shown); Stage 3 |
-| Preset menu parity | group and item icons, menu separators, favorites and name templates | the Presets menu has the Search preset… (F3), Search for objects by preset… (Shift+F3), Preset preferences… entries, nested group submenus with separators, alphanumeric sorting per separator segment (JOSM `SORT_MENU`, default on) and group/item icons when the artwork resolves; a group's preset entries are sorted per separator segment while child submenus are sorted after them (JOSM interleaves both in one segment); favorites boost the search ranking but are not persisted (JOSM has the same TODO); preset name templates are not evaluated |
+| `regions` / `exclude_regions` | the TagChecker validates presets, `<key>`s, fields and list entries against `Territories`; the preset selector itself does not filter by region | the same TagChecker paths are ported (preset with group-inherited regions, `<key>`, text/combo/multiselect/check, checkgroup checks and list entries, with `exclude_regions` inverted and way/relation members considered); `Territories` now knows ISO3166-1 and ISO3166-2 codes from `boundaries.osm`; the Addresses country filter and MapCSS `inside()` keep their own territory use |
+| Localization (`name_context`, `text_context`, `values_context`, `locale_*` overrides) | translates names, labels and values | items and groups store `name_context`, fields store their contexts, but the English text is shown; `locale_display_name`/`locale_display_value`/`locale_short_description` are not parsed (`values_no_i18n` is honoured: the raw value is shown); Stage 4 |
+| Preset menu parity | group and item icons, menu separators, favorites and name templates | the Presets menu has the Search preset… (F3), Search for objects by preset… (Shift+F3), Preset preferences… entries and nested group submenus with separators; with JOSM's `SORT_MENU` (default on) child submenus and preset entries are interleaved in one alphanumeric order per separator segment; favorites boost the search ranking but are not persisted (JOSM has the same TODO); name templates are evaluated for the OSM data tree labels |
 | Multi-selection form state | per-field mixed values (`<different>`), partial check boxes | ported: per-field usage over the accepted selection, mixed text/combo/multiselect/check state, partial check boxes, per-primitive apply filtering, one undo step |
 | `PROP_FILL_DEFAULT` / `SORT_MENU` preferences | two user preferences | exposed in Preferences → Presets (plus the two search dialog options) and persisted under `[presets]` with JOSM's preference keys |
 | `<link href>` | external links besides the wiki page | both are stored as resolved URLs and shown in the form |
-| `value_template` | computed field values | a tag-map subset is evaluated (`{key}`, `{special:everything}`, `?{ search 'text' or 'fallback' }`); context switches (`!{…}`) need a primitive and are reported, not evaluated |
+| `value_template` | computed field values, with `!{…}` context switches | the tag-map subset (`{key}`, `{special:everything}`, `?{ search 'text' or 'fallback' }`) plus JOSM's context-switch grammar (`parent()`, `child()`, `&`, `|`, nesting) when the form has exactly one selected primitive; without a primitive `!{…}` renders nothing (Stage 2 behaviour) |
 
 Ported in this round:
 
@@ -171,6 +173,44 @@ Ported in this round:
   `taggingpreset.dialog.only-applicable-to-selection`).
 - **`<link href>`** is stored next to the wiki link (both resolved to URLs),
   and **`value_template`** is parsed and evaluated for the tag-map subset.
+- **Regions.** `regions`/`exclude_regions` are applied exactly where JOSM
+  applies them: the preset TagChecker. It checks a preset's own or
+  group-inherited regions (`TaggingPreset.regions()` walks the group chain;
+  `exclude_regions` is never inherited), `<key>` elements, text/combo/
+  multiselect/check fields, checkgroup checks and combo/multiselect
+  `<list_entry>`s, with way/relation members considered when the primitive
+  center is outside (JOSM's `primitiveInRegions`; an incomplete relation is
+  assumed to be inside). A JOSM audit found regions in no other preset path:
+  the preset selector and form do not filter by region, and the only other
+  users are the Addresses obsolete-relation country filter (ROSM's Addresses
+  port documents it as not ported) and MapCSS `inside()`/`outside()` (ROSM's
+  MapCSS keeps its own territory lookup). ROSM's `Territories` reads both
+  `ISO3166-1:alpha2` and `ISO3166-2` from the embedded `boundaries.osm`, so
+  subdivision codes such as `AU-ACT` or `NL-SX` resolve like JOSM's
+  `GeoPropertyIndex` lookup.
+- **Template context switches.** `!{ search 'text' }` is parsed with JOSM's
+  `parent()`/`child()` set grammar (`&`, `|`, nesting, unary operands), and
+  evaluated over a bounded primitive snapshot when a template has a real
+  primitive context: preset name templates always, value templates only for a
+  one-primitive selection. The special variables `id` and `localname` read the
+  primitive (`localname` is its `name` tag until localization lands). Without
+  a primitive the switch renders nothing, preserving the Stage 2 subset.
+- **Preset name templates.** `name_template` and `name_template_filter` on
+  `<item>` are parsed and ported from `TaggingPresetNameTemplateList`: the
+  first preset whose type matches, whose filter matches (or whose own tag
+  conditions match without a filter), renders the primitive's display name in
+  the OSM data tree and the relation member table. JOSM uses it in every
+  `DefaultNameFormatter` list; ROSM's history and merge lists still show
+  type/id labels.
+- **Relation-role applicability.** The *Show only applicable to selection*
+  filter now matches `TaggingPresetSelector.filterItems`: when the selection's
+  types do not all fit, a relation preset with roles stays available if a
+  selected primitive matches one role's `member_expression`, so a new relation
+  can be created from a member.
+- **Menu interleaving.** `TaggingPresetMenu.sortMenu` sorts child group
+  submenus and preset entries together in one alphanumeric order per
+  separator-delimited segment (the ROSM menu previously sorted groups after
+  items); separators keep their document position.
 
 The `<combo>`/`<multiselect>` delimiter rules (`|` for the 14 combos that
 declare it, `;` for the multiselects, backslash escapes) and applying a preset

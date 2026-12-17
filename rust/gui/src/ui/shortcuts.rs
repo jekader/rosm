@@ -57,6 +57,7 @@ pub enum Command {
     FilterEnable,
     FilterHide,
     Presets,
+    PresetsSearchObjects,
     FollowLine,
     AlignInLine,
     AlignInCircle,
@@ -91,7 +92,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 78] = [
         Self::Open,
         Self::Save,
         Self::DownloadReferrers,
@@ -138,6 +139,7 @@ impl Command {
         Self::FilterEnable,
         Self::FilterHide,
         Self::Presets,
+        Self::PresetsSearchObjects,
         Self::FollowLine,
         Self::AlignInLine,
         Self::AlignInCircle,
@@ -237,6 +239,7 @@ impl Command {
             Self::FilterEnable => "filter_enable",
             Self::FilterHide => "filter_hide",
             Self::Presets => "presets",
+            Self::PresetsSearchObjects => "presets_search_objects",
             Self::FollowLine => "follow_line",
             Self::AlignInLine => "align_in_line",
             Self::AlignInCircle => "align_in_circle",
@@ -436,6 +439,7 @@ impl Command {
                 Key::H,
             ),
             Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
+            Self::PresetsSearchObjects => KeyboardShortcut::new(Modifiers::SHIFT, Key::F3),
             Self::FollowLine => KeyboardShortcut::new(
                 Modifiers {
                     shift: true,
@@ -608,6 +612,7 @@ impl Command {
             Self::FilterEnable => "Ctrl+Alt+E",
             Self::FilterHide => "Ctrl+Alt+H",
             Self::Presets => "F3",
+            Self::PresetsSearchObjects => "Shift+F3",
             Self::FollowLine => "Shift+F",
             Self::AlignInLine => "L",
             Self::AlignInCircle => "Shift+L",
@@ -730,6 +735,7 @@ impl Command {
             Self::FilterEnable => "Enable/disable a filter by its number",
             Self::FilterHide => "Toggle a filter between hide and disable by its number",
             Self::Presets => "Search tagging presets",
+            Self::PresetsSearchObjects => "Search for objects by preset",
             Self::FollowLine => "Continue the draft along a selected way",
             Self::AlignInLine => "Align selected nodes in a line",
             Self::AlignInCircle => "Align selected nodes in a circle",

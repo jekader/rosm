@@ -119,6 +119,26 @@ impl Transform {
             ..Self::default()
         }
     }
+
+    /// The inverse transform, or `None` when the matrix is degenerate.
+    fn invert(self) -> Option<Transform> {
+        let det = self.a * self.d - self.b * self.c;
+        if det.abs() < 1e-9 {
+            return None;
+        }
+        let a = self.d / det;
+        let b = -self.b / det;
+        let c = -self.c / det;
+        let d = self.a / det;
+        Some(Transform {
+            a,
+            b,
+            c,
+            d,
+            e: -(a * self.e + c * self.f),
+            f: -(b * self.e + d * self.f),
+        })
+    }
 }
 
 /// Inherited paint state of a group or element.
@@ -133,6 +153,11 @@ struct Paint {
     stroke_opacity: f32,
     /// `stroke-dasharray` lengths, already normalised (an odd list repeated).
     dash: Option<Vec<f32>>,
+    /// A `url(#id)` gradient painting the fill; `fill` stays as its fallback.
+    fill_gradient: Option<String>,
+    /// A `url(#id)` gradient painting the stroke; `stroke` stays as its
+    /// fallback.
+    stroke_gradient: Option<String>,
 }
 
 impl Default for Paint {
@@ -146,6 +171,8 @@ impl Default for Paint {
             fill_opacity: 1.0,
             stroke_opacity: 1.0,
             dash: None,
+            fill_gradient: None,
+            stroke_gradient: None,
         }
     }
 }
@@ -495,7 +522,7 @@ struct ClipShape {
 
 /// The parsed element tree plus the referenced definitions.
 struct RenderCtx<'a> {
-    gradients: &'a HashMap<String, Color32>,
+    gradients: &'a HashMap<String, Gradient>,
     elements: HashMap<String, &'a Element>,
     clips: HashMap<String, ClipShape>,
     filters: HashMap<String, f32>,
@@ -1200,7 +1227,7 @@ fn render_element_inner(
         }
         "use" => render_use(element, transform, paint.clone(), ctx, out, clip, depth),
         "text" => render_text(element, transform, paint.clone(), ctx, out, depth),
-        _ => render_shape(element, transform, paint, out, clip),
+        _ => render_shape(element, transform, paint, ctx.gradients, out, clip),
     }
 }
 
@@ -1357,6 +1384,7 @@ fn render_shape(
     element: &Element,
     transform: Transform,
     paint: Paint,
+    gradients: &HashMap<String, Gradient>,
     out: &mut IconShape,
     clip: Option<&ClipShape>,
 ) {
@@ -1364,11 +1392,23 @@ fn render_shape(
     if subpaths.is_empty() {
         return;
     }
+    // Gradient coordinates live in the element's user space: keep the inverse
+    // transform and the element bounds there for the per-vertex colouring.
+    let inverse = transform.invert();
+    let to_user = |point: Pos2| inverse.map(|inverse| inverse.apply(point)).unwrap_or(point);
+    // The points are still in user space here, the space gradients use.
+    let bounds = subpaths
+        .iter()
+        .flat_map(|subpath| subpath.points.iter())
+        .fold(Rect::NOTHING, |rect, point| {
+            rect.union(Rect::from_min_max(*point, *point))
+        });
     for subpath in &mut subpaths {
         for point in &mut subpath.points {
             *point = transform.apply(*point);
         }
     }
+    let fill_start = out.mesh.vertices.len();
     if let Some(fill) = paint.fill_color() {
         let rings: Vec<Vec<Pos2>> = subpaths
             .iter()
@@ -1397,6 +1437,18 @@ fn render_shape(
             }
         }
     }
+    if let Some(gradient) = paint
+        .fill_gradient
+        .as_ref()
+        .and_then(|id| gradients.get(id))
+    {
+        let alpha = paint.fill_opacity * paint.opacity;
+        for vertex in &mut out.mesh.vertices[fill_start..] {
+            let color = gradient.color_at(gradient.parameter_at(to_user(vertex.pos), bounds));
+            vertex.color = fade(color, alpha);
+        }
+    }
+    let stroke_start = out.strokes.len();
     if let Some(color) = paint.stroke_color()
         && paint.stroke_width > 0.0
     {
@@ -1427,6 +1479,24 @@ fn render_shape(
                     dash: paint.dash.clone(),
                 });
             }
+        }
+    }
+    if let Some(gradient) = paint
+        .stroke_gradient
+        .as_ref()
+        .and_then(|id| gradients.get(id))
+    {
+        // A stroke is one colour here: sample the gradient at its middle, the
+        // closest a single-colour outline can get to a gradient stroke.
+        let alpha = paint.stroke_opacity * paint.opacity;
+        for stroke in &mut out.strokes[stroke_start..] {
+            let middle = stroke
+                .points
+                .get(stroke.points.len() / 2)
+                .copied()
+                .unwrap_or_default();
+            let color = gradient.color_at(gradient.parameter_at(to_user(middle), bounds));
+            stroke.color = fade(color, alpha);
         }
     }
 }
@@ -1521,11 +1591,11 @@ pub fn parse(text: &str) -> Option<IconShape> {
 /// own viewBox.
 fn render_document(text: &str) -> Option<(IconShape, Rect)> {
     let root = parse_tree(text)?;
-    let mut gradients = HashMap::new();
-    collect_gradients(text, &mut gradients);
     let (natural_width, natural_height) = root_size(&root);
     let mut elements = HashMap::new();
     index_elements(&root, &mut elements);
+    let mut gradients = HashMap::new();
+    collect_gradients(&root, &mut gradients);
     let mut clips = HashMap::new();
     collect_clips(&root, &elements, &mut clips);
     let mut filters = HashMap::new();
@@ -1545,59 +1615,285 @@ fn render_document(text: &str) -> Option<(IconShape, Rect)> {
     Some((out, root_viewport(&root)))
 }
 
-/// Collects a solid fallback colour for each gradient: the first stop.
-fn collect_gradients(text: &str, gradients: &mut HashMap<String, Color32>) {
-    let mut parser = Parser {
-        text,
-        position: 0,
-        last_tag_start: 0,
-    };
-    let mut current: Option<String> = None;
-    while let Some(tag) = parser.next_tag() {
-        match tag.name.as_str() {
-            "linearGradient" | "radialGradient" => {
-                current = tag.attr("id").map(str::to_owned);
+/// One `<stop>` of a gradient.
+#[derive(Clone, Debug)]
+struct GradientStop {
+    offset: f32,
+    color: Color32,
+}
+
+/// How a gradient's coordinates map onto the painted element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GradientUnits {
+    /// Fractions of the element's bounding box (the SVG default).
+    ObjectBoundingBox,
+    /// The element's own user-space coordinates.
+    UserSpaceOnUse,
+}
+
+/// What happens past the ends of a gradient.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GradientSpread {
+    Pad,
+    Repeat,
+    Reflect,
+}
+
+/// The geometry of a gradient in its own coordinate system.
+#[derive(Clone, Copy, Debug)]
+enum GradientKind {
+    Linear {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+    },
+    Radial {
+        cx: f32,
+        cy: f32,
+        r: f32,
+    },
+}
+
+/// A parsed SVG gradient: its stops, coordinate system and geometry.
+#[derive(Clone, Debug)]
+struct Gradient {
+    stops: Vec<GradientStop>,
+    kind: GradientKind,
+    units: GradientUnits,
+    spread: GradientSpread,
+    /// `gradientTransform`, applied on top of the unit mapping.
+    transform: Transform,
+    /// The `xlink:href` target this gradient inherits stops from.
+    href: Option<String>,
+}
+
+impl Gradient {
+    /// The interpolated colour at parameter `t`, honouring the spread method.
+    fn color_at(&self, t: f32) -> Color32 {
+        if self.stops.is_empty() {
+            return Color32::from_gray(128);
+        }
+        let t = match self.spread {
+            GradientSpread::Pad => t.clamp(0.0, 1.0),
+            GradientSpread::Repeat => t.rem_euclid(1.0),
+            GradientSpread::Reflect => {
+                let t = t.rem_euclid(2.0);
+                if t > 1.0 { 2.0 - t } else { t }
             }
-            "stop" => {
-                if let Some(id) = &current
-                    && !gradients.contains_key(id)
-                {
-                    let mut paint = Paint {
-                        fill: None,
-                        ..Paint::default()
-                    };
-                    apply_paint(&mut paint, &tag, &HashMap::new());
-                    let styled = tag
-                        .attr("style")
-                        .and_then(|style| {
-                            style.split(';').find_map(|declaration| {
-                                let (key, value) = declaration.split_once(':')?;
-                                (key.trim() == "stop-color").then(|| value.trim())
-                            })
-                        })
-                        .and_then(|value| parse_paint_with(value, &HashMap::new()));
-                    let color = tag
-                        .attr("stop-color")
-                        .and_then(|value| parse_paint_with(value, &HashMap::new()))
-                        .or(styled)
-                        .or(paint.fill)
-                        .unwrap_or(Color32::from_gray(128));
-                    gradients.insert(id.clone(), color);
+        };
+        let stops = &self.stops;
+        if t <= stops[0].offset {
+            return stops[0].color;
+        }
+        for pair in stops.windows(2) {
+            let (first, second) = (&pair[0], &pair[1]);
+            if t <= second.offset {
+                let span = second.offset - first.offset;
+                if span <= 1e-6 {
+                    return second.color;
+                }
+                return mix_stop_color(first.color, second.color, (t - first.offset) / span);
+            }
+        }
+        stops[stops.len() - 1].color
+    }
+
+    /// The gradient parameter at `point`, given in the element's user space,
+    /// with `bounds` the element's bounding box there.
+    fn parameter_at(&self, point: Pos2, bounds: Rect) -> f32 {
+        let local = match self.units {
+            GradientUnits::UserSpaceOnUse => point,
+            GradientUnits::ObjectBoundingBox => Pos2::new(
+                if bounds.width() > 0.0 {
+                    (point.x - bounds.min.x) / bounds.width()
+                } else {
+                    0.0
+                },
+                if bounds.height() > 0.0 {
+                    (point.y - bounds.min.y) / bounds.height()
+                } else {
+                    0.0
+                },
+            ),
+        };
+        let local = self
+            .transform
+            .invert()
+            .map(|inverse| inverse.apply(local))
+            .unwrap_or(local);
+        match self.kind {
+            GradientKind::Linear { x1, y1, x2, y2 } => {
+                let (dx, dy) = (x2 - x1, y2 - y1);
+                let length = dx * dx + dy * dy;
+                if length <= 1e-9 {
+                    0.0
+                } else {
+                    ((local.x - x1) * dx + (local.y - y1) * dy) / length
                 }
             }
-            _ => {
-                if tag.closing && matches!(tag.name.as_str(), "linearGradient" | "radialGradient") {
-                    current = None;
+            GradientKind::Radial { cx, cy, r } => {
+                if r <= 1e-9 {
+                    0.0
+                } else {
+                    (local - Pos2::new(cx, cy)).length() / r
                 }
             }
         }
     }
 }
 
-fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Color32>) {
+/// Mixes two gradient stop colours. `Color32` is premultiplied, so the
+/// components blend linearly without a second alpha multiply.
+fn mix_stop_color(from: Color32, to: Color32, t: f32) -> Color32 {
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color32::from_rgba_premultiplied(
+        mix(from.r(), to.r()),
+        mix(from.g(), to.g()),
+        mix(from.b(), to.b()),
+        mix(from.a(), to.a()),
+    )
+}
+
+/// Scales a premultiplied colour's alpha (and its premultiplied components)
+/// by `opacity`.
+fn fade(color: Color32, opacity: f32) -> Color32 {
+    let opacity = opacity.clamp(0.0, 1.0);
+    let scale = |component: u8| (f32::from(component) * opacity).round() as u8;
+    Color32::from_rgba_premultiplied(
+        scale(color.r()),
+        scale(color.g()),
+        scale(color.b()),
+        scale(color.a()),
+    )
+}
+
+/// Collects every `<linearGradient>`/`<radialGradient>` by id, resolving
+/// `xlink:href` stop inheritance after the whole tree is read so a forward
+/// reference works like a backward one.
+fn collect_gradients(root: &Element, gradients: &mut HashMap<String, Gradient>) {
+    fn walk(element: &Element, gradients: &mut HashMap<String, Gradient>) {
+        let name = local_name(&element.tag.name);
+        if matches!(name, "linearGradient" | "radialGradient")
+            && let Some(id) = element.tag.attr("id")
+        {
+            let gradient = parse_gradient(element);
+            gradients.insert(id.to_owned(), gradient);
+        }
+        for child in &element.children {
+            walk(child, gradients);
+        }
+    }
+    walk(root, gradients);
+    for _ in 0..4 {
+        let pending: Vec<String> = gradients
+            .iter()
+            .filter(|(_, gradient)| gradient.stops.is_empty() && gradient.href.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        if pending.is_empty() {
+            break;
+        }
+        for id in pending {
+            let href = gradients[&id].href.clone().unwrap_or_default();
+            let stops = gradients.get(&href).map(|gradient| gradient.stops.clone());
+            if let Some(stops) = stops.filter(|stops| !stops.is_empty()) {
+                gradients.get_mut(&id).expect("listed above").stops = stops;
+            }
+        }
+    }
+    gradients.retain(|_, gradient| !gradient.stops.is_empty());
+}
+
+/// Parses one gradient element: its geometry, coordinate system and stops.
+fn parse_gradient(element: &Element) -> Gradient {
+    let name = local_name(&element.tag.name);
+    let coordinate = |key: &str, default: f32| {
+        element
+            .tag
+            .attr(key)
+            .and_then(parse_gradient_number)
+            .unwrap_or(default)
+    };
+    let kind = if name == "radialGradient" {
+        GradientKind::Radial {
+            cx: coordinate("cx", 0.5),
+            cy: coordinate("cy", 0.5),
+            r: coordinate("r", 0.5),
+        }
+    } else {
+        GradientKind::Linear {
+            x1: coordinate("x1", 0.0),
+            y1: coordinate("y1", 0.0),
+            x2: coordinate("x2", 1.0),
+            y2: coordinate("y2", 0.0),
+        }
+    };
+    let units = match element.tag.attr("gradientUnits") {
+        Some("userSpaceOnUse") => GradientUnits::UserSpaceOnUse,
+        _ => GradientUnits::ObjectBoundingBox,
+    };
+    let spread = match element.tag.attr("spreadMethod") {
+        Some("repeat") => GradientSpread::Repeat,
+        Some("reflect") => GradientSpread::Reflect,
+        _ => GradientSpread::Pad,
+    };
+    let transform = element
+        .tag
+        .attr("gradientTransform")
+        .map(parse_transform)
+        .unwrap_or_default();
+    let mut stops = Vec::new();
+    for child in &element.children {
+        if local_name(&child.tag.name) != "stop" {
+            continue;
+        }
+        let offset = style_property(&child.tag, "offset")
+            .and_then(parse_gradient_number)
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0);
+        let color = style_property(&child.tag, "stop-color")
+            .and_then(parse_color)
+            .unwrap_or(Color32::BLACK);
+        let opacity = style_property(&child.tag, "stop-opacity")
+            .and_then(parse_float)
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
+        stops.push(GradientStop {
+            offset,
+            color: with_alpha(color, opacity),
+        });
+    }
+    stops.sort_by(|left, right| left.offset.total_cmp(&right.offset));
+    Gradient {
+        stops,
+        kind,
+        units,
+        spread,
+        transform,
+        href: href_id(&element.tag).map(str::to_owned),
+    }
+}
+
+/// A gradient coordinate: a number or a percentage of the unit box.
+fn parse_gradient_number(value: &str) -> Option<f32> {
+    let value = value.trim();
+    if let Some(percent) = value.strip_suffix('%') {
+        return percent.trim().parse::<f32>().ok().map(|value| value / 100.0);
+    }
+    value.parse().ok()
+}
+
+fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Gradient>) {
     let mut apply = |key: &str, value: &str| match key {
-        "fill" => paint.fill = parse_paint_with(value, gradients),
-        "stroke" => paint.stroke = parse_paint_with(value, gradients),
+        "fill" => {
+            paint.fill_gradient = url_id(value).map(str::to_owned);
+            paint.fill = parse_paint_with(value, gradients);
+        }
+        "stroke" => {
+            paint.stroke_gradient = url_id(value).map(str::to_owned);
+            paint.stroke = parse_paint_with(value, gradients);
+        }
         "stroke-width" => paint.stroke_width = parse_length(value).unwrap_or(paint.stroke_width),
         "fill-rule" => paint.fill_even_odd = value.trim() == "evenodd",
         "opacity" => paint.opacity = parse_float(value).unwrap_or(paint.opacity),
@@ -1610,6 +1906,8 @@ fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Color32
             if value.trim() == "none" {
                 paint.fill = None;
                 paint.stroke = None;
+                paint.fill_gradient = None;
+                paint.stroke_gradient = None;
             }
         }
         _ => {}
@@ -1638,19 +1936,17 @@ fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Color32
     }
 }
 
-fn parse_paint_with(value: &str, gradients: &HashMap<String, Color32>) -> Option<Color32> {
+fn parse_paint_with(value: &str, gradients: &HashMap<String, Gradient>) -> Option<Color32> {
     let value = value.trim();
     if value == "none" || value == "transparent" {
         return None;
     }
-    if let Some(id) = value
-        .strip_prefix("url(#")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
+    if let Some(id) = url_id(value) {
         return Some(
             gradients
                 .get(id)
-                .copied()
+                .and_then(|gradient| gradient.stops.first())
+                .map(|stop| stop.color)
                 .unwrap_or(Color32::from_gray(128)),
         );
     }
@@ -3007,4 +3303,120 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn gradients_interpolate_between_their_stops() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>
+                 <rect x="0" y="0" width="16" height="16" fill="url(#g)"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty());
+        let mean_red = |left: bool| {
+            let (mut sum, mut count) = (0.0_f32, 0.0_f32);
+            for vertex in &shape.mesh.vertices {
+                if (vertex.pos.x < CANVAS * 0.5) == left {
+                    sum += f32::from(vertex.color.r());
+                    count += 1.0;
+                }
+            }
+            sum / count.max(1.0)
+        };
+        assert!(
+            mean_red(true) > mean_red(false) + 100.0,
+            "the gradient runs red to blue: {} vs {}",
+            mean_red(true),
+            mean_red(false)
+        );
+    }
+
+    #[test]
+    fn a_gradient_stop_opacity_fades_instead_of_painting_solid() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><linearGradient id="fade"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+                 <rect x="0" y="0" width="16" height="16" fill="url(#fade)"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        let alphas: Vec<u8> = shape.mesh.vertices.iter().map(|vertex| vertex.color.a()).collect();
+        let min = *alphas.iter().min().expect("vertices");
+        let max = *alphas.iter().max().expect("vertices");
+        assert!(
+            max > 200 && min < 40,
+            "stop-opacity interpolates across the shape: {min}..{max}"
+        );
+        // A white fade stays white: in the premultiplied color every channel
+        // equals the alpha. Multiplying the alpha a second time would darken
+        // it (the semi-transparent part of the icon turned near black).
+        for vertex in &shape.mesh.vertices {
+            let color = vertex.color;
+            if (10..245).contains(&color.a()) {
+                assert_eq!(
+                    (color.r(), color.g(), color.b()),
+                    (color.a(), color.a(), color.a()),
+                    "a fading white gradient keeps its colour: {color:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_referenced_gradient_inherits_its_stops() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs>
+                   <linearGradient id="base"><stop offset="0" stop-color="#00ff00"/><stop offset="1" stop-color="#00ff00"/></linearGradient>
+                   <linearGradient id="derived" xlink:href="#base" x1="0" y1="0" x2="1" y2="0"/>
+                 </defs>
+                 <rect x="0" y="0" width="16" height="16" fill="url(#derived)"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty());
+        assert!(
+            shape
+                .mesh
+                .vertices
+                .iter()
+                .all(|vertex| vertex.color.g() > 200 && vertex.color.r() < 40),
+            "the referenced stops paint green"
+        );
+    }
+
+    #[test]
+    fn a_gradient_spans_its_element_bounding_box() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>
+                 <rect x="8" y="8" width="8" height="8" fill="url(#g)"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(
+            shape
+                .mesh
+                .vertices
+                .iter()
+                .all(|vertex| vertex.pos.x >= CANVAS * 0.5 - 0.5
+                    && vertex.pos.y >= CANVAS * 0.5 - 0.5),
+            "only the rect is painted"
+        );
+        assert!(
+            shape
+                .mesh
+                .vertices
+                .iter()
+                .any(|vertex| vertex.color.r() > 150)
+                && shape
+                    .mesh
+                    .vertices
+                    .iter()
+                    .any(|vertex| vertex.color.b() > 150),
+            "objectBoundingBox maps the stops onto the rect itself"
+        );
+    }
+
 }
+

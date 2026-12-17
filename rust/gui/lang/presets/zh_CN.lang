@@ -1,0 +1,3904 @@
+# ROSM preset translation catalog: zh_CN
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + zh_CN.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3898 of 3984 preset strings translated (98%); the rest fall back to English.
+#	＃
+(Average) height	平均高度
+(Note: For most charging stations, check ''Cars'' and ''Motorcycles''. Check ''Trucks'' only if there is sufficient space.)	（注意：对于多数充电站，勾选“汽车”和“摩托车”。仅当有足够空间时才勾选“卡车”。）
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	（请仅当详细绘制时无法使用母线和间隔的情况下使用此标签！）
+(Use number as shown on plate.)	（使用在牌子上标示的号码）
+(please use isolated_dwelling for an isolated farm)	（对于单独的农场，请使用isolated_dwelling）
+... other transportation modes possible	... 其他运输方式也可接受
+1/25 mix (mofa/moped)	1/25混合（轻便摩托车/助力摩托车）
+1/50 mix (mofa/moped)	1/50混合混合（轻便摩托车/助力摩托车）
+10cm × 10cm brass plaque commemorating victims of Nazi persecution. (EU,RU)	10cm × 10cm由黄铜制成的纪念碑，纪念被纳粹迫害的受害者（欧洲，俄罗斯）
+24/7	24小时
+4WD only	仅限四轮驱动
+<different>	<不同>
+A Signpost/Guidepost to indicate the directions to different destinations.	指到不同目的地方向的路标/指路牌。
+A bench placed in memory of someone or something; usually has a plaque, and sometimes a statue sitting on (part of) it.	为纪念某人或某事而设置的长椅；通常带有铭牌，有时上面会放置一座雕像。
+A bicycle painted white permanently placed as memorial for a victim of a road accident (usually cyclists).	一个被涂成白色的自行车永久放置作为纪念碑来纪念交通事故遇难的人（通常是骑自行车的人）
+A blue plaque commemorating a historical link to that location. (UK)	蓝色牌匾，用于纪念该地点的历史关联。（英国）
+A board with a map.	地图展示板。
+A board with information.	信息展示板。
+A body of water, such as a lake, pond or river.	水体，如湖泊、池塘或河流。
+A building, monument, statue or other edifice celebrating a victory or commemorating those who died or were injured in a war.	为了庆祝胜利或纪念在战争中死亡或受伤的人们的建筑物、纪念碑、雕像或其他建筑
+A commemorative sign, often mounted on a wall.	纪念符号，通常挂在墙上
+A cross-shaped memorial.	十字架形状的纪念碑。
+A farm within a bigger settlement	较大聚落中的农田
+A fire hydrant simple outlet located underground.	位于地下的简单消防栓出水口
+A flat area of sand, gravel or pebble next to water.	靠近水的平坦区域，有沙子、砂砾或卵石。
+A footway alongside a street	沿着街道的人行道
+A group of artillary (cannon) in a fixed fortification	固定防御工事中的一组火炮（大炮）
+A line of trees.	一排树。
+A low area between hills.	山间的较低区域。
+A mountain or hill ridge.	一座山或山脊。
+A non figurative sculpture which does not match any of the other categories.	一种非具象雕塑，不属于其他类别。
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	单个或一系列巨大的岩块，其中至少有一部分同基岩紧密连接。
+A pedestrian crossing	人行横道
+A pedestrian door or gate near a larger gate	行人门或大门旁的侧门
+A persistent body of dense ice that is constantly moving under its own weight.	永冻的紧密冰块，受其自身重量影响而持续移动
+A pillar type hydrant.	柱式消防栓
+A point where groundwater naturally flows to the surface of the earth from underground.	地下水自然从地下流至地表的位置。
+A prominent, elevated piece of land sticking out into the sea or large lake.	突出到海或大湖中的高地
+A saddle point between mountains or hills.	山脉或山丘的鞍点。
+A simple capped pipe, without the usual hydrant shape.	简单的有盖管道，没有常见的消防栓形状
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	单个、独立的岩石，形态可能因地形不同而存在差异。
+A single shrub.	单独一丛灌木。
+A single tree.	单独一棵树。
+A small protective fortification	一种小型的防御工事
+A statue representing a person.	代表某人的雕像
+A steep earth bank, with a significant vertical, or near vertical (leave the lower face to the right of the way).	陡峭的土坡坎，具有明显的垂直或近乎垂直落差（将较低一侧绘制在路径右侧）。
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	陡峭的裸岩崖壁，具有明显的垂直或近乎垂直落差（将较低一侧绘制在路径右侧）。
+A stone with an inscription, picture, or similar.	刻有铭文、图片或其他相似内容的石头
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	一种柱状消防栓，筒体始终受压，每个出水口有单独的阀门
+A style of pillar hydrant where the water shutoff valve is below ground.	一种柱状消防栓，其断水阀位于地下
+A volcano, either dormant, extinct or active.	活火山、死火山或休眠火山。
+A wall-mounted fire hydrant.	墙上安装的消防栓
+A water well.	水井
+AK	AK/阿拉斯加州
+AL	AL/亚拉巴马州
+AR	AR/阿肯色州
+AS	AS/美属萨摩亚
+AZ	AZ/亚利桑那州
+Abandoned Rail	遗迹轨道
+Access	厕所可用
+Access Restrictions	访问限制
+Access for back entrances and/or emergency access	后门通道和/或紧急通道
+Accommodation	住宿
+Accuracy	精度
+Actuator	执行机构
+Additives:	添加剂：
+Address	地址
+Address Interpolation	地址编排规则
+Address has no house number	地址上无门牌号码
+Adit	坑道口
+Administration centre	行政中心
+Administrative	行政区
+Administrative level	行政区界等级
+Adult gaming centre	成年人游戏中心
+Advanced stop line	前位停止线
+Advertising Column	广告栏
+Advertising Totem	广告标志牌
+Aerialway	空中线路
+Aesthetic / Style	植物园风格
+Agip	阿吉普(Agip)
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	农用车辆（有限制，例如最高25km/h）
+Air Quality	空气质量
+Airfield	空军基地
+Airport	机场
+Airport Ground	机场
+Alcohol	酒类
+All vehicles	所有车辆
+Allotments	市民农场
+Alpine Hut	高山小屋
+Alternate service tagging	备用服务标记
+Alternative name	别名
+Alternative tagging: `shop=*` + `second_hand=yes` or `second_hand=only`	替代标签：`shop=*`+`second_hand=yes`或`second_hand=only`
+Ambulance Station	急救站
+American Express	American Express/美国运通卡
+American Football	美式足球
+Amount of Cables	电缆数
+Amount of Seats	座椅数量
+Amount of Steps	阶梯数
+Amount of circuits	回路数
+Amount of poles	极点数
+Amusement arcade	游戏机厅
+Amusement/Theme Park	主题公园
+An accumulation of loose angular rocks.	一堆松散碎石。
+An accumulation of loose rounded rocks on a beach or riverbed.	在河床或沙滩上堆积的松散卵石。
+An area in which waterborn tailings are pumped to allow the separation of solids from the water	泵送含水尾矿的区域，以便将固体从水中分离出来
+An area of shrubbery that is actively maintained or pruned by humans.	由人维护或修剪的灌木区域。
+An area of water mostly surrounded by land but with level connection to the ocean or a lake.	水域主要由陆地包围，但与水面或湖泊相连。
+An obelisk.	一块方尖碑
+An office where you can get information about a town or region.	可以获得城市或地区信息的办事处。
+An upright slab engraved or painted with decorations or inscriptions.	竖立的石板，上面刻有或绘有装饰或铭文。
+Analog	模拟
+Animal	动物
+Animal boarding	动物寄宿
+Animal breeding	动物饲养
+Animal enclosure	圈养动物
+Animal shelter	动物收容所
+Animal watering place	动物饮水地
+Animals bred	饲养的动物
+Animated	动画
+Annotation	注释
+Antenna	天线
+Antiques	古董
+Apartment	公寓
+Approach lighting system	进近灯光系统
+Apron	停机坪
+Aquaculture	水产养殖
+Aral	亚拉(Aral)
+Arcade	拱廊
+Archaeological Site	考古学地区
+Archery	射箭
+Area	区域
+Art	艺术品
+Artist Name	艺术家姓名
+Arts Centre	美术馆
+Artwork	艺术品
+Arête	陼
+Ascent (m)	上升(m)
+Assembly Point	疏散集合点
+Assisted Living	生活协助
+Associated Street	有关街道
+Attraction	景点
+Audio Guide	语音导览
+Audioguide via mobile phone?	在手机上的语音导览？
+Australian Football	澳洲足球
+Auto-transformer (windings type)	自耦变压器 (绕组类型)
+Automated	自动
+Automated Defibrillator	自动除颤器
+Automated Teller Machine	自动取款机(ATM)
+Available roles	可用的角色
+Avalanche Protection	雪崩防护
+Avalanche Protector	雪崩保护
+Avia	阿维亚(Avia)
+B-double road train	B型双节公路列车
+BP	英国石油(BP)
+Baby Hatch/Safe Haven	婴儿安全岛
+Backcountry	偏远地区
+Backrest	靠背
+Bag	箱包
+Bakery	面包店
+Bandstand	乐队演奏台
+Bank	银行
+Bar	酒吧
+Bare Rock	裸岩
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	有低矮灌木丛的未耕地，土地贫瘠干旱，土壤呈酸性，比较开阔，有低矮的木本植物。
+Bare lower lying uncultivated land with bushes but little or no tree cover.	主要被低矮灌木覆盖的未耕地，可能有些许树。
+Bare upper lying uncultivated land principally covered with grass and often grazed.	主要被深草覆盖的未耕地，经常用于放牧。
+Barracks	军营
+Barrier	障碍物
+Barriers	障碍
+Baseball	棒球
+Basin	水池
+Basketball	篮球
+Batteries	电池
+Battlefield	战场
+Bay	海湾
+Beach	沙滩
+Beach Resort	海滩度假区
+Beach Volleyball	沙滩排球
+Beauty	美容
+Beauty services	美容服务
+Bed	床
+Beds	床位
+Beekeeper	养蜂
+Beer Garden	啤酒花园
+Bench	长椅
+Beverage cartons	饮料纸盒
+Beverages	饮料
+Bicycle	自行车
+Bicycle Road	自行车道路
+Bicycle Route	自行车线路
+Bicycle Wash	自行车清洗
+Bicycle ramp	自行车坡道
+Bicycle street	非机动车道
+Bicycles are rented	出租自行车
+Bicycles are repaired	修理自行车
+Bicycles are sold	出售自行车
+Bicycles are washed (for a fee)	清洗自行车(收费)
+Big Communication Tower	大型通信塔
+Big communication tower, usually higher than 100 meters.	大型通信塔，通常高于 100 米。
+Bike Dealer	自行车经销商
+Billboard	广告牌
+Billiards	台球
+Bio Diesel	生物柴油
+Biofuel Power Generator	生物燃料发电机
+Biofuel Power Plant	生物燃料发电厂
+Biogas	沼气
+Biogas Power Generator	沼气发电机
+Biogas Power Plant	沼气发电厂
+Biomass Power Generator	生物质能源发电机
+Biomass Power Plant	生物质发电厂
+Bird Hide	隐蔽观鸟点
+Bitcoin	比特币
+Blacksmith	铁匠
+Bleachers	露天看台
+Block	拦路墩
+Board Content	信息板内容
+Boat	小船
+Boatyard	船厂
+Boiling Water Reactor 1 (BWR-1)	第 1 代沸水堆(BWR-1)
+Boiling Water Reactor 2 (BWR-2)	第 2 代沸水堆(BWR-2)
+Boiling Water Reactor 3 (BWR-3)	第 3 代沸水堆(BWR-3)
+Boiling Water Reactor 4 (BWR-4)	第 4 代沸水堆(BWR-4)
+Boiling Water Reactor 5 (BWR-5)	第 5 代沸水堆(BWR-5)
+Boiling Water Reactor 6 (BWR-6)	第 6 代沸水堆(BWR-6)
+Bollard	车阻柱
+Bollard type	车阻柱类型
+Bolts	岩栓
+Book Store	书店
+Bookmaker	博彩
+Books	书籍
+Border Control	国境管控站
+Border type	边界类型
+Boulders	巨石
+Boule	草地滚球
+Boundaries	边界
+Boundary	边界
+Boundary Marker	界标
+Boundary Stone	界碑
+Boundary type	边界类型
+Boutique	时装
+Brand	品牌
+Breakwater	防波堤
+Brewery	啤酒
+Bridge	桥梁
+Bridge Support	桥墩
+Bridge name	桥梁名称
+Bridge outline	桥梁轮廓
+Bridges	桥梁
+Brothel	妓院
+Brownfield	废弃土地(棕地)
+Buddhist Temple	佛教寺庙
+Buffer Stop	挡车器
+Building	建筑物
+Building Passage	建筑物通道
+Building construction	在建建筑
+Building part	建筑部分
+Building type	建筑类型
+Bump	减速带
+Bump Gate	遮断闸门
+Bunker	堡垒
+Bunker Silo	地面青贮窖
+Bus	公交车
+Bus Guideway	公交车导轨
+Bus Platform	公交车月台
+Bus Station	公交车车站
+Bus Stop	公交车停靠站
+Bus Trap	公交车专用道障碍
+Bus bay	港湾式公交站
+Busway	公共汽车专用道
+Butcher	肉类
+Button operated	按钮控制
+CA	CA/加利福尼亚州
+CANada Deuterium Uranium reactor (CANDU)	加拿大氘铀反应堆(CANDU)
+CHAdeMO	CHAdeMO (日本)
+CNG (Compressed Natural Gas)	压缩天然气(CNG)
+CO	CO/科罗拉多州
+CT	CT/康涅狄格州
+Cable Car	缆车
+Cable barrier	钢缆护栏
+Cable marker	电缆标志
+Cafe	咖啡
+Cairn	石冢
+Camera	相机
+Camogie	卡莫奇
+Camp pitch	露营点
+Campsite	营地
+Canadian Football	加拿大橄榄球
+Canal	运河
+Canoe	独木舟
+Canoeing/Kayaking	独木舟/皮划艇
+Cans	瓶罐
+Capacity	容量
+Capacity (overall)	容量(整体)
+Capacity (persons)	容量（人数）
+Cape	岬
+Car	汽车
+Car Dealer	汽车经销商
+Car brand	汽车品牌
+Caravan Site/RV Park	房车营地
+Caravans allowed	允许旅行拖车
+Cardboard	纸板箱
+Cards (of any type)	银行卡（任何类型）
+Cargo	装载物
+Carpenter	木工
+Carpet	地毯
+Carriage	马车
+Cars	汽车
+Casette or Elsan Disposal	排泄物收集盒
+Cash	现金
+Cash deposits	现金存款
+Casino	赌场
+Castle	城堡
+Catenary mast	接触网支柱
+Caterer	熟食
+Cattle Grid	家畜栅栏
+Caused by human activity	由人类活动造成
+Cave Entrance	洞口
+Cemetery	不靠近教堂的墓地
+Cemetery sector	墓地区域
+Center handrail	中扶手
+Center pivot irrigation	中心枢轴灌溉
+Chain	锁链
+Chain tool	车链工具
+Chair Lift	空中吊椅
+Chalet	小木屋
+Changing table	婴儿换衣桌
+Charcoal pile	木炭堆
+Charging Network (Mobility Service Provider)	充电网络（移动服务提供商）
+Charging Power (e.g. ''22 kW''):	充电功率（例如“22 kW”）
+Charging Station	充电站
+Charging fee	充电费用
+Charity	慈善
+Cheese	奶酪
+Chemist	化妆品店
+Chess	国际象棋
+Chevron	雪佛龙(Chevron)
+Chicane	曲折车行道
+Chimney	烟囱
+China Pressurized Reactor (CPR-1000)	中国压水堆(CPR-1000)
+Chocolate	巧克力
+Choker	路段缩窄设施
+Church	教堂
+Circuit section	回路区段
+Circuit topology	电路拓扑
+Circular ditched enclosures	中欧环形掘壕城墙
+Circular fortified settlement	环形的防御性聚落
+Circular junction	环形路口
+Circumference (meters)	周长（米）
+Citgo	雪铁戈(Citgo)
+City	市
+City Block	城市街区
+City Limit Sign	城市边界标志
+City Wall	城墙
+City gate	城门
+City name	城市名称
+Citywalls	城墙
+Cliff	断崖
+Climbing	攀岩
+Climbing route	攀岩路线
+Climbing route bottom	攀岩路线起点
+Climbing route top	攀岩路线终点
+Climbing routes indoor	室内攀岩路线
+Climbing routes outdoor	室外攀岩路线
+Climbing site	攀岩场地
+Climbing styles:	攀岩方式
+Clinic	诊所
+Clock	时钟
+Closer description	贴切描述
+Clothes	服装店
+Club	俱乐部
+Coal Power Generator	燃煤发电机
+Coal Power Plant	燃煤发电厂
+Coastline	海岸线
+Coffee	咖啡
+Coin deposits	硬币存款
+Coins	硬币
+Cold Air	冷空气
+Cold Water	冷水
+Collection times	收集时间
+College	学院
+Colonnade	棚洞
+Color (HTML name or hexadecimal code)	颜色(HTML名称或十六进制代码)
+Color of background (HTML name or hexadecimal code)	背景颜色(HTML名称或16进制代码)
+Color of border/arrow (HTML name or hexadecimal code)	边框/箭头颜色(HTML名称或16进制代码)
+Color of text (HTML name or hexadecimal code)	文字颜色(HTML名称或16进制代码)
+Color of the caps (HTML name or hexadecimal code)	顶盖颜色(HTML名称或16进制代码)
+Color of the top section (bonnet) (HTML name or hexadecimal code)	上部(阀盖)颜色(HTML名称或16进制代码)
+Combined Foot- and Cycleway	合并的步道与自行车道
+Commercial	商业
+Common name abbreviation	通用名称缩写
+Communication type:	通信类型：
+Community Centre	社区中心
+Community gender	社区性别
+Compressed Air	压缩空气
+Computer	电脑
+Confectionery	甜点
+Connection Point	本地连接点
+Construction	在建道路
+Construction Area	工地
+Construction type	工地类型
+Contact (Common Schema)	联系方式（常用模式）
+Contact (Schema with ''contact:*'' Prefix)	联系方式（以“contact:*”开头）
+Contactless payment	非接触式支付
+Content	内容
+Continent	大洲
+Continuous trail, with somewhat bigger obstacles like stones, smaller rocks. Exposed areas made more secure. Terrain steep in places and may pose fall hazards.	连续的路径，伴有石头、小块岩石等稍大的障碍物。险要地段已加固。部分地形陡峭，可能存在坠落风险。
+Convenience Store	便利店
+Copy Shop	复印店
+Cosmetics	化妆品
+Count	数量
+Country	国家
+Country code	国家代码
+County	县
+Courthouse	法院
+Covered	有遮盖
+Covered (with roof)	有覆盖(带顶棚)
+Covered Reservoir	有覆盖的贮水处
+Craft	手工业
+Crane	起重机
+Credit cards	信用卡
+Cricket	板球
+Crop	庄稼
+Croquet	木球
+Cross	十字架
+Cross by bicycle	以自行车穿越
+Cross on horseback	骑马穿越
+Crossing	平交道口
+Crossing attendant	有人陪同穿越
+Crossing type	平交道口类型
+Crossing type name	通道类型名称
+Cryptocurrencies	加密货币
+Cuisine	烹调风格
+Culture	文化
+Culvert	暗渠
+Curling	冰壶
+Current Status	当前状态
+Curtain	窗帘
+Cushion	减速垫
+Cutline	无树带
+Cutting	路堑
+Cycle Barrier	自行车护栏
+Cycle Lane/Track	自行车道/隔离的独立自行车道
+Cycleway	自行车路
+Cycleway Lane Attributes	自行车道属性
+Cycleway left	左侧自行车道
+Cycleway right	右侧自行车道
+Cycling	自行车
+DC	DC/哥伦比亚特区
+DE	DE/德拉瓦州
+DEKRA	德国机动车监督协会(DEKRA)
+Dairy	乳制品
+Dairy free	不含乳制品
+Dam	水坝
+Dance	舞厅
+Debit cards	借记卡
+Dedicated Bridleway	专用马道
+Dedicated Cycleway	专用自行车道
+Dedicated Footway	专用步道
+Deep Water Soloing	深水单人攀岩
+Deli (Fine Food)	熟食店(美食)
+Delivery	外送
+Denomination	教派
+Denotation	表示
+Densely planted shrubbery. Effectively impassible without damaging the shrubbery (which at this point often acts as a hedge) and getting your clothes torn.	茂密种植的灌木。基本无法通行，否则会损坏灌木（此时往往充当绿篱），并弄破衣物。
+Dentist	牙医
+Department Store	百货商店
+Depending on the country, several access tags are implied and do not need to be set.	根据国家/地区的不同，已经隐含了多个访问标签，无需再设置。
+Deposits:	存款:
+Depth (meters)	深度（米）
+Descent (m)	下降(m)
+Description	描述
+Destination	目的地
+Destination Sign	目的地标志
+Destination reference	目的地编号
+Destination written on sign (w/o distance)	写于标志上的目的地(和/或距离)
+Detail Grade	详细等级
+Detour Route	绕行路线
+Diameter	直径
+Diameter (mm)	直径 (mm)
+Diameter crown (meters)	树冠直径（米）
+Diesel	柴油
+Diesel (Gas To Liquid - ultimate diesel)	柴油(天然气合成)
+Diesel Exhaust Fluid (AdBlue/AUS32)	柴油尾气净化液 (尿素/AUS32)
+Diesel Power Generator	柴油发动机
+Diesel Power Plant	柴油发电厂
+Diesel for Heavy Good Vehicles	重型货车用柴油
+Diet	规定饮食
+Difficulty	难度
+Digital	数字
+Diners Club	Diners Club/大来卡
+Dip	减速沟
+Direction	方向
+Direction in degrees	方向角
+Direction to close	关闭方向
+Disabled	残疾人车辆
+Discover Card	Discover Card/发现卡
+Dispensing	配药
+Display:	显示：
+Distance (kilometers)	距离（公里）
+District	区
+Disused	废弃
+Disused Rail	废弃轨道
+Ditch	沟
+Dive centre	潜水中心
+Divided highway	双向分离
+Division	政府部门
+Do-It-Yourself Store	DIY 商店
+Dock	船坞
+Doctor''s Office	私人诊所
+Dog	狗
+Dog Park	狗狗公园
+Dog Racing	赛狗
+Dog usage	用于狗
+Dogecoin	狗币
+Door	门
+Doors	门
+Drag Lift	拖曳升降机
+Drain	排水渠
+Drinking Water	饮水机
+Drive through	不停车
+Drive-in theater	汽车影院
+Driver Training	驾驶训练场
+Driving School	驾校
+Dry Cleaning	干洗店
+Dump Station	污水转储站
+Dunlop (Woods)	Dunlop (Woods)（英式）
+Duration (M, MM, HH:MM, or HH:MM:SS)	持续时间  (M, MM, HH:MM, 或 HH:MM:SS)
+E	东
+E-cigarette	电子烟
+E10 (10% Ethanol mix)	E10（添加 10% 乙醇）
+E85 (85% Ethanol mix)	E85（添加 85% 乙醇）
+Each coupling diameter (separated by ;)	每个连接器直径（用分号;分隔）
+Earth Bank	土坡坎
+Edit Highway Attributes:	编辑公路属性：
+Edit Payment Methods (only if usable without registration)	编辑付款方式（仅适用于无需注册的情况）
+Edit also …	亦编辑…
+Education	教育
+Effective density	有效密度
+Electrical Appliances	电器
+Electrician	电工
+Electricity	电能
+Electrified	电气化
+Electronic	电器
+Electronic purses and Charge cards	电子钱包或收费卡
+Electronics	电子产品
+Electronics Repair	电子维修
+Elevation (meters)	高程（米）：
+Elevator	电梯
+Email Address	电子邮件地址
+Embankment	路堤
+Embedded rails	嵌入式轨道
+Emergency	应急
+Emergency Access Point	紧急连络点
+Emergency Bay	港湾式紧急停车带
+Emergency Phone	紧急电话
+Emergency Phone Number	紧急电话号码
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	公路连续下坡路段位于行车道外侧的紧急车道，供货车制动失效时驶入避险自救。
+Emergency vehicles	紧急车辆
+Emergency ward entrance	急诊室入口
+Enforcement	违章检查
+Enforcement (average speed)	平均限速
+Eni	埃尼(Eni)
+Entrance	入口
+Entrance (Barrier Opening)	入口(围栏缺口)
+Entrance number	入口编号
+Equestrian Sport	赛马运动
+Erotic	情色
+Escalator	自动扶梯
+Escape	避险车道
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	特别是老树，通常有特殊的形状。通常因其独特性而受到保护。
+Esso	埃索(Esso)
+Ethanol (alcohol)	乙醇
+European Pressurized Reactor (EPR)	欧洲压水堆(EPR)
+Events Venue	活动会场
+Except	除了
+Exxon	埃克森(Exxon)
+FL	FL/佛罗利达州
+Fabric	布料
+Facilities	设施
+Fair Trade	公平贸易
+Farm	农场
+Farm Stand	农家摊点
+Farm Store	农资店
+Farmland	农田
+Farmyard	农家庭院
+Fast Food	快餐
+Fax Number	传真号码
+Fee	费用
+Fell	丘陵
+Female	女性
+Fence	围栏
+Ferry	渡轮
+Ferry Route	渡轮路线
+Ferry Terminal	渡轮端点
+Field Hockey	曲棍球
+Fire Extinguisher	灭火器
+Fire Hose	消防水带
+Fire Hydrant	消防栓
+Fire Station	消防队
+Firepit	火塘
+Fireplace	壁炉
+Fishing	钓鱼
+Fitness Centre	健身中心
+Fitness Station	健身站
+Fitness Trail	健身路线
+Fixme	需修正
+Fjord	峡湾
+Flagpole	旗杆
+Flat numbers	户号清单
+Floating	浮船坞
+Flood prone	易涝
+Florist	花店
+Flow rate with unit of measure	带测量单位的流量
+Flowerbed	花圃
+Flowline	流线
+Food	食品
+Food Bank	食物银行
+Food Court	美食广场
+Food+Drinks	食物+饮料
+Foot	步行
+Football	橄榄球
+Footway sections inside a crossing island	安全岛内的人行道部分
+Footway sections that do not exist but are necessary for routing	不存在但路径规划需要的人行道路段
+For	为
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	由裸露的岩石覆盖的区域，植被稀疏或没有植被覆盖
+For the body	用于身体
+Ford	浅滩
+Forest	森林(用地)
+Fort	堡垒
+Fortification type	防御工事
+Fortifications for border defense	用于边界防护的防御设施
+Forts using a rise of elevation	使用增高海拔的堡垒
+Fountain	喷泉
+Fountain type	出水口类型
+Frame	框架
+Free bicycle pump	免费使用打气筒
+Freight elevator	货运电梯
+French grading	法国分级
+French: Main difficulty	法国分级：典型难度
+French: Most difficult route	法国分级：最难路线
+French: Simplest route	法国分级：最简单路线
+Frequency in Hertz (Hz)	频率(Hz)
+From (initial stop)	从(起点站)
+Frontage road	辅路
+Frozen food	冷冻食品
+Fruitarian	果食者
+Fuel	加油站
+Fuel cards:	加油卡：
+Fuel types:	燃油类型：
+Full-Height Turnstile	全高旋转闸机
+Function	功能
+Funeral Directors	殡仪
+Funicular	缆车
+Furniture	家俱
+GA	GA/乔治亚州
+GLONASS Signals	GLONASS 信号
+GPS Signals	GPS 信号
+GSM-R	GSM-R(铁路通信)
+GTÜ	德国技术检验协会(GTÜ)
+GU	GU/关岛
+Gaelic Games	盖尔赛
+Galileo Signals	Galileo 信号
+Gallery	画廊
+Gambling	赌博
+Games	游戏用品
+Garages	车库
+Garden	花园
+Garden Centre	园艺中心
+Garden type	花园类型
+Gardener	园艺
+Gas	瓶装燃气
+Gas Power Generator	天然气发电机
+Gas Power Plant	燃气发电厂
+Gas insulated	气体绝缘
+Gasoline Power Generator	汽油发电机
+Gasoline Power Plant	汽油发电厂
+Gasometer	贮气桶
+Gate	门
+Gauge (mm)	轨距(mm)
+Gender neutral	无性别厕所
+Gender of students	学生性别
+General Access	一般访问权
+General Store	杂货店
+Generator Source	发电机的能量来源
+Generator Type	发电机类型
+Genus	属
+Geography	地理
+Geothermal Power Generator	地热能发电机
+Geothermal Power Plant	地热发电厂
+Gift/Souvenir	礼品/纪念品
+Give Way	让行
+Glacier	冰川
+Glass	玻璃
+Glass Bottles	玻璃瓶
+Globally, `bicycle=designated` is implied.	在全球范围内，" bicycle=designate " 是隐含的。
+Globally, `foot=designated` is implied.	在全球范围内，"foot=designated "是隐含的。
+Globally, `horse=designated` and `motor_vehicle=no` are implied.	通常，`horse=designated` 隐含了 `motor_vehicle=no`。
+Gluten free	不含麸质
+Golf	高尔夫
+Golf Course	高尔夫球场
+Golf cart	高尔夫球车
+Gondola	吊舱
+Goods	货物
+Goods conveyor	货物传送带
+Grass	草地
+Grassland	草原
+Grave	墓碑
+Graveyard	教堂附近的墓地
+Gravity drain for hose	自流排水软管
+Green Waste	绿色废物
+Greenfield	未开发土地
+Greengrocer	蔬果店
+Greenhouse Horticulture	温室园艺
+Grit Bin	除雪沙/盐箱
+Grooming	雪道
+Groundwater	地下水
+Group Home	教养院
+Group only access	仅允许团队
+Groyne	挑流坝
+Guard Rail	护栏
+Guest House/Bed & Breakfast	旅舍/Bed & Breakfast
+Guidepost	路牌
+Gulf	海湾(Gulf)
+Gymnastics	体操
+HI	HI/夏威夷州
+Habitat with evergreen and deciduous vegetation.	有常绿和落叶植物的生境。
+Hackerspace	黑客空间
+Hairdresser/Barber	美发/理发
+Halal	清真的
+Hamlet	自然村
+Hampshire Gate	线栅
+Handball	手球
+Handicap rating	差点等级
+Handicraft	手工艺
+Handle	手柄
+Handrail	扶手
+Hangar	飞机库
+Hardware	五金
+Has bottle filler	能灌装瓶子
+Has bubble?	有透明防护罩？
+Has buffer between automobiles and cycleway (both)	机动车与自行车道之间有缓冲区（左右都有）
+Has buffer between automobiles and cycleway (left)	汽车与自行车道之间有缓冲区（左侧）
+Has buffer between automobiles and cycleway (right)	汽车与自行车道之间有缓冲区（右侧）
+Has heating?	有供暖吗？
+Hazard	危害
+Hazardous Area	危险区域
+Hazardous to human health due to chemical contamination	因化学污染而危害人类健康
+Hazmat	危险品
+Health	健康
+Heap	料堆
+Hearing Aids	助听器
+Heath	欧石楠荒原
+Heavy Goods Vehicles (hgv)	重型货车(hgv)
+Hedge	树篱
+Height (meters)	高度(米)
+Height Restrictor	限高装置
+Heliostat	定日镜
+Helipad	直升机停机坪
+Herbalist	草药
+High Clearance: light duty off-road vehicle	轻型越野车
+High-occupancy vehicles (hov)	大容量车(hov)
+Highway	公路
+Highway milestone	公路里程碑
+Highway type	公路类型
+Highway type the ferry connects	轮渡连接的公路类型
+Highways	公路
+Hiking	健走
+Hiking Route	远足路线
+Hindu Temple	印度教寺庙
+Historic	历史性
+Historic Places	历史地区
+Historic monastery	修道院/庙宇
+Historical name	旧名
+Holding Position	等待位置
+Home decoration	家庭装修
+Hoops	篮圈数
+Horse	马
+Horse Racing	赛马
+Horse Riding Centre	骑马场
+Hospital	医院
+Hostel	招待所
+Hot Air	热空气
+Hot Water	热水
+Hotel	旅馆
+House name	房屋名称
+House number	门牌号码
+Houseware	家庭用品
+Hump	减速丘
+Hunting Stand	狩猎站
+Hurling	爱尔兰曲棍球
+Hvac	暖通空调
+Hydrant Position	消防栓
+Hydrant is fed by the local distribution network.	消防栓由本地管网供水
+Hydro Power Plant	水力发电厂
+IA	IA/爱达荷州
+IEC Type 1	IEC  1 型
+IEC Type 2 (Mennekes) socket only	仅 IEC 2 型（Mennekes）插座
+IEC Type 2 (Mennekes) with cable	带电缆的 IEC 2 型（梅内克斯电缆）
+IEC Type 2 Combo (CCS)	IEC Type 2 Combo 欧标2型（CCS）
+IL	IL/伊利诺伊州
+IN	IN/印第安纳州
+ISCED level	ISCED等级
+Ice Hockey	冰球
+Ice Skating	滑冰
+Ice climbing	攀冰
+Ice cream	冰淇淋
+Ice road	结冰路段
+Image	影像
+In case of crossing traffic signals:	如果是人行横道信号灯：
+In case of sport:	含有运动项目的情况：
+In case of traffic signals:	如遇交通信号：
+In the tidal range	在潮差区内
+Inclination in degrees	倾斜角
+Incline	坡度
+Includes climbing pitches up to UIAA grade II. Severe exposure. Difficult craggy terrain. Glaciers with high risk of sliding.	包含难度高达 UIAA II 级的攀登路段。极度暴露。地形崎岖复杂。冰川存在极高的滑坠风险。
+Incomplete tower	未完成塔
+Independent	个体
+Indicates:	指示内容：
+Individual easy climbing sections. Exposed and demanding terrain. May include steep rock scrambles, glaciers and snowfields with risk of sliding.	包含个别简单的攀登路段。地形险峻且具有挑战性。可能包含陡峭的岩石攀爬、冰川以及有滑落风险的雪坡。
+Indoor	室内
+Industrial	工业
+Inertial Confinement Fusion (ICF)	惯性约束聚变(ICF)
+Informal	非正式
+Information Board	信息板
+Information Office	服务中心
+Information Terminal	信息终端机
+Information access via electronic methods.	通过电子方式获取信息。
+Information using headphones or a mobile phone.	使用耳机或手机获取信息。
+Inner segment	内部片段
+Inscription	碑文
+Insulator	绝缘子
+Interior Decoration	室内装饰
+Intermittent	周期性
+Intermittent (does not permanently contain water)	间歇性（不永久含水）
+Intermittent (sometimes wet, sometimes dry)	间歇（有时湿，有时干）
+International name	国际性名称
+Internet Access	互联网访问
+Internet Cafe	网咖
+Internet access	网络接入
+Internet access fee	上网收费
+Interval (M, MM, HH:MM, or HH:MM:SS)	时隔 (M, MM, HH:MM, 或 HH:MM:SS)
+Island	岛
+Islet	屿
+Isolated Dwelling	独立住宅
+JCB	JCB/吉士美卡
+Jersey Barrier	新泽西护栏(凸形隔离栏)
+Jewellery	珠宝
+Junction	交叉点
+Junction has no name	未命名出口
+Junction has no reference	出口无编号
+Junction reference	岔口编号
+KS	KS/堪萨斯州
+KY	KY/肯塔基州
+Kart Racing	卡丁车
+Kerb	路缘石
+Key cutter	配锁
+Kiln	窑
+Kindergarten	幼儿园
+Kiosk	售货亭
+Kissing Gate	单人闸门
+Kitchen	炊具
+Kitchen Opening Hours	厨房营业时间
+Kosher	合礼的(犹太教)
+LA	LA/路易斯安那州
+LPG (Liquefied petroleum gas)	液化石油气(LPG)
+Label point	标志点
+Laboratory	医学实验室
+Lacto-vegetarian	乳类素食者
+Lactose free	不含乳糖
+Land use	土地利用
+Landfill	垃圾（填埋）场
+Lane Connectivity	车道连通性
+Lane Markings	车道标线
+Lane type (both)	两侧车道类型
+Lane type (left)	左侧车道类型
+Lane type (right)	右侧车道类型
+Lanes	车道数
+Lanes in way direction	顺向车道数
+Lanes opposed to way direction	逆向车道数
+Language school	语言学校
+Large area covered with mud.	大面积覆盖泥土的区域。
+Large area covered with sand.	大片沙地
+Laundry	洗衣店
+Laundry Service	洗衣服务
+Lawn Bowling	草地保龄球
+Layer	图层
+Leaf cycle	落叶周期
+Leaf type	叶形
+Left handrail	左扶手
+Leisure	休闲
+Length (meters)	长度(米)
+Levee	防洪堤
+Level Crossing	铁路平交道
+Library	图书馆
+License Classes	驾照类型
+Life Guard	救生员
+Life Ring	救生圈
+Lift Gate	升降杆
+Light Commercial Vehicles (goods)	轻型商用车（载货）
+Light Rail	轻轨
+Lighthouse	灯塔
+Lighting	照明
+Like a statue, but only showing the upper half of a person.	类似雕像，但只展示人物的上半身
+Line arrangement	线路安排
+Line attachment	线缆附着
+Line between the sea and land (with the water on the right side of the way).	在海洋与陆地之间的路径(路径右侧为海)。
+Line management	线路管理
+Line type	电线类型
+Lit	照明
+Litecoin	莱特币
+Living Street	生活街道
+Local loop type	本地环路类型
+Local name	本地性名称
+Locality	地区
+Located inside a building?	位于建筑物内？
+Location	位置
+Location description	位置描述
+Location transition	位置转换
+Lock	水闸
+Lock Gate	水闸
+Lockable	可上锁
+Locksmith	锁匠
+Log	原木
+Lottery	彩票
+Lounger	躺椅
+Luggage ramp	行李坡道
+Luminous	发光
+MA	MA/马萨诸塞州
+MD	MD/马里兰州
+ME	ME/缅因州
+MI	MI/密歇根州
+MN	MN/明尼苏达州
+MO	MO/密苏里州
+MOT	旧车性能检测(MOT)
+MP	MP/北马里亚纳群岛
+MS	MS/密西西比州
+MT	MT/蒙大拿州
+MTB Scale	MTB 比例
+Magazines	杂志
+Magic Carpet	魔毯
+Male	男性
+Mall	购物中心
+Man Made	人造物
+Managed	受管理的
+Manhole	检修口
+Manor	庄园
+Manually	手动
+Manufacturer	制造商
+Map	地图
+Marina	码头
+Marine Fuel	船用燃油
+Maritime	海岸
+Marked footpath in a parking lot	停车场内有标志的人行道
+Marker	标识
+Markings	标记
+Massage	按摩店
+Mast	杆
+Mastercard	Mastercard/万事达卡
+Material	材质
+Material associated with the tailings	与尾矿有关的材料
+Max. axleload (tonnes)	限轴重(吨)
+Max. height (meters)	限高(米)
+Max. height (meters, only if enforcement=maxheight)	最大高度(米，仅当 enforcement=maxheight)
+Max. length (meters)	限长(米)
+Max. speed (km/h)	限速(km/h)
+Max. speed (km/h, only if enforcement=maxspeed)	最大速度(千米/时，仅当 enforcement=maxspeed)
+Max. speed Heavy Goods Vehicles (km/h)	重型货车限速(km/h)
+Max. speed in way direction	顺向限速
+Max. speed opposed to way direction	逆向限速
+Max. weight (tonnes)	限重(吨)
+Max. weight (tonnes, only if enforcement=maxweight)	最大重量(吨，仅当 enforcement=maxweight)
+Max. width (meters)	限宽(米)
+Maximum age	最大年龄
+Maximum climbing length (m)	最长攀岩长度 (m)
+Meadow	草甸
+Mechanical coupling	机械耦合
+Mechanical driver	机械驱动器
+Medical Supply	医疗用品
+Memorial	纪念碑
+Mep (pt)	Mep（葡萄牙）
+Message type	消息类型
+Metal construction	金工
+Method	方式
+Microbrewery	自酿酒
+Microwave	微波
+Milestone	里程碑
+Military	军事
+Military observation	军事观察
+Min. speed (km/h)	最低速度(km/h)
+Min. vehicle distance (meters, only if enforcement=mindistance)	最小跟车距离(米，仅当 enforcement=mindistance)
+Mine	矿场遗迹
+Mine shaft	矿井遗迹
+Mineshaft	竖井
+Mini bumps	小型减速凸块
+Mini-Roundabout	微型环岛
+Miniature Golf	迷你高尔夫
+Miniature Rail	微型轨道
+Minimal climbing length (m)	最短攀岩长度 (m)
+Minimum age	最低年龄
+Minipay (it)	Minipay（意大利）
+Mixed Lift	混合式缆车
+Mixed climbing	混合攀岩
+Mo-Su 12:00-22:00	周一至周日 12:00-22:00
+Mobil	美孚(Mobil)
+Mobile Phone	手机
+Mobile phone	手机
+Mobile phone number	手机号码
+Model Aerodrome	模型飞机机场
+Modified by human hand	经人工整修
+Mofa	助力自行车
+Monastery	修道院
+Mondero 4b (es)	Mondero 4b（西班牙）
+Money Exchange	货币兑换所
+Money transfer	转账
+Monitoring Station	监测站
+Monitoring:	监测：
+Monorail	单轨
+Monument	纪念建筑
+Mooring	停泊处
+Moped	轻便摩托车
+More information about this feature	关于此特征的更多信息
+Mosque	清真寺
+Mostly Soft: Almost always an unpaved track prominently with soil/sand/grass, but with some hard or compacted materials mixed in	较软：几乎是一条未铺砌的路径，明显有土/沙/草，但混合了一些硬的或压实的材料
+Mostly Solid: Even mixture of hard and soft materials. Almost always an unpaved track	较坚实：硬材料和软材料的均匀混合物。几乎总是一条未铺装的路径
+Motel	汽车旅馆
+Motocross	摩托车越野赛
+Motor vehicle traffic:	机动车辆交通：
+Motor vehicles	机动车
+Motorboat	汽艇
+Motorcar	汽车
+Motorcycle	摩托车
+Motorcycle Dealer	摩托车经销商
+Motorcycle brand	摩托车品牌
+Motorcycles	摩托车
+Motorroad	快速路
+Motorsport	赛车
+Motorway	高速公路(Motorway)
+Motorway Junction	高速公路出口
+Motorway Link	高速公路匝道
+Mountain Biking Route	山地自行车路线
+Mountain Pass	隘口
+Mountainbiking	山地自行车
+Mounted on	位置
+Movable Bridge	活动桥
+Movie Theater/Cinema	电影院
+Mud	泥浆地
+Multi	多种
+Multi-pitch climbing	多场所攀岩
+Multipolygon	复合多边形
+Municipality	自治市
+Museum	博物馆
+Music	音乐
+Music school	音乐学校
+Musical Instrument	乐器
+N	北
+NC	NC/北卡罗来纳州
+ND	ND/北达科他州
+NE	NE/内布拉斯加州
+NH	NH/新罕布什尔州
+NJ	NJ/新泽西州
+NM	NM/新墨西哥州
+NV	NV/内华达州
+NY	NY/纽约州
+Name	名称
+Name of river/lake/sea/ocean it runs into	汇入水体的名称
+Narrow	狭窄
+Narrow Gauge Rail	窄轨
+National Park	国家公园
+National name	全国性名称
+Nature	自然
+Nature Reserve	自然保护区
+Nature of transformer	变压器类型
+Navigation aid	导航辅助设备
+Neighbourhood	街坊
+Network	路网
+Newspaper	报纸
+Newspaper Stand	报摊
+Night Club	夜店
+Nine-pin Bowling	九瓶保龄球
+No exit (cul-de-sac)	没有出口(死路)
+No wheeled vehicle	不可通过轮式车辆
+Node attributes	节点属性
+Noise	噪声
+Non-motorized traffic:	非机动交通：
+Non-public police facility	非公众警务设施
+Nuclear Power Plant	核电站
+Nuclear Reactor	核反应堆
+Nudism	裸体主义
+Number	编号
+Number of Sockets:	插座数：
+Number of apartments	公寓数量
+Number of conductors/wires per cable	每根电缆的导体/导线数量
+Number of couplings	连接器数量
+Number of devices	设备数量
+Number of people per car	每车的人数
+Number of people per chair	每椅子的人数
+Number of people per gondola	每厢的人数
+Number of people per gondola/chair	每厢/椅的人数
+Number of people per hour	每小时运量
+Number of places	营地编码
+Number of routes	路线数量
+Number of screens	屏幕数
+Number of windings	绕组数
+Numbering scheme	编号规则
+Nursing Home	疗养院
+Nursing Home (Legacy)	疗养院（旧标签）
+OH	OH/俄亥俄州
+OK	确定
+OMV	奥地利石油和天然气集团(OMV)
+OR	OR/俄克拉荷马州
+Obstacles like boulders. Exposed areas ordinarily secured with fixed ropes or chains. Use of hands for balance potentially needed. Portions of the route exposed with danger of falling. Trail may have unmarked portions and cross fields of loose scree or talus.	存在巨石等障碍物。通常配有固定绳索或铁链保护的险要地段。可能需要用手辅助保持平衡。部分路线处于有坠落危险的暴露地带。小径可能存在未标记路段，并穿越松散的碎石坡或岩屑堆。
+Octane 100	100 号
+Octane 80	80 号
+Octane 87	87 号
+Octane 91	91 号
+Octane 92	92 号
+Octane 95	95 号
+Octane 98	98 号
+Off-Road: heavy duty off-road vehicle	越野：重型越野汽车
+Offices	办公
+Official name	官方名称
+Official web site (e.g. operator)	官方网站（如经营者）
+Oil Power Generator	燃油发电机
+Oil Power Plant	燃油发电厂
+Oneway	单行道
+Oneway (bicycle)	单行道(自行车)
+Oneway for bicycle	自行车单行道
+Only for street side parking: 	仅用于路边停车： 
+Only in case of manual actuator or manual mechanical drive: 	仅在手动执行机构或手动机械驱动的情况下： 
+Open air	露天
+Open on left side	左侧开放
+Open on right side	右侧开放
+Opening Hours	开放时间
+Operation times	工作时间
+Operator	经营者
+Operator (Charge Point Operator)	操作员（充电桩操作员）
+Optician	眼镜店
+Optional Attributes:	额外属性：
+Optional crossing attributes:	可选路口属性：
+Optional tag only for address without addr:street	仅适用于不带 addr:street 的可选标签
+Optional tag only for address without post:street	仅适用于没有post:street标签的可选标签
+Optional tags for specific countries	适用于特定国家/地区的可选标签
+Optional values for specific countries	针对特定国家的可选值
+Orchard	果园
+Organic	有机
+Organic/Bio	有机/生物
+Orientation	方向
+Osmotic Power Generator	海水盐差能发电机
+Osmotic Power Plant	盐差能发电厂
+Other	其他
+Other Information Point	其他信息点
+Other Place of Worship	其他宗教场所
+Outdoor	户外用品
+Outdoor seating	户外座位
+Outline of building	建筑物轮廓
+Output forms of energy (optional):	输出能源形式（可选）
+Output forms of energy:	能量输出形式：
+Outreach	外展服务
+Overhead trolley wires	架空电车线路
+Overtaking	超车
+Ovo-vegetarian	蛋素食者
+PA	PA/宾夕法尼亚州
+PR	PR/波多黎各
+Paint	油漆
+Painter	漆工
+Palaeontological Site	古生物遗址
+Paper	纸张
+Paper packaging	包装纸
+Par	标准杆
+Parcel Locker	智能快递柜
+Parcel mail in	寄件
+Parcel pickup	取件
+Park	公园
+Park and Ride	停车换乘
+Parking Aisle	停车场通道
+Parking Entrance/Exit	停车场出入口
+Parking Space	停车位
+Parking fee	停车费
+Parts	配件
+Party supplies	聚会用品
+Passageways	通道
+Passenger information display	到站信息显示屏
+Passing Place	让车处
+Passing Places	让车区
+Pastry	糕点
+Path	小径
+Pawnbroker	典当
+Payment Methods	支付方式
+Peak	山峰
+Pedestrian	徒步区
+Pedestrian Crossing	人行横道
+Pedestrian crossing type	人行横道类型
+Pedestrians	行人
+Pelota	回力球
+Penstock	压力水管
+Perfumery	香水
+Permanent camping only	仅限永久露营
+Pescetarian	鱼素食者
+Pet	宠物
+Pet grooming	宠物美容
+Petro-Canada	加拿大石油(Petro-Canada)
+Petroleum Well	油井
+Pharmacy	药店
+Phases	相数
+Phone number	电话号码
+Photo	照片冲印
+Photo booth	照相亭
+Photographer	摄影
+Picnic Site	野餐区
+Picnic Table	野餐餐桌
+Pier	栈桥
+Pillar type	立柱类型
+Pioneer	先锋(Pioneer)
+Pipeline	管道
+Pipeline Substation	管道站场
+Pipeline Valve	管线阀门
+Piste Route	滑雪路线
+Piste type	滑雪方式
+Pitch	场地
+Pitches	绳距段
+Place name	地点名称
+Place of Worship	宗教场所
+Place of worship	宗教场所
+Placement	置位
+Placement in way direction	顺向置位
+Placement opposed to way direction	逆向置位
+Places	地名
+Plane Parking Position	停机位
+Plant Nursery	苗圃
+Plant Source	能量来源
+Plant generator type	电厂发电机类型
+Planter	花盆
+Planter barrier	花盆屏障
+Plants that are leafless for a certain period during the year.	在一年中的特定时期内无叶的植物。
+Plants that are never entirely without green foliage.	植物不会完全没有绿色的树叶。
+Plants that lose most, but not all, of their foliage for a fraction of the year.	植物在较短时间内脱光了几乎所有树叶，只保留部分。
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	植物只在很短时间内没有叶子，老叶脱落时新叶开始生长。
+Plastic	塑料
+Plastic Bottles	塑料瓶
+Plastic Packaging	塑料包装
+Platform	站台
+Playground	游乐场
+Playground device	游乐设施
+Plumber	管道
+Point Name	地点名
+Point Number	地点编号
+Pole	电杆
+Pole Attributes:	电杆属性：
+Pole with Substation	带变电站的电杆
+Pole with Switch	带开关的电杆
+Pole with Transformer	杆式变压器
+Police	警察局
+Political	政治
+Pooling	拼车
+Population	人口
+Portal design	门架设计
+Position (kilometers)	位置（公里）
+Position sensor	位置传感器
+Post Box	邮筒
+Post Office	邮局
+Post code	邮政编号
+Postal Code	邮编分区
+Poster box	邮箱
+Pottery	陶艺
+Power	电力
+Power Bay	间隔
+Power Busbar	母线
+Power Cable	电缆
+Power Compensator	补偿器
+Power Converter	换流器
+Power Generator	发电机
+Power Line	电线
+Power Plant	发电厂
+Power Portal	电源门架
+Power Street Cabinet	变电箱
+Power Substation	变电站
+Power Switch	开关
+Power Switchgear	开关柜
+Power Tower	电塔
+Power Transformer	变压器
+Power circuit	电力回路
+Power line section	输电线路分段
+Power rating (MVA)	主变容量(MVA)
+Power rating (kVA/MVA)	主变容量(kVA/MVA)
+Power rating (kvar/Mvar)	主变容量(kvar/Mvar)
+Power supply	电源
+Precision approach path indicator	精密进近航道指示器
+Preserved	保留铁路
+Pressure	压力
+Pressure (bar)	压力 (bar)
+Pressure (bar) or suction	压力(bar)或抽水
+Pressure but value unknown.	压力，但值未知。
+Pressure in bar.	以十万帕（bar）计的压力。
+Pressurized water reactor (PWR)	压水反应堆(PWR)
+Primary	主要道路
+Primary Link	主要道路联络线
+Primary voltage in Volts (V)	一次侧电压 (V)
+Printed Material	印刷品
+Prison	监狱
+Private Mailbox	私人邮箱
+Product	产品
+Products	产品
+Protect Class	保护等级
+Protected Area	保护区
+Province	省
+Pub	酒馆
+Public Bicycle Repair Station	公共自行车维修站
+Public Building	公共建筑
+Public Grill	公共烧烤区
+Public Market	公共市场
+Public Service Vehicles (psv)	公共服务车辆(psv)
+Public Transport	公共交通
+Public Transport (Legacy)	公共交通(旧式标记)
+Public Transport Route (Aerialway)	公共交通路线(空中)
+Public Transport Route (Bus)	公共交通路线(公交)
+Public Transport Route (Ferry)	公共交通路线(轮渡)
+Public Transport Route (Rail)	公共交通路线(铁路)
+Public Transportation Bus	公交车
+Public bath	公共浴室
+Public bookcase	公共书柜
+Public transport route (Legacy)	公共交通路线(旧式标记)
+Public transport route (Legacy) (Aerialway)	公共交通路线(旧式标记)(空中)
+Public transport route (Legacy) (Ferry)	公共交通路线(旧式标记)(轮渡)
+Pump	泵
+Pump mechanism	泵机构
+Pumping station	泵站
+Purpose	用途
+Pylon	铁塔
+Q8	科威特石油(Q8)
+QR code	二维码
+Quarry	采石场
+Quarter	小分区
+RC Car	遥控车
+RI	RI/罗得岛州
+Racetrack	跑道
+Raceway	赛道
+Racquetball	壁球
+Radiation	辐射
+Radio	无线电广播
+Rail	轨道
+Railway	铁路
+Railway Halt	铁路乘降所
+Railway Land	铁路用地
+Railway Platform	铁路站台
+Railway Platform Edge	铁路站台边缘
+Railway Route	铁路路线
+Railway Signal	铁路信号机
+Railway Switch	铁路道岔
+Railway construction	在建铁路
+Railway crossing	铁路交汇点
+Railway milestone	铁路里程碑
+Railway type	轨道类型
+Raised area of ground for a castle	为堡垒而用的地面凸起区域
+Ramp	坡道
+Range	射程
+Range (meters)	范围（米）
+Ranger Station	护林站
+Raw	生食
+Reaction ferry	反应渡轮
+Reactor Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)	压力管式石墨慢化沸水反应炉 1000(RBMK-1000)
+Reactor Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)	压力管式石墨慢化沸水反应炉 1500(RBMK-1500)
+Receiving country code	接受国代码
+Recording:	记录：
+Recreation Ground	休闲用地
+Recycling Centre	回收中心
+Recycling Container	回收箱
+Reef	暗礁
+Ref of the way this is a detour to	该路径作为绕行时的编号
+Reference	编号
+Reference (track number)	编号(轨道号)
+Reference FGKZ (DE)	FGKZ 编号(德国)
+Reference GNBC (CA)	GNBC 编号(加拿大)
+Reference GNIS (USA)	GNIS 编号(美国)
+Reference REGINE (NO)	REGINE 编号(挪威)
+Reference Sandre (FR)	Sandre 编号(法国)
+Reference number	编号
+Refrigerated	冷藏
+Regina	Regina (意式)
+Region	地区
+Regional name	地区性名称
+Related law	相关法律
+Relations	关系
+Religion	宗教
+Religious	宗教
+Remote	远程
+Rental	租车
+Repair	修车场
+Repairs cameras	修相机
+Repairs computers	修电脑
+Repairs hifi equipment	修Hifi设备
+Repairs mobile phones	修手机
+Repsol	雷普索尔(Repsol)
+Reservation	预定
+Reservoir	贮水处
+Residential	居住区道路(Residential)
+Residential Area	居住区
+Residential Building	住宅楼
+Resort	度假胜地
+Resource	资源
+Rest Area	停车区
+Restaurant	餐厅
+Restriction	限制
+Retail	零售
+Retaining Wall	挡土墙
+Ridge	山脊
+Riding	骑行
+Riding Route	骑行路线
+Right handrail	右扶手
+River	河流
+Road (Unknown Type)	道路(不明的类型)
+Road Restrictions	道路限制
+Road Route	公路路线
+Robust Wheels: trekking bike, car, rickshaw	加强车辆：登山自行车，汽车，人力车
+Rock	岩体
+Rock type	岩石种类
+Rock/ice quality	岩石/冰面质量
+Role of substation	站点功能
+Roller Skating	轮滑
+Roof edge	屋檐
+Roof ridge	屋脊
+Roofer	屋顶工
+Rooms	房间
+Roundabout	环岛
+Rounders	弧形球
+Roundtrip	往返
+Route Master	线路主线
+Route Network	路网
+Route Node Network	路线节点网络
+Route length (m)	线路长度（米）
+Route marker	路线标记
+Route references	路线编号
+Route type	路线类型
+Routes	线路
+Routes shown for:	显示的线路为了：
+Rowing	划船
+Rugby League	联盟式橄榄球
+Rugby Union	联合式橄榄球
+Ruins	遗迹
+Rumble strip	震荡标线
+Running	径赛/跑步
+Running Route	跑步路线
+Runway	跑道
+S	南
+SAC Scale	SAC 比例
+SC	SC/南卡罗来纳州
+SD	SD/南达科他州
+SIM_cards	SIM 卡
+Sa-Su 08:00-20:00	周六-周日 08:00-20:00
+Saddle	鞍部
+Safety inspection	安全检查
+Sale	减价
+Sally Port	城门
+Salt Pond	盐田
+Salt Water	咸水
+Sand	沙地
+Sanitary Dump Station	肥水收集站
+Sauna	桑拿
+Sawmill	锯木
+Saxon grading	德国萨克森分级
+Saxon: Main difficulty	德国萨克森分级：典型难度
+Saxon: Most difficult route	德国萨克森分级：最难路线
+Saxon: Simplest route	德国萨克森分级：最简单路线
+School	学校
+Schrader	Schrader (美式)
+Schuko	Schuko(德式插头)
+Sclaverand (Presta)	Sclaverand (Presta) (法式)
+Scrap Metal	废金属
+Scree	碎石坡
+Scrub	灌木丛
+Scuba Diving	水肺潜水
+Scuba diving	水肺潜水
+Seafood	海鲜
+Seasonal	季节性
+Seasonal availability	季节性供应
+Second Name	第二名称
+Second hand	二手
+Second-hand bicycles are sold	出售二手自行车
+Secondary	二级道路(Secondary)
+Secondary Link	二级道路连络线
+Secondary voltage in Volts (V)	二次侧电压 (V)
+Section segment	分段线段
+Security	安保
+See the Wiki for other capacity:[types]=*.	请参见维基页上的其他容量标签 capacity:[types]=*
+Segregated	存在分隔
+Segregated Foot- and Cycleway	分离的步道与自行车道
+Seismic Activity	地震活动
+Self Service	自助服务
+Service	服务道路(Service)
+Service Building	设备用房
+Service Device	服务设备
+Service Times	服务时间
+Service type	服务类型
+Service way type	服务道路类型
+Services	服务区
+Services:	服务：
+Shape	形状
+Shape (useful for hedges etc.)	（树篱等）形状
+Share taxi	共享出租车
+Sharing	共享
+Shell	壳牌(Shell)
+Shelter	庇护所
+Shieling	废弃的山地牧场
+Shingle	卵石滩
+Shinto Shrine	神道圣地
+Ship	船舶
+Shipping	船运
+Shoemaker	鞋匠
+Shoes	鞋
+Shooting	射击
+Shops	商店
+Shoulder	路肩
+Shower	淋浴
+Shown Area	显示区域
+Shows barometric pressure	显示气压
+Shows current date	显示当前日期
+Shows humidity	显示湿度
+Shows temperature	显示温度
+Shrub	灌木
+Shrubbery	园林灌木丛
+Shrubbery with a medium density. Able-bodied persons might be able to barge through it, but it takes some effort and might result in scratches or soiled clothing.	中等密度的灌木。健康的人可能能够硬闯过去，但需要费些力气，而且可能导致划伤或弄脏衣物。
+Sides	边数
+Sidewalk	人行道
+Sidewalk (both)	人行道（两条）
+Sidewalk (left)	左侧行
+Sidewalk (right)	右侧行
+Signposted advisory max. speed (km/h)	路标上建议的最高速度 (km/h)
+Silo	筒仓
+Similar but different tags:	相似但不同的标签：
+Similar preset:	相似的预设：
+Simultaneously usable charging spots	同时可用的充电点位
+Sinkhole	天坑
+Siren	警笛
+Site	场址
+Site name	场址名称
+Skateboard	滑板
+Ski	滑雪
+Ski Route	滑雪路线
+Skiing	滑雪
+Skipped height (meters)	跳过的高度
+Slipway	船台
+Small Appliances	小家电
+Smoking	吸烟
+Smooth trail with no obstacles usually wide enough to be walked side-by-side. No exposed areas. Terrain level; no risk of falling or tripping over minor obstacles.	平坦且无障碍物的小径，通常宽度足以并排而行。无险要地段。地形平坦；没有跌落或被微小障碍物绊倒的风险。
+Smoothness	平整度
+Snowmobile	雪上摩托车
+Socar	阿塞拜疆石油公司(Socar)
+Soccer	足球
+Social Centre	社区中心
+Social Facility	社会福利设施
+Social Networks	社交网络
+Soft: Almost always an unimproved track lacking hard materials, same as surrounding soil	软：几乎总是一条未经改善的路径，缺少坚硬的材料，与周围的土壤一样
+Solar Power Generator	太阳能发电机
+Solar Power Plant	太阳能发电厂
+Solar tracking type	太阳能跟踪类型
+Solid but unpaved: Usually an unpaved track with surface of gravel	坚实但未铺装：通常是一条未铺装的路径，表面为砾石
+Solid: Usually a paved or sealed surface	坚实：通常是铺好的或密封的表面
+Some road types already imply some access restrictions which should not be set again.	某些道路类型已隐含一些访问限制，不应再设置。
+Sound signals	声音信号
+Spaces for Disabled	残障专用空间
+Spaces for Parents	父母专用空间
+Spaces for Women	女性专用空间
+Sparsely planted shrubbery. Generally speaking able-bodied persons could walk through them (although this is usually not desirable).	稀疏种植的灌木。一般来说，健康的人可以从中走过（尽管通常并不理想）。
+Special function	特殊功能
+Speciality	专长
+Specialized off-road: tractor, ATV	专业越野：拖拉机，ATV
+Species	种
+Speed Camera	测速照相
+Speed Limit Sign	限速标志
+Spikes	长钉
+Sport	运动
+Sport (Ball)	运动(球类)
+Sport Facilities	运动设施
+Sport climbing	攀岩运动
+Sports	运动
+Sports Centre	运动中心
+Spring	泉
+Square	广场
+Stadium	竞技场
+Stadium Building	竞技场建筑
+Stand	支架
+Stars	星级
+Start date	启用日期
+Station or amenities	车站或设施
+Stationery	文具
+Statoil	挪威国家石油(Statoil)
+Steam	蒸汽
+Steps	楼梯
+Stile	栅栏台阶
+Stone	岩块
+Stonemason	石匠
+Stop	停车让行
+Stop Area	停车区
+Stop Position	停车位置
+Storage Rental	仓储租赁
+Storage Tank	储罐
+Storey	楼层
+Storeys	楼层
+Strait	海峡
+Stream	溪流
+Street	街
+Street Lamp	路灯
+Street cabinet	路边设备箱
+Street has no name	未命名道路
+Street has no reference	街道无编号
+Street name	街道名称
+Streets	街道
+Strip Club	脱衣舞酒吧
+Stroller ramp	推车坡道
+Structure	结构
+Studio	演播室
+Sub area	郊区
+Subdistrict	小区
+Subject	主题
+Substance	物质
+Substation Attributes:	变电站属性：
+Subtype of waterway (largest one of members)	水路类型(成员中最大的类型)
+Suburb	片区
+Subway	地铁
+Subway Entrance	地铁入口
+Suction point	消防抽水点
+Suction pumpout	化粪池泵
+Summit/route log/register	高峰/路线日志/登记
+Sunoco	太阳(Sunoco)
+Supermarket	超市
+Superroute	高速公路
+Supervised	有人看管
+Support	支撑
+Surface	表面铺设
+Surroundings and Fees:	周边环境和费用
+Surveillance Camera	监控摄像机
+Survey Point	测量点
+Swimming	游泳
+Swimming Pool	游泳池
+Swing Gate	摆动门
+Switch Attributes:	开关属性:
+Symbol description	符号说明
+Synagogue	犹太教堂
+T1 - hiking trail	T1 - 步道
+T2 - mountain hiking trail	T2 - 登山步道
+T3 - difficult, exposed hiking trail	T3 - 艰难、裸露步道
+T4 - difficult, exposed, steep alpine trail	T4 - 艰难、裸露、陡峭的高山步道
+T5 - difficult alpine trail with climbing	T5 - 艰难的攀登高山步道
+T6 - hazardous alpine trail with climbing	T6 - 危险的攀登高山步道
+TN	TN/田纳西州
+TX	TX/德克萨斯州
+Table	减速台
+Table Tennis/Ping-Pong	乒乓球
+Tactile Paving	盲道
+Tactile paving	盲道
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	已默认且无需设置的标签包括 `motor_vehicle=no` 和 `emergency=destination`。
+Tags which are implied and do not need to be set are:	已默认且无需设置的标签包括：
+Tailings Pond	尾矿池
+Tailor	制衣店
+Takeaway	外带
+Tamoil	塔莫尔(Tamoil)
+Tap point	分接点
+Tattoo	文身
+Taxi	出租车
+Taxiway	滑行道
+Taxon	类
+Tea	茶
+Telecom	通信
+Telecom Street Cabinet	路边通讯设备箱
+Telephone	电话
+Telephone Exchange	电话交换机
+Telephone cards	电话卡
+Telescope	望远镜
+Telescope Diameter (meters)	望远镜直径（米）
+Television	电视
+Ten-pin Bowling	十瓶保龄球
+Tennis	网球
+Tents allowed	允许帐篷
+Terminal	航站楼
+Tertiary	三级道路(Tertiary)
+Tertiary Link	三级道路连络线
+Tertiary voltage in Volts (V)	三次侧电压 (V)
+Tesla Supercharger	特斯拉超级充电器
+Texaco	德士古(Texaco)
+The entrance to a cave.	洞穴的入口。
+The material inside the planter	花盆内材料
+The material the planter is made out of	花盆材质
+The tag `foot=yes` is implied and does not need to be set.	标签 `foot=yes` 是隐含的，无需设置。
+The top (summit) of a mountain or hill.	山脉或山丘的顶峰。
+Theatre	剧院
+Thin Rollers: rollerblade, skateboard	轻便滚轮：轮滑，滑板
+Thin Wheels: racing bike	轻便车辆：跑车
+Throw in times	可扔的时间
+Ticket	票据
+Ticket Machine	自动售票机
+Tidal Power Plant	潮汐发电厂
+Tidal Water Turbine	潮汐水轮机
+Tidal channel	感潮河段
+Tide Level	潮位
+Tiler	瓦匠
+Time (hh:mm, for trekking)	时间(hh:mm，徒步)
+Time Limit	时间限制
+Tires	轮胎
+Title or type of protection	保护的种类或类型
+To (terminal stop)	至(终点站)
+Tobacco	烟草
+Toilets	厕所
+Toilets/Restrooms	厕所/洗手间
+Toll	收费
+Toll Booth	收费站
+Toll gantry	收费门架
+Tomb	坟墓
+Tools for do-it-yourself repair (may be a bike co-operative)	自行修理的工具(也许是一个自行车合作社)
+Top rope (approach at the route top + letting the rope down)	顶绳（到达路线顶部+放下绳索）
+Total	道达尔(Total)
+Tourism	旅游
+Tourism attraction	景点
+Tourist buses	旅游巴士
+Tower	塔
+Tower design	电塔设计
+Towers	塔
+Town	镇
+Town Hall	市政厅
+Toys	玩具
+Track	路辙
+Track and Field Athletics	田径场
+Tracktype	路辙类型
+Trade	原料供应商
+Traditional climbing (no fixed anchors)	传统攀岩（无固定锚）
+Traffic	交通
+Traffic Calming	道路减速设施
+Traffic Hazard	交通危险
+Traffic Mirror	交通安全凸面镜
+Traffic Signal	信号灯
+Traffic lights	信号灯
+Trail marking	路径标记
+Trail well cleared or with rather minor obstacles like roots, usually walked single file. Exposed areas well secured. Terrain level or inclined; no risk of falling with appropriate behaviour.	路径清晰或仅有树根等较小的障碍物，通常需单人成列行走。险要地段有完善的安全防护。地形平坦或有坡度；只要行为得当，无坠落风险。
+Trailhead	登山口
+Train	火车
+Tram	有轨电车
+Tram Stop	有轨电车停靠站
+Transformer Attributes:	变压器属性：
+Transformer Tower	变电塔
+Transport	航运
+Transport mode restrictions	交通模式限制
+Travel Agency	旅行社
+Tree	树
+Tree Row	树排
+Trees	林木
+Trees aligned along a road.	沿着道路排列的树木。
+Trees found within settlements, e.g. in parks or spread through residential areas.	定居点内的树木，如公园内或居民区内的树木。
+Trees in agricultural use.	农业用树木。
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	因其大小或显著位置而引人注目的树木，通常从很远的距离就能看到，可用于导航。
+Triple tower	三塔
+Trolley Bay/Cart Corral	推车位
+Trolley wire	架空接触网
+Trolleybus	电车
+Trucks (HGV)	卡车（HGV）
+Trunk	干线道路(Trunk)
+Trunk Link	干线道路连接线
+Tunnel	隧道
+Tunnel name	隧道名
+Turn Restriction	转弯限制
+Turning Circle	回旋圈
+Turning Loop	回车场
+Turning Point	回旋点
+Turnstile	旋转栅门
+Turntable	转车盘
+Two-sided	双面
+Type	类型
+Type of Turning Circle	转弯圈类型
+Type of compensator	补偿器类型
+Type of construction	结构类型
+Type of converter	换流器类型
+Type of meadow	草甸类型
+Type of parking	停车场类型
+Type of parking space	停车位类型
+Type of shelter	庇护所的类型
+Type of switch	开关类型
+Types of vehicles which can be charged:	可充电车辆类型：
+Typical journey time in minutes	典型进程用时(分钟)
+TÜV	检测认证服务(TÜV)
+UIAA grading	UIAA分级
+UIAA: Main difficulty	UIAA 分级：典型难度
+UIAA: Most difficult route	UIAA 分级：最难路线
+UIAA: Simplest route	UIAA 分级：最简单路线
+UIC name	UIC 名称
+UIC reference	UIC 编号
+UIC-Reference	国际铁路联盟编号
+UM	UM/美国本土外小岛屿
+UT	UT/犹他州
+Unclassified	未分类道路(Unclassified)
+Unisex	中性
+Unit number	单元号
+Unit/Suite	室号
+University	大学
+Unlock through App	通过App解锁
+Unlock through RFID/NFC	通过 RFID/NFC 解锁
+Unlocking (Authentication):	解锁（身份验证）
+Unofficial web site	非官方网站
+Upholsterer	家具
+Usable without registration	无需注册即可使用
+Usage	用途
+Usage Position	使用位置
+Use E.123 format, e.g. +49 11223 456 7890	使用 E.123 格式，例如 +49 11223 456 7890
+Use of hands needed in order to advance in certain places. Terrain already quite exposed, including steep grassy pitches, talus slopes, easy snowfields, or snow-free glacier crossings.	在某些地方需要手脚并用才能前进。地形已经相当险峻，包括陡峭的草坡、碎石坡、缓雪坡或无雪的冰川穿越。
+Used for data communications	用于数据通信
+Used for the water area only.	仅用于水域。
+Used in some countries for a named road junction who’s name serves for local orientation.	在某些国家，用于标注有名称的道路交叉口，该名称常用于当地指路和方位辨识。
+Usual elevation at the bottom of the routes	路线起点的常见海拔
+Usual route length (m)	常见路线长度（米）
+Usually locked	常闭式
+Utility	用途
+Utility Pole	多用电杆
+VA	VA/弗吉尼亚州
+VI	VI/维京群岛
+VT	VT/佛蒙特州
+Vacuum	真空
+Vacuum Cleaner	吸尘器
+Valley	山谷
+Valve type	阀门类型
+Valves	阀
+Variety Store	平价杂货店
+Vegan	严格素食者
+Vegetarian	素食
+Vehicle Inspection	车辆检查
+Vehicle access	车辆通行
+Vehicles per type	各种类型的车辆
+Vehicles per use	各种用途的车辆
+Vending Machine	自动售货机
+Vending products	贩卖产品
+Veterinary	兽医
+Via (intermediate stops)	经(中间站)
+Video	影片
+Video Games	视频游戏
+Viewpoint	观景点
+Village	行政村
+Village Green	村镇公用绿地
+Vineyard	葡萄园
+Visa	Visa/威士卡
+Visa Debit	Visa 借记卡
+Visa Electron	Visa 借记卡
+Visibility	可见状态
+Visibility/readability	可见性/可读性
+Visible Headframe	可见井架
+Visual approach slope indicator	目视进近坡度指示器
+Vodo-Vodyanoi Energetichesky Reactor (VVER)	压水冷却慢化反应堆(VVER)
+Volcano	火山
+Volleyball	排球
+Voltage	电压
+Voltage in Volts (V)	电压 (V)
+Volume (liters)	容积（升）
+W	西
+WA	WA/华盛顿州
+WI	WI/威斯康星州
+WV	WV/西弗吉尼亚州
+Walking Route	步行路线
+Wall	墙
+Wash	洗车
+Waste	废品
+Waste Basket/Trash Can	垃圾篮/垃圾桶
+Waste Disposal/Dumpster	废物处理/垃圾箱
+Waste Power Generator	垃圾焚烧发电机
+Waste Power Plant	垃圾发电厂
+Wastewater Treatment Plant	污水处理厂
+Watches	手表
+Water	水利
+Water Body	水体
+Water Park	水上乐园
+Water Point	饮水点
+Water Slide	水滑道
+Water Tank	消防水箱
+Water Tower	贮水塔
+Water Turbine	水轮机
+Water Well	水井
+Water Works	自来水厂
+Water access rules:	通航：
+Water is not pressurized, a pump is needed.	水未加压，需要泵。
+Water level	水位
+Water source	水源
+Waterfall	瀑布
+Waterlogged area, either permanently or seasonally with vegetation.	涝区，永久或季节性覆有植被。
+Watermill	水车磨坊
+Waterway	水路
+Wave Energy Converter	波能转换器
+Wave Power Plant	波浪发电厂
+Way attributes	路径属性
+Waypoints	路点
+Ways	路径
+Wayside Cross	路边十字架
+Wayside Shrine	圣像柱
+Weapons	武器
+Weather	气象
+Website	网址
+Weir	堰
+Wetland	湿地
+Wheelchair accessible	轮椅可通行
+Wheelchair ramp	轮椅坡道
+Wheelchairs	轮椅
+Wheels: city bike, wheelchair, scooter	一般车辆：城市自行车，轮椅，代步车
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	以草植被（禾本科）或其他非树木的草本植物为主。不包括耕地和湿地。
+Wholesale	批发
+Wicket Gate	检票口
+Width (meters)	宽度(米)
+Wikidata	维基数据
+Wikipedia	维基百科
+Wilderness Hut	荒野小屋
+Wind Power Plant	风力发电厂
+Wind Turbine	风力发电机
+Windings configuration	绕组配置
+Windmill	风车
+Window construction	窗工
+Windpump	风泵
+Windsock	风向袋
+Wine	红酒
+Winery	红酒
+Winter road	冬季道路
+With island	有交通岛
+With shop	带商店
+With signals	有信号灯
+Wood	木头
+Woodland where timber production does not dominate use.	非主要用于木材生产使用的林地
+Works	工厂
+Zip line	滑索
+Zone	区域
+Zoo	动物园
+_:Barrier\nDitch	沟
+_:Changing table\nLocation	位置
+_:Contact\nSimilar tags but different tagging schema:	相似标签但不同的标注方案：
+_:Highway\nBus Guideway	公交车导轨
+_:Highway\nBus Rapid Transit	快速公交（BRT）
+_:Highway\nDedicated Bridleway	专用马道
+_:Highway\nDedicated Cycleway	专用自行车道
+_:Highway\nDedicated Footway	专用步道
+_:Highway\nEscape	避险车道
+_:Highway\nMotorway	高速公路(Motorway)
+_:Highway\nMotorway Link	高速公路匝道
+_:Highway\nPath	小径
+_:Highway\nPedestrian	步行区
+_:Highway\nPrimary	主要道路
+_:Highway\nPrimary Link	主要道路联络线
+_:Highway\nRaceway	赛道
+_:Highway\nResidential	居住区道路(Residential)
+_:Highway\nSecondary	二级道路(Secondary)
+_:Highway\nSecondary Link	二级道路连络接线
+_:Highway\nService	服务道路(Service)
+_:Highway\nSteps	阶梯
+_:Highway\nTertiary	三级道路(Tertiary)
+_:Highway\nTertiary Link	三级道路连络线
+_:Highway\nTrack	路辙
+_:Highway\nTrunk	干线道路(Trunk)
+_:Highway\nTrunk Link	干线道路连接路
+_:Highway\nUnclassified	未分类道路(Unclassified)
+_:Highway\nbus_guideway	导向公交
+_:Highway\nconstruction	在建
+_:Highway\ncycleway	自行车路
+_:Highway\nliving_street	生活街道
+_:Highway\nmotorway	高速公路
+_:Highway\nmotorway_link	高速公路匝道
+_:Highway\npath	路径
+_:Highway\nprimary	主要道路
+_:Highway\nprimary_link	主要道路联络线
+_:Highway\nresidential	居住
+_:Highway\nsecondary	二级道路
+_:Highway\nsecondary_link	二级道路连接线
+_:Highway\nservice	服务
+_:Highway\ntertiary	三级道路
+_:Highway\ntertiary_link	三级道路连接线
+_:Highway\ntrunk	干线道路
+_:Highway\ntrunk_link	干线道路连接路
+_:Highway\nunclassified	未分类
+_:Key:managed\ngrazing	畜牧业
+_:Key:managed\nmowing	割草
+_:Key:managed\nno	否
+_:Key:managed\nscientific	科研
+_:Key:managed\nundergrowth	灌木丛
+_:Key:managed\nyes	是
+_:Line management\nbranch	分支
+_:Line management\ncross	交叉
+_:Line management\nsplit	分离
+_:Line management\nstraight	直线
+_:Line management\ntermination	终端
+_:Line management\ntransition	入地转接
+_:Line management\ntranspose	换位
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	用于购物车，而非运输车辆。
+_:Tag:emergency=lifeguard\nbase	基地
+_:Tag:emergency=lifeguard\ntower	塔
+_:Tag:man_made=cairn\nType	类型
+_:Tag:man_made=cairn\nclearance	清障石堆
+_:Tag:man_made=cairn\nsmall	小型
+_:Tag:shop=agrarian\nagricultural_machinery	农机
+_:Tag:shop=agrarian\nfeed	饲料
+_:Tag:shop=agrarian\nfertilizer	肥料
+_:Tag:shop=agrarian\nmachine_parts	农机零件
+_:Tag:shop=agrarian\npesticide	农药
+_:Tag:shop=agrarian\nseed	种子
+_:Tag:shop=agrarian\ntools	工具
+_:Tag:shop=agrarian\nyes	是
+_:Tag:shop=craft\nProvides classes	提供课程
+_:actuator\nelectric_motor	电动机
+_:actuator\nhydraulic_cylinder	液压缸
+_:actuator\nmanual	手动
+_:actuator\npneumatic_cylinder	气动缸
+_:actuator\nsolenoid	电磁铁
+_:actuator\nthermostatic	恒温
+_:addr:\nState	州
+_:aerialway\nStation	车站
+_:aerialway\npitch	场地
+_:aerialway\nsports_centre	体育中心
+_:aerialway\ntrack	赛道
+_:aeroway holding_position\nintermediate	间体
+_:aeroway holding_position\nrunway	跑道
+_:airmark\nBeacon	信标
+_:airport\nGate	登机口
+_:animal_breeding\nalpaca	羊驼
+_:animal_breeding\nbird	鸟
+_:animal_breeding\ncat	猫
+_:animal_breeding\nchicken	鸡
+_:animal_breeding\ncow	牛
+_:animal_breeding\ndog	狗
+_:animal_breeding\ndonkey	驴
+_:animal_breeding\nfish	鱼
+_:animal_breeding\ngoat	山羊
+_:animal_breeding\nhorse	马
+_:animal_breeding\npig	猪
+_:animal_breeding\npoultry	家禽
+_:animal_breeding\nrabbit	兔
+_:animal_breeding\nsheep	绵羊
+_:bath:type\nhammam	土耳其浴室
+_:bath:type\nhot_spring	温泉
+_:bath:type\nlake	湖泊
+_:bath:type\nonsen	和式温泉
+_:bath:type\nriver	流水
+_:bath:type\nsento	和式澡堂/钱汤
+_:bath:type\nthermal	热
+_:bicycle\nParking	自行车停车场
+_:bicycle_repair_station\nTools	工具
+_:building\nLevels above ground	地上楼层
+_:building\nLevels below ground	地下楼层
+_:building\nSkipped Levels	跳过的楼层
+_:building\nallotment_house	私人房屋
+_:building\napartments	公寓
+_:building\nbakehouse	烘焙屋
+_:building\nbarn	谷仓
+_:building\nbasilica	巴西利卡
+_:building\nboathouse	船库
+_:building\nbungalow	平房
+_:building\nbunker	地堡
+_:building\ncabin	小屋
+_:building\ncarport	简易车棚
+_:building\ncathedral	大教堂
+_:building\nchapel	礼拜堂
+_:building\nchurch	教堂
+_:building\ncollege	学院
+_:building\ncommercial	商业
+_:building\nconstruction	在建
+_:building\ncontainer	集装箱
+_:building\ncowshed	牛舍
+_:building\ndetached	独立
+_:building\ndigester	沼气池
+_:building\ndormitory	宿舍
+_:building\nfarm	农场
+_:building\nfarm_auxiliary	农场辅助
+_:building\nfire_station	消防队
+_:building\ngarage	车库
+_:building\ngarages	复合车库
+_:building\ngasometer	储气罐
+_:building\ngatehouse	门楼
+_:building\nger	蒙古包
+_:building\ngrandstand	看台
+_:building\ngreenhouse	温室
+_:building\nhangar	机库
+_:building\nhospital	医院
+_:building\nhotel	宾馆
+_:building\nhouse	房屋
+_:building\nhut	木屋
+_:building\nindustrial	工业
+_:building\nkindergarten	幼儿园
+_:building\nkiosk	售货亭
+_:building\nmanufacture	工厂
+_:building\nmonastery	修道院
+_:building\nmosque	清真寺
+_:building\noffice	办公
+_:building\nparking	停车场
+_:building\npavilion	亭
+_:building\npublic	公共
+_:building\nresidential	小区
+_:building\nretail	零售
+_:building\nriding_hall	马术馆
+_:building\nroof	屋顶
+_:building\nruins	废墟
+_:building\nschool	学校
+_:building\nservice	用途
+_:building\nshed	棚舍
+_:building\nsilo	筒仓
+_:building\nsports_centre	体育中心
+_:building\nsports_hall	体育馆
+_:building\nstable	马厩
+_:building\nstadium	体育场
+_:building\nstilt_house	高脚楼
+_:building\nstorage_tank	储存罐
+_:building\nsty	猪舍
+_:building\nsupermarket	超市
+_:building\nsynagogue	犹太教
+_:building\ntemple	寺庙
+_:building\ntent	帐篷
+_:building\nterrace	排屋
+_:building\ntoilets	厕所
+_:building\ntrain_station	火车站
+_:building\ntransformer_tower	输电塔
+_:building\ntransportation	交通
+_:building\nuniversity	大学
+_:building\nwarehouse	仓库
+_:building\nwayside_shrine	路旁神龛
+_:building\nyes	普通
+_:bunker\ncommand	指挥掩体
+_:bunker\nfoxhole	散兵坑
+_:bunker\ngun_emplacement	炮位
+_:bunker\nhardened_aircraft_shelter	加固飞机掩体
+_:bunker\nmg_nest	机枪巢
+_:bunker\nmunitions	弹药掩体
+_:bunker\nobservation	观察掩体
+_:bunker\noverground	地上
+_:bunker\npersonnel_shelter	人员掩体
+_:bunker\npillbox	碉堡
+_:bunker\ntechnical	技术设施掩体
+_:bunker\ntobruk	托布鲁克式掩体
+_:bunker\nunderground	地下
+_:bunker\nunderwater	水下
+_:camera:mount\nceiling	天花板
+_:camera:mount\npole	竿
+_:camera:mount\nwall	墙上
+_:camera:type\ndome	半圆
+_:camera:type\nfixed	固定
+_:camera:type\npanning	摆动
+_:car\nParking	停车场
+_:car_wash\nAutomated	自动
+_:cargo\nbicycle	自行车
+_:cargo\nhgv	重型货车
+_:cargo\npassengers	乘客
+_:cargo\npassengers;vehicle	乘客；车辆
+_:cargo\nvehicle	车辆
+_:clock\nDisplay	显示
+_:clock\nFaces	钟面数
+_:clothes\nbabies	婴幼儿
+_:clothes\nchildren	儿童
+_:clothes\ncostumes	戏服
+_:clothes\ndenim	牛仔服饰
+_:clothes\nfashion	时尚
+_:clothes\nfur	毛皮
+_:clothes\nhats	帽子
+_:clothes\nleather	皮革
+_:clothes\nmaternity	孕妇装
+_:clothes\nmen	男装
+_:clothes\nmotorcycle	摩托
+_:clothes\noversize	大码
+_:clothes\nschoolwear	校服
+_:clothes\nsports	运动服
+_:clothes\nsuits	西装
+_:clothes\nswimwear	泳衣
+_:clothes\ntraditional	传统服饰
+_:clothes\nunderwear	潜水服
+_:clothes\nwedding	婚纱
+_:clothes\nwomen	女装
+_:clothes\nworkwear	工作服
+_:club\namateur_radio	业余无线电
+_:club\nart	艺术
+_:club\nastronomy	天文学
+_:club\nautomobile	汽车
+_:club\nboard_games	棋盘游戏
+_:club\ncard_games	纸牌游戏
+_:club\ncharity	慈善
+_:club\ncinema	电影院
+_:club\ncomputer	电脑
+_:club\ncooking	烹饪
+_:club\nculture	文化
+_:club\ndog	狗
+_:club\ndoityourself	自己动手
+_:club\nenvironment_protection	环境保护
+_:club\nethnic	民族
+_:club\nfan	粉丝
+_:club\nfilmmaking	制片
+_:club\nfishing	钓鱼
+_:club\nfreemasonry	共济会
+_:club\ngame	游戏
+_:club\ngardening	园艺
+_:club\nhistory	历史
+_:club\nhunting	狩猎
+_:club\nlinux	Linux
+_:club\nmotorcycle	摩托车
+_:club\nmusic	音乐
+_:club\nnature	自然
+_:club\nnudism	裸体主义
+_:club\nphotography	摄影
+_:club\npolitics	政治
+_:club\nscout	童子军
+_:club\nsmoke	抽烟
+_:club\nsocial	社交
+_:club\nsport	运动
+_:club\nstudent	学生
+_:club\nsurf_life_saving	冲浪救生
+_:club\ntheatre	戏剧
+_:club\ntourism	旅游
+_:club\nveterans	退伍军人
+_:club\nyachting	快艇
+_:club\nyouth_movement	青年运动
+_:color\nblack	黑
+_:color\nblue	蓝
+_:color\nbrown	棕
+_:color\ngray	灰
+_:color\ngreen	绿
+_:color\norange	橙
+_:color\npurple	紫
+_:color\nred	红
+_:color\nsilver	银
+_:color\nwhite	白
+_:color\nyellow	黄
+_:content\nfuel	燃料
+_:content\nmanure	粪便
+_:content\noil	石油
+_:content\nsewage	污水
+_:content\nsilage	青贮
+_:content\nslurry	泥浆
+_:content\nwater	水
+_:content\nwine	酒
+_:crop\nbarley	大麦
+_:crop\ncereal	谷物
+_:crop\ncorn	玉米
+_:crop\ngrass	草地
+_:crop\nhop	啤酒花
+_:crop\nrape	油菜
+_:crop\nrice	水稻
+_:crop\nsoy	大豆
+_:crop\nsugarcane	甘蔗
+_:crop\ntea	茶
+_:crop\nwheat	小麦
+_:crossing:barrier\ndouble_half	双半高
+_:crossing:barrier\nfull	全高
+_:crossing:barrier\nhalf	半高
+_:crossing:barrier\nno	无
+_:crossing:barrier\nyes	有
+_:crossing:markings\ndashes	短划线
+_:crossing:markings\ndots	点状线
+_:crossing:markings\nladder	阶梯状
+_:crossing:markings\nladder:paired	成对的阶梯状
+_:crossing:markings\nladder:skewed	斜角阶梯状
+_:crossing:markings\nlines	线形标线
+_:crossing:markings\nlines:paired	成对线形标线
+_:crossing:markings\nno	否
+_:crossing:markings\npictograms	象形图
+_:crossing:markings\nsurface	表面
+_:crossing:markings\nyes	有（未分类）
+_:crossing:markings\nzebra	斑马线
+_:crossing:markings\nzebra:bicolour	双色交替斑马线
+_:crossing:markings\nzebra:double	双列斑马线
+_:crossing:markings\nzebra:paired	成对的斑马线
+_:cutline\nborder	边界
+_:cutline\nfirebreak	防火带
+_:cutline\nhunting	狩猎
+_:cutline\nloggingmachine	伐木机
+_:cutline\npipeline	管道
+_:cutline\npiste	滑雪
+_:cutline\nsection	分区
+_:cycleway\nadvisory	咨询
+_:cycleway\nexclusive	排他
+_:cycleway\nlane	车道
+_:cycleway\nseparate	已另外单独表示
+_:cycleway\nshare_busway	与公交车共用
+_:cycleway\nshared_lane	共用车道
+_:cycleway\ntrack	独立的自行车道
+_:description=*\nA short text with additional information.	包含额外信息的短文本
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	可能对终端用户可见（使用搜索系统或带有弹窗的地图）
+_:electrified\ncontact_line	接触网
+_:electrified\nno	否
+_:electrified\nrail	第三轨
+_:electrified\nyes	是
+_:entrance\nemergency	紧急
+_:entrance\nexit	出口
+_:entrance\ngarage	车库
+_:entrance\nhome	住户
+_:entrance\nmain	主要
+_:entrance\nsecondary	次要
+_:entrance\nservice	服务
+_:entrance\nshop	商店
+_:entrance\nstaircase	阶梯
+_:entrance\nyes	普通
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	针对其他编辑者的注释(而非浏览地图的终端用户)，表示该对象需要进一步改进
+_:flag\nadvertising	广告
+_:flag\nathletic	运动
+_:flag\ngovernmental	政府
+_:flag\nmilitary	军事
+_:flag\nmunicipal	市政
+_:flag\nnational	国家
+_:flag\norganisation	组织
+_:flag\nregional	地区
+_:flag\nreligious	宗教
+_:flag\nsignal	信号
+_:footway\naccess_aisle	通道
+_:footway\nalley	巷/弄
+_:footway\ncrossing	人行横道
+_:footway\nlink	连接
+_:footway\nsidewalk	人行道
+_:footway\ntraffic_island	行人安全岛
+_:gender\nfemale	女性
+_:gender\nmale	男性
+_:gender\nmixed	混合
+_:gender\nseparated	分开
+_:generator method\nanaerobic_digestion	无氧发酵
+_:generator method\nbarrage	堰坝
+_:generator method\ncombustion	燃烧
+_:generator method\nfission	裂变
+_:generator method\nfusion	聚变
+_:generator method\ngasification	气化
+_:generator method\nphotovoltaic	光伏
+_:generator method\npyrolysis	热解
+_:generator method\nrun-of-the-river	河床
+_:generator method\nstream	水流
+_:generator method\nthermal	聚光热能
+_:generator method\nwater-pumped-storage	抽水蓄能
+_:generator method\nwater-storage	蓄水
+_:golf\nBunker	沙坑
+_:golf\nDriving range	练球场
+_:golf\nFairway	球道
+_:golf\nFrontal Water hazard	正面水塘
+_:golf\nGreen	果岭
+_:golf\nHole	球洞
+_:golf\nLateral water hazard	侧面水塘
+_:golf\nNatural	自然
+_:golf\nPin	旗杆
+_:golf\nRough	长草
+_:golf\nTee	开球座
+_:grill\nFuel	燃料
+_:handle\nbutton	按钮
+_:handle\ncrank	曲柄
+_:handle\ncross	交叉
+_:handle\nlever	拉杆
+_:handle\nno	无
+_:handle\nwheel	轮子
+_:hazard\nanimal_crossing	动物穿越
+_:hazard\nbump	道路隆起
+_:hazard\nchildren	儿童
+_:hazard\ncontamination	污染
+_:hazard\ncurve	急弯 (curve)
+_:hazard\ncurves	连续急弯 (curves)
+_:hazard\ncyclists	骑行者
+_:hazard\ndangerous_junction	危险路口
+_:hazard\ndip	道路凹陷
+_:hazard\nfalling_rocks	落石
+_:hazard\nfrost_heave	道路冻胀
+_:hazard\nhorse_riders	骑马者
+_:hazard\nice	道路结冰
+_:hazard\nlandslide	塌方
+_:hazard\nloose_gravel	松散的砾石
+_:hazard\nlow_flying_aircraft	低飞的航空器
+_:hazard\nminefield	雷区
+_:hazard\nnuclear	核污染
+_:hazard\npedestrians	机动车与行人共用道路
+_:hazard\nqueues_likely	时常排队堵塞
+_:hazard\nschool_zone	学校区域
+_:hazard\nshooting_range	靶场
+_:hazard\nside_winds	侧风
+_:hazard\nslippery	路面湿滑
+_:hazard\nturn	急转弯 (turn)
+_:hazard\nturns	连续反转急弯 (turns)
+_:hazard\nunexploded_ordnance	未爆弹药
+_:healthcare\nbiology	生物学
+_:healthcare\nblood_check	血液检测
+_:healthcare\nclinical_pathology	临床病理学
+_:hunting stand\nHide	棚舍
+_:hydrant position\ngreen	绿地
+_:hydrant position\nlane	车道
+_:hydrant position\nparking_lot	停车场
+_:hydrant position\nsidewalk	人行道
+_:industrial\nbakery	烘焙
+_:industrial\nbrewery	酿酒
+_:industrial\nbrickyard	砖厂
+_:industrial\ndepot	专用仓库
+_:industrial\ndistributor	批发
+_:industrial\nfactory	工厂
+_:industrial\ngrinding_mill	研磨
+_:industrial\nheating_station	供暖
+_:industrial\nmachine_shop	车间
+_:industrial\nmine	采矿
+_:industrial\noil	油料
+_:industrial\nport	港口
+_:industrial\nsalt_pond	盐场
+_:industrial\nsawmill	锯木
+_:industrial\nscrap_yard	废车场
+_:industrial\nshipyard	造船厂
+_:industrial\nslaughterhouse	屠宰场
+_:industrial\nwarehouse	仓库
+_:industrial\nwellsite	钻井场地
+_:jewish\nconservative	保守派
+_:jewish\nnondenominational	非宗派
+_:jewish\northodox	正统派
+_:jewish\nreform	改革派
+_:junction=yes\nNamed Junction	命名路口
+_:kerb\nflush	平埋路缘
+_:kerb\nlowered	低路缘石
+_:kerb\nno	无
+_:kerb\nraised	高路缘石
+_:kerb\nrolled	轧制的
+_:kerb\nyes	是
+_:lamp_mount\nbent_mast	弯曲的桅杆
+_:lamp_mount\nstraight_mast	直桅
+_:lamp_mount\nsuspended	悬挂
+_:lamp_mount\nwall	墙上
+_:lamp_type\nelectric	电灯
+_:lamp_type\nfloodlight	泛光灯
+_:lamp_type\nsodium	钠灯
+_:lamp_type\nsolar_lamp	太阳能灯
+_:landuse\nCemetery	公墓
+_:landuse\nCommercial	商务
+_:landuse\nEducation	教育
+_:landuse\nGarages	车库
+_:landuse\nIndustrial	工业
+_:landuse\nMilitary	军事
+_:landuse\nRailway Land	铁路用地
+_:landuse\nReligious	宗教
+_:landuse\nResidential Area	住宅区
+_:landuse\nRetail	零售
+_:landuse type\napartments	公寓
+_:landuse type\nhalting_site	房车营地
+_:landuse type\nrural	乡村
+_:landuse type\nsingle_family	独栋
+_:landuse type\ntrailer_park	活动板房
+_:landuse type\nurban	城市
+_:lift_gate\ndouble	双
+_:lift_gate\nsingle	单
+_:main group\nWater	水路
+_:man_made\nBeacon	信标
+_:manhole\ndrain	排水
+_:manhole\ngas	天然气
+_:manhole\nheat	供热
+_:manhole\npower	电力
+_:manhole\nrainwater	雨水
+_:manhole\nsewer	污水
+_:manhole\ntelecom	通信
+_:manhole\nwater	供水
+_:marker\naerial	航空
+_:marker\nground	地面
+_:marker\npedestal	底座
+_:marker\nplate	标牌
+_:marker\npost	柱
+_:marker\nstone	石头
+_:mast/tower\nbell_tower	钟楼
+_:mast/tower\ncommunication	通信
+_:mast/tower\ncooling	冷却塔
+_:mast/tower\ndefensive	防御塔
+_:mast/tower\nlighting	照明
+_:mast/tower\nminaret	尖塔
+_:mast/tower\nmonitoring	监控
+_:mast/tower\nobservation	观测塔
+_:mast/tower\nradar	电探
+_:mast/tower\nsiren	警报器
+_:mast/tower\nwatchtower	瞭望塔
+_:meadow\nagricultural	农业
+_:meadow\npasture	牧场
+_:memorial\nbench	长椅
+_:memorial\nblue_plaque	蓝色牌匾
+_:memorial\nbust	胸像
+_:memorial\ncross	十字架
+_:memorial\nghost_bike	幽灵自行车
+_:memorial\nobelisk	方尖碑
+_:memorial\nplaque	牌匾
+_:memorial\nsculpture	雕塑
+_:memorial\nstatue	雕塑
+_:memorial\nstele	碑碣
+_:memorial\nstolperstein	绊脚石
+_:memorial\nstone	石刻
+_:memorial\nwar_memorial	战争纪念碑
+_:motorcycle\nParking	摩托车停车场
+_:mounting/support\nbillboard	展板
+_:mounting/support\nfence	围栏
+_:mounting/support\nground	地面
+_:mounting/support\npillar	立柱
+_:mounting/support\npole	杆
+_:mounting/support\nwall_mounted	墙上
+_:natural\nWater	水域
+_:natural\nWood	森林(自然)
+_:network\ninternational	国际
+_:network\ninternational cycling	国际骑行
+_:network\ninternational riding	国际骑马
+_:network\ninternational walking	国际步行
+_:network\nlocal	本地
+_:network\nlocal cycling	本地骑行
+_:network\nlocal riding	本地骑马
+_:network\nlocal walking	本地步行
+_:network\nnational	国家级
+_:network\nnational cycling	国家骑行
+_:network\nnational riding	国家骑马
+_:network\nnational walking	国家步行
+_:network\nregional	本地
+_:network\nregional cycling	地区骑行
+_:network\nregional riding	地区骑马
+_:network\nregional walking	地区步行
+_:note=*\nAn important hint for other mappers (not for the end user).	针对其他编辑者的注释(而非浏览地图的终端用户)
+_:office\nAccountant	会计
+_:office\nAdvertising agency	广告
+_:office\nArchitect	建筑
+_:office\nAssociation	协会
+_:office\nDiplomatic	外交
+_:office\nEducational institution	教育培训
+_:office\nEmployment agency	职业中介
+_:office\nEstate agent	房产中介
+_:office\nFinancial	金融
+_:office\nFoundation	基金会
+_:office\nGovernment	政府
+_:office\nIT Specialist	IT
+_:office\nInsurance	保险
+_:office\nLawyer	律师
+_:office\nNewspaper	报业
+_:office\nNon-governmental organisation (NGO)	NGO/非政府组织
+_:office\nNotary	公证
+_:office\nPolitical party	政党
+_:office\nPrivate company	私营企业
+_:office\nReligion	宗教
+_:office\nResearch	科研
+_:office\nTax advisor	税务顾问
+_:office\nTelecommunication	电信
+_:overtaking\nbackward	向后
+_:overtaking\nboth	双向
+_:overtaking\nforward	向前
+_:overtaking\nno	不可
+_:overtaking\nyes	可
+_:parking\ncarports	简易车棚
+_:parking\ngarage_boxes	车库
+_:parking\nlane	路面
+_:parking\nlayby	路旁停车处
+_:parking\nmulti-storey	多层
+_:parking\nrooftop	楼顶
+_:parking\nsheds	车棚
+_:parking\nstreet_side	路边
+_:parking\nsurface	地面
+_:parking\nunderground	地下
+_:payment\nNotes	备注
+_:pipeline\ncompression	调压
+_:pipeline\ndistribution	分输
+_:pipeline\nfield_gathering	集输
+_:pipeline\ninspection_gauge	检测计量
+_:pipeline\nmeasurement	计量
+_:pipeline\noverground	地上
+_:pipeline\noverhead	架空
+_:pipeline\npillar	立柱
+_:pipeline\npipe	管道
+_:pipeline\nsurface	表面
+_:pipeline\nunderground	地下
+_:pipeline\nunderwater	水下
+_:pipeline\nvalve	阀门
+_:pipeline\nvalve_group	阀门组
+_:pipeline\nwall	墙上
+_:piste:difficulty\nadvanced	高级
+_:piste:difficulty\neasy	简单
+_:piste:difficulty\nexpert	专业
+_:piste:difficulty\nfreeride	极难
+_:piste:difficulty\nintermediate	适中
+_:piste:difficulty\nnovice	新手
+_:piste:grooming\nbackcountry	高山
+_:piste:grooming\nclassic	传统
+_:piste:grooming\nclassic+skating	传统+滑冰
+_:piste:grooming\nmogul	猫跳
+_:piste:grooming\nscooter	雪上摩托
+_:piste:grooming\nskating	滑板
+_:place\nState	州
+_:playground\nactivitypanel	益智板
+_:playground\naerialrotator	转盘（钢架抓环）
+_:playground\nbalancebeam	平衡木
+_:playground\nbasketrotator	转盘（绳网抓线）
+_:playground\nbasketswing	摇篮
+_:playground\nclimbingframe	攀爬架
+_:playground\nclimbingwall	攀岩墙
+_:playground\ncushion	弹力垫/弹力丘
+_:playground\nexercise	锻炼
+_:playground\nhopscotch	跳房子
+_:playground\nhorizontal_bar	单杠
+_:playground\nmap	地图
+_:playground\nplayhouse	游戏屋
+_:playground\nroundabout	旋转平台
+_:playground\nsandpit	沙坑
+_:playground\nseesaw	翘翘板
+_:playground\nsledding	雪橇
+_:playground\nslide	滑梯
+_:playground\nsplash_pad	嬉水乐园
+_:playground\nspringy	弹性的
+_:playground\nstructure	建筑
+_:playground\nswing	秋千
+_:playground\nteenshelter	青年游乐场
+_:playground\ntrampoline	蹦床
+_:playground\nwater	水
+_:playground\nyouth_bench	儿童椅
+_:playground\nzipwire	滑索
+_:police\nbarracks	营房
+_:police\ncar_pound	车辆扣押场
+_:police\ncheckpoint	检查站
+_:police\ndetention	拘留所
+_:police\nnaval_base	海警基地
+_:police\noffices	办公室
+_:police\nrange	靶场
+_:police\nstorage	存储
+_:police\ntraining_area	训练场
+_:police\nyes	是
+_:post_box\nlamp	箱式
+_:post_box\nmeter	米
+_:post_box\npillar	柱式
+_:post_box\nwall	壁挂式
+_:power\nConnection	连接
+_:power\nTerminal	终端
+_:power\nanchor	锚定
+_:power\nasymmetric	不对称型
+_:power\nauxiliary	辅助
+_:power\nback-to-back	背靠背换流器(back-to-back)
+_:power\nbarrel	桶型
+_:power\nbipole	双杆
+_:power\ncircuit_breaker	断路器
+_:power\ncompensation	补偿
+_:power\nconverter	换流
+_:power\ndelta	侧三角型
+_:power\ndelta_two-level	侧三角型；双层
+_:power\ndisconnector	断开器
+_:power\ndistribution	配电
+_:power\ndonau	Donau型
+_:power\ndonau;one-level	Donau；单层
+_:power\ndouble	两根
+_:power\nearthing	接地
+_:power\neightfold	八根
+_:power\nfilter	滤波器
+_:power\nfivefold	五根
+_:power\nflag	单侧型（Flag）
+_:power\nfour-level	四层
+_:power\ngenerator	发电机
+_:power\nguyed_h-frame	微张H型
+_:power\nguyed_v-frame	微张Y型
+_:power\nh-frame	H型
+_:power\nhorizontal	水平
+_:power\nindoor	室内
+_:power\nindustrial	工业
+_:power\nlcc	电网换相换流器(LCC)
+_:power\nmain	主要
+_:power\nmechanical	机械
+_:power\nminor_distribution	次级配电
+_:power\nmonopolar	单杆
+_:power\nnine-level	九层
+_:power\none-level	单层
+_:power\noutdoor	室外
+_:power\nphase_angle_regulator	相位角调节器
+_:power\npin	支柱
+_:power\nplatform	水上平台
+_:power\nportal	单层门架
+_:power\nportal_three-level	三层门架
+_:power\nportal_two-level	双层门架
+_:power\npulley	滑轮
+_:power\nquad	四根
+_:power\nroof	屋顶
+_:power\nsemi_horizontal	半水平
+_:power\nsemi_vertical	半垂直
+_:power\nseries_capacitor	串联电容器
+_:power\nseries_reactor	串联电抗器
+_:power\nshunt_capacitor	并联电容器
+_:power\nshunt_reactor	并联电抗器
+_:power\nsingle	一根
+_:power\nsix-level	六层
+_:power\nsixfold	六根
+_:power\nsquare	矩形
+_:power\nstatcom	静止无功发生器
+_:power\nstatic_var	静止无功
+_:power\nsurface	地面
+_:power\nsuspension	悬挂
+_:power\nsynchronous_condenser	同步调相机
+_:power\nthree-level	三层
+_:power\ntraction	牵引
+_:power\ntransition	过渡
+_:power\ntransmission	高压输电
+_:power\ntriangle	三角型
+_:power\ntriangular	三角形的
+_:power\ntriple	三根
+_:power\ntwo-level	双层
+_:power\nunarranged	未安排
+_:power\nunderground	地下
+_:power\nvertical	垂直
+_:power\nvsc	电压源换流器(VSC)
+_:power\nx-frame	X型
+_:power\ny-frame	Y型
+_:power\nyes	是
+_:power cable\noverground	地上
+_:power cable\noverhead	架空
+_:power cable\nsurface	地面
+_:power cable\nunderground	地下
+_:power cable\nunderwater	水下
+_:power_windings\ndelta	三角形
+_:power_windings\nleblanc	勒布朗克接线法
+_:power_windings\nopen	开口
+_:power_windings\nopen-delta	开口三角形
+_:power_windings\nscott	斯科特-T 变压器
+_:power_windings\nstar	星形（star）
+_:power_windings\nzigzag	之字形
+_:preset group\nMilitary	军事
+_:pump\nindoor	室内
+_:pump\noutdoor	室外
+_:pump\nsurface	地面
+_:pump\nunderground	地下
+_:pump\nunderwater	水下
+_:racing\npitch	场地
+_:racing\nsports_centre	体育中心
+_:racing\nstadium	体育场
+_:racing\ntrack	跑道
+_:railway\nStation	车站
+_:restroom\nFemale	女性
+_:restroom\nMale	男性
+_:restroom\nUnisex	中性/无性别
+_:riding\nHorse Riding Arena	马术竞技场
+_:riding\nHorse Riding Centre	骑马场
+_:riding\nRacetrack	赛道
+_:riding\nSports Centre	体育中心
+_:riding\nStadium	竞技场
+_:running\nfitness_centre	健身中心
+_:running\npitch	场地
+_:running\nsports_centre	体育中心
+_:running\nstadium	体育场
+_:running\ntrack	跑道
+_:shelter\nbasic_hut	小屋
+_:shelter\ngazebo	凉亭/露台
+_:shelter\nlean_to	开放式
+_:shelter\npicnic_shelter	野餐庇护所
+_:shelter\npublic_transport	公共交通
+_:shelter\nweather_shelter	遮蔽风雨
+_:shelter\nwildlife_hide	遮蔽野生动物
+_:shoes\nOffers repairs	提供维修服务
+_:shop\nFishing	渔具
+_:shop\nShoes	鞋店
+_:shop\nSwimming pool	游泳池
+_:shop=car_repair\nAligns tyres	对准轮胎
+_:shop=car_repair\nCar repair	汽车维修
+_:shop=car_repair\nPaints exterior	外墙涂料
+_:shop=car_repair\nPerforms diagnostics	销售汽车零件
+_:shop=car_repair\nPerforms oil changes	进行机油更换
+_:shop=car_repair\nRepairs AC	维修空调
+_:shop=car_repair\nRepairs body	维修机构
+_:shop=car_repair\nRepairs electrical	修理电器
+_:shop=car_repair\nRepairs glass	维修玻璃
+_:shop=car_repair\nRepairs motor	维修电机
+_:shop=car_repair\nRepairs muffler	修理消声器
+_:shop=car_repair\nRepairs transmission	维修变速器
+_:shop=car_repair\nRepairs/replaces batteries	修理/更换电池
+_:shop=car_repair\nReplaces tires	更换轮胎
+_:shop=car_repair\nSells car parts	销售汽车零件
+_:shop=car_repair\nSells new cars	销售新车
+_:shop=car_repair\nSells used cars	销售二手车
+_:shop=car_repair\nService	用途
+_:shop=car_repair\nServices brakes	服务制动器
+_:shop=car_repair\nState mandated inspections	国家规定的检查
+_:shop=car_repair\nTruck repair	卡车修理
+_:sidewalk\nboth	双向
+_:sidewalk\nleft	左侧
+_:sidewalk\nno	无
+_:sidewalk\nright	右侧
+_:sidewalk\nseparate	分离的
+_:sidewalk\nyes	是
+_:social_facility\nShelter	庇护所
+_:sport\n10pin	十瓶保龄球球
+_:sport\n9pin	九瓶保龄球
+_:sport\namerican_football	美式足球
+_:sport\narchery	射箭
+_:sport\nathletics	田径
+_:sport\naustralian_football	澳式足球
+_:sport\nbaseball	棒球
+_:sport\nbasketball	篮球
+_:sport\nbeachvolleyball	沙滩排球
+_:sport\nbilliards	台球
+_:sport\nboules	滚球
+_:sport\nbowls	保龄球
+_:sport\ncanadian_football	加拿大橄榄球
+_:sport\ncanoe	独木舟
+_:sport\nchess	国际象棋
+_:sport\nclimbing	攀岩
+_:sport\ncricket	板球
+_:sport\ncroquet	门球
+_:sport\ncurling	冰壶
+_:sport\ncycling	自行车
+_:sport\ndog_racing	赛狗
+_:sport\nequestrian	马术
+_:sport\nfield_hockey	曲棍球
+_:sport\nfitness	健身
+_:sport\ngaelic_games	盖尔赛
+_:sport\ngolf	高尔夫
+_:sport\ngymnastics	体操
+_:sport\nhandball	手球
+_:sport\nhorse_racing	赛马
+_:sport\nice_hockey	冰球
+_:sport\nice_skating	滑冰
+_:sport\nkarting	卡丁车
+_:sport\nmodel_aerodrome	航模
+_:sport\nmotocross	摩托车越野
+_:sport\nmotor	摩托车
+_:sport\nmulti	多种
+_:sport\npelota	回力球
+_:sport\nracquet	球拍
+_:sport\nrc_car	遥控模型车
+_:sport\nroller_skating	轮滑
+_:sport\nrowing	划船
+_:sport\nrugby_league	橄榄球联盟
+_:sport\nrugby_union	橄榄球联合
+_:sport\nrunning	赛跑
+_:sport\nsafety_training	安全培训
+_:sport\nscuba_diving	水肺潜水
+_:sport\nshooting	射击
+_:sport\nskateboard	滑板
+_:sport\nsoccer	足球
+_:sport\nsurfing	冲浪
+_:sport\nswimming	游泳
+_:sport\ntable_tennis	乒乓球
+_:sport\ntennis	网球
+_:sport\nvolleyball	排球
+_:sub group\nWater	水体
+_:swing_gate\ndouble	双扇门
+_:swing_gate\nsingle	单扇门
+_:telescope\ngamma	伽马射线
+_:telescope\noptical	光学
+_:telescope\nradio	射电
+_:the tag note=*\nNote	注释
+_:toilets\nlimited	受限
+_:toilets\nno	否
+_:toilets\nyes	是
+_:tomb\ncolumbarium	骨灰龛
+_:tomb\ncrypt	地穴墓
+_:tomb\nhypogeum	地下墓室
+_:tomb\nmausoleum	陵墓
+_:tomb\npyramid	金字塔
+_:tomb\nrock-cut	岩窟墓
+_:tomb\nsarcophagus	石棺
+_:tomb\ntumulus	坟包
+_:tomb\nvault	墓室
+_:tomb\nwar_grave	战争墓地
+_:trade\nagricultural_supplies	农业供应
+_:trade\nbuilding_supplies	建材供应
+_:trade\ncatering_supplies	餐饮供应
+_:trade\nplumbing	管路系统
+_:trade\ntiles	瓷砖
+_:trade\ntimber	木材
+_:trade\nwindows	窗户
+_:traffic_calming\nIsland	减速岛
+_:trail_visibility\nbad	差
+_:trail_visibility\nexcellent	优
+_:trail_visibility\ngood	良
+_:trail_visibility\nhorrible	劣
+_:trail_visibility\nintermediate	中
+_:trail_visibility\nno	无
+_:tree denotation\nagricultural	农业
+_:tree denotation\navenue	行道树
+_:tree denotation\nlandmark	地标
+_:tree denotation\nnatural_monument	自然纪念碑
+_:tree denotation\nurban	城区
+_:usage\nfreight	运费
+_:usage\nheadrace	水车引水
+_:usage\nindustrial	工业
+_:usage\nirrigation	灌溉
+_:usage\nspillway	溢洪道
+_:usage\ntailrace	水车排水
+_:usage\ntourism	旅游
+_:usage\ntransmission	调水
+_:usage\ntransportation	交通
+_:valve\nball	球阀
+_:valve\nbutterfly	蝶阀
+_:valve\ngate	闸阀
+_:valve\nglobe	截止阀
+_:valve\nneedle	针阀
+_:valve\nplug	旋塞阀
+_:valve\nspool	滑阀
+_:volcano\nactive	活火山
+_:volcano\ndormant	休眠火山
+_:volcano\nextinct	死火山
+_:wholesale\nclothes	服装
+_:wholesale\nelectro	电器
+_:wholesale\nflorist	花商
+_:wholesale\nfood	食物
+_:wholesale\ngeneral	综合批发
+_:wholesale\npaper	纸
+_:wholesale\npharmacy	药品
+_:wholesale\nsanitary	卫生用品
+_:wholesale\nseafood	海鲜
+_:wholesale\nsupermarket	超市
+`access=no`, `foot=yes` and `bicycle=yes`	"access=no"， "foot=yes" 和 "bicycle=yes"
+`motor_vehicle=no`, `psv=yes`, `foot=yes` and `bicycle=yes`	"motor_vehicle=no", "psv=yes", "foot=yes" 和"bicycle=yes"
+abandoned	遗迹
+abt	齿轨道岔
+abutment	桥台
+acrylic	丙烯酸树脂
+actual	实际
+addresses belonging to the street	属于街道的地址
+administrative	行政区界
+admission_tickets	入场券
+adobe	土砖
+aerialway	机场道路
+african	非洲
+aggregate	多种
+agritourism	农家乐
+air	空气
+air_raid	空袭
+airlift	气力提升泵
+all	全部
+all methods	所有方式
+alley	巷/弄
+almond_trees	扁桃
+alphabetic	按字母顺序
+alpine	高山
+als	进近灯光系统
+alt-azimuth	方向-高度
+alternative segment	替代路段
+aluminium	铝
+american	美式
+anaerobic_digestion / gasification	厌氧消化 / 气化
+analog	模拟
+anchors	锁座
+andesite	安山岩
+anglican	英国国教
+animal_feed	动物饲料
+anti_clockwise	逆时针
+anything related to the street	任何与街道相关
+apple_trees	苹果
+approach segment	出入口段
+apricot_trees	杏
+aqueduct	水道桥
+arab	阿拉伯
+arboretum	树木植物园
+arch	拱形
+architecture	建筑
+area	区域
+area (more than 20m)	区域(高于20米)
+argentinian	阿根廷
+artificial_turf	人工草皮
+asian	亚式
+asphalt	沥青
+athlete	运动员
+audio	音频
+automatic	自动
+aviary	鸟舍
+avocado_trees	鳄梨
+axial_flow	轴流泵
+azimuth-altitude dual axis (AADAT)	方向-高度 双轴 (AADAT)
+backward	向后
+backward halt point	逆向停止点
+backward segment	逆向区段
+bad	差
+bagel	百吉圈（硬面包）
+bahai	巴海大同教
+bakery_products	烘焙产品
+balkan	巴尔干
+banana_plants	香蕉
+bank	银行
+baptist	浸信会
+barbecue	烧烤(BBQ)
+barbed_wire	带刺铁丝网
+barrage	堰坝
+bars	铁栅条
+basalt	玄武岩
+bascule	竖旋
+baseline	基线
+basilica	大殿
+basin	水池
+baths	浴场
+battery	炮台
+bauxite	矾土
+bavarian	巴伐利亚
+beam	横梁
+bed_and_breakfast	床位加早餐/民宿
+beef_bowl	日式牛肉饭
+beer	啤酒
+belt	皮带
+berm	护道
+betting	赌博
+bicycle	自行车
+bicycle_tube	自行车内胎
+bingo	宾果
+bioreactor	生物反应器
+bipole	双极
+bird	鸟
+birds	鸟类
+blueberry_plants	蓝莓
+bluehole	蓝洞
+boardwalk	木板路
+bog	酸性泥炭沼泽
+boiler	锅炉
+bollard	墩柱
+booth	小隔间
+botanical	植物园
+both	双向
+bottle_refill	瓶子灌装
+boy	男孩
+branch	支线
+branch waterways (no riverbank)	汊流水路(非水域)
+branched	分岔的
+brand	品牌
+brass	黄铜
+brazilian	巴西
+brick	砖块
+bricks	砖
+broadleaved	阔叶
+bronze	青铜
+bubbler	喷水式
+bucket	恭桶
+buddhist	佛教
+building	建筑
+burger	汉堡
+bus	公交车
+bust	胸像
+butterfly	蝴蝶
+cable-stayed	斜拉
+cacao_trees	可可
+cairns	石堆标记
+cake	蛋糕
+canal	运河
+cantilever	悬臂
+canton	民族区
+caodaism	高台教
+caribbean	加勒比海
+castle_wall	城墙
+cat	猫
+catacombs	地下墓穴
+cathedral	大教堂
+catholic	天主教
+centrifugal	离心泵
+ceramic	陶瓷
+chain_link	菱形编织围网
+chapel	礼拜堂
+charcoal	木炭
+charging	充电中
+check	普通检测
+chemical	化学
+cherimoya_trees	番荔枝
+cherry_trees	樱桃
+chestnut_trees	栗子
+chicken	鸡肉
+child	儿童
+chinese	中式
+christian	基督教系
+church	教堂
+church_of_scotland	苏格兰教会
+cigarettes	香烟
+circle	圆
+city	城市
+civil_defense	民防/人防
+clay	粘土
+clockwise	顺时针
+club_home	俱乐部之家
+coal	煤炭
+coaxial	同轴
+cobblestone	圆石（模糊值）
+coconut_palms	椰子
+coffea_plants	咖啡
+coffee	咖啡
+coffee_shop	咖啡馆
+cold-fusion	冷聚变
+combined_cycle	联合循环
+combustion	燃烧
+combustion_engine	内燃机
+commercial	商业
+community	社区花园
+community_hall	社区礼堂
+compacted	压实
+concrete	混凝土
+concrete:lanes	混凝土：车辙道
+concrete:plates	混凝土：预制板
+condoms	保险套
+confucian	儒教
+connection	连接
+connection junction	连接路口
+connection route	连接路线
+connection segment	连接段
+conservative	保守派
+construction	在建
+consulate	领事馆
+contiguous	相接
+convenience	便利店
+copper	铜
+coral	珊瑚礁
+corrugated_metal	波纹金属板
+cosmetics	化妆品
+count	计次
+covered	有顶的
+crannog	湖上木构居址
+crepe	可丽饼
+crossover	渡线
+cultural_centre	文化中心
+culvert	涵洞
+curry	咖喱菜
+customary	习俗
+customers	顾客
+cut_bank	陡岸
+cylinder	气缸
+dairy	乳制品
+dam	挡雪坝
+danish	丹麦
+date_palms	枣椰
+dealer	经销商
+deciduous	落叶
+dedicated	专用
+dedicated_room	专用房间
+default	默认
+defensive	防御
+delivery	送交
+dense	茂密
+designated	指定
+destination	仅目的地
+detention	蓄洪池
+diagonal	对角线
+diaphragm	隔膜泵
+digital	数字
+digital_messages	数字化信息
+digital_prices	数字化价格
+dimension_stone	石材
+direct	直驱
+dirt	泥地
+disabled	残疾人
+dish	碟形
+disused	废弃
+ditch	沟
+dog	狗
+dog_excrement	狗屎
+doline	溶斗
+dome	天线罩
+donut	甜甜圈
+double_slip	复式交分道岔
+down	向下
+downhill	高山
+drag_lift (general type - use only if exact type (see values below) is unknown)	拖曳(通用 - 仅当确切类型(见下值)未知时使用)
+drain	渠
+drawbridge	吊拉
+drinking	饮水式
+drinks	饮料
+drive-through	免下车
+driveway	车道
+dry_barrel	干式
+dry_stone	砌石
+dual_axis	双轴
+duck	鸭
+edge ways parallel to ''across''	与“横跨方向”平行的边缘路径
+edge ways parallel to ''through''	与“穿行方向”平行的边缘路径
+eductor_jet	喷射泵
+eez	专属经济区
+electric	带电
+electric_motor	电动机
+electronic	电动
+electronics	电子产品
+elements	元素
+elongated_coin	硬币压印
+embassy	大使馆
+emergency	紧急
+emergency_access	应急通道
+enclosure	围场
+english	英式
+entrances to the site, on the perimeter	地点边界上的入口
+entry points	进入点
+environment_centre	环境中心
+estavelle	溶沟田
+estimate	估计
+ethiopian	埃塞俄比亚
+evangelical	福音派
+evaporation	蒸发
+even	偶数
+events_venue	活动会场
+evergreen	常绿
+excellent	优
+excrement_bags	粪袋
+excursion segment	观赏游览段
+eyebrow	眉毛
+eyelash	睫毛
+falconry	猎鹰
+family	家庭
+family_centre	家庭中心
+female_toilet	女厕所
+fen	碱性泥炭沼泽
+ferry	渡轮
+fibre	光纤
+filipino	菲律宾
+fine_gravel	细砾石
+fire	火灾
+first way after junction	路口后的第一条路径
+fish	鱼
+fish_and_chips	鱼和薯条
+fission	裂变
+fitness station	健身站
+fitness_centre	健身中心
+fixed	固定式
+floating	浮桥
+flood_wall	防洪墙
+flooded	盈满
+floor-mounted_crane	落地式起重机
+flush	水冲式
+foldable	可折叠
+folding	折叠门
+food	食物
+fork node for alternative routes	用于备选的交叉节点
+fortification	防御工事
+fortress	要塞
+forward	向前
+forward halt point	顺向停止点
+forward segment	顺向区段
+fragile	脆
+francis_turbine	混流式水轮机
+freestanding	独立式
+freight	货运
+french	法式
+friture	油炸食品
+from way	出发 路径
+front	朝向道路
+frozen_yogurt	冻酸奶
+fuel	燃料
+funicular	往复式地面缆车
+furniture	家具
+fusion	聚变
+gantry_crane	龙门起重机
+gas	天然气
+gas_ignition	气体引爆
+gas_turbine	燃气轮机
+gasification	气化
+gear	齿轮泵
+gearbox	变速箱
+geoglyph	地画
+geology	地质
+georgian	格鲁吉亚
+german	德式
+girl	女孩
+glass	玻璃
+glass_cabinet	玻璃柜
+gold	金
+golf_course	高尔夫球场
+good	良
+grade1	第一级
+grade2	第二级
+grade3	第三级
+grade4	第四级
+grade5	第五级
+graffiti	涂鸦
+granite	花岗岩
+grass	草地
+grass_paver	草坪砖
+grassy_steep_slope	陡草坡
+grave_field	墓地
+gravel	碎石
+greek	希腊式
+greek_catholic	希腊天主教
+greek_orthodox	希腊正教会
+ground	地面
+ground_slots	地面插槽
+groundwater	地下水
+guidepost	路标
+gully	冲蚀沟
+guyed_lattice	网格拉线
+guyed_tube	拉管
+hail and ride route segment	叫车路线段
+hair_removal	脱毛
+halt point	停止点
+hammer	T 形
+hazel_plants	榛子
+heat_pump	热泵
+heating	供热
+heuriger	奥地利酒馆
+hgv	重型货车
+hike	徒步
+hill_fort	丘堡
+hindu	印度教
+hinged	铰链门
+history	历史
+homosexual	同性恋
+hop_plants	啤酒花
+horizontal	水平
+horizontal axis (HSAT)	水平轴 (HSAT)
+horizontal axis, tilted modules (HTSAT)	水平轴，倾斜的组件 (HTSAT)
+horizontal_axis	横轴
+horizontal_tilted	水平倾斜
+horrible	劣
+horse	马
+hot_dog	热狗
+hot_water	热水
+house	房子
+house (up to 5m)	房子(高至5米)
+houses belonging to the street	属于街道的房子
+humpback	弓形拱桥
+hut_circle	圆形棚屋遗址
+hydrodynamic_screw	液力螺杆
+ibadi	艾巴德派
+ice_cream	冰激凌
+ice_rink	溜冰场
+ice_skate	滑冰
+iglesia_ni_cristo	基督堂教会
+ilmenite	钛铁
+immigrant	移民
+impassable	无
+in a grassy area	在草地上
+in a parking lot	在停车场中
+incorrect	不正确
+indian	印式
+indonesian	印尼菜
+indoor	室内
+inductive	电磁感应
+industrial	工业
+infiltration	入渗池
+informal	非正式
+infrastructure	基础设施
+inner segment	内围
+inspection	检测
+installation	装置
+intermediate	中
+international	国际
+iron	铁
+iron_ore	铁
+isolated	远离
+italian	意式
+j-bar	J型杆
+jain	耆那教
+japanese	日式
+jehovahs_witness	耶和华见证
+jewish	犹太教
+jughandle	壶柄式匝道
+junction	路口
+juvenile	青少年
+kaplan_turbine	轴流式水轮机
+kebab	土耳其烤肉
+kiosk	售货亭
+knee_rail	膝高横杆围栏
+knuckle	转向节
+korean	韩式
+krest	X 形十字行人围栏
+ladder	梯子
+lagoon	潟湖
+lake	湖泊
+language_centre	语言中心
+last way before junction	路口前的最后路径
+laterite	红土
+lattice	网格
+lead	铅
+leafless	无叶
+leashed	拴绳
+lebanese	黎巴嫩
+left	左侧
+left_of:1	第 1 车道左侧
+left_of:2	第 2 车道左侧
+left_of:3	第 3 车道左侧
+left_of:4	左侧:5
+left_of:5	左侧:5
+legal	法律
+lemon_trees	柠檬
+lgbtq	性少数群体（lgbtq+）
+liaison	联络员
+lift	升降
+lift_pier	升降桥墩
+light_rail	轻轨
+lime	石灰
+limes	界墙
+limestone	石灰石
+limited	有限
+line	高压
+linear	线性
+linguistic_community	语言区
+link segment	连接段
+loadingdock	装货平台门
+local	当地的
+location of enforcement device	违章检查设备的位置
+lock	水闸
+lockers	储车柜
+lottery	彩票
+low_water_crossing	浅水桥
+lutheran	路德派
+macadamia_trees	夏威夷果
+machinery	机械
+mahayana	大乘
+main	干线
+malaysian	马来西亚
+male_toilet	男厕所
+mammal	哺乳动物
+man	男人
+mango_trees	芒果
+mangrove	红树林
+manor	庄园
+manual	手动
+map	地图
+marble	大理石
+maritime	海事
+marsh	草本沼泽
+masonry	砖石
+massage	按摩
+maxheight	最大高度
+maxspeed	最大速度
+maxweight	最大重量
+meat	肉制品
+mechanical	机械
+mediterranean	地中海
+medium	中
+meeting_room	会议室
+megalith	巨石阵
+member	成员
+members of site	场址成员
+members_only	仅会员
+metal	金属
+metal_cabinet	金属柜
+methodist	卫理公会教
+metro	地铁
+mexican	墨西哥式
+middle_of:1	第 1 车道中心
+middle_of:2	第 2 车道中心
+middle_of:3	第 3 车道中心
+middle_of:4	中间:4
+middle_of:5	中间:5
+military	军事
+milk	牛奶
+mindistance	车距
+miniature	微型
+minor_distribution	次级配电
+minor_line	低压
+mixed	混合
+monopole	单极
+monorail	单轨
+mormon	摩门教
+moroccan	摩洛哥
+mosque	清真寺
+motorcar	汽车
+motorcycle	摩托车
+motte	堡垒土包
+mound	筑堤
+movable	活动
+movable_cabinet	可移动柜
+mud	泥沼
+multi	多向
+multigeneration	多世代
+mural	壁画
+muslim	伊斯兰教
+mussels	贝类
+nails	指甲
+narrow_gauge	窄轨
+nasone	长鼻式
+national_park	国家公园
+natural	自然
+nature	自然
+necropolis	墓葬
+needleleaved	针叶
+net	网状围栏
+new_apostolic	新的
+newspapers	报纸
+nickel	镍
+no	否
+no_left_turn	禁止左转
+no_right_turn	禁止右转
+no_straight_on	禁止直行
+no_u_turn	禁止掉头
+nodding_donkey	游梁式抽油机
+node of the intersection	相交节点
+node on way where enforcement starts	路径上违章检查开始位置的节点
+noise_barrier	声屏障
+non_profit	非营利
+nondenominational	非宗派
+none	无
+noodle	面馆
+nordic	北欧
+normal	普通
+notice	提示
+nozzle	喷嘴
+obligatory	强制的
+odd	奇数
+official	官方
+oil	石油
+oil_palms	油棕
+old_catholic	老天主教
+oldtimer	古董
+olive_trees	橄榄
+on a sidewalk	在人行道上
+on the side of a road lane	在车道的一侧
+only	只有
+only_left_turn	只可左转
+only_right_turn	只可右转
+only_straight_on	只可直行
+opinion	意见
+opposite	背向道路
+optical	光学
+orange_trees	柑橘
+orthodox	东正教
+outdoor	室外
+outer segment	外围
+output	输出
+outside	室外
+oval	椭圆
+overhead	卷闸门
+oxbow	牛轭湖
+oyster	牡蛎礁
+pachinko	弹珠机
+packaging	包装
+painting	画
+palace	宫殿
+paling	立柱围栏
+palm	棕榈树
+pampas	潘帕斯
+pancake	薄煎饼
+panel	板式围栏
+papaya_trees	番木瓜
+papi	精准进近路径指示器
+parallel	平行于道路
+parent	携童
+parish_hall	教区礼堂
+parking	停车
+parking_aisle	停车场通道
+parking_tickets	停车票
+parts	部件
+pasta	意大利面食
+paved	有铺面的
+paving_stones	铺路石
+peach_trees	桃
+pear_trees	梨
+pebblestone	鹅卵石
+pecan_trees	美洲山核桃
+pegasus	马匹过街信号灯
+pelican	按钮式行人过街信号灯
+pelton_turbine	水斗式水轮机
+pentecostal	圣灵降临派
+perimeter of the site	地点的边界
+peristaltic	蠕动泵
+permissive	有限
+permit	许可
+perpendicular	垂直于道路
+persian	波斯菜系
+persimmon_trees	柿
+peruvian	秘鲁
+petroglyph	岩刻画
+petting_zoo	宠物动物园
+phone_box	电话亭
+photovoltaic	光伏
+picnic_table	野餐餐桌
+pier	桥墩
+pineapple_plants	菠萝
+pistachio_trees	开心果
+piston	活塞泵
+pit	深坑
+pitaya_plants	火龙果
+pitch	场地
+pitlatrine	旱厕
+pivot_pier	转轴桥墩
+pizza	披萨
+place where waterway ends	水路终止的地点
+plants	植物
+plastic	塑胶
+platform	站台
+platform (entry only)	站台(仅上客)
+platform (exit only)	站台(仅下客)
+platter	盘式拖牵
+playground	游乐场
+plum_trees	李
+pneumatic	气动
+poker	扑克
+pole	简单横杆围栏
+poles	杆
+polish	波兰
+political	政治分界
+pomegranate_trees	石榴
+pond	池塘
+ponor	落水洞
+portal_crane	门式起重机
+portuguese	葡萄牙
+position of sign	标志的位置
+post_and_rail	立柱横杆围栏
+postal_code	邮编分区
+postal_service	邮政服务
+potential	可能
+power	电力
+powered	动力
+prairie	（美洲）大草原
+presbyterian	长老派
+private	私人
+progressive_cavity	单螺杆泵
+protected_area	保护区
+protestant	新教
+psv	公共服务车辆
+public	公共
+public_transport_tickets	公共交通票
+puffin	按钮式行人过街信号灯，信号设于过街前一侧
+pulser	脉冲泵
+puszta	普斯陶
+pyrolysis	热解
+qanat	坎儿井
+quaker	教友派
+rack	竖立架
+radio	广播
+rail	轨道
+railing	栏杆
+ram	水锤泵
+ramen	拉面
+reading_box	阅读箱（信箱样式）
+reciprocating_engine	往复式发动机
+reciprocating_solenoid	往复螺线管
+recommended	推荐
+reducer	减速器
+reedbed	芦苇荡
+reform	改革派
+reformed	改善
+region	地区
+regional	本地
+reinforced_concrete	钢筋混凝土
+religion	宗教
+removable	可移动
+repair	修理
+reptile	爬行动物
+required	需要
+rescue_service	仅供紧急医疗服务
+reservoir	水库
+residential	住宅区花园
+retention	调节池
+retractable	可收缩的
+returns_only	仅退回
+reversible	可变方向
+revolving	旋转式
+rice	米粮
+right	右侧
+right_of:1	第 1 车道右侧
+right_of:2	第 2 车道右侧
+right_of:3	第 3 车道右侧
+right_of:4	右侧:4
+right_of:5	右侧:5
+ring_ditch	环形壕
+ringfort	环堡
+rising	升降
+river	河
+rock	岩礁
+role	角色
+roman_catholic	罗马天主教
+roman_circus	罗马竞技场
+roman_theater	罗马剧院
+roman_villa	罗马别墅
+roman_wolf	石柱喷头（罗马式）
+romanian_orthodox	天主教
+room	房间
+rope	绳索泵
+rope_tow	绳牵
+rotary_vane	旋转叶片泵
+roundabout	环岛
+roundpole	原木杆围栏
+route	路线
+route segment	路线区段
+route variant/direction (at least 2)	路线变化/方向（至少两种）
+run-of-the-river	河床式
+run-of-the-river / water-storage	河床式/蓄水式
+russian	俄国菜
+russian_orthodox	俄罗斯东正教
+rutile	金红石
+safari_park	野生动物园（放养式、Safari）
+safety	安全
+sales_area	销售区
+salt	石盐
+saltern	盐场
+saltmarsh	盐沼
+sand	沙地
+sandstone	砂岩
+sandwich	三明治
+sausage	香肠
+savanna	稀树
+scarp	陡坡
+scheme	示意图
+sconce	小型防御工事
+scoria	火山渣
+screen	屏幕
+screw	螺杆泵
+sculpture	雕塑
+seafood	海鲜
+seasonal	时令
+seated	坐式
+seated;urinal	坐式;小便器
+seawall	防波堤
+sebilj	喷泉广场
+semi_deciduous	半落叶
+semi_evergreen	半常绿
+senior	长者
+separated	隔离
+serbian_orthodox	塞尔维亚东正教
+sett	密铺石
+settlement	古聚落
+settling	沉淀池
+seventh_day_adventist	基督复临安息日会
+sewage	污水
+sewerage	污水
+shaivism	湿婆派
+shaktism	性力派
+share_taxi	合乘出租车/苏式小巴
+shed	停车棚
+shelf	书架
+shelter	庇护所
+shia	什叶派
+shield	盾状
+shinto	神道教
+shop	商店
+shortcut segment	捷径段
+showbiz	娱乐
+shrimp	虾
+siding	侧线
+sikh	锡克教
+silver	银
+simple-suspension	简单悬挂
+single_axis	单轴
+single_slip	单式交分道岔
+siphon	虹吸泵
+site	地点
+skin_care	皮肤护理
+skitour	滑雪旅行
+slate	板岩
+slatted	条板围栏
+sled	雪橇
+sleigh	雪橇车
+sliding	滑动门
+slipway	船台
+slot_machines	老虎机
+smartism	Smartism（师摩多派）
+smooth strolling trail	平坦的漫步小径
+snow_bridge	雪桥
+snow_park	冰雪乐园
+soba	荞麦面
+solar_photovoltaic_panel	太阳能光伏板
+solar_thermal_collector	太阳能集热器
+solid	实心
+spa	SPA
+spanish	西班牙式
+sparse	稀疏
+spiritist	唯灵论
+spiritualist	巫术
+split_rail	劈木横杆围栏
+sports_centre	运动中心
+spring of waterway	水路源头
+spur	岔线
+square	矩形
+squat	蹲式
+squeezer	窄口
+stadium	体育场
+stamps	邮票
+stands	固定架
+stately	豪宅
+statue	雕像
+steak_house	牛排馆
+steam	蒸汽
+steam_generator	蒸汽发生器
+steam_turbine	汽轮机
+steel	钢
+stellarator	仿星器
+stepover	跨栏
+steppe	干地
+stepping_stones	垫脚石
+stone	石头
+stone_block	石块上的
+stop position	停车位置
+stop position (entry only)	停车位置(仅上客)
+stop position (exit only)	停车位置(仅下客)
+stop_position	停车位置
+stratovolcano	复式
+stream	溪流
+street	街
+street (up to 20m)	街道(高至20米)
+street_lighting	路灯
+string_bog	线状酸沼
+student	学生
+submersible	潜水
+subway	地铁
+suction	吸
+sugar	糖
+sundial	日晷
+sunni	逊尼派
+surfing	冲浪
+sushi	寿司
+suspension	悬索
+swamp	木本沼泽
+sweets	甜点
+swimming	游泳
+swimming_pool	游泳池
+swing	吊桥
+symbols	符号
+synagogue	犹太教
+t-bar	T型杆
+tanning	晒黑
+taoist	道教
+tapas	塔帕斯（西班牙的餐前小吃、下酒菜）
+tartan	塑胶
+tea_plants	茶树
+telecom	通信
+telephone_vouchers	电话券
+television	电视
+temple	寺庙
+temporary	临时围栏
+tenrikyo	天理教
+terminal	终端
+territorial	领土
+tex-mex	美墨边境区菜系
+thai	泰式
+theravada	上座部
+thermal	聚光热能
+three_way	三开道岔
+tibetan	藏教
+tidalflat	潮滩
+tiger	可供骑行中自行车（无需下车）通过的横道线
+tilt	倾斜
+tilted	倾斜
+tilted axis (TSAT)	倾斜轴 (TSAT)
+tin	锡
+tip-tilt	俯仰-偏转
+tip-tilt dual axis (TTDAT)	俯仰-偏转 双轴 (TTDAT)
+to way	到达 路径
+tokamak	托卡马克
+toll	通行费
+topo	地形图
+toposcope	方位圆盘
+toret	铜牛头式
+tornado	龙卷风
+toucan	行人/自行车两用信号灯
+tourism	旅游
+town	乡镇
+toys	玩具
+traffic	交通
+traffic light or barrier that stops you	阻挡您的交通灯或路障
+traffic_control	交通控制
+traffic_monitoring	交通监控
+traffic_signals	信号灯
+train	火车
+tram	有轨电车
+transition	过渡
+transport_management	运输管理
+transporter	运渡桥
+trapdoor	活板门
+trash	垃圾
+travel_lift	移动式起重机
+trestle	栈桥
+trivision_blades	旋转三棱柱
+trolleybus	电车
+truss	桁架
+tubular	空心
+tumulus	坟包
+turbine	涡轮机
+turkish	土耳其式
+tyres	轮胎
+uncontrolled	无信号灯
+unhewn_cobblestone	粗糙的鹅卵石
+unisex_toilet	无性别厕所
+unitarian_universalist	普救一位神教
+united	联合
+united_methodist	联合卫理公会
+unleashed	不拴绳
+unmarked	未画标记
+unorthodox	非传统
+unpaved	没铺面的
+up	向上
+urinal	小便器
+use_sidepath	使用侧道
+vaishnavism	毗湿奴
+vajrayana	密宗
+variant segment	变线段
+vasi	目视进近坡度指示器
+veld	疏林
+vertical	垂直
+vertical (VSAT)	垂直 (VSAT)
+vertical_axis	纵轴
+very_bad	下
+very_horrible	糟
+via node or ways	经过 节点或路径
+viaduct	高架桥
+video	视频
+vietnamese	越南式
+viktorija_zdenac	铸铁泵（维多利亚式）
+village_hall	乡村礼堂
+walk-in	仅供个人独立进入
+wall_loops	墙壁挂环
+wallace	华莱士式
+walnut_trees	核桃
+ward	选举区
+waste	垃圾
+wastewater	废水池
+watchtower	瞭望塔
+water	水
+water_park	水上公园
+water_tank	消防水箱
+waterways (no riverbank)	水路(非水域)
+waxing	蜜蜡脱毛
+way forming the outline footprint	构成外轮廓的路径
+ways being part of street	街道的部分路径
+ways forming the section of measurement	被测量的路段
+ways passing through the tunnel	穿过隧道的路径
+ways passing under the bridge	从桥下通过的路径
+ways supported by (on top of) the bridge	桥上承载的路径
+welded_diamond_mesh	焊接菱形网格围栏
+wet_barrel	湿式
+wet_meadow	湿草甸
+wheelchair_toilet	无障碍厕所
+where enforcement ends	违章检查停止的位置
+where to place the label	放置标签的位置
+wildlife	野生动物
+wildlife_park	野生动物园
+winding	通风
+winding_posters	缠绕式海报
+wings	鸡翅
+wire	金属线网
+wired	有线
+wlan	无线
+woman	女人
+wood	木头
+woodchips	木屑
+wooden_cabinet	木柜
+wye	对称道岔
+yard	站线
+yes	是
+youth_centre	青年中心
+zebra	斑马线
+zen	侘寂风
+zinc	锌
+zircon	锆石
+zoroastrian	祆教

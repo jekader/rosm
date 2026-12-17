@@ -1,0 +1,3512 @@
+# ROSM preset translation catalog: nl
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + nl.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3506 of 3984 preset strings translated (88%); the rest fall back to English.
+(Average) height	(Gemiddelde) hoogte
+(Note: For most charging stations, check ''Cars'' and ''Motorcycles''. Check ''Trucks'' only if there is sufficient space.)	Opmerking: Voor de meeste oplaadstations, selecteer ''Auto''s'' en ''Motorfietsen''. Selecteer ''Vrachtauto''s'' alleen als er voldoende ruimte is.)
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	(Gebruik deze tag alleen als meer gedetailleerd mappen met behulp van busbars en groepen onmogelijk is!)
+(Use number as shown on plate.)	(Gebruik nummer zoals weergegeven op de plaat.)
+(please use isolated_dwelling for an isolated farm)	gebruik geïsoleerd_woning voor een geísoleerd gelegen boerderij)
+... other transportation modes possible	... ander mogelijk vervoer
+1/25 mix (mofa/moped)	1/25 mix (tweetakt)
+1/50 mix (mofa/moped)	1/50 mix (tweetakt)
+10cm × 10cm brass plaque commemorating victims of Nazi persecution. (EU,RU)	10cm × 10cm messing plaat ter herdenking van slachtoffers van de Nazivervolging. (EU,RU)
+16.7	16,7
+4WD only	Enkel 4×4
+<different>	<verschillend>
+A Signpost/Guidepost to indicate the directions to different destinations.	Een wegwijzer om de richtingen naar de verschillende bestemmingen aan te geven.
+A bench placed in memory of someone or something; usually has a plaque, and sometimes a statue sitting on (part of) it.	Een bank die is geplaatst ter herdenking van iemand of iets; heeft vaak een plaat, en soms een standbeeld dat zit (op een deel ervan).
+A bicycle painted white permanently placed as memorial for a victim of a road accident (usually cyclists).	Een fiets die wit is geschilderd en permanent is geplaatst ter herdenking van een slachtoffer van een verkeersongeluk (vaak fietsers).
+A blue plaque commemorating a historical link to that location. (UK)	Een blauwe plaat ter herinnering aan een historische koppeling met die locatie. (UK)
+A board with a map.	Een bord met een kaart.
+A board with information.	Een bord met informatie.
+A body of water, such as a lake, pond or river.	Een waterlichaam, zoals een meer, vijver of rivier.
+A building, monument, statue or other edifice celebrating a victory or commemorating those who died or were injured in a war.	Een gebouw, monument, standbeeld of ander bouwwerk ter viering van een overwinning of ter herinnering aan hen die stierven of gewond raakten in een oorlog.
+A commemorative sign, often mounted on a wall.	Een teken voor herinneren, vaak op de muur gemonteerd
+A cross-shaped memorial.	Een kruisvormig gedenkteken
+A farm within a bigger settlement	Een boerderij binnen een grotere nederzetting
+A fire hydrant simple outlet located underground.	Een eenvoudige brandkraanuitlaat gelegen ondergronds.
+A flat area of sand, gravel or pebble next to water.	Vlak gebied met zand, steenslag of kiezel bij het water.
+A footway alongside a street	Een voetpad langs een straat
+A group of artillary (cannon) in a fixed fortification	Een groep artillerie (kanonnen) in een vaste fortificatie
+A line of trees.	Een bomenrij
+A low area between hills.	Een laag gebied tussen heuvels.
+A mountain or hill ridge.	Een berg- of heuvelrug.
+A non figurative sculpture which does not match any of the other categories.	Een niet-figuratief beeld dat niet overeenkomt met een van de andere categorieën.
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	Een opvallende steen of groep stenen, waarvan ten minste één fors is verankerd in de onderliggende steenbodem.
+A pedestrian crossing	Voetgangersoversteekplaats
+A pedestrian door or gate near a larger gate	Een deur of doorgang voor voetgangers bij een grotere doorgang
+A persistent body of dense ice that is constantly moving under its own weight.	Een permanente hoeveelheid dicht ijs dat constant beweegt onder zijn eigen gewicht.
+A pillar type hydrant.	Een pijlerachtige brandkraan.
+A point where groundwater naturally flows to the surface of the earth from underground.	Een punt waar grondwater natuurlijk naar de oppervlakte stroomt vanuit de ondergrond.
+A prominent, elevated piece of land sticking out into the sea or large lake.	Een prominent stuk land dat uitsteekt in zee of in een meer.
+A saddle point between mountains or hills.	Een zadelpunt tussen bergen of heuvels.
+A simple capped pipe, without the usual hydrant shape.	Een eenvoudige afgetopt pijp, zonder de gebruikelijke brandkraan vorm.
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	Eén enkele opvallende vrijstaande steen, die kan verschillen van de compositie van het terrein waarin hij ligt.
+A single shrub.	Een enkele struik
+A single tree.	Eén enkele boom
+A small protective fortification	Een kleine fortificatie ter verdediging
+A statue representing a person.	Een standbeeld dat een persoon weergeeft
+A steep earth bank, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Een steile aarden heuvel, met een significante verticale, of bijna verticale zijde (laat de lage zijde aan de goede kant van de weg).
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Een steile rotsformatie, significant verticaal, of bijna verticaal (laat de lage zijde aan de rechterkant van de weg).
+A stone with an inscription, picture, or similar.	Een steen met een inscriptie, afbeelding, of soortgelijk.
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	Een soort pijlerbrandkraan waar het vat te allen tijde onder druk staat, met individuele kleppen voor elke uitlaat.
+A style of pillar hydrant where the water shutoff valve is below ground.	Een soort pijlerbrandkraan waar de waterafsluitklep onder de grond gelegen is.
+A volcano, either dormant, extinct or active.	Een vulkaan, slapend, gedoofd of actief.
+A wall-mounted fire hydrant.	Een op de muur gemonteerde brandkraan.
+A water well.	Een waterput.
+Abandoned Rail	Oud ruïneus spoor
+Access	Toegang
+Access Restrictions	Beperkingen toegang
+Access for back entrances and/or emergency access	Toegang naar achterdeuren en bij noodgevallen
+Accommodation	Accommodatie
+Accuracy	Nauwkeurigheid
+Actuator	Aandrijving
+Additives:	Toevoegingen:
+Address	Adres
+Address Interpolation	Adresinterpolatie
+Address has no house number	Adres heeft geen huisnummer
+Adit	Horizontale toegangstunnel
+Administration centre	Administratief centrum
+Administrative	Provincie- of gemeentegrens
+Administrative level	Administratief niveau
+Adult gaming centre	Spelcentrum voor volwassenen
+Advanced stop line	Geavanceerde stop lijn
+Advertising Column	Advertentiekolom
+Advertising Totem	Display scherm
+Aerialway	Kabelbaan
+Aesthetic / Style	Esthetisch / Stijl
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	Landbouwvoertuigen (met beperkingen, bv. max. 25 km/u)
+Air Quality	Luchtkwaliteit
+Airfield	Vliegveld
+Airport	Luchthaven
+Airport Ground	Gebied luchthaven
+Alcohol	Slijterij
+All vehicles	Alle voertuigen
+Allotments	Volkstuinen
+Alpine Hut	Berghut
+Alternate service tagging	Herhalend taggen van service
+Alternative name	Alternatieve naam
+Alternative tagging: `shop=*` + `second_hand=yes` or `second_hand=only`	Alternatief taggen: `shop=*` + `second_hand=yes` of `second_hand=only`
+Ambulance Station	Ambulance
+American Football	Amerikaans voetbal
+Amount of Cables	Aantal kabels
+Amount of Seats	Aantal zitplaatsen
+Amount of Steps	Aantal treden
+Amount of circuits	Aantal circuits
+Amount of poles	Aantal polen
+Amusement arcade	Amusementshal
+Amusement/Theme Park	Amusements-/Themapark
+An accumulation of loose angular rocks.	Een opeenhoping van losse hoekige rotsen.
+An accumulation of loose rounded rocks on a beach or riverbed.	Een opeenstapeling van losse afgeronde rotsen op een strand of rivierbedding.
+An area in which waterborn tailings are pumped to allow the separation of solids from the water	Een gebied waarin watergedragen residuen worden gepompt om scheiding van vaste stoffen en water mogelijk te maken
+An area of shrubbery that is actively maintained or pruned by humans.	Een gebied met struikgewas dat actief wordt onderhouden of gesnoeid door mensen
+An area of water mostly surrounded by land but with level connection to the ocean or a lake.	Een waterlichaam omgeven door land maar met een verbinding naar een oceaan of een meer.
+An obelisk.	Een obelisk.
+An office where you can get information about a town or region.	Een kantoor waar u informatie over een stad of regio kunt krijgen.
+An upright slab engraved or painted with decorations or inscriptions.	Een rechtop staande gegraveerde plaat of beschilderd met decoraties of inscripties
+Analog	Analoog
+Animal	Dier
+Animal boarding	Dierenpension
+Animal breeding	Fokken van dieren
+Animal enclosure	Dierenverblijf
+Animal shelter	Dierenasiel
+Animal watering place	Waterplaats voor dieren
+Animals bred	Gefokte dieren
+Animated	Geanimeerd
+Annotation	Aantekening
+Antenna	Antenne
+Antiques	Antiek
+Apartment	Appartement
+Apron	Parkeerplaats luchtvaartuig
+Aquaculture	Aquacultuur
+Archaeological Site	Archeologische opgraving
+Archery	Boogschieten
+Area	Gebied
+Art	Kunst
+Artist Name	Naam artiest
+Arts Centre	Kunstcentrum
+Artwork	Kunstwerk
+Ascent (m)	Stijging (m)
+Assembly Point	Verzamelpunt
+Assisted Living	Begeleid wonen
+Attraction	Toeristische attractie
+Audio Guide	Audiogids
+Audioguide via mobile phone?	Audiogids via mobiele telefoon?
+Australian Football	Australisch voetbal
+Auto-transformer (windings type)	Auto-transformatie (type windingen)
+Automated	Geautomatiseerd
+Automated Defibrillator	Automatische defibrillator
+Automated Teller Machine	Geldautomaat
+Available roles	Beschikbare rollen
+Avalanche Protection	Lawinebescherming
+Avalanche Protector	Lawinebescherming
+B-double road train	Truck met twee aanhangers
+Baby Hatch/Safe Haven	Babyluik/Safe haven
+Backcountry	Achterland
+Backrest	Ruggensteun
+Bag	Tassen
+Bakery	Bakkerij
+Bandstand	Muziekpodium
+Bare Rock	Kale steen
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	Lager gelegen woeste grond met open laaggroeiende houtachtige vegetatie die voornamelijk voorkomt op goed afwaterende arme zure grond.
+Bare lower lying uncultivated land with bushes but little or no tree cover.	Open, laagliggend en onbebouwd land met struikgewas en weinig tot geen bomen.
+Bare upper lying uncultivated land principally covered with grass and often grazed.	Hoger gelegen woeste grond die voornamelijk met gras bedekt is en vaak begraasd wordt.
+Barracks	Barakken
+Barrier	Barrière
+Barriers	Barrières
+Baseball	Honkbal
+Basin	Waterbekken
+Basketball	Basketbal
+Batteries	Batterijen
+Battlefield	Historisch slagveld
+Bay	Baai
+Beach	Strand
+Beach Resort	Strandresort
+Beach Volleyball	Beach-volleybal
+Beauty	Schoonheidssalon
+Beauty services	Schoonheidsservices
+Beds	Bedden
+Beekeeper	Imker
+Beer Garden	Biertuin
+Bench	Bank
+Beverage cartons	Drinkbekers (karton)
+Beverages	Drankwinkel
+Bicycle	Fiets
+Bicycle Road	Fietsstraat (niet het Nederlandse type)
+Bicycle Route	Fietsroute
+Bicycle Wash	Wasplaats fietsen
+Bicycle ramp	Opgang fiets
+Bicycle street	Fietsstraat
+Bicycles are rented	Verhuurt fietsen
+Bicycles are repaired	Repareert fietsen
+Bicycles are sold	Verkoopt nieuwe fietsen
+Bicycles are washed (for a fee)	Wassen van fietsen (tegen vergoeding)
+Big Communication Tower	Grote mast voor communicatie
+Big communication tower, usually higher than 100 meters.	Grote mast voor communicatie, gewoonlijk hoger dan 100 meter.
+Bike Dealer	Fietsenhandelaar
+Billboard	Reclamebord
+Billiards	Biljarten
+Bio Diesel	Biodiesel
+Biofuel Power Generator	Biobrandstof energiegenerator
+Biofuel Power Plant	Biobrandstof energiecentrale
+Biogas Power Generator	Biogas-generator
+Biogas Power Plant	Biogas energiecentrale
+Biomass Power Generator	Biomassa-generator
+Biomass Power Plant	Biomass a energiecentrale
+Bird Hide	Vogeluitkijkplek
+Blacksmith	Smid
+Bleachers	kraam
+Block	Blok
+Board Content	Inhoud bord
+Boat	Boot
+Boatyard	Scheepswerf
+Bollard	Verkeerspaal
+Bollard type	type Bollard
+Bolts	Schroeven
+Book Store	Boekhandel
+Bookmaker	Wedkantoor
+Books	Boeken
+Border Control	Grenspost
+Border type	Type grens
+Boulders	Boulderen
+Boule	Jeu de boules
+Boundaries	Grenzen
+Boundary	Begrenzing
+Boundary Marker	Markering grens
+Boundary Stone	Historische grenspaal
+Boundary type	Type begrenzing
+Boutique	Boetiek
+Brand	Merk
+Breakwater	Golfbreker
+Brewery	Brouwerij
+Bridge	Brug
+Bridge Support	Ondersteuning brug
+Bridge name	Naam brug
+Bridge outline	Omtrek brug
+Bridges	Bruggen
+Brothel	Bordeel
+Brownfield	Braakliggende grond
+Buddhist Temple	Boeddhistische tempel
+Buffer Stop	Stootblok
+Building	Gebouw
+Building Passage	Doorgang gebouw
+Building construction	Gebouw onder constructie
+Building part	Deel gebouw
+Building type	Type gebouw
+Bump	Balk
+Bump Gate	Botshek
+Bunker Silo	Bunkersilo
+Bus Guideway	Busbaan
+Bus Platform	Busperron
+Bus Station	Busstation
+Bus Stop	Bushalte
+Bus Trap	Bussluis
+Bus bay	Inham busperron
+Busway	Busstrook
+Butcher	Slager
+Button operated	Bediening met knop
+Cable Car	Kabinebaan
+Cable barrier	Kabel
+Cable marker	Kabelmarkering
+Cafe	Koffie-/Theehuis
+Cairn	Steenmannetje
+Camp pitch	Kampeerplaats
+Campsite	Camping
+Canadian Football	Canadees voetbal
+Canal	Kanaal
+Canoe	Kano
+Canoeing/Kayaking	Kanoën/Kajakken
+Cans	Blikjes
+Capacity	Capaciteit
+Capacity (overall)	Plaatsen (totaal)
+Capacity (persons)	Capaciteit (personen)
+Cape	Kaap
+Car	Auto
+Car Dealer	Autodealer
+Car brand	Merk auto
+Caravan Site/RV Park	Caravanpark/Camperpark
+Caravans allowed	Caravans toegestaan
+Cardboard	Karton
+Cards (of any type)	Kaart (elk type)
+Cargo	Lading
+Carpenter	Timmerman
+Carpet	Tapijt
+Carriage	Koets
+Cars	Auto''s
+Casette or Elsan Disposal	Casette of Elsan-verwijdering
+Cash	Contanten
+Cash deposits	Baar geld stortingen
+Castle	Kasteel
+Catenary mast	Bovenleidingmast
+Cattle Grid	Wildrooster
+Caused by human activity	Veroorzaakt door menselijk handelen
+Cave Entrance	Grotingang
+Cemetery	Begraafplaats
+Cemetery sector	Begrafenissector
+Center handrail	Leuning midden
+Center pivot irrigation	Cirkelirrigatie
+Chain	Ketting
+Chain tool	Gereedchap voor ketting
+Chair Lift	Stoeltjeslift
+Chalet	Bungalowpark
+Changing table	Verschoontafel
+Charcoal pile	Stapel steenkool
+Charging Network (Mobility Service Provider)	Netwerk voor opladen (Mobiliteits Service Provider)
+Charging Power (e.g. ''22 kW''):	Oplaadwattage (bijv. ''22 kW''):
+Charging Station	Oplaadstation
+Charging fee	Kosten opladen
+Charity	Liefdadigheidsinstelling
+Cheese	Kaas
+Chemist	Drogisterij
+Chess	Schaken
+Chimney	Schoorsteen
+Chocolate	Chocolade
+Choker	Versmalling
+Church	Kerk
+Circuit section	Circuitdeel
+Circuit topology	Circuit topologie
+Circular ditched enclosures	Cirkelvormige uitgegraven omsluitingen
+Circular fortified settlement	Cirkelvormige versterkte nederzetting
+Circular junction	Ronde afslag
+Circumference (meters)	Omtrek (meters)
+City	Stad (groot)
+City Block	Stadsblok
+City Limit Sign	Verkeersteken bebouwde kom
+City Wall	Stadsmuur
+City gate	Stadspoort
+City name	Naam stad
+Citywalls	Stadswallen
+Cliff	Klif
+Climbing	Klimmen
+Climbing route	Klimroute
+Climbing route bottom	Onderzijde klimroute
+Climbing route top	Bovenzijde klimroute
+Climbing routes indoor	Klimroutes binnenshuis
+Climbing routes outdoor	Klimroutes buitenshuis
+Climbing site	Klimplaats
+Climbing styles:	Klimstijlen:
+Clinic	Kliniek
+Clock	Klok
+Closer description	Uitgebreide beschrijving
+Clothes	Kleding
+Coal Power Generator	Kolencentrale
+Coal Power Plant	Kolencentrale
+Coastline	Kustlijn
+Coffee	Koffie
+Coin deposits	Munt stortingen
+Coins	Munten
+Cold Air	Koude lucht
+Cold Water	Koud water
+Collection times	Tijden legen
+College	Hogeschool
+Colonnade	Zuilengang
+Color (HTML name or hexadecimal code)	Kleur (HTML-naam of hexadecimale code)
+Color of background (HTML name or hexadecimal code)	Kleur van de achtergrond (naam HTML of hexadecimale code)
+Color of border/arrow (HTML name or hexadecimal code)	Kleur van rand/pijl (naam HTML of hexadecimale code)
+Color of text (HTML name or hexadecimal code)	Kleur van de tekst (naam HTML of hexadecimale code)
+Color of the caps (HTML name or hexadecimal code)	Kleur van de kap (naam HTML of hexadecimale code)
+Color of the top section (bonnet) (HTML name or hexadecimal code)	Kleur van het bovenste gedeelte (kap) (HTML naam of hexadecimale code)
+Combined Foot- and Cycleway	Gecombineerd voet- en fietspad
+Commercial	Kantoren
+Common name abbreviation	Afkorting algemene naam
+Communication type:	Type communicatie:
+Community Centre	Gemeenschapscentrum
+Community gender	Geslacht gemeenschap
+Compressed Air	Luchtdruk
+Confectionery	Banketbakkerij
+Connection Point	Verbindingspunt
+Construction	Weg in aanleg
+Construction Area	Bouwgrond
+Construction type	Type constructie
+Contact (Common Schema)	Contact (algemeen schema)
+Contact (Schema with ''contact:*'' Prefix)	Contact (Schema met voorvoegsel ''contact:*'')
+Contactless payment	Contactloos betalen
+Content	Inhoud
+Continuous trail, with somewhat bigger obstacles like stones, smaller rocks. Exposed areas made more secure. Terrain steep in places and may pose fall hazards.	Doorlopend pad, met enkele grotere obstakels, zoals stenen, kleinere rotsen. Blootgestelde gebieden veiliger gemaakt. Terrein op plekken steil en zou gevaar voor vallen kunnen opleveren.
+Convenience Store	Buurt-supermarkt
+Copy Shop	Kopieerwinkel
+Cosmetics	Cosmetica
+Count	Aantal
+Country	Land
+Country code	Landcode
+County	Provincie
+Courthouse	Gerechtsgebouw
+Covered	Overdekt
+Covered (with roof)	Overdekt (met dak)
+Covered Reservoir	Ondergronds reservoir
+Craft	Ambachten
+Crane	Kraan
+Credit cards	Creditkaart
+Crop	Gewas
+Cross	Kruis
+Cross by bicycle	Op de fiets oversteken
+Cross on horseback	Als ruiter oversteken
+Crossing	Onbewaakte spoorwegovergang
+Crossing attendant	Klaar-over
+Crossing type	Type kruising
+Crossing type name	Naam type kruising
+Cryptocurrencies	Digitale valuta
+Cuisine	Keuken
+Culture	Cultuur
+Culvert	Doorlaat
+Current Status	Huidige status
+Curtain	Gordijnenwinkel
+Cushion	Verkeerskussen
+Cutline	Kapstrook
+Cutting	Verdieping
+Cycle Barrier	Fietshekje
+Cycle Lane/Track	Fietsstrook/-pad
+Cycleway	Fietspad
+Cycleway Lane Attributes	Attributen fietsstrook
+Cycleway left	Fietspad aan de linkerkant
+Cycleway right	Fietspad rechts
+Cycling	Fietsen
+Dairy	Zuivel
+Dairy free	Zuivelvrij
+Dance	Dans
+Debit cards	Pinpas
+Dedicated Bridleway	Voorbestemd ruiterpad
+Dedicated Cycleway	Voorbestemd fietspad
+Dedicated Footway	Voorbestemd voetpad
+Deep Water Soloing	Diepwatersolo-klimmen
+Deli (Fine Food)	Delicatessen (fijne kost)
+Delivery	Levering
+Denomination	Subgroep
+Denotation	Betekenis
+Densely planted shrubbery. Effectively impassible without damaging the shrubbery (which at this point often acts as a hedge) and getting your clothes torn.	Dicht geplant struikgewas. Effectief niet doorheen te komen zonder het struikgewas te beschadigen (wat hier meestal als haag wordt gebruikt) en kleding te scheuren.
+Dentist	Tandarts
+Department Store	Warenhuis
+Depending on the country, several access tags are implied and do not need to be set.	Afhankelijk van het land zijn sommige toegankelijkheidstags vanzelfsprekend, en hoeven niet te worden ingesteld.
+Deposits:	Stortingen:
+Depth (meters)	Diepte (meters)
+Descent (m)	Daling (m)
+Description	Beschrijving
+Destination	Bestemming
+Destination Sign	Bestemmingsbord
+Destination reference	Verwijzing naar bestemming
+Destination written on sign (w/o distance)	Bestemming vermeld op teken (zonder afstand)
+Detail Grade	Detailniveau
+Detour Route	Omleidingsroute
+Diameter crown (meters)	Kroondiameter (meters)
+Diesel (Gas To Liquid - ultimate diesel)	Diesel (Gas naar vloeibaar - ultimate diesel)
+Diesel Power Generator	Dieselcentrale
+Diesel Power Plant	Diesel energiecentrale
+Diesel for Heavy Good Vehicles	Diesel (rode, voor landbouw en machines)
+Diet	Dieet
+Difficulty	Moeilijkheidsgraad
+Digital	Digitaal
+Dip	Inzinking
+Direction	Richting
+Direction in degrees	Richting in graden
+Direction to close	Richting om te sluiten
+Disabled	Gehandicapt
+Dispensing	Afleveren
+Display:	Weergave:
+Distance (kilometers)	Afstand (kilometers)
+Disused	Buiten gebruik
+Disused Rail	Niet meer gebruikte spoorweg
+Ditch	Sloot of greppel
+Dive centre	Duikcentrum
+Divided highway	Gescheiden weg
+Division	Deling
+Do-It-Yourself Store	Doe-het-zelf winkel
+Dock	Droogdok
+Doctor''s Office	Dokterspraktijk
+Dog	Hond
+Dog Park	Hondenuitlaatgebied
+Dog Racing	Hondenrennen
+Dog usage	Voor honden
+Door	Deur
+Doors	Deuren
+Drag Lift	Sleeplift
+Drain	Afvoergoot
+Drinking Water	Drinkwater
+Drive through	Overdekt
+Drive-in theater	Drive-in bioscoop
+Driver Training	Rijschool
+Driving School	Rijschool
+Dry Cleaning	Stomerij
+Dump Station	Afvalstation
+Dunlop (Woods)	Blitzventiel
+Duration (M, MM, HH:MM, or HH:MM:SS)	Duur (M, MM, UU:MM, of UU:MM:SS)
+E-cigarette	E-sigaret
+E10 (10% Ethanol mix)	E10 (10% Ethanol)
+E85 (85% Ethanol mix)	E85 (85% Ethanol)
+Each coupling diameter (separated by ;)	Elke koppelingsdiameter (gescheiden door ;)
+Earth Bank	Aarden heuvel
+Edit Highway Attributes:	Bewerken Attributen Highway:
+Edit Payment Methods (only if usable without registration)	Methoden betaling bewerken (alleen bij Te gebruiken zonder registratie)
+Edit also …	Bewerk ook …
+Education	Opvoeding
+Effective density	Effectieve dichtheid
+Electrical Appliances	Elektrische apparaten
+Electrician	Electriciën
+Electricity	Electriciteit
+Electrified	Elektrisch
+Electronic	Elektronica
+Electronic purses and Charge cards	Chipknip
+Electronics	Elektronica
+Electronics Repair	Elektronicareparatie
+Elevation (meters)	Hoogte (meters)
+Elevator	Lift
+Email Address	E-mailadres
+Embankment	Verhoging
+Embedded rails	Ingebedde rails
+Emergency	Hulpdiensten
+Emergency Access Point	EHBO-post
+Emergency Bay	vluchthaven
+Emergency Phone	Praatpaal
+Emergency Phone Number	Noodnummer
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	Noodbaan langs lange afdalingen voor trucks en andere voertuigen om veilig te stoppen in geval van weigeren van remmen.
+Emergency vehicles	Noodhulp
+Emergency ward entrance	Ingang spoedeisende hulp
+Enforcement	Handhaving
+Enforcement (average speed)	Handhaving (gemiddelde snelheid)
+Entrance	Doorgang
+Entrance (Barrier Opening)	Ingang (opening met barrière)
+Entrance number	Ingang nr:
+Equestrian Sport	Paardensport
+Erotic	Seksshop
+Escalator	Roltrap
+Escape	Vluchthaven
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	In het bijzonder oude bomen, vaak met een bijzondere vorm. Gewoonlijk beschermd omdat hij uniek is.
+Ethanol (alcohol)	Ethanol
+Events Venue	locatie evenementen
+Except	Behalve
+Fabric	Stoffen
+Facilities	Faciliteiten
+Farm	Boerderij
+Farm Stand	Boerderijstalletje
+Farm Store	Boerderijwinkel
+Farmland	Landbouwgrond
+Farmyard	Boerenerf
+Fast Food	Fastfood
+Fax Number	Faxnummer
+Fee	Betaald
+Fell	Hoog grasland
+Female	Dames
+Fence	Hek
+Ferry	Veerboot
+Ferry Route	Veerroute
+Ferry Terminal	Veerbootterminal
+Field Hockey	Veldhockey
+Fire Extinguisher	Brandblusser
+Fire Hose	Brandslang
+Fire Hydrant	Brandkraan
+Fire Station	Brandweerkazerne
+Firepit	Vuurplaats
+Fireplace	Vuurplaats
+Fishing	Visstek
+Fitness Centre	Fitnescentrum
+Fitness Station	Fitness-Station
+Fitness Trail	Fitnessroute
+Flagpole	Vlaggenmast
+Flat numbers	Flatnummers
+Floating	Drijvend
+Flood prone	overstrominggevoelig
+Florist	Bloemist
+Flow rate with unit of measure	Doorstroomsnelheid met maateenheid
+Flowerbed	Bloembed
+Flowline	Stroomlijn
+Food	Voeding
+Food Bank	Voedselbank
+Food Court	Lopend buffet
+Food+Drinks	Eten en drinken
+Foot	Te voet
+Footway sections inside a crossing island	Gedeelten van voetpaden in een eiland van de oversteekplaats
+Footway sections that do not exist but are necessary for routing	Gedeelten van voetpaden die niet bestaan maar nodig zijn voor routeren
+For	Voor
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	Voor gebieden van vaste zichtbare stenen die schaars zijn begroeid of in het geheel niet begroeid.
+For the body	Voor het lichaam
+Ford	Doorwaadplek
+Forest	Bosbouw
+Fortification type	Type fortificatie
+Fortifications for border defense	Fortificaties voor grensverdediging
+Forts using a rise of elevation	Forten die een mate van verhoging gebruiken
+Fountain	Fontein
+Fountain type	Type fontein
+Frame	Lijstenwinkel
+Free bicycle pump	Gratis fietspomp
+Freight elevator	Vrachtlift
+French grading	Franse waarderingssysteem
+French: Main difficulty	Frans: Grootste moeilijkheid
+French: Most difficult route	Frans: Moeilijkste route
+French: Simplest route	Frans: eenvoudigste route
+Frequency in Hertz (Hz)	Frequentie in Hertz (Hz)
+From (initial stop)	Vanaf (initiële stop)
+Frontage road	Parallelweg
+Frozen food	Ingevroren voedsel
+Fruitarian	Fruit
+Fuel	Brandstof
+Fuel cards:	Brandstofkaarten:
+Fuel types:	Brandstoffen
+Full-Height Turnstile	Draaihek voor volledige hoogte
+Function	Werking
+Funeral Directors	Uitvaartverzorgers
+Funicular	Kabelspoorweg
+Furniture	Woonwarenhuis
+GLONASS Signals	GLONASS-signalen
+GPS Signals	GPS-signalen
+Gaelic Games	Ierse spelen
+Galileo Signals	Galileo-signalen
+Gallery	Galerij
+Gambling	Gokken
+Games	Spellenwinkel
+Garden	Tuin
+Garden Centre	Tuincentrum
+Garden type	Type tuin
+Gardener	Tuinman
+Gas Power Generator	Gascentrale
+Gas Power Plant	Gas energiecentrale
+Gas insulated	Gas geïsoleerd
+Gasoline Power Generator	Gasoliecentrale
+Gasoline Power Plant	Gasolie energiecentrale
+Gasometer	Olieopslag
+Gauge (mm)	Spoorwijdte (mm)
+Gender neutral	Genderneutraal
+Gender of students	Gender van studenten
+General Access	Algemene toegang
+General Store	warenhuis
+Generator Source	Bron generaotr
+Generator Type	Type generator
+Genus	Geslacht
+Geography	Geografie
+Geothermal Power Generator	Geothermische centrale
+Geothermal Power Plant	Geothermische ernegiecentrale
+Gift/Souvenir	Kadoshop/Souveniers
+Give Way	Voorrang verlenen
+Glacier	Gletsjer
+Glass	Glas
+Glass Bottles	Glazen flessen
+Globally, `bicycle=designated` is implied.	Wereldwijd gezien is ''bicycle=designated'' vanzelfsprekend, en hoeft dus niet te worden ingesteld.
+Globally, `foot=designated` is implied.	Wereldwijd gezien is ''foot=designated'' vanzelfsprekend en hoeft dus niet te worden getagd.
+Globally, `horse=designated` and `motor_vehicle=no` are implied.	Wereldwijd gezien zijn `horse=designated` en `motor_vehicle=no` vanzelfsprekend en hoeven dus niet te worden getagd.
+Gluten free	Glutenvrij
+Golf Course	Golfbaan
+Golf cart	Golfkar
+Gondola	Gondelbaan
+Goods	Goederen
+Goods conveyor	Goederentransport
+Grass	Gras
+Grassland	Grasland
+Grave	Graf
+Graveyard	Begraafplaats
+Gravity drain for hose	Zwaartekrachtafvoer voor slang
+Green Waste	Groen afval
+Greenfield	Ontwikkelingsgebied
+Greengrocer	Groentewinkel
+Greenhouse Horticulture	Glastuinbouw
+Grit Bin	Strooibak
+Grooming	Sneeuw verzorging
+Groundwater	Grondwater
+Group Home	Groepshuis
+Group only access	Alleen voor groepen
+Groyne	Strekdam
+Guard Rail	Vangrail
+Guest House/Bed & Breakfast	Pension/Bed & Breakfast
+Guidepost	Wegwijzer
+Gymnastics	Turnen
+Habitat with evergreen and deciduous vegetation.	Habitat met groenblijvende en bladverliezende vegetatie.
+Hackerspace	Hackersruimte
+Hairdresser/Barber	Kapper/Barbier
+Hamlet	Gehucht
+Hampshire Gate	Draadhek
+Handball	Handbal
+Handicap rating	Rang handicap
+Handicraft	Handwerken
+Handle	Handvat
+Handrail	Leuning
+Hardware	Bouwmarkt
+Has bottle filler	Heeft flesvuller
+Has bubble?	Heeft overkapping?
+Has buffer between automobiles and cycleway (both)	Heeft buffer tussen auto''s en fietspad (beide)
+Has buffer between automobiles and cycleway (left)	Heeft buffer tussen auto''s en fietspad (links)
+Has buffer between automobiles and cycleway (right)	Heeft buffer tussen auto''s en fietspad (rechts)
+Has heating?	Heeft verwarming?
+Hazard	Gevaar
+Hazardous Area	Gevaarlijk gebied
+Hazardous to human health due to chemical contamination	Gevaarlijk voor de gezondheid van mensen wegens chemische vervuiling
+Hazmat	Gevaarlijke stoffen
+Health	Gezondheid
+Heap	Hoop
+Hearing Aids	Hoorapparaten
+Heath	Heide
+Heavy Goods Vehicles (hgv)	Zwaar vrachtverkeer
+Hedge	Haag
+Height (meters)	Hoogte (meters)
+Height Restrictor	Hoogtebeperking
+Heliostat	Heliostaat
+Helipad	Heliplatform
+Herbalist	kruiden
+High Clearance: light duty off-road vehicle	Veel vrijheid: liichtgrwicht off-road voertuig
+High-occupancy vehicles (hov)	Meer dan 2 inzittenden (HOV)
+Highway milestone	Hectometerpaal
+Highway type	Type weg
+Highway type the ferry connects	Type highway dat het veer verbindt
+Highways	Wegen
+Hiking	Wandelen
+Hiking Route	Wandelroute
+Hindu Temple	Hindoetempel
+Historic	Historisch
+Historic Places	Historische locaties
+Historic monastery	Historisch klooster
+Historical name	Historische naam
+Holding Position	Opstelplaats
+Home decoration	Interieurdecoraties
+Hoops	Hoepels
+Horse	Ruiters
+Horse Racing	Paardenrennen
+Horse Riding Centre	Centrum voor paardrijden
+Hospital	Ziekenhuis
+Hostel	Jeugdherberg
+Hot Air	Hetelucht
+Hot Water	Heet water
+House name	Huisnaam
+House number	Huisnummer
+Houseware	Interieurartikelen
+Hump	Drempel
+Hunting Stand	Jachthut
+Hvac	Installateur
+Hydrant Position	Positie hydrant
+Hydrant is fed by the local distribution network.	De brandkraan wordt gevoed door de lokale distributienetwerk.
+Hydrant marker	Markering hydrant
+Hydro Power Plant	Waterkrachtcentrale
+IEC Type 2 (Mennekes) socket only	Alleen IEC Type 2 (Mennekes) uitgang
+IEC Type 2 (Mennekes) with cable	IEC Type 2 (Mennekes) met kabel
+IEC Type 2 Combo (CCS)	IEC Type 2 Combinatie (CCS)
+ISCED level	niveau ISCED
+Ice Hockey	IJshockey
+Ice Skating	Schaatsen
+Ice climbing	IJsklimmen
+Ice cream	IJs
+Ice road	IJsweg
+Image	Afbeelding
+In case of crossing traffic signals:	In geval van verkeerslichten op kruisingen:
+In case of sport:	in geval van sport
+In case of traffic signals:	In het geval van verkeerstekens:
+In the tidal range	In bereik van getijde
+Inclination in degrees	Helling in braden
+Incline	Helling
+Includes climbing pitches up to UIAA grade II. Severe exposure. Difficult craggy terrain. Glaciers with high risk of sliding.	Bevat klimgedeelten tot graad UIAA II. hevig blootgesteld. Moeilijk ruw terrein. Gletsjers met groot risico om uit te glijden.
+Incomplete tower	Onvolledige mast
+Independent	Merkloos
+Indicates:	Geeft aan:
+Individual easy climbing sections. Exposed and demanding terrain. May include steep rock scrambles, glaciers and snowfields with risk of sliding.	Individuele gemakkelijke delen om te klimmen. Blootgesteld en moeilijk terrein. Zou steile rotspartijen, gletsjers en sneeuwvelden kunnen bevatten, met het risico om uit te glijden.
+Indoor	Inpandig
+Industrial	Industrieterrein
+Informal	Informeel
+Information Board	Informatiebord
+Information Office	Informatiekantoor
+Information Terminal	Informatiekiosk
+Information access via electronic methods.	Toegang tot informatie via electronische methoden.
+Information using headphones or a mobile phone.	Informatie met behulp van koptelefoon of een mobiele telefoon.
+Inner segment	Binnenste segment
+Inscription	Inscriptie
+Insulator	Isolatie
+Interior Decoration	Interieurdecoratie
+Intermittent	met onderbrekingen
+Intermittent (does not permanently contain water)	onderbroken (staat niet altijd onder water)
+Intermittent (sometimes wet, sometimes dry)	Droogvallend (soms nat, soms droog)
+International name	Internationale naam
+Internet Access	Internettoegang
+Internet Cafe	Internetcafé
+Internet access	Internettoegang
+Internet access fee	Kosten internettoegang
+Interval (M, MM, HH:MM, or HH:MM:SS)	Tussentijd (M, MM, HH:MM, of HH:MM:SS)
+Island	Eiland
+Islet	Klein eiland
+Isolated Dwelling	Afgelegen plaats
+Jersey Barrier	Jersey-barrière
+Jewellery	Juwelier
+Junction	Afrit
+Junction has no name	Afslag heeft geen naam
+Junction has no reference	Afslag heeft geen referentie
+Junction reference	Afslagreferentie
+Kart Racing	Karten
+Kerb	Stoeprand
+Key cutter	Sleutelmaker
+Kiln	Oven
+Kindergarten	Kindercrèche
+Kissing Gate	Voetgangershek
+Kitchen	Keukenzaak
+Kitchen Opening Hours	Openingsuren keuken
+Kosher	Koosjer
+LPG (Liquefied petroleum gas)	LPG (Liquefied Petroleum Gas)
+Label point	Punt labellen
+Laboratory	Laboratorium
+Lacto-vegetarian	Lactovegetarisch
+Lactose free	Lactosevrij
+Land use	Grondgebruik
+Landfill	Vuilstortplaats
+Lane Connectivity	Verbinding rijstroken
+Lane Markings	Markeringen rijstrook
+Lane type (both)	Type strook (beide)
+Lane type (left)	Type strook (links)
+Lane type (right)	Type strook (rechts)
+Lanes	Rijstroken
+Lanes in way direction	Rijstroken in richting van de weg
+Lanes opposed to way direction	Rijstroken tegengesteld aan richting weg
+Language school	Taalschool
+Large area covered with mud.	Groot modderig gebied.
+Large area covered with sand.	groot gebied bedekt met zand.
+Laundry	Wasserette
+Laundry Service	Wasserij
+Lawn Bowling	Bowlen (buiten)
+Layer	Laag
+Leaf cycle	Bladcyclus
+Leaf type	Type blad
+Left handrail	Leuning links
+Leisure	Vrije tijd
+Length (meters)	Lengte (meters)
+Levee	Dam
+Level Crossing	Bewaakte spoorwegovergang
+Library	Bibliotheek
+License Classes	Soorten rijbewijzen
+Life Guard	Strandwacht
+Life Ring	reddingsboei
+Lift Gate	Slagboom
+Light Commercial Vehicles (goods)	Licht vrachtverkeer (goederenverkeer)
+Light Rail	Sneltram
+Lighthouse	Vuurtoren
+Lighting	Verlichting
+Like a statue, but only showing the upper half of a person.	Zoals een standbeeld, maar laat alleen de bovenste helft van een persoon zien.
+Line arrangement	Schikken lijn
+Line attachment	Bevestiging lijn
+Line between the sea and land (with the water on the right side of the way).	Lijn tussen de zee en het land (met het water aan de rechterkant van de weg).
+Line management	Lijnbeheer
+Line type	Type lijn
+Lit	Verlicht
+Living Street	Woonerf
+Local loop type	Lokaal type loop
+Local name	Plaatselijke naam
+Locality	Onbewoond gebied
+Located inside a building?	Binnen een gebouw geplaatst?
+Location	Locatie
+Location description	Beschrijving locatie
+Location transition	Locatie transitie
+Lock	Sluis
+Lock Gate	Sluisdeur
+Lockable	Afsluitbaar
+Locksmith	Slotenmaker
+Lottery	Loterijwinkel
+Lounger	ligstoel
+Luggage ramp	Opgang bagage
+Luminous	Verlicht
+MTB Scale	MTB schaal
+Magazines	Tijdschriften
+Magic Carpet	Vliegend tapijt
+Male	Heren
+Mall	Winkelcentrum
+Man Made	Bouwwerken
+Managed	Beheerd
+Manhole	Mangat
+Manor	Landhuis
+Manually	Handmatig
+Manufacturer	Fabrikant
+Map	Kaart
+Marina	Jachthaven
+Marine Fuel	Brandstof voor vaartuigen
+Maritime	Maritiem
+Marked footpath in a parking lot	Gemarkeerd voetpad op parkeerplaats
+Marker	Markering
+Markings	Markeringen
+Material	Materiaal
+Material associated with the tailings	Materiaal geassocieerd met de residuen
+Max. axleload (tonnes)	Max. asdruk (ton)
+Max. height (meters)	Max. hoogte (meters)
+Max. height (meters, only if enforcement=maxheight)	Max. hoogte (meters, alleen als handhaving=maxhoogte)
+Max. length (meters)	Max. lengte (meters)
+Max. speed (km/h)	Max. snelheid (km/u)
+Max. speed (km/h, only if enforcement=maxspeed)	Max. snelheid (km/u, alleen als handhaving=maxsnelheid)
+Max. speed Heavy Goods Vehicles (km/h)	Max. snelheid  zwaar verkeer (km/h)
+Max. speed in way direction	Max. snelheid in richting weg
+Max. speed opposed to way direction	Max. snelheid tegengesteld aan richting weg
+Max. weight (tonnes)	Max. gewicht (ton)
+Max. weight (tonnes, only if enforcement=maxweight)	Max. gewicht (tonnen, alleen als handhaving=maxgewicht)
+Max. width (meters)	Max. breedte (meters)
+Maximum age	Maximum leeftijd
+Maximum climbing length (m)	Maximale klimlengte (m)
+Meadow	Weide
+Mechanical coupling	Mechanische koppeling
+Mechanical driver	Mechanische aandrijving
+Medical Supply	Medische hulpmiddelen
+Memorial	Gedenkplaats
+Message type	Type bericht
+Metal construction	Metaalconstructie
+Method	Methode
+Microbrewery	Microbrouwerij
+Microwave	Microgolven
+Milestone	Mijlpaal
+Military	Militair terrein
+Military observation	Militaire observatie
+Min. speed (km/h)	Min. snelheid (km/u)
+Min. vehicle distance (meters, only if enforcement=mindistance)	Min. afstand voertuig (meters, alleen als enforcement=mindistance)
+Mine	Mijn
+Mine shaft	Mijnschacht
+Mineshaft	Mijnschacht
+Mini bumps	Mini-drempels
+Mini-Roundabout	Mini-rotonde
+Miniature Golf	Minigolf
+Miniature Rail	Miniatuurspoorweg
+Minimal climbing length (m)	Minimale klimlengte (m)
+Minimum age	Minimumleeftijd
+Mixed Lift	Gemengde lift
+Mixed climbing	Gemengd klimmen
+Mo-Su 12:00-22:00	Ma-Zo 12:00-22:00
+Mobile Phone	Mobiele telefoons
+Mobile phone	Mobiele telefoon
+Mobile phone number	Mobiele telefoonnummer
+Model Aerodrome	Modelvliegtuigen
+Modified by human hand	Aangepast door mensen
+Mofa	Motorfiets
+Monastery	Klooster
+Money Exchange	Geldwisselkantoor
+Money transfer	Geld overschrijven
+Monitoring Station	Meetstation
+Monitoring:	Meten:
+Mooring	Afmeermogelijkheid
+Moped	Bromfiets
+More information about this feature	Meer informatie over deze functionaliteit
+Mosque	Moskee
+Mostly Soft: Almost always an unpaved track prominently with soil/sand/grass, but with some hard or compacted materials mixed in	Meest zacht: Bijna altijd een niet geplaveid spoor prominent met aarde/zand/gras, maar met enige harde of compacte materialen mixed in
+Mostly Solid: Even mixture of hard and soft materials. Almost always an unpaved track	Meest vast: Gelijke mix van harde en zachte materialen. Bijna altijd een niet geplaveid spoor
+Motocross	Motorcross
+Motor vehicle traffic:	Gemotoriseerd verkeer
+Motor vehicles	Motorvoertuigen
+Motorboat	Motorboot
+Motorcar	Vierwielige motorvoertuigen
+Motorcycle	Motorfiets
+Motorcycle Dealer	Dealer motorfietsen
+Motorcycle brand	Merk motorfiets
+Motorcycles	Motorfietsen
+Motorroad	Autoweg
+Motorway	Autosnelweg
+Motorway Junction	Afslag op autosnelweg
+Motorway Link	Af-/Oprit autosnelweg
+Mountain Biking Route	Mountain bike-route
+Mountain Pass	Bergpas
+Mountainbiking	Mountainbiken
+Mounted on	Gemonteerd op
+Movable Bridge	Beweegbare brug
+Movie Theater/Cinema	Bioscoop
+Mud	Slikgronden
+Multi	Meervoudige sporten
+Multi-pitch climbing	Multy-pitchklimmen
+Multipolygon	Multipolygoon
+Municipality	Gemeente
+Music	Muziek
+Music school	Muziekschool
+Musical Instrument	Muziekinstrumenten
+Name	Naam
+Name of river/lake/sea/ocean it runs into	Naam van de rivier/meer/zee/oceaan waar hij naartoe loopt
+Narrow	Smal
+Narrow Gauge Rail	Smalspoor
+National Park	nationaal park
+National name	Nationale naam
+Nature	Natuur
+Nature Reserve	Natuurreservaat
+Nature of transformer	Soort transformatie
+Navigation aid	Navigatiehulp
+Neighbourhood	Buurt
+Network	Netwerk
+Newspaper	Kranten
+Newspaper Stand	Krantenkiosk
+Night Club	Nachtclub
+Nine-pin Bowling	Negen-pins bowlen
+No exit (cul-de-sac)	Doodlopende weg
+No wheeled vehicle	Geen voertuigen met wielen
+Node attributes	Attributen knoop
+Noise	Geluid
+Non-motorized traffic:	Niet-gemotoriseerd verkeer
+Non-public police facility	Niet publieke faciliteit politie
+Nuclear Power Plant	Kernenergiecentrale
+Nuclear Reactor	Nucleaire reactor
+Nudism	Nudisme
+Number	Nummer
+Number of Sockets:	Aantal stopcontacten:
+Number of apartments	Aantal appartementen
+Number of conductors/wires per cable	Aantal geleiders/draden per kabel
+Number of couplings	Aantal koppelingen
+Number of devices	Aantal apparaten
+Number of people per car	Aantal mensen per cabine
+Number of people per chair	Aantal mensen per stoel
+Number of people per gondola	Aantal mensen per gondel
+Number of people per gondola/chair	Aantal mensen per gondel/stoel
+Number of people per hour	Aantal mensen per uur
+Number of places	Aantal plaatsen
+Number of routes	Aantal routes
+Number of screens	Aantal schermen
+Number of windings	Aantal windingen
+Numbering scheme	Nummeringschema
+Nursing Home	Verpleeghuis
+Nursing Home (Legacy)	Verpleeghuis (gedateerd)
+Obstacles like boulders. Exposed areas ordinarily secured with fixed ropes or chains. Use of hands for balance potentially needed. Portions of the route exposed with danger of falling. Trail may have unmarked portions and cross fields of loose scree or talus.	Obstakels zoals rotsen. Blootgestelde gebieden zijn normaal beveiligd met vaste touwen of kettingen. Gebruiken van handen om evenwicht te bewaren potentieel nodig. Delen van de route zijn blootgesteld aan de mogelijkheid om te vallen. Pad zou niet gemarkeerde delen kunnen hebben en door velden met los steengruis of bermen kunnen gaan.
+Octane 100	100 RON
+Octane 80	80 RON
+Octane 87	87 RON
+Octane 91	91 RON
+Octane 92	92 RON
+Octane 95	95 RON
+Octane 98	98 RON
+Off-Road: heavy duty off-road vehicle	Off-Road: zwaar off-road voertuig
+Offices	Kantoren
+Official name	Officiële naam
+Official web site (e.g. operator)	Officiële website (bijv. operator)
+Oil Power Generator	Oliecentrale
+Oil Power Plant	Olie energiecentrale
+Oneway	Eénrichtingsweg
+Oneway (bicycle)	Eénrichting (fiets)
+Oneway for bicycle	Eénrichting voor fietsers
+Only for street side parking: 	Alleen voor parkeren straatkant 
+Only in case of manual actuator or manual mechanical drive: 	Alleen in geval van handmatig activeren of handmatig mechanisme voor aandrijving: 
+Open air	openlucht
+Open on left side	Open aan linker zijde
+Open on right side	Open aan rechter zijde
+Opening Hours	Openingstijden
+Operation times	Brandtijden
+Operator	Bedrijf
+Operator (Charge Point Operator)	Operator (Operator oplaadpunt )
+Optician	Opticien
+Optional Attributes:	Optionele attributen:
+Optional crossing attributes:	Optionele attributen kruisingen:
+Optional tag only for address without addr:street	Optionele tag, alleen voor adres zonder addr:street
+Optional tag only for address without post:street	Optionele tag alleen voor adres zonder post:street
+Optional tags for specific countries	Optionele tags voor specifieke landen
+Optional values for specific countries	Optionele waarden voor specifieke landen
+Orchard	Boomgaard
+Organic	Biologische winkel
+Organic/Bio	Organisch/Bio
+Orientation	Oriëntatie
+Osmotic Power Generator	Osmotische centrale
+Osmotic Power Plant	Osmotische energiecentrale
+Other	Andere
+Other Information Point	Ander informatiepunt
+Other Place of Worship	Andere kerkelijke plaats
+Outdoor	Buitensport
+Outdoor seating	Terras buiten
+Outline of building	Omtrek van gebouw
+Output forms of energy (optional):	Uitgevoerde vormen van energie (optioneel):
+Output forms of energy:	Uitvoer vormen van energie:
+Outreach	Opvang
+Overhead trolley wires	Bovenliggende trolley-lijnen
+Overtaking	Inhalen
+Ovo-vegetarian	Ovo-vegetarisch
+Paint	Verfwinkel
+Painter	Schilder
+Palaeontological Site	Paleontologische opgraving
+Paper	Papier
+Paper packaging	Papieren verpakkingen
+Parcel Locker	pakketautomaat
+Parcel mail in	pakketautomaat
+Parcel pickup	Pickup-punt
+Park and Ride	PR (Parkeer en Reis)
+Parking Aisle	Weg op parkeerplaats
+Parking Entrance/Exit	In-/Uitgang parkeerterrein
+Parking Space	Parkeerplaats
+Parking fee	Kosten parkeren
+Parts	Onderdelen
+Party supplies	Feestartikels
+Passageways	Doorgangen
+Passenger information display	Bord Passagiersinformatie
+Passing Place	Passeerstrook
+Passing Places	Passeerstroken
+Pastry	Gebak
+Path	Pad
+Pawnbroker	Belening
+Payment Methods	Betaalwijzen
+Peak	Bergtop
+Pedestrian	Voetgangersgebied
+Pedestrian Crossing	Voetgangersoversteekplaats
+Pedestrian crossing type	Type voetgangersoversteekplaats
+Pedestrians	Voetgangers
+Penstock	Schuifafsluiter
+Perfumery	Parfumerie
+Permanent camping only	Alleen permanent kamperen
+Pescetarian	Pescotarisch
+Pet	Dierenwinkel
+Pet grooming	Verzorging huisdier
+Petroleum Well	Petroleum-bron
+Pharmacy	Apotheek
+Phases	Fases
+Phone number	Telefoonnummer
+Photo	Foto
+Photo booth	Fotobox
+Photographer	Fotograaf
+Picnic Site	Picknickplaats
+Picnic Table	picknicktafel
+Pillar type	Pijlertype
+Pipeline	Pijpleiding
+Pipeline Substation	Pijplijn substation
+Pipeline Valve	Klep pijplijn
+Piste Route	Piste-route
+Piste type	Soort piste
+Pitch	Sportveld
+Pitches	Touwlengtes
+Place name	Woonplaatsnaam
+Place of Worship	Religieus gebouw
+Place of worship	Gebedshuis
+Placement	Plaatsing
+Placement in way direction	Plaatsing in richting weg
+Placement opposed to way direction	Plaatsing tegengesteld aan richting weg
+Places	Locaties
+Plane Parking Position	Parkeerpositie vliegtuig
+Plant Nursery	Plantenkwekerij
+Plant Source	Bron centrale
+Plant generator type	Type generator centrale
+Planter barrier	Barrière voor planter
+Plants that are leafless for a certain period during the year.	Planten die zonder bladeren zijn tijdens een bepaalde periode gedurende het jaar.
+Plants that are never entirely without green foliage.	Planten die nooit geheel zonder groene bedekking zijn.
+Plants that lose most, but not all, of their foliage for a fraction of the year.	Planten die veel, maar niet alle, van hun bladeren verliezen gedurende een deel van het jaar.
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	Planten die hun bladeren verliezen tijdens een zeer korte periode, wanneer oude bladeren afvallen en nieuwe bladgroei begint.
+Plastic Bottles	Plastic flessen
+Plastic Packaging	Plastic verpakking
+Platform	Perron
+Playground	Speelveld
+Playground device	Speelplaatsobject
+Plumber	Loodgieter
+Point Name	Naam punt
+Point Number	Puntnummer
+Pole	Electriciteitsmast
+Pole Attributes:	Attributen voor masten:
+Pole with Substation	Paal met substation
+Pole with Switch	Paal met schakelaar
+Pole with Transformer	Mast met transformator
+Police	Politiebureau
+Political	Politiek
+Pooling	Carpoolen
+Population	Populatie
+Portal design	Ontwerp portaal
+Position (kilometers)	Positie (kilometers)
+Position sensor	Positiesensor
+Post Box	Brievenbus
+Post Office	Postkantoor
+Post code	Postcode
+PostFinance Card (ch)	Postfinance-kaart (ch)
+Postal Code	Postcode
+Poster box	Posterbox
+Pottery	Pottenbakkerij
+Power	Energie
+Power Bay	Electriciteit groep
+Power Busbar	Electriciteit busbar
+Power Cable	Stroomkabel
+Power Compensator	Verdeelstation
+Power Converter	Energieomvormer
+Power Generator	Energievoorziening
+Power Line	Hoogspanningskabel
+Power Plant	Electriciteitscentrale
+Power Portal	Electriciteitsportaal
+Power Street Cabinet	straat schakelkast
+Power Substation	Electriciteit substation
+Power Switch	Electriciteit schakelstation
+Power Switchgear	Electriciteit schakelstation
+Power Tower	Hoogspanningsmast
+Power Transformer	Electriciteit transformator
+Power circuit	Elektrisch circuit
+Power line section	Deel elektriciteitskabel
+Power rating (MVA)	Stroomsterkte (MVA)
+Power rating (kVA/MVA)	Stroomkracht (kVA/MVA)
+Power rating (kvar/Mvar)	Stroomsterkte
+Power supply	Aansluiting energie
+Preserved	Museumspoorweg
+Pressure	Druk
+Pressure (bar)	Druk (bar)
+Pressure (bar) or suction	Druk (bar) of zuiging
+Pressure but value unknown.	Druk maar waarde onbekend.
+Pressure in bar.	Druk in bar.
+Primary	Primair
+Primary Link	Af-/Oprit primaire weg
+Primary voltage in Volts (V)	Primair voltage in Volts (V)
+Printed Material	Drukwerk
+Prison	Gevangenis
+Private Mailbox	Privé brievenbus
+Products	Producten
+Protect Class	beschermde soort
+Protected Area	natuurreservaat
+Province	Provincie
+Pub	Café/Kroeg
+Public Bicycle Repair Station	Openbare reparatie fietsen
+Public Building	Openbaar gebouw
+Public Grill	Openbare barbecue
+Public Market	Markt
+Public Service Vehicles (psv)	Openbaar vervoer
+Public Transport	Openbaar vervoer
+Public Transport (Legacy)	Openbaar vervoer (oud)
+Public Transport Route (Aerialway)	Route Openbaar vervoer (Luchtweg)
+Public Transport Route (Bus)	Route openbaar vervoer (Bus)
+Public Transport Route (Ferry)	Route openbaar vervoer (Veer)
+Public Transport Route (Rail)	Route openbaar vervoer (Rail)
+Public Transportation Bus	Bus openbaar vervoer
+Public bath	Openbaar bad
+Public bookcase	Openbare boekenkast
+Public transport route (Legacy)	Route Openbaar vervoer (verouderd)
+Public transport route (Legacy) (Aerialway)	Route Openbaar vervoer (verouderd) (Luchtweg)
+Public transport route (Legacy) (Ferry)	Route Openbaar vervoer (verouderd) (Veer)
+Pump	Pomp
+Pump mechanism	Pompmechanisme
+Pumping station	Pompstation
+Purpose	Doel
+Pylon	Kabelmast
+QR code	QR-code
+Quarry	Mijnbouw
+Quarter	Wijk
+RC Car	Op afstand bestuurbare auto''s
+Racetrack	Wedstrijdbaan
+Raceway	Racecircuit
+Racquetball	Squash
+Radiation	Straling
+Rail	Spoor
+Railway	Spoorweg
+Railway Halt	Onbemand station
+Railway Land	Land van spoorweg
+Railway Platform	Perron
+Railway Platform Edge	Rand spoorwegperron
+Railway Route	Spoorwegroute
+Railway Signal	Spoorwegsignaal
+Railway Switch	Wissel
+Railway construction	Spoorwegconstructie
+Railway crossing	Spoorwegovergang
+Railway milestone	Spoorwegkilometerpaal
+Railway type	Type spoorweg
+Raised area of ground for a castle	Verhoogde grond voor een kasteel
+Ramp	Hellingbaan
+Range	Schietbaan
+Range (meters)	Bereik (meters)
+Ranger Station	Boswachterkantoor
+Raw	Rauw
+Reaction ferry	Gierpont
+Receiving country code	Code ontvangend land
+Recording:	Opnemen:
+Recreation Ground	Recreatiegebied
+Recycling Centre	Recyclestation
+Recycling Container	Recyclecontainer
+Reef	Rif
+Ref of the way this is a detour to	Verwijzing van de weg dit is een omleiding naar
+Reference	Referentie
+Reference (track number)	Referentie (spoornummer)
+Reference FGKZ (DE)	Verwijzing FGKZ (DE)
+Reference GNBC (CA)	Verwijzing GNBC (CA)
+Reference GNIS (USA)	Verwijzing GNIS (USA)
+Reference REGINE (NO)	Verwijzing REGINE (NO)
+Reference Sandre (FR)	Verwijzing Sandre (FR)
+Reference number	Referentienummer
+Refrigerated	Gekoeld
+Region	Regio
+Regional name	Regionale naam
+Related law	Gerelateerde wet
+Relations	Relaties
+Religion	Religie
+Religious	Religieus
+Remote	Op afstand
+Rental	Verhuur
+Repair	Garage
+Repairs cameras	Camerareparaties
+Repairs computers	Computerreparaties
+Repairs hifi equipment	Reparaties hifi-apparaten
+Repairs mobile phones	Reparatie mobiele telefoons
+Reservation	Reservering
+Residential	Straat
+Residential Area	Woongebied
+Residential Building	Woongebouw
+Resource	Delfstof
+Rest Area	Rustplaats
+Restriction	Beperking
+Retail	Winkelcentrum
+Retaining Wall	Keermuur
+Ridge	Bergrug
+Riding	Paardrijden
+Riding Route	Paardrijroute
+Right handrail	Leuning rechts
+River	Rivier
+Road (Unknown Type)	Weg (onbekend type)
+Road Restrictions	Toegangsbeperkingen
+Road Route	Wegroute
+Robust Wheels: trekking bike, car, rickshaw	Robuuste wielen: trekking-fiets, auto, riksja
+Rock	Steen
+Rock type	Type gesteente
+Rock/ice quality	Rots/ijskwaliteit
+Role of substation	Rol van substation
+Roller Skating	Rolschaatsen
+Roof edge	Dakrand
+Roof ridge	Daknok
+Roofer	Dakdekker
+Rooms	Kamers
+Roundabout	Rotonde
+Roundtrip	Heen en terug
+Route Master	Hoofdroute
+Route Network	Route Netwerk
+Route Node Network	Routeknopennetwerk
+Route length (m)	Routelengte (m)
+Route marker	Routemarkering
+Route references	Routeverwijzingen
+Route type	Type route
+Routes shown for:	Weergegeven routes voor:
+Rowing	Roeien
+Rugby League	Rugby - League
+Rugby Union	Rugby - Union
+Ruins	Ruïne
+Rumble strip	Lawaaistrip
+Running	Hardlopen
+Running Route	Looproute
+Runway	Startbaan
+SAC Scale	SAC schaal
+SIM_cards	SIM-kaarten
+Sa-Su 08:00-20:00	Za-zo 08:00-20:00
+Saddle	Zadel
+Safety inspection	Veiligheidskeuring
+Sale	Verkoop
+Sally Port	Stadspoort
+Salt Pond	Zoutpan
+Salt Water	Zout water
+Sand	Zand
+Sanitary Dump Station	Sanitair afval
+Sawmill	Houtzagerij
+Saxon grading	Saksische waarderingssysteem
+Saxon: Main difficulty	Saksisch: Grootste moeilijkheid
+Saxon: Most difficult route	Saksisch: Moeilijkste route
+Saxon: Simplest route	Saksisch: Eenvoudigste route
+Schrader	Autoventiel
+Sclaverand (Presta)	Frans ventiel
+Scrap Metal	Schroot
+Scree	Steenvlakte
+Scrub	Ruig land
+Scuba Diving	Duiken
+Scuba diving	Duiken
+Seafood	Viswinkel
+Seasonal	Seizoensgebonden
+Seasonal availability	Smaak beschikbaarheid
+Second Name	Tweede naam
+Second hand	Tweedehands
+Second-hand bicycles are sold	Verkoopt tweedehands fietsen
+Secondary	Secundair
+Secondary Link	Secundaire verbinding
+Secondary voltage in Volts (V)	Secondair voltage in Volts (V)
+Section segment	Deel segment
+Security	Beveiliging
+See the Wiki for other capacity:[types]=*.	Zie de Wiki voor andere capacity:[types]=*.
+Segregated	Afgescheiden
+Segregated Foot- and Cycleway	Gescheiden voet- en fietspad
+Seismic Activity	Seismische activiteit
+Self Service	Zelfbediening
+Service	Toegangsweg
+Service Building	Dienstgebouw
+Service Device	Service-apparaat
+Service Times	Tijden diensten
+Service type	Type Service
+Service way type	Type toegangsweg
+Services	Diensten
+Services:	Diensten:
+Shape	Vorm
+Shape (useful for hedges etc.)	Vorm (nuttig voor hagen etc.)
+Share taxi	Deeltaxi
+Sharing	Auto delen
+Shelter	Schuilplaats
+Shieling	Schuilhut
+Shingle	Kiezels
+Shinto Shrine	Shintoschrijn
+Ship	Schip
+Shipping	Scheepvaart
+Shoemaker	Schoenmaker
+Shoes	Schoenen
+Shooting	Schieten
+Shops	Winkels
+Shoulder	Vluchtstrook
+Shower	Douche
+Shown Area	Weergegeven gebied
+Shows barometric pressure	Toont luchtdruk
+Shows current date	Toont huidige datum
+Shows humidity	Toont luchtvochtigheid
+Shows temperature	Toont temperatuur
+Shrub	Struik
+Shrubbery	Struikgewas
+Shrubbery with a medium density. Able-bodied persons might be able to barge through it, but it takes some effort and might result in scratches or soiled clothing.	Struikgewas met een gemiddelde dichtheid. Mensen zonder beperkingen zouden zich er doorheen kunnen worstelen, maar het vraagt enige inspanning en zou kunnen leiden tot schaafwonden/krassen of gescheurde kleding.
+Sides	Zijden
+Sidewalk	Trottoir
+Sidewalk (both)	Trottoir (beide)
+Sidewalk (left)	Voetpad (links)
+Sidewalk (right)	Voetpad (rechts)
+Signposted advisory max. speed (km/h)	Bord Advies max. snelheid (km/h)
+Similar but different tags:	Soortgelijk maar andere tags:
+Similar preset:	Soortgelijke voorkeuze:
+Simultaneously usable charging spots	Tegelijkertijd te gebruiken plaatsen voor opladen
+Sinkhole	Zinkgat
+Siren	Sirene
+Site	Locatie
+Site name	Naam locatie
+Skateboard	Skateboarden
+Ski Route	Ski-route
+Skiing	Skiën
+Skipped height (meters)	Gescheiden hoogten (meters)
+Slipway	Trailerhelling
+Small Appliances	Kleine apparaten
+Smoking	Roken
+Smooth trail with no obstacles usually wide enough to be walked side-by-side. No exposed areas. Terrain level; no risk of falling or tripping over minor obstacles.	Glad pad zonder obstakels, gewoonlijk breed genoeg om naast elkaar te kunnen lopen. Geen blootgestelde gebieden. Terreinniveau; geen risico voor vallen of struikelen over kleine obstakels.
+Smoothness	Wegkwaliteit
+Snowmobile	Sneeuwscooter
+Soccer	Voetbal
+Social Centre	Sociaal centrum
+Social Facility	Sociale faciliteit
+Social Networks	Sociale netwerken
+Soft: Almost always an unimproved track lacking hard materials, same as surrounding soil	Zacht: Bijna altijd een niet verbeterd spoor zonder harde materialen, hetzelfde als de omliggende aarde
+Solar Power Generator	Zonnekrachtcentrale
+Solar Power Plant	Zon energiecentrale
+Solar tracking type	Type traceren van zon
+Solid but unpaved: Usually an unpaved track with surface of gravel	Vast, maar niet geplaveid: Gewoonlijk een niet geplaveid spoor met een oppervlak van gravel
+Solid: Usually a paved or sealed surface	Vast: Gewonlijk een geplaveid of gesloten oppervlak
+Some road types already imply some access restrictions which should not be set again.	Enkele typen wegen impliceren al enkele toegangsbeperkingen die niet opnieuw zouden moeten worden ingesteld.
+Sound signals	Signalering (acoustisch)
+Spaces for Disabled	Gehandicaptenplaats
+Spaces for Parents	Plaatsen voor ouders
+Spaces for Women	Plaatsen voor vrouwen
+Sparsely planted shrubbery. Generally speaking able-bodied persons could walk through them (although this is usually not desirable).	Schaars geplant struikgewas. Over het algemeen zouden mensen zonder beperkingen daar doorheen moeten kunnen lopen (hoewel dat meestal niet gewenst is).
+Special function	Speciale functie
+Speciality	Specialiteit
+Specialized off-road: tractor, ATV	Gespecialiseerd off-road: tractor, ATV
+Species	Soort
+Speed Camera	Snelheidscamera
+Speed Limit Sign	Verkeersteken maximum snelheid
+Spikes	Pennen
+Sport (Ball)	Balsporten
+Sport Facilities	Sportfaciliteiten
+Sport climbing	Sportklimmen
+Sports	Sporten
+Sports Centre	Sportcentrum
+Spring	Bron
+Square	Plein
+Stadium	Stadion
+Stadium Building	Stadion gebouw
+Stand	stal
+Stars	Sterren
+Start date	Begindatum
+Station or amenities	Station of faciliteiten
+Stationery	Kantoorboekhandel
+Steam	Stoom
+Steps	Trap
+Stile	Overstaphek
+Stone	Steen
+Stonemason	Metselaar
+Stop Area	Haltegebied
+Stop Position	Halte
+Storage Rental	Verhuur opslag
+Storage Tank	Opslagtank
+Storey	Verdieping
+Storeys	Verdiepingen
+Strait	Straat
+Stream	Beek
+Street	Straat
+Street Lamp	Straatlantaarn
+Street cabinet	Straat-schakelkast
+Street has no name	Straat is zonder naam
+Street has no reference	Straat heeft geen referentie
+Street name	Straatnaam
+Streets	Straten
+Strip Club	Stripclub
+Stroller ramp	Opgang wandelwagen
+Structure	Structuur
+Sub area	Deeloppervlak
+Subject	Onderwerp
+Substance	Substantie
+Substation Attributes:	Attributen substation:
+Subtype of waterway (largest one of members)	Subtype waterweg (de grootste van de leden)
+Suburb	Stadswijk
+Subway	Metro
+Subway Entrance	In-/uitgang metro
+Suction point	Afzuigpunt
+Suction pumpout	Afvalpomp
+Summit/route log/register	Toppunt/route logboek/register
+Supermarket	Supermarkt
+Supervised	Toezicht
+Support	Draagsteun
+Surface	Oppervlakte
+Surroundings and Fees:	Omgeving en kosten:
+Surveillance Camera	Surveillancecamera
+Survey Point	Uitkijkpunt
+Swimming	Zwemmen
+Swimming Pool	Zwembad
+Swing Gate	Klaphek
+Switch Attributes:	Attributen schakelaar:
+Symbol description	Beschrijving symbool
+Synagogue	Synagoge
+T1 - hiking trail	T1 - wandelroute
+T2 - mountain hiking trail	T2 - wandelroute berg
+T3 - difficult, exposed hiking trail	T3 - moeilijk, wandelroute blootgesteld
+T4 - difficult, exposed, steep alpine trail	T4 - moeilijk, blootgesteld, steile wandelroute berg
+T5 - difficult alpine trail with climbing	T5 - moeilijke wandelroute berg met klimmen
+T6 - hazardous alpine trail with climbing	T6 - gevaarlijke wandelroute berg met klimmen
+Table	Verkeersplateau
+Table Tennis/Ping-Pong	Tafeltennis
+Tactile Paving	Geleidestrook
+Tactile paving	Geleidetegels
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	Tags die vanzelf gelden en niet hoeven te worden ingesteld, zijn `motor_vehicle=no` en `emergency=destination`.
+Tags which are implied and do not need to be set are:	Tags die vanzelf gelden en niet hoeven te worden ingesteld, zijn:
+Tailings Pond	Residu vijver
+Tailor	Kleermaker
+Takeaway	Afhalen
+Tap point	Tappunt
+Tattoo	Tattooshop
+Taxiway	Taxibaan
+Taxon	Taxus
+Tea	Thee
+Telecom Street Cabinet	Telecom straat schakelkast
+Telephone	Telefoon
+Telephone Exchange	Telefoon wisselen
+Telephone cards	Telefoonkaarten
+Telescope	Telescoop
+Telescope Diameter (meters)	Diameter telescoop (meters)
+Television	Televisie
+Ten-pin Bowling	Tien-pins bowlen
+Tents allowed	Tenten toegestaan
+Tertiary	Tertiaire weg
+Tertiary Link	Tertiaire koppeling
+Tertiary voltage in Volts (V)	Tertiair voltage in Volts (V)
+The entrance to a cave.	De ingang naar een grot.
+The material inside the planter	Het materiaal in de planter
+The material the planter is made out of	Het materiaal waarvan de planter is gemaakt
+The tag `foot=yes` is implied and does not need to be set.	De tag `foot=yes` is vanzelfsprekend en hoeft dus niet te worden getagd.
+The top (summit) of a mountain or hill.	De top (spits) van een berg of heuvel.
+Theatre	Theater
+Thin Rollers: rollerblade, skateboard	Dunne rollers: rolschaatsen, skateboard
+Thin Wheels: racing bike	Dunne wielen: racefiets
+Throw in times	Openingstijden
+Ticket	Kaarten
+Ticket Machine	Kaartjesautomaat
+Tidal Power Plant	Getijden energiecentrale
+Tidal Water Turbine	Getijdenturbine
+Tidal channel	Getijdenkanaal
+Tide Level	Getijdennniveau
+Tiler	Tegelzetter
+Time (hh:mm, for trekking)	Tijd (uu:mm, voor trekken)
+Time Limit	Tijdlimiet
+Tires	Banden
+Title or type of protection	Soort of type bescherming
+To (terminal stop)	Naar (eindhalte)
+Tobacco	Tabak
+Toilets	Toiletten
+Toilets/Restrooms	Toiletten/Wasruimten
+Toll	Tol
+Toll Booth	Tolpoort
+Toll gantry	Tolloket
+Tomb	Tombe
+Tools for do-it-yourself repair (may be a bike co-operative)	Gereedschap om zelf te repareren (kan een coöperatie voor fietsers zijn)
+Top rope (approach at the route top + letting the rope down)	Topropen (de top van de route bereiken + de touw laten vallen)
+Tourism	Toerisme
+Tourism attraction	Touristische attractie
+Tourist buses	Toeristenbussen
+Tower	Toren
+Tower design	Ontwerp mast
+Towers	Torens
+Town	Stad
+Town Hall	Stadhuis
+Toys	Speelgoed
+Track	Spoor
+Track and Field Athletics	Baan- en veldatletiek
+Tracktype	Type spoor
+Trade	Handel
+Traditional climbing (no fixed anchors)	Traditioneel klimmen (zonder zekeringspunten)
+Traffic	Verkeer
+Traffic Calming	Verkeersremmers
+Traffic Hazard	Verkeersgevaar
+Traffic Mirror	Verkeersspiegel
+Traffic Signal	Verkeerslicht
+Traffic lights	Verkeerslichten
+Trail marking	Spoor markeren
+Trail well cleared or with rather minor obstacles like roots, usually walked single file. Exposed areas well secured. Terrain level or inclined; no risk of falling with appropriate behaviour.	Pad goed opgeruimde of met minder kleine obstakels, zoals wortels, gewoonlijk een persoon breed. Blootgestelde gebieden zijn goed beveiligd. Terreinniveau of helling; geen risico op vallen met het juiste gedrag.
+Trailhead	Vertrek wandeling
+Train	Trein
+Tram Stop	Tramhalte
+Transformer Attributes:	Attributen voor transformator:
+Transformer Tower	Transformatietoren
+Transport	Vervoer
+Transport mode restrictions	Toegangsbeperkingen
+Travel Agency	Reisagentschap
+Tree	Boom
+Tree Row	Bomenrij
+Trees	Bomen
+Trees aligned along a road.	Bomen uitgelijnd aan een weg.
+Trees found within settlements, e.g. in parks or spread through residential areas.	Bomen gevonden binnen nederzettingen, bijv. in parken of verspreid in woonwijken.
+Trees in agricultural use.	Bomen in gebruik bij landbouw
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	Bomen die opvallen vanwege hun grootte of prominente locatie, gewoonlijk zichtbaar vanaf grote afstanden en nuttig voor navigatie.
+Triple tower	Driedelige mast
+Trolley Bay/Cart Corral	winkelwagens
+Trolley wire	Trolleydraad
+Trucks (HGV)	Vrachtauto''s (HGV)
+Trunk	Autoweg
+Trunk Link	Af-/Oprit autoweg
+Tunnel name	Naam tunnel
+Turn Restriction	Afslagbeperking
+Turning Circle	Draaicirkel
+Turning Loop	Keercirkel
+Turning Point	Draaikom
+Turnstile	Draaipoortje
+Turntable	Draaischijf
+Two-sided	Dubbelzijdig
+Type	Soort
+Type of Turning Circle	Type draaicirkel
+Type of compensator	Type verdeelstation
+Type of construction	Type constructie
+Type of converter	Type omvormer
+Type of meadow	Type weiland
+Type of parking	Type parkeren
+Type of parking space	Type parkeerplaats
+Type of shelter	Type schuilplaats
+Type of switch	Type schakelaar
+Types of vehicles which can be charged:	Typen voertuigen die kunnen worden opgeladen:
+Typical journey time in minutes	Normale reistijd in minuten
+UIAA grading	Waarderingssysteem van de UIAA
+UIAA: Main difficulty	UIAA: Grootste moeilijkheid
+UIAA: Most difficult route	UIAA: Moeilijkste route
+UIAA: Simplest route	UIAA: Eenvoudigste route
+UIC name	UIC-naam
+UIC reference	UIC-referentie
+UIC-Reference	UIC-referentie (vervallen)
+Unclassified	Niet geclassificeerd
+Unit number	Nummer gebouw
+Unit/Suite	Eenheid/Suite
+University	Universiteit
+Unlock through App	Ontgrendelen via app
+Unlock through RFID/NFC	Ontgrendelen met RFID/NFC
+Unlocking (Authentication):	Ontgrendelen (Authenticatie):
+Unofficial web site	Onofficiële website
+Upholsterer	Stoffeerder
+Usable without registration	Te gebruiken zonder registratie
+Usage	Gebruik
+Usage Position	Positie voor gebruik
+Use E.123 format, e.g. +49 11223 456 7890	E.123-indeling gebruiken, bijv. +49 11223 456 7890
+Use of hands needed in order to advance in certain places. Terrain already quite exposed, including steep grassy pitches, talus slopes, easy snowfields, or snow-free glacier crossings.	Gebruiken van handen nodig om op bepaalde plekken vooruit te kunnen komen. Terrein is al redelijk blootgesteld, inclusief steile grasweiden, bermhellingen, gemakkelijke sneeuwvelden, of sneeuwvrije kruisingen met gletsjers.
+Used for data communications	Gebruikt voor gegevensoverdracht
+Used for the water area only.	Alleen gebruiken voor het gebied met water
+Used in some countries for a named road junction who’s name serves for local orientation.	Gebruikt in bepaalde landen voor een benoemde kruising van wegen waarvan de naam dient als lokale oriëntatie.
+Usual elevation at the bottom of the routes	Gebruikelijke hoogte onderaan de routes
+Usual route length (m)	Gebruikelijke routelengte
+Usually locked	Gewoonlijk afgesloten
+Utility	Nutsvoorziening
+Utility Pole	Paal nutsvoorziening
+Vacuum	Vacuüm
+Vacuum Cleaner	Stofzuigers
+Valley	Vallei
+Valve type	Type klep
+Valves	Kleppen
+Variety Store	Euroshop
+Vegan	Veganistisch
+Vegetarian	Vegetarisch
+Vehicle Inspection	Voertuiginspectie
+Vehicle access	Toegangsrechten
+Vehicles per type	Voertuigen per type
+Vehicles per use	Voertuigen naar gebruik
+Vending Machine	Verkoopautomaten
+Vending products	Producten
+Veterinary	Dierenarts
+Via (intermediate stops)	Via (tussenstops)
+Video	Videotheek
+Video Games	Videospelletjes
+Viewpoint	Uitkijkpunt
+Village	Dorp
+Village Green	Gemeenschapsweide (brink, meent, es)
+Vineyard	Wijngaard
+Visibility	Zichtbaarheid
+Visibility/readability	Zichtbaarheid/leesbaarheid
+Visible Headframe	Zichtbaar schachtblok
+Volcano	Vulkaan
+Volleyball	Volleybal
+Voltage	Spanning
+Voltage in Volts (V)	Voltage in Volt (V)
+Walking Route	Wandelroute
+Wall	Muur
+Wash	Autowasstraat
+Waste	Afval
+Waste Basket/Trash Can	Afvalemmer/Afvalbak
+Waste Disposal/Dumpster	Afvalcontainer
+Waste Power Generator	Afvalstoffencentrale
+Waste Power Plant	Afval energiecentrale
+Wastewater Treatment Plant	Afvalwaterzuivering
+Watches	Horloges
+Water Body	Water
+Water Park	Waterpark
+Water Point	Waterpunt
+Water Slide	Waterglijbaan
+Water Tank	Watertank
+Water Tower	Watertoren
+Water Turbine	Waterturbine
+Water Well	Waterbron
+Water Works	Waterwerken
+Water access rules:	Regels voor toegang water:
+Water is not pressurized, a pump is needed.	Het water staat niet onder druk, er is een pomp nodig.
+Water level	Waterniveau
+Water source	Waterbron
+Waterfall	Waterval
+Waterlogged area, either permanently or seasonally with vegetation.	Ondergelopen gebied, ofwel permanent of tijdelijk met vegetatie.
+Watermill	Watermolen
+Waterway	Waterweg
+Wave Energy Converter	Golfenergieomvormer
+Wave Power Plant	Golven energiecentrale
+Way attributes	Attributen weg
+Waypoints	Wegpunten
+Ways	Wegen
+Wayside Cross	Wegkruis
+Wayside Shrine	Kruisbeeld
+Weapons	Wapens
+Weather	Weer
+Weir	Stuw
+Wetland	Waterrijk land
+Wheelchair accessible	Rolstoeltoegankelijk
+Wheelchair ramp	Opgang rolstoel
+Wheelchairs	Rolstoelen
+Wheels: city bike, wheelchair, scooter	Wielen: stadsfiets, rolstoel, scooter
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	Waar voornamelijk grassen (Poaceae) en andere kruidachtige (niet-houtige) planten staan. Geen landbouwgrond en drasland.
+Wholesale	groothandel
+Wicket Gate	loopdeur
+Width (meters)	Breedte (meters)
+Wilderness Hut	Hut in wildernis
+Wind Power Plant	Windenergiecentrale
+Wind Turbine	Windturbine
+Windings configuration	Configuratie windingen
+Windmill	Windmolen
+Window construction	Kozijnen maken
+Windpump	Windpomp
+Windsock	Windvaan
+Wine	Wijn
+Winery	Wijnmakerij
+Winter road	winterweg
+With island	Met eiland
+With shop	Met winkel
+With signals	Met signalen
+Wood	Hout
+Woodland where timber production does not dominate use.	Bosgebied, niet primair voor houtproductie.
+Works	Fabriek
+Zip line	Tokkelbaan
+Zone	Gebied
+Zoo	Dierentuin
+_:Barrier\nDitch	Sloot of greppel
+_:Changing table\nLocation	Locatie
+_:Contact\nSimilar tags but different tagging schema:	Soortgelijke tags maar ander schema voor taggen:
+_:Highway\nBus Guideway	Busbaan
+_:Highway\nBus Rapid Transit	Snelle busbaan
+_:Highway\nDedicated Bridleway	Aangewezen ruiterpad
+_:Highway\nDedicated Cycleway	Aangewezen fietspad
+_:Highway\nDedicated Footway	Aangewezen voetpad
+_:Highway\nEscape	Vluchthaven
+_:Highway\nMotorway	Autosnelweg
+_:Highway\nMotorway Link	Af-/Oprit autosnelweg
+_:Highway\nPath	Pad
+_:Highway\nPedestrian	Voetgangersgebied
+_:Highway\nPrimary	Primair
+_:Highway\nPrimary Link	Af-/Oprit primaire weg
+_:Highway\nRaceway	Racecircuit
+_:Highway\nResidential	Woonstraat
+_:Highway\nSecondary	N-weg > 400
+_:Highway\nSecondary Link	Secundaire verbinding
+_:Highway\nService	Dienst
+_:Highway\nSteps	Trap
+_:Highway\nTertiary	Tertiaire weg
+_:Highway\nTertiary Link	Af-/Oprit Tertiaire weg
+_:Highway\nTrack	Spoor
+_:Highway\nTrunk	Autoweg
+_:Highway\nTrunk Link	Af-/Oprit autoweg
+_:Highway\nUnclassified	Niet geclassificeerd
+_:Highway\nbus_guideway	busstrook
+_:Highway\nconstruction	constructie
+_:Highway\ncycleway	fietspad
+_:Highway\nliving_street	woonerf
+_:Highway\nmotorway	autoweg
+_:Highway\nmotorway_link	Autosnelwegverbinding
+_:Highway\npath	pad
+_:Highway\nprimary	primair
+_:Highway\nprimary_link	primaire_verbinding
+_:Highway\nresidential	Woonstraat
+_:Highway\nsecondary	secundair
+_:Highway\nsecondary_link	secundair_aansluiting
+_:Highway\nservice	toegangsweg
+_:Highway\ntertiary	tertiair
+_:Highway\ntertiary_link	tertiair_aansluiting
+_:Highway\ntrunk	autoweg
+_:Highway\ntrunk_link	provinciale_wegverbinding
+_:Highway\nunclassified	niet geclassificeerd
+_:Key:managed\ngrazing	begraasd
+_:Key:managed\nmowing	maaien
+_:Key:managed\nno	nee
+_:Key:managed\nscientific	wetenschappelijk
+_:Key:managed\nundergrowth	struikgewas
+_:Key:managed\nyes	ja
+_:Line management\nbranch	zijtak
+_:Line management\ncross	kruis
+_:Line management\nsplit	gesplitst
+_:Line management\nstraight	recht
+_:Line management\ntermination	eindpunt
+_:Line management\ntransition	transitie
+_:Line management\ntranspose	wisseling
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	Voor winkelwagens, niet voor voertuigen voor openbaar vervoer
+_:Tag:emergency=lifeguard\nbase	basis
+_:Tag:emergency=lifeguard\ntower	toren
+_:Tag:man_made=cairn\nType	Soort
+_:Tag:man_made=cairn\nclearance	toestemming
+_:Tag:man_made=cairn\nsmall	klein
+_:Tag:shop=agrarian\nagricultural_machinery	landbouw_machines
+_:Tag:shop=agrarian\nfeed	voedsel
+_:Tag:shop=agrarian\nfertilizer	kunstmest
+_:Tag:shop=agrarian\nmachine_parts	machine_onderdelen
+_:Tag:shop=agrarian\npesticide	bestrijdingsmiddel
+_:Tag:shop=agrarian\nseed	zaden
+_:Tag:shop=agrarian\ntools	gereedschappen
+_:Tag:shop=agrarian\nyes	ja
+_:Tag:shop=craft\nProvides classes	Verschaft klassen
+_:actuator\nelectric_motor	elektrische_motor
+_:actuator\nhydraulic_cylinder	hydraulische_cilinder
+_:actuator\nmanual	handmatig
+_:actuator\npneumatic_cylinder	pneumatische_cilinder
+_:actuator\nsolenoid	magnetisch
+_:actuator\nthermostatic	thermostatisch
+_:addr:\nState	Staat
+_:aerialway\npitch	baan
+_:aerialway\nsports_centre	sport_centrum
+_:aerialway\ntrack	baan
+_:aeroway holding_position\nintermediate	tussenstuk
+_:aeroway holding_position\nrunway	startbaan
+_:airmark\nBeacon	Baken
+_:animal_breeding\nalpaca	Alpaca
+_:animal_breeding\nbird	Vogel
+_:animal_breeding\ncat	Kat
+_:animal_breeding\nchicken	Kip
+_:animal_breeding\ncow	Koe
+_:animal_breeding\ndog	hond
+_:animal_breeding\ndonkey	Ezel
+_:animal_breeding\nfish	Vis
+_:animal_breeding\ngoat	Geit
+_:animal_breeding\nhorse	Paard
+_:animal_breeding\npig	Varken
+_:animal_breeding\npoultry	Pluimvee
+_:animal_breeding\nrabbit	Konijn
+_:animal_breeding\nsheep	Schaap
+_:bath:type\nhot_spring	warme_bron
+_:bath:type\nlake	meer
+_:bath:type\nriver	rivier
+_:bath:type\nthermal	thermisch
+_:bicycle\nParking	Parkeerplaats
+_:bicycle_repair_station\nTools	Gereedschap
+_:building\nLevels above ground	Niveaus boven de grond
+_:building\nLevels below ground	Niveaus ondergronds
+_:building\nSkipped Levels	Gescheiden niveaus
+_:building\nallotment_house	tuinhuis
+_:building\napartments	appartementen
+_:building\nbakehouse	bakkerij
+_:building\nbarn	schuur
+_:building\nbasilica	basiliek
+_:building\nboathouse	boothuis
+_:building\ncabin	hut
+_:building\ncathedral	kathedraal
+_:building\nchapel	kapel
+_:building\nchurch	kerk
+_:building\ncollege	schoolgebouw
+_:building\ncommercial	zakelijk
+_:building\nconstruction	constructie
+_:building\ncowshed	koeienschuur
+_:building\ndetached	vrijstaand
+_:building\ndigester	Vergister
+_:building\ndormitory	slaapzaal
+_:building\nfarm	land-/tuinbouw
+_:building\nfarm_auxiliary	gebouw_bij_boerderij
+_:building\nfire_station	brandweer_kazerne
+_:building\ngasometer	gashouder
+_:building\ngatehouse	poorthuis
+_:building\nger	Yurt
+_:building\ngrandstand	kraam (overdekt)
+_:building\ngreenhouse	kas
+_:building\nhospital	ziekenhuis
+_:building\nhouse	huis
+_:building\nindustrial	industrieel
+_:building\nkindergarten	kleuterschool
+_:building\nmanufacture	manufacturen
+_:building\nmonastery	klooster
+_:building\nmosque	moskee
+_:building\noffice	kantoor
+_:building\nparking	parkeerplaats
+_:building\npavilion	paviljoen
+_:building\npublic	openbaar
+_:building\nresidential	woonhuis
+_:building\nretail	winkelcentrum
+_:building\nriding_hall	manege
+_:building\nroof	dak
+_:building\nruins	ruïnes
+_:building\nservice	dienst
+_:building\nshed	schuur
+_:building\nsports_centre	sport_centrum
+_:building\nsports_hall	sport_hal
+_:building\nstable	stal
+_:building\nstadium	stadion
+_:building\nstilt_house	huis_op palen
+_:building\nstorage_tank	opslagtank
+_:building\nsty	hok
+_:building\nsupermarket	supermarkt
+_:building\nsynagogue	synagoge
+_:building\ntemple	tempel
+_:building\nterrace	rijtjeswoningen
+_:building\ntoilets	toiletten
+_:building\ntrain_station	treinstation
+_:building\ntransformer_tower	transformatie_toren
+_:building\ntransportation	transport
+_:building\nuniversity	universiteit
+_:building\nwarehouse	opslagplaats
+_:building\nwayside_shrine	altaar_langs de weg
+_:building\nyes	ja
+_:bunker\ncommand	commando
+_:bunker\nfoxhole	schuttersput
+_:bunker\ngun_emplacement	wapen_emplacement
+_:bunker\nhardened_aircraft_shelter	versterkte_schuilplaats_vliegtuigen
+_:bunker\nmg_nest	mitrailleurs_nest
+_:bunker\nmunitions	munitie
+_:bunker\nobservation	observatie
+_:bunker\noverground	bovengronds
+_:bunker\npersonnel_shelter	schuil_bunker
+_:bunker\npillbox	pillendoos
+_:bunker\ntechnical	techniek
+_:bunker\ntobruk	Tobroek
+_:bunker\nunderground	ondergronds
+_:bunker\nunderwater	onderwater
+_:camera:mount\nceiling	plafond
+_:camera:mount\npole	paal
+_:camera:mount\nwall	muur
+_:camera:type\ndome	koepel
+_:camera:type\nfixed	vast
+_:camera:type\npanning	draaibaar
+_:car\nParking	Parkeerplaats
+_:car_wash\nAutomated	Geautomatiseerd
+_:cargo\nbicycle	fiets
+_:cargo\nhgv	zwaar vrachtverkeer
+_:cargo\npassengers	passagiers
+_:cargo\npassengers;vehicle	passagiers;voertuig
+_:cargo\nvehicle	voertuig
+_:clock\nDisplay	Weergave
+_:clock\nFaces	Wijzerplaten
+_:clothes\nbabies	baby
+_:clothes\nchildren	kinderen
+_:clothes\ncostumes	kostuums
+_:clothes\ndenim	spijkerstof
+_:clothes\nfashion	mode
+_:clothes\nfur	bont
+_:clothes\nhats	hoeden
+_:clothes\nleather	leer
+_:clothes\nmaternity	zwangerschaps
+_:clothes\nmen	mannen
+_:clothes\nmotorcycle	motor
+_:clothes\noversize	grote maten
+_:clothes\nschoolwear	school
+_:clothes\nsports	sport
+_:clothes\nsuits	pakken
+_:clothes\nswimwear	zwemkleding
+_:clothes\ntraditional	traditioneel
+_:clothes\nunderwear	ondergoed
+_:clothes\nwedding	trouw
+_:clothes\nwomen	vrouwen
+_:clothes\nworkwear	werkkleding
+_:club\nart	kunst
+_:club\nastronomy	astronomie
+_:club\nautomobile	automobiel
+_:club\nboard_games	bord_spellen
+_:club\ncard_games	kaart_spellen
+_:club\ncharity	liefdadigheid
+_:club\ncinema	film
+_:club\ncooking	koken
+_:club\nculture	cultuur
+_:club\ndog	hond
+_:club\ndoityourself	doe het zelf
+_:club\nenvironment_protection	milieu_bescherming
+_:club\nethnic	etnisch
+_:club\nfilmmaking	films maken
+_:club\nfishing	vissen
+_:club\nfreemasonry	vrijmetselarij
+_:club\ngame	spel
+_:club\ngardening	tuinieren
+_:club\nhistory	geschiedenis
+_:club\nhunting	jagen
+_:club\nlinux	Linux
+_:club\nmotorcycle	motorfiets
+_:club\nmusic	muziek
+_:club\nnature	natuur
+_:club\nnudism	nudisme
+_:club\nphotography	fotografie
+_:club\npolitics	politiek
+_:club\nscout	scouting
+_:club\nsmoke	roken
+_:club\nsocial	sociaal
+_:club\nstudent	studentenvereniging
+_:club\nsurf_life_saving	surfen_reddings_brigade
+_:club\ntheatre	theater
+_:club\ntourism	toerisme
+_:club\nveterans	veteranen
+_:club\nyachting	jachten
+_:club\nyouth_movement	jeugd_beweging
+_:color\nblack	zwart
+_:color\nblue	blauw
+_:color\nbrown	bruin
+_:color\ngray	grijs
+_:color\ngreen	groen
+_:color\norange	oranje
+_:color\npurple	paars
+_:color\nred	rood
+_:color\nsilver	zilver
+_:color\nwhite	wit
+_:color\nyellow	geel
+_:content\nfuel	Brandstof
+_:content\nmanure	Mest
+_:content\noil	Olie
+_:content\nsewage	afvalwater
+_:content\nsilage	kuilvoer
+_:content\nslurry	slurrie
+_:content\nwine	wijn
+_:crop\nbarley	gerst
+_:crop\ncereal	granen
+_:crop\ncorn	mais
+_:crop\ngrass	gras
+_:crop\nrape	koolzaad
+_:crop\nrice	rijst
+_:crop\nsoy	soja
+_:crop\nsugarcane	suikerriet
+_:crop\ntea	thee
+_:crop\nwheat	tarwe
+_:crossing:barrier\ndouble_half	dubbel_half
+_:crossing:barrier\nfull	helemaal
+_:crossing:barrier\nno	nee
+_:crossing:barrier\nyes	ja
+_:crossing:markings\ndashes	Streepjes
+_:crossing:markings\ndots	Punten
+_:crossing:markings\nladder	Ladder
+_:crossing:markings\nladder:paired	gepaarde Ladder
+_:crossing:markings\nladder:skewed	scheve Ladder
+_:crossing:markings\nlines	lijnen
+_:crossing:markings\nlines:paired	lijnen:gepaard
+_:crossing:markings\nno	geen
+_:crossing:markings\npictograms	Pictogrammen
+_:crossing:markings\nsurface	oppervlakte
+_:crossing:markings\nyes	ja
+_:crossing:markings\nzebra	Zebra
+_:crossing:markings\nzebra:bicolour	zebra:tweekleurig
+_:crossing:markings\nzebra:double	Zebra:dubbel
+_:crossing:markings\nzebra:paired	Zebra:gepaard
+_:cutline\nborder	rand
+_:cutline\nfirebreak	brandgang
+_:cutline\nhunting	jagen
+_:cutline\nloggingmachine	houtbewerkingsmachine
+_:cutline\npipeline	pijplijn
+_:cutline\nsection	gedeelte
+_:cycleway\nadvisory	geadviseerd
+_:cycleway\nexclusive	exclusief
+_:cycleway\nlane	rijstrook
+_:cycleway\nseparate	afzonderlijk
+_:cycleway\nshare_busway	gedeelde busbaan
+_:cycleway\nshared_lane	gedeelde_rijstrook
+_:cycleway\ntrack	vrijliggend
+_:description=*\nA short text with additional information.	Een korte tekst met aanvullende informatie.
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	Het zou zichtbaar kunnen zijn voor de eindgebruiker (misschien met behulp van een zoeksysteem of een kaart met pop-ups).
+_:electrified\ncontact_line	boven_leiding
+_:electrified\nno	nee
+_:electrified\nrail	spoor
+_:electrified\nyes	ja
+_:entrance\nemergency	nooduitgang
+_:entrance\nexit	uitgang
+_:entrance\nhome	huis
+_:entrance\nmain	hoofd
+_:entrance\nsecondary	secundaire
+_:entrance\nservice	dienst
+_:entrance\nshop	winkel
+_:entrance\nstaircase	trap
+_:entrance\nyes	ja
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	Een hint voor andere mappers (niet voor de eindgebruiker), dat een object een verbetering nodig heeft.
+_:flag\nadvertising	adverteren
+_:flag\nathletic	atletiek
+_:flag\ngovernmental	overheid
+_:flag\nmilitary	militair
+_:flag\nmunicipal	gemeentelijk
+_:flag\nnational	nationaal
+_:flag\norganisation	organisatie
+_:flag\nregional	regionaal
+_:flag\nreligious	religieus
+_:flag\nsignal	signaal
+_:footway\naccess_aisle	Parkeerplaatspad
+_:footway\nalley	steeg
+_:footway\ncrossing	Oversteekplaats
+_:footway\nlink	afslag
+_:footway\nsidewalk	Stoep
+_:footway\ntraffic_island	Verkeerseiland
+_:gender\nfemale	vrouwelijk
+_:gender\nmale	mannelijk
+_:gender\nmixed	gemengd
+_:gender\nseparated	gescheiden
+_:generator method\nanaerobic_digestion	anaerobische_verwerking
+_:generator method\nbarrage	getijden
+_:generator method\ncombustion	verbranding
+_:generator method\nfission	splitsing
+_:generator method\nfusion	fusie
+_:generator method\ngasification	vergassing
+_:generator method\nphotovoltaic	fotovoltaïsch
+_:generator method\npyrolysis	pyrolyse
+_:generator method\nrun-of-the-river	waterkracht
+_:generator method\nstream	elektriciteit
+_:generator method\nthermal	thermisch
+_:generator method\nwater-pumped-storage	water-opgepompte-opslag
+_:generator method\nwater-storage	water-opslag
+_:golf\nFrontal Water hazard	Gevaar: water van voren
+_:golf\nLateral water hazard	Gevaar: water van achteren
+_:golf\nNatural	Natuurlijk
+_:grill\nFuel	Brandstof
+_:handle\nbutton	knop
+_:handle\ncrank	slinger
+_:handle\ncross	kruis
+_:handle\nlever	hendel
+_:handle\nno	geen
+_:handle\nwheel	wiel
+_:hazard\nanimal_crossing	kruising_dieren
+_:hazard\nbump	drempel
+_:hazard\nchildren	kinderen
+_:hazard\ncontamination	besmetting
+_:hazard\ncurve	bocht
+_:hazard\ncurves	bochten
+_:hazard\ncyclists	fietsers
+_:hazard\ndangerous_junction	gevaarlijke_kruising
+_:hazard\ndip	verzakking
+_:hazard\nfalling_rocks	vallende_stenen
+_:hazard\nfrost_heave	vorst_schade
+_:hazard\nhorse_riders	ruiters
+_:hazard\nice	ijs
+_:hazard\nlandslide	aardverschuiving
+_:hazard\nloose_gravel	los_grind
+_:hazard\nlow_flying_aircraft	laag_vliegend_luchtvaartuig
+_:hazard\nminefield	mijnenveld
+_:hazard\nnuclear	radioactief
+_:hazard\npedestrians	voetgangers
+_:hazard\nqueues_likely	file_vorming
+_:hazard\nshooting_range	schietbaan
+_:hazard\nside_winds	zij_wind
+_:hazard\nslippery	glad
+_:hazard\nturn	bocht
+_:hazard\nturns	bochten
+_:hazard\nunexploded_ordnance	niet_ontplofte_munitie
+_:healthcare\nbiology	biologie
+_:healthcare\nblood_check	bloed_controle
+_:healthcare\nclinical_pathology	klinische_pathologie
+_:hunting stand\nHide	Schuilplaats
+_:hydrant position\ngreen	groen
+_:hydrant position\nlane	rijstrook
+_:hydrant position\nparking_lot	parkeerplaats
+_:hydrant position\nsidewalk	trottoir
+_:industrial\nbakery	bakkerij
+_:industrial\nbrewery	brouwerij
+_:industrial\nbrickyard	steenhandel
+_:industrial\ndistributor	distributie
+_:industrial\nfactory	fabriek
+_:industrial\ngrinding_mill	metaalwerkerij
+_:industrial\nheating_station	verwarmingsstation
+_:industrial\nmachine_shop	machinehandel
+_:industrial\nmine	mijn
+_:industrial\noil	oliehandel
+_:industrial\nport	havenbedrijf
+_:industrial\nsalt_pond	zoutwinning
+_:industrial\nsawmill	houtzagerij
+_:industrial\nscrap_yard	sloopbedrijf
+_:industrial\nshipyard	scheepsbouw
+_:industrial\nslaughterhouse	slachthuis
+_:industrial\nwarehouse	opslagplaats
+_:industrial\nwellsite	bron
+_:jewish\nconservative	joods-conservatief
+_:jewish\nnondenominational	niet-confessioneel
+_:jewish\northodox	joods-orthodox
+_:jewish\nreform	joods-reformatorisch
+_:junction=yes\nNamed Junction	Benoemde kruising
+_:kerb\nflush	stroom
+_:kerb\nlowered	verlaagd
+_:kerb\nno	geen
+_:kerb\nraised	verhoogd
+_:kerb\nrolled	gewalst
+_:kerb\nyes	ja
+_:lamp_mount\nbent_mast	gebogen_mast
+_:lamp_mount\nstraight_mast	rechte_mast
+_:lamp_mount\nsuspended	opgehangen
+_:lamp_mount\nwall	muur
+_:lamp_type\nelectric	elektrisch
+_:lamp_type\nfloodlight	voetlicht
+_:lamp_type\nsodium	natrium
+_:lamp_type\nsolar_lamp	zonne_lamp
+_:landuse\nCemetery	Begraafplaats
+_:landuse\nCommercial	Commercieel
+_:landuse\nEducation	Onderwijs
+_:landuse\nIndustrial	Industrieterrein
+_:landuse\nMilitary	Militair terrein
+_:landuse\nRailway Land	Land van spoorweg
+_:landuse\nReligious	Religieus
+_:landuse\nResidential Area	Woongebied
+_:landuse\nRetail	Detailhandel
+_:landuse type\napartments	appartementen
+_:landuse type\nhalting_site	woonwagen_plaats
+_:landuse type\nrural	landelijk
+_:landuse type\nsingle_family	enkele_familie
+_:landuse type\nurban	stedelijk
+_:lift_gate\ndouble	dubbel
+_:lift_gate\nsingle	enkelvoudig
+_:man_made\nBeacon	Baken
+_:manhole\ndrain	afvoergoot
+_:manhole\nheat	warmte
+_:manhole\npower	elektriciteit
+_:manhole\nrainwater	regenwater
+_:manhole\nsewer	riool
+_:marker\naerial	Lucht
+_:marker\nground	grond
+_:marker\npedestal	verhoging
+_:marker\nplate	plaat
+_:marker\npost	paal
+_:marker\nstone	steen
+_:mast/tower\nbell_tower	klokkentoren
+_:mast/tower\ncommunication	communicatie
+_:mast/tower\ncooling	koeling
+_:mast/tower\ndefensive	verdedigingswerk
+_:mast/tower\nlighting	licht
+_:mast/tower\nmonitoring	monitor
+_:mast/tower\nobservation	observatie
+_:mast/tower\nsiren	sirene
+_:mast/tower\nwatchtower	wachttoren
+_:meadow\nagricultural	agrarisch
+_:meadow\npasture	weiland
+_:memorial\nbench	bank
+_:memorial\nblue_plaque	blauwe_plaat
+_:memorial\nbust	borstbeeld
+_:memorial\ncross	kruis
+_:memorial\nplaque	plaquette
+_:memorial\nsculpture	beeld
+_:memorial\nstatue	standbeeld
+_:memorial\nstele	stenen monument
+_:memorial\nstolperstein	struikelsteen
+_:memorial\nstone	gedenksteen
+_:memorial\nwar_memorial	oorlogsmonument
+_:motorcycle\nParking	Parkeerplaats
+_:mounting/support\nbillboard	reclamebord
+_:mounting/support\nfence	hek
+_:mounting/support\nground	grond
+_:mounting/support\npillar	pilaar
+_:mounting/support\npole	paal
+_:mounting/support\nwall_mounted	aan muur bevestigd
+_:natural\nWood	Bos
+_:network\ninternational	internationaal
+_:network\ninternational cycling	internationale fietsroute
+_:network\ninternational riding	internationale paardrijroute
+_:network\ninternational walking	internationale wandelroute
+_:network\nlocal	lokaal
+_:network\nlocal cycling	lokale fietsroute
+_:network\nlocal riding	lokale paardrijroute
+_:network\nlocal walking	lokale wandelroute
+_:network\nnational	nationaal
+_:network\nnational cycling	nationale fietsroute
+_:network\nnational riding	nationale paardrijroute
+_:network\nnational walking	nationale wandelroute
+_:network\nregional	regionaal
+_:network\nregional cycling	regionale fietsroute
+_:network\nregional riding	regionale paardrijroute
+_:network\nregional walking	regionale wandelroute
+_:note=*\nAn important hint for other mappers (not for the end user).	Een belangrijke hint voor andere mappers (niet voor d eindgebruiker).
+_:office\nAdvertising agency	Advertentiebureau
+_:office\nAssociation	Vereniging
+_:office\nDiplomatic	Diplomatiek
+_:office\nEducational institution	Onderwijskundig instituut
+_:office\nEmployment agency	Werkgelegenheidsbureau
+_:office\nEstate agent	Makelaar
+_:office\nFinancial	Financieel
+_:office\nFoundation	Stichting
+_:office\nGovernment	Overheid
+_:office\nIT Specialist	IT-specialist
+_:office\nInsurance	Verzekering
+_:office\nLawyer	Advocaat
+_:office\nNewspaper	Kranten
+_:office\nNon-governmental organisation (NGO)	Niet gouvernementele organisatie (NGO)
+_:office\nNotary	Notaris
+_:office\nPolitical party	Politieke partij
+_:office\nPrivate company	Privébedrijf
+_:office\nReligion	Religie
+_:office\nResearch	Onderzoek
+_:office\nTax advisor	Belastingadviseur
+_:office\nTelecommunication	Telecommunicatie
+_:overtaking\nbackward	achteruit
+_:overtaking\nboth	beide
+_:overtaking\nforward	vooruit
+_:overtaking\nno	nee
+_:overtaking\nyes	ja
+_:parking\ngarage_boxes	garageboxen
+_:parking\nlane	rijstrook
+_:parking\nlayby	vluchthaven
+_:parking\nmulti-storey	meerdere verdiepingen
+_:parking\nrooftop	dak
+_:parking\nsheds	schuren
+_:parking\nstreet_side	straatkant
+_:parking\nsurface	oppervlakte
+_:parking\nunderground	ondergronds
+_:payment\nNotes	Bankbiljetten
+_:pipeline\ncompression	compressie
+_:pipeline\ndistribution	distributie
+_:pipeline\nfield_gathering	veld_samenvoegen
+_:pipeline\ninspection_gauge	inspectie_meter
+_:pipeline\nmeasurement	meting
+_:pipeline\noverground	bovengronds
+_:pipeline\noverhead	bovenliggend
+_:pipeline\npillar	pilaar
+_:pipeline\npipe	pijp
+_:pipeline\nsurface	oppervlak
+_:pipeline\nunderground	ondergronds
+_:pipeline\nunderwater	onder water
+_:pipeline\nvalve	klep
+_:pipeline\nvalve_group	kleppen_groep
+_:pipeline\nwall	muur
+_:piste:difficulty\nadvanced	gevorderden
+_:piste:difficulty\neasy	gemakkelijk
+_:piste:difficulty\nfreeride	vrij
+_:piste:difficulty\nintermediate	gemiddeld
+_:piste:difficulty\nnovice	nieuwelingen
+_:piste:grooming\nbackcountry	ruw terrein
+_:piste:grooming\nclassic	klassiek
+_:piste:grooming\nclassic+skating	klassiek+schaatsen
+_:piste:grooming\nmogul	Buckel
+_:piste:grooming\nskating	schaatsen
+_:place\nState	Provincie
+_:playground\nactivitypanel	activiteitenpaneel
+_:playground\naerialrotator	hangdraaier
+_:playground\nbalancebeam	balansbalk
+_:playground\nbasketrotator	netdraaier
+_:playground\nbasketswing	ligschommel
+_:playground\nclimbingframe	klimrek
+_:playground\nclimbingwall	klimwand
+_:playground\ncushion	springkussen
+_:playground\nexercise	oefeningenveld
+_:playground\nhopscotch	hinkelbaan
+_:playground\nhorizontal_bar	horizontale_balk
+_:playground\nmap	kaart
+_:playground\nplayhouse	speelhuis
+_:playground\nroundabout	draaimolen
+_:playground\nsandpit	zandbak
+_:playground\nseesaw	wip
+_:playground\nsledding	sleeën
+_:playground\nslide	glijbaan
+_:playground\nsplash_pad	spetter_pad
+_:playground\nspringy	wipkip
+_:playground\nstructure	structuur
+_:playground\nswing	schommel
+_:playground\nteenshelter	jongeren-hangplek
+_:playground\nyouth_bench	hang_bank
+_:playground\nzipwire	tokkelbaan
+_:police\nbarracks	barakken
+_:police\ncar_pound	auto_opslag
+_:police\ncheckpoint	controlepunt
+_:police\ndetention	detentie
+_:police\nnaval_base	waterpolitie
+_:police\noffices	kantoren
+_:police\nrange	schietbaan
+_:police\nstorage	opslag
+_:police\ntraining_area	trainings_gebied
+_:police\nyes	ja
+_:post_box\npillar	pilaar
+_:post_box\nwall	muur
+_:power\nConnection	Verbinding
+_:power\nTerminal	Console
+_:power\nanchor	anker
+_:power\nasymmetric	asymmetrisch
+_:power\nauxiliary	hulp
+_:power\nbarrel	tonvormig
+_:power\nbipole	tweepolig
+_:power\ncircuit_breaker	zekering
+_:power\ncompensation	compensatie
+_:power\nconverter	omvormer
+_:power\ndelta_two-level	delta_twee niveaus
+_:power\ndisconnector	onderbreker
+_:power\ndistribution	distributie
+_:power\ndonau;one-level	donau;één niveau
+_:power\ndouble	dubbel
+_:power\nearthing	aarde
+_:power\neightfold	achtvoudig
+_:power\nfivefold	vijfvoudig
+_:power\nflag	vlag
+_:power\nfour-level	vier niveaus
+_:power\nguyed_h-frame	gekabeld_H-frame
+_:power\nguyed_v-frame	gekabeld_V-frame
+_:power\nh-frame	H-frame
+_:power\nhorizontal	horizontaal
+_:power\nindoor	binnen
+_:power\nindustrial	industrieel
+_:power\nmain	hoofd
+_:power\nmechanical	mechanisch
+_:power\nminor_distribution	kleine_verdeling
+_:power\nmonopolar	enkelvoudig
+_:power\nnine-level	negen niveaus
+_:power\none-level	één niveau
+_:power\noutdoor	buiten
+_:power\nphase_angle_regulator	fasehoek regulateur
+_:power\nportal	portaal
+_:power\nportal_three-level	portaal_drie niveaus
+_:power\nportal_two-level	portaal_twee niveaus
+_:power\npulley	katrol
+_:power\nquad	viervoudig
+_:power\nroof	dak
+_:power\nsemi_horizontal	semi_horizontaal
+_:power\nsemi_vertical	semi_verticaal
+_:power\nseries_capacitor	serie_capacitor
+_:power\nseries_reactor	serie_reactor
+_:power\nshunt_capacitor	shuntcondensator
+_:power\nshunt_reactor	laadstroomcompensatiespoel
+_:power\nsingle	enkelvoudig
+_:power\nsix-level	zes niveaus
+_:power\nsixfold	zesvoudig
+_:power\nsquare	vierkant
+_:power\nstatcom	statische compensator
+_:power\nstatic_var	statische_VAR_compensator
+_:power\nsurface	oppervlakte
+_:power\nsuspension	overspanning
+_:power\nsynchronous_condenser	synchrone condensatie
+_:power\nthree-level	drie niveaus
+_:power\ntraction	tractie
+_:power\ntransition	transitie
+_:power\ntransmission	transmissie
+_:power\ntriangle	driehoekig
+_:power\ntriangular	driehoekig
+_:power\ntriple	drievoudig
+_:power\ntwo-level	twee niveaus
+_:power\nunarranged	niet geschikt
+_:power\nunderground	ondergronds
+_:power\nvertical	verticaal
+_:power\nx-frame	X-frame
+_:power\ny-frame	Y-frame
+_:power\nyes	Ja
+_:power cable\noverground	bovengronds
+_:power cable\noverhead	bovenliggend
+_:power cable\nsurface	oppervlak
+_:power cable\nunderground	ondergronds
+_:power cable\nunderwater	onder water
+_:power_windings\nopen	geopend
+_:power_windings\nstar	ster
+_:preset group\nMilitary	Militair
+_:pump\nindoor	binnen
+_:pump\noutdoor	buiten
+_:pump\nsurface	oppervlak
+_:pump\nunderground	ondergronds
+_:pump\nunderwater	onder water
+_:racing\npitch	sportveld
+_:racing\nsports_centre	sport_centrum
+_:racing\nstadium	stadion
+_:racing\ntrack	baan
+_:restroom\nFemale	Dames
+_:restroom\nMale	Heren
+_:riding\nHorse Riding Arena	Ring voor paardrijden
+_:riding\nHorse Riding Centre	Centrum voor paardrijden
+_:riding\nRacetrack	Wedstrijdbaan
+_:riding\nSports Centre	Sportcentrum
+_:riding\nStadium	Stadion
+_:running\nfitness_centre	fitnes_centrum
+_:running\npitch	sportveld
+_:running\nsports_centre	sport_centrum
+_:running\nstadium	stadion
+_:running\ntrack	baan
+_:shelter\nbasic_hut	basis_hut
+_:shelter\ngazebo	tuinhuis
+_:shelter\nlean_to	overhangend
+_:shelter\npicnic_shelter	picknick_schuilplaats
+_:shelter\npublic_transport	Openbaar vervoer
+_:shelter\nweather_shelter	weer_schuilplaats
+_:shelter\nwildlife_hide	wild_schuilplaats
+_:shoes\nOffers repairs	Biedt herstellingen aan
+_:shop\nFishing	Vissen
+_:shop\nShoes	Schoenen
+_:shop\nSwimming pool	Zwembadspullen
+_:shop=car_repair\nAligns tyres	Uitlijnen banden
+_:shop=car_repair\nCar repair	Autoreparatie
+_:shop=car_repair\nPaints exterior	Spuiten auto''s
+_:shop=car_repair\nPerforms diagnostics	Diagnoses uitvoeren
+_:shop=car_repair\nPerforms oil changes	Uitvoeren olie vervangen
+_:shop=car_repair\nRepairs AC	Reparatie airconditioning
+_:shop=car_repair\nRepairs body	Autoherstel
+_:shop=car_repair\nRepairs electrical	Electrische reparaties
+_:shop=car_repair\nRepairs glass	Glasreparatie
+_:shop=car_repair\nRepairs motor	Herstellen motoren
+_:shop=car_repair\nRepairs muffler	Herstellen uitlaten
+_:shop=car_repair\nRepairs transmission	Transmissie repareren
+_:shop=car_repair\nRepairs/replaces batteries	Accu''s repareren/vervangen
+_:shop=car_repair\nReplaces tires	Banden repareren
+_:shop=car_repair\nSells car parts	Verkoop auto-onderdelen
+_:shop=car_repair\nSells new cars	Verkoop nieuwe auto''s
+_:shop=car_repair\nSells used cars	Verkoop gebruikte auto''s
+_:shop=car_repair\nService	Dienst
+_:shop=car_repair\nServices brakes	Remservice
+_:shop=car_repair\nState mandated inspections	Inspectie van overheidswege
+_:shop=car_repair\nTruck repair	Reparatie vrachtauto
+_:sidewalk\nboth	beide
+_:sidewalk\nleft	links
+_:sidewalk\nno	geen
+_:sidewalk\nright	rechts
+_:sidewalk\nseparate	afzonderlijk
+_:sidewalk\nyes	ja
+_:social_facility\nShelter	Schuilplaats
+_:sport\n10pin	10pin bowlen
+_:sport\n9pin	9pin bowlen
+_:sport\namerican_football	American football
+_:sport\narchery	boogschieten
+_:sport\nathletics	atletiek
+_:sport\naustralian_football	Australian football
+_:sport\nbaseball	basebal
+_:sport\nbasketball	basketbal
+_:sport\nbeachvolleyball	beachvolleybal
+_:sport\nbilliards	biljarten
+_:sport\nboules	jeu de boules
+_:sport\nbowls	bowlen
+_:sport\ncanadian_football	Canadian football
+_:sport\ncanoe	kanoën
+_:sport\nchess	schaken
+_:sport\nclimbing	klimmen
+_:sport\ncycling	fietsen
+_:sport\ndog_racing	hondenrennen
+_:sport\nequestrian	paardensport
+_:sport\nfield_hockey	veldhockey
+_:sport\ngaelic_games	Schotse spelen
+_:sport\ngymnastics	gymnastiek
+_:sport\nhandball	handbal
+_:sport\nhorse_racing	paardenrennen
+_:sport\nice_hockey	ijs_hockey
+_:sport\nice_skating	schaatsen
+_:sport\nkarting	karten
+_:sport\nmodel_aerodrome	modelvliegtuigen
+_:sport\nmotocross	motorcross
+_:sport\nmotor	motorsport
+_:sport\npelota	pelote
+_:sport\nracquet	racquetbal
+_:sport\nrc_car	op afstand bestuurbare auto''s
+_:sport\nroller_skating	rolschaatsen
+_:sport\nrowing	roeien
+_:sport\nrugby_league	rugby (league)
+_:sport\nrugby_union	rugby (union)
+_:sport\nrunning	hardlopen
+_:sport\nsafety_training	veiligheidstraining
+_:sport\nscuba_diving	duiken
+_:sport\nshooting	schietsport
+_:sport\nskateboard	skateboarden
+_:sport\nsoccer	voetbal
+_:sport\nsurfing	surfen
+_:sport\nswimming	zwemmen
+_:sport\ntable_tennis	tafeltennis
+_:sport\nvolleyball	volleybal
+_:swing_gate\ndouble	dubbel
+_:swing_gate\nsingle	enkel
+_:telescope\noptical	optisch
+_:the tag note=*\nNote	Notitie
+_:toilets\nlimited	beperkt toegankelijk
+_:toilets\nno	nee
+_:toilets\nyes	ja
+_:tomb\ncrypt	crypte
+_:tomb\nhypogeum	ondergrondse tombe
+_:tomb\npyramid	pyramide
+_:tomb\nrock-cut	in steen gehouwen tombe
+_:tomb\nsarcophagus	sarcofaag
+_:tomb\ntumulus	grafheuvel
+_:tomb\nvault	kluis
+_:tomb\nwar_grave	oorlogs_graf
+_:trade\nagricultural_supplies	levering_landbouw
+_:trade\nbuilding_supplies	levering_bouw
+_:trade\ncatering_supplies	levering_catering
+_:trade\nplumbing	loodgieter
+_:trade\ntiles	tegels
+_:trade\ntimber	timmerhout
+_:trade\nwindows	vensters
+_:traffic_calming\nIsland	Eiland
+_:trail_visibility\nbad	slecht
+_:trail_visibility\nexcellent	voortreffelijk
+_:trail_visibility\ngood	goed
+_:trail_visibility\nhorrible	uitermate slecht
+_:trail_visibility\nintermediate	gemiddeld
+_:trail_visibility\nno	geen
+_:tree denotation\nagricultural	landbouw
+_:tree denotation\navenue	laan
+_:tree denotation\nlandmark	herkenningspunt
+_:tree denotation\nnatural_monument	natuurlijk_monument
+_:tree denotation\nurban	stedelijk
+_:usage\nfreight	vracht
+_:usage\nheadrace	aanvoerleiding
+_:usage\nindustrial	industrieel
+_:usage\nirrigation	irrigatie
+_:usage\nspillway	Overlaat
+_:usage\ntailrace	afvoerleiding
+_:usage\ntourism	toerisme
+_:usage\ntransmission	overdracht
+_:usage\ntransportation	transport
+_:valve\nball	bal
+_:valve\nbutterfly	vlinder
+_:valve\ngate	hek
+_:valve\nglobe	bol
+_:valve\nneedle	naald
+_:valve\nspool	spoel
+_:volcano\nactive	Actief
+_:volcano\ndormant	slapend
+_:volcano\nextinct	uitgedoofd
+_:wholesale\nclothes	Pijplijn substation
+_:wholesale\nelectro	electra
+_:wholesale\nflorist	bloemist
+_:wholesale\nfood	voedsel
+_:wholesale\ngeneral	algemeen
+_:wholesale\npaper	papier
+_:wholesale\npharmacy	farmacie
+_:wholesale\nsanitary	sanitair
+_:wholesale\nseafood	zeevoedsel
+_:wholesale\nsupermarket	supermarkt
+`access=no`, `foot=yes` and `bicycle=yes`	`access=no`, `foot=yes` en `bicycle=yes`
+`motor_vehicle=no`, `psv=yes`, `foot=yes` and `bicycle=yes`	`motor_vehicle=no`, `psv=yes`, `foot=yes` en `bicycle=yes`
+abandoned	afgestoten
+abutment	bruggenhoofd
+acrylic	acryl
+actual	actueel
+addresses belonging to the street	adressen die behoren tot de straat
+administrative	provincie/gemeente
+admission_tickets	toegangskaarten
+aerialway	kabelbaan
+african	Afrikaans
+aggregate	zand_steenslag
+agritourism	landbouwtoerisme
+air	openlucht
+air_raid	lucht_aanval
+airlift	luchtdruk
+all	alles
+all methods	alle methoden
+alley	brandgang
+almond_trees	amandel_bomen
+alphabetic	alfabetisch
+als	ALS
+alt-azimuth	hoogte-azimut
+alternative segment	alternatief segment
+american	Amerikaans
+anaerobic_digestion / gasification	anaerobisch_verzadiging / vergassing
+analog	analoog
+anchors	fietsenrek
+andesite	andesiet
+anglican	Anglicaan
+animal_feed	diervoeding
+anti_clockwise	tegen de klok in
+anything related to the street	alees wat is gerelateerd aan de straat
+apple_trees	appel_bomen
+approach segment	benaderingssegment
+apricot_trees	abrikozen_bomen
+aqueduct	aquaduct
+arab	Arabisch
+arch	boog
+architecture	architectuur
+area	gebied
+area (more than 20m)	gebied (meer dan 20 m)
+argentinian	Argentijns
+artificial_turf	kunstgras
+asian	Oosters
+asphalt	asfalt
+athlete	atleet
+automatic	automatisch
+aviary	vogelhuis
+avocado_trees	avocado_bomen
+axial_flow	as_stroom
+azimuth-altitude dual axis (AADAT)	azimut-hoogte duale as (AADAT)
+backward	achteruit
+backward halt point	halte achterwaarts
+backward segment	segment achterwaarts
+bad	slecht
+bahai	Bahai
+bakery_products	bakkerij_producten
+balkan	Balkan
+banana_plants	bananen_planten
+baptist	Baptist
+barbed_wire	prikkeldraad
+barrage	getijden
+bars	balken
+bascule	baskuul
+baseline	grondlijn
+basilica	basiliek
+basin	bassin
+baths	baden
+battery	batterij
+bauxite	bauxiet_(aluminium)
+bavarian	Beiers
+beam	boom
+bed_and_breakfast	bed_en_breakfast
+beef_bowl	vlees_potje
+beer	bier
+belt	band
+betting	gokken
+bicycle	fiets
+bicycle_tube	fietsbanden
+bipole	tweepolig
+bird	vogel
+birds	vogels
+blueberry_plants	blauwebessen_planten
+bluehole	Blauw gat
+boardwalk	vlonderpad
+bog	veen
+bollard	poller
+booth	cel
+botanical	botanisch
+both	beide
+bottle_refill	hervullen_fles
+boy	jongen
+branch	zijtak
+branch waterways (no riverbank)	aftakking waterwegen (geen rivieroevers)
+branched	afgetakt
+brand	merk
+brass	koper
+brazilian	Braziliaans
+brick	baksteen
+bricks	stenen
+broadleaved	breedbladerig
+bronze	brons
+bubbler	bubbeler
+bucket	emmer
+buddhist	Boeddhisme
+building	gebouw
+burger	hamburger
+bust	borstbeeld
+butterfly	vlinder
+cable-stayed	kabel gezekerd
+cacao_trees	cacao_bomen
+cairns	steenstapel
+canal	kanaal
+cantilever	ophaalbrug
+canton	kanton
+caodaism	caodaïsme
+caribbean	Caribisch
+castle_wall	kasteel_muur
+cat	kat
+catacombs	catacomben
+cathedral	kathedraal
+catholic	Katholiek
+centrifugal	centrifugaal
+ceramic	keramiek
+chain_link	ketting
+chapel	kapel
+charcoal	houtskool
+charging	opladen
+check	controle
+chemical	chemisch
+cherimoya_trees	cherimoya_bomen
+cherry_trees	kersen_bomen
+chestnut_trees	kastanje_bomen
+chicken	kip
+child	kind
+chinese	Chinese keuken
+christian	Christelijk
+church	kerk
+church_of_scotland	kerk_van_schotland
+cigarettes	sigaretten
+circle	cirkel
+city	stad
+civil_defense	bescherming_bevolking
+clay	klei
+clockwise	met de klok mee
+club_home	club_huis
+coal	kolen
+coaxial	coaxiaal
+cobblestone	kinderkopjes
+coconut_palms	kokosnoot_palmen
+coffea_plants	koffie_planten
+coffee	koffie
+coffee_shop	Koffieshop
+cold-fusion	koude fusie
+combined_cycle	gecombineerde cyclus
+combustion	verbranding
+combustion_engine	verbrandings_motor
+commercial	zakelijk
+community	gemeenschap
+community_hall	wijk_centrum
+compacted	aangestampt
+concrete	beton
+concrete:lanes	beton:rijstroken
+concrete:plates	beton:platen
+condoms	condooms
+confucian	confucianist
+connection	verbinding
+connection junction	verbindingsafslag
+connection route	verbindingsroute
+connection segment	verbindingssegment
+conservative	conservatief
+construction	onder constructie
+consulate	consulaat
+contiguous	doorlopend
+convenience	voeding
+copper	koper
+coral	koraal
+corrugated_metal	golfplaten
+cosmetics	cosmetica
+count	aantal
+covered	bedekt
+crannog	eiland
+crepe	crêpe
+crossover	overloopwissel
+cultural_centre	cultureel_centrum
+culvert	duiker
+customary	gangbaar
+customers	klanten
+cylinder	cilinder
+dairy	zuivel
+danish	Deens
+date_palms	dadel_palmen
+deciduous	bladverliezend
+dedicated	toegewezen
+dedicated_room	toegewezen_ruimte
+default	standaard
+defensive	verdedigingswerk
+delivery	afleveren goederen
+dense	dicht
+designated	bestemd voor
+destination	bestemmingsverkeer
+detention	detentie
+diagonal	diagonaal
+diaphragm	diafragma
+digital	digitaal
+digital_messages	digitale_berichten
+digital_prices	digitale_prijzen
+dimension_stone	natuursteen
+direct	rechtstreeks
+dirt	aarde
+disabled	gehandicapt
+dish	schotel
+disused	niet meer gebruikt
+ditch	Sloot of greppel
+dog	hond
+dog_excrement	honden_uitwerpselen
+dome	koepel
+double_slip	dubbele_wissel
+down	omlaag
+downhill	bergafwaarts
+drag_lift (general type - use only if exact type (see values below) is unknown)	sleep_lift (algemeen type - alleen gebruiken indien exacte type (zie waarden hieronder) onbekend is)
+drain	afvoergoot
+drawbridge	ophaalbrug
+drinking	drinken
+drinks	frisdranken
+driveway	oprit
+dry_barrel	droog_vat
+dry_stone	gipswand
+dual_axis	duale_as
+duck	eend
+edge ways parallel to ''across''	rand wegen parallel aan ''across''
+edge ways parallel to ''through''	rand wegen parallel aan ''through''
+eductor_jet	eductor_straalpomp
+electric	elektrisch
+electric_motor	elektrische_motor
+electronic	electronisch
+electronics	electronica
+elements	elementen
+elongated_coin	langwerpige_munt
+embassy	ambassade
+emergency	hulpdiensten
+emergency_access	toegangsweg voor hulpdiensten
+enclosure	omsloten ruimte
+english	Engels
+entrances to the site, on the perimeter	ingangen tot de locatie, op de begrenzing
+entry points	ingangen
+environment_centre	milieu_centrum
+estimate	schatting
+ethiopian	Ethiopisch
+evangelical	Evangelist
+evaporation	verdamping
+events_venue	locatie_evenementen
+evergreen	groenblijvend
+excrement_bags	hondenpoepzakjes
+excursion segment	excursiesegment
+eyebrow	wenkbrauwen
+eyelash	wimpers
+falconry	valkerij
+family	familie
+family_centre	familie_centrum
+female_toilet	dames_toilet
+fen	ven
+ferry	veerboot
+fibre	vezel
+filipino	Filipijns
+fine_gravel	fijne steenslag
+fire	brand
+first way after junction	eerste weg na afslag
+fish	vis
+fish_and_chips	vis_en_friet
+fission	splitsing
+fitness_centre	fitnes_centrum
+fixed	vast
+floating	zwevend
+flood_wall	vloed_muur
+flooded	ondergelopen
+floor-mounted_crane	aan de grond bevestigde_kraan
+flush	spoelen
+foldable	opvouwbaar
+folding	vouw
+food	voedsel
+fork node for alternative routes	node aftakken voor alternatieve routes
+fortification	fortificatie
+fortress	fort
+forward	vooruit
+forward halt point	halte voorwaarts
+forward segment	segment voorwaarts
+fragile	Broos
+francis_turbine	Francisturbine
+freestanding	vrijstaand
+freight	vracht
+french	Frans
+friture	frituur
+from way	vanaf weg
+front	voorkant
+frozen_yogurt	Yoghurtijs
+fuel	brandstof
+funicular	kabelbaan
+furniture	meubels
+fusion	fusie
+gantry_crane	Portaal_kraan
+gas_ignition	gas_ontsteking
+gas_turbine	gasturbine
+gasification	vergassing
+gear	versnelling
+gearbox	versnellingsbak
+geoglyph	geoglief
+geology	geologie
+georgian	Georgisch
+german	Duits
+girl	meisje
+glass	glas
+glass_cabinet	glazen_kast
+gold	goud
+golf_course	golfbaan
+good	goed
+grade1	graad 1
+grade2	graad 2
+grade3	graad 3
+grade4	graad 4
+grade5	graad 5
+granite	graniet
+grass	gras
+grass_paver	grasbeton-tegels
+grassy_steep_slope	grassige_steile_helling
+grave_field	begraaf_plaats
+gravel	steenslag
+greek	Grieks
+greek_catholic	Grieks_katholiek
+greek_orthodox	grieks_orthodox
+ground	grond
+ground_slots	grondsleuven
+groundwater	grondwater
+guidepost	wegwijzer
+gully	geul
+guyed_lattice	geschoord_vakwerk
+guyed_tube	geschoord_pijp
+hail and ride route segment	Routesegment wuif en stop
+hair_removal	haar_verwijderen
+halt point	halte
+hammer	hamer
+hazel_plants	hazelnoot_planten
+heat_pump	warmtepomp
+heating	verwarming
+heuriger	Heuriger
+hgv	zwaar vrachtverkeer
+hike	wandelen
+hill_fort	verhoogd_fort
+hindu	Hindoestaans
+hinged	hengsels
+history	geschiedenis
+homosexual	homosexueel
+hop_plants	hop_planten
+horizontal	horizontaal
+horizontal axis (HSAT)	horizontale as (HSAT)
+horizontal axis, tilted modules (HTSAT)	horizontale as, schuine modules (HTSAT)
+horizontal_axis	horizontale as
+horizontal_tilted	horizontaal_schuin
+horrible	verschrikkelijk
+horse	paard
+hot_dog	hotdog
+hot_water	heet_water
+house	huis
+house (up to 5m)	huis (tot max. 5 m)
+houses belonging to the street	huizen die behoren tot de straat
+humpback	boog (bultrug type)
+hut_circle	hut_cirkel
+hydrodynamic_screw	hydrodynamische_schroef
+ice_cream	ijs
+ice_rink	schaatsbaan
+ice_skate	ijs_baan
+iglesia_ni_cristo	nederlands_hervormde_kerk
+ilmenite	ilmeniet_(ijzertitanaat)
+impassable	onmogelijk
+in a grassy area	op een grasrijk terrein
+in a parking lot	op een parkeerplaats
+incorrect	onjuist
+indian	Indiaas
+indonesian	Indonesisch
+indoor	binnenshuis
+inductive	inductie
+industrial	industrieel
+infiltration	infiltratie
+informal	informeel
+infrastructure	infrastructuur
+inner segment	binnensegment
+inspection	inspectie
+installation	installatie
+intermediate	gemiddeld
+international	internationaal
+iron	ijzer
+iron_ore	ijzererts
+isolated	afgescheiden
+italian	Italiaanse keuken
+j-bar	J-balk
+jain	Jain
+japanese	Japans
+jehovahs_witness	Jehova''s getuigen
+jewish	Joods
+jughandle	afrit
+junction	afslag
+juvenile	jeugd
+kaplan_turbine	Kaplanturbine
+kebab	Kebab
+kiosk	tijdschriften
+knee_rail	knieboom
+knuckle	knik
+korean	Koreaans
+krest	X-vorm_hekwerk
+lagoon	lagune
+lake	meer
+language_centre	taal_centrum
+last way before junction	laatste weg voor afslag
+laterite	lateriet
+lattice	traliewerk
+lead	lood
+leafless	geen bladeren
+leashed	aangelijnd
+lebanese	Libanees
+left	links
+left_of:1	links_van:1
+left_of:2	links_van:2
+left_of:3	links_van:3
+left_of:4	links_van:4
+left_of:5	links_van:5
+legal	wettelijk
+lemon_trees	limoen_bomen
+lgbtq	lgbth
+lift_pier	hefbrug
+light_rail	sneltram
+lime	kalkoven
+limes	wachttorens
+limestone	kalksteen
+limited	beperkt
+line	kabel
+linear	lineair
+linguistic_community	taal_gemeenschap
+link segment	segment koppeling
+loadingdock	laaddeur
+local	lokaal
+location of enforcement device	locatie van apparaat van handhaving
+lock	sluis
+lockers	kluizen
+lottery	loterij
+low_water_crossing	laag_water_kruising
+lutheran	Luthers
+macadamia_trees	macadamia_bomen
+machinery	machines
+main	hoofd
+malaysian	Maleisisch
+male_toilet	heren_toilet
+mammal	zoogdier
+mango_trees	mango_bomen
+manor	landhuis
+manual	handmatig
+map	kaart
+marble	marmer
+maritime	maritiem
+marsh	drasland
+masonry	metselwerk
+maxheight	maxhoogte
+maxspeed	maxsnelheid
+maxweight	maxgewicht
+meat	vlees
+mechanical	mechanisch
+mediterranean	mediterraans
+meeting_room	vergader_zaal
+megalith	megaliet
+member	lid
+members of site	leden van de locatie
+members_only	alleen_leden
+metal	metaal
+metal_cabinet	metalen_kast
+methodist	Methodist
+mexican	Mexicaans
+middle_of:1	midden_van:1
+middle_of:2	midden_van:2
+middle_of:3	midden_van:3
+middle_of:4	midden_van:4
+middle_of:5	midden_van:5
+military	militair
+milk	melk
+mindistance	minafstand
+miniature	miniatuur
+minor_distribution	kleine_verdeling
+minor_line	sub_kabel
+mixed	gemengd
+monopole	enkelpolig
+mormon	Mormoon
+moroccan	Marokaans
+mosque	moskee
+motorcar	auto
+motorcycle	motorfiets
+motte	vesting
+mound	heuvel
+movable	verplaatsbaar
+movable_cabinet	verplaatsbare_kast
+mud	modder
+multigeneration	multigeneratie
+mural	muurschildering
+muslim	Moslim
+mussels	mosselen
+nails	nagels
+narrow_gauge	smal_spoor
+nasone	nasone ("grote neus")
+national_park	nationaal_park
+natural	natuurlijk
+nature	natuur
+necropolis	dode stad
+needleleaved	naalden
+new_apostolic	nieuw_apostolisch
+newspapers	kranten
+nickel	nikkel
+no	nee
+no_left_turn	niet links afslaan
+no_right_turn	niet rechts afslaan
+no_straight_on	niet rechtdoor
+no_u_turn	niet keren
+nodding_donkey	ja-knikker
+node of the intersection	knoop van de kruising
+node on way where enforcement starts	knoop op weg waar handhaving begint
+noise_barrier	geluiddichte_wand
+nondenominational	niet-confessioneel
+none	geen
+noodle	noedels
+nordic	Scandinavisch
+normal	normaal
+notice	aankondigingen
+nozzle	spuitmond
+obligatory	verplicht
+odd	oneven
+official	officieel
+oil	olie
+oil_palms	olie_palmen
+old_catholic	Oud_katholiek
+olive_trees	olijf_bomen
+on a sidewalk	op een voetpad
+on the side of a road lane	aan de kant van een rijstrook
+only	alleen
+only_left_turn	alleen links afslaan
+only_right_turn	alleen rechts afslaan
+only_straight_on	alleen rechtdoor
+opinion	meningvormend
+opposite	tegengesteld
+optical	optisch
+orange_trees	sinaasappel_bomen
+orthodox	Orthodox
+outdoor	buiten
+outer segment	buitensegment
+output	uitvoer
+outside	buiten
+oval	ovaal
+overhead	overheaddeur
+oxbow	hoefijzervormig
+oyster	oester
+packaging	verpakken
+painting	schilderij
+palace	paleis
+paling	palen
+pampas	pampa
+pancake	pannenkoek
+panel	paneel
+papaya_trees	papaya_bomen
+papi	PAPI
+parent	ouder
+parish_hall	parochiezaal
+parking	parkeerplaats
+parking_aisle	weg op parkeerplaats
+parking_tickets	parkeerkaartjes
+parts	onderdelen
+paved	verhard
+paving_stones	straatstenen
+peach_trees	perzik_bomen
+pear_trees	peren_bomen
+pebblestone	grind
+pecan_trees	pecan_bomen
+pelton_turbine	Peltonturbine
+pentecostal	Pentecostaal
+perimeter of the site	begrenzing van de locatie
+peristaltic	peristaltisch
+permissive	universeel toegestaan door prive-eigenaar
+permit	toestemming
+perpendicular	Haaks op de weg
+persian	Perzisch
+persimmon_trees	persimoen_bomen
+peruvian	Peruviaans
+petroglyph	petroglief
+petting_zoo	kinderboerderij
+phone_box	telefooncel
+photovoltaic	fotovoltaïsch
+picnic_table	picknick_tafel
+pineapple_plants	ananas_planten
+pistachio_trees	pistache_bomen
+pit	kuil
+pitaya_plants	pitaya_planten
+pitch	Sportveld
+pitlatrine	latrine (gat)
+pivot_pier	draaibrug
+place	plaats
+place where waterway ends	plaats waar de waterweg eindigt
+plants	beplanting
+plastic	plastiek
+platform	perron
+platform (entry only)	perron (alleen instappen)
+platform (exit only)	perron (alleen uitstappen)
+platter	schotel
+playground	speeltuin
+plum_trees	pruimen_bomen
+pneumatic	pneumatisch
+pole	paal
+poles	palen
+polish	Pools
+political	kiesdistrict
+pomegranate_trees	granaatappel_bomen
+pond	vijver
+portal_crane	Portaal_kraan
+portuguese	Portugees
+position of sign	positie van teken
+post_and_rail	paal_en_horizontale_planken
+postal_code	post_code
+postal_service	post_service
+potential	potentieel
+power	elektriciteit
+powered	aangedreven
+presbyterian	Presbyteriaan
+private	privé
+progressive_cavity	progressieve_holte
+protected_area	beschermd_gebied
+protestant	Protestant
+psv	openbaar vervoer
+public	openbaar
+public_transport_tickets	openbaar vervoersbewijzen
+pulser	pulsatie
+puszta	poesta
+pylon	mast
+pyrolysis	pyrolyse
+qanat	ondergronds aquaduct
+quaker	Quaker
+rack	rek
+rail	spoor
+railing	reling
+reading_box	lees_kast
+reciprocating_engine	zuigermotor
+recommended	aanbevolen
+reducer	reductie
+reedbed	rietveld
+reform	reformatorisch
+reformed	gereformeerd
+region	regio
+regional	lokaal
+reinforced_concrete	versterkt_beton
+religion	religie
+removable	verwijderbaar
+repair	reparatie
+reptile	reptiel
+required	vereist
+rescue_service	reddings_dienst
+residential	woonhuis
+retention	retentie
+retractable	In te trekken
+returns_only	alleen_retouren
+reversible	omkeerbaar
+revolving	draaideur
+rice	rijst
+right	rechts
+right_of:1	rechts_van:1
+right_of:2	rechts_van:2
+right_of:3	rechts_van:3
+right_of:4	rechts_van:4
+right_of:5	rechts_van:5
+ring_ditch	ringvormige greppel
+rising	stijgend
+river	rivier
+rock	steen
+role	rol
+roman_catholic	Rooms-katholiek
+roman_circus	romeins_circus
+roman_theater	romeins_theater
+roman_villa	romeinse_villa
+roman_wolf	romeinse_wolf
+romanian_orthodox	roemeens_orthodox
+room	kamer
+rope	touw
+rope_tow	touw
+rotary_vane	roterende_vaan
+roundabout	rotonde
+roundpole	ronde_palen
+route segment	segment route
+route variant/direction (at least 2)	route variant/richting (ten minste 2)
+run-of-the-river	waterkracht
+run-of-the-river / water-storage	waterkracht/wateropslag
+russian	Russisch
+russian_orthodox	russisch_orthodox
+rutile	rutiel (titanium)
+safari_park	safaripark
+safety	veiligheid
+sales_area	verkoop_ruimte
+salt	zout
+saltern	zout
+saltmarsh	zoutwatermoeras
+sand	zand
+sandstone	zandsteen
+sausage	worst
+savanna	savanne
+scarp	glooiing
+scheme	schema
+sconce	schans
+scoria	slakken
+screen	scherm
+screw	schroef
+sculpture	sculptuur
+seafood	zeevoedsel
+seasonal	seizoengebonden
+seated	zittend
+seated;urinal	zittend;urinoir
+seawall	zeedijk
+sebilj	sebil
+semi_deciduous	semi_bladverliezend
+semi_evergreen	semi_groenblijvend
+senior	ouderen
+separated	gescheiden
+serbian_orthodox	servisch_orthodox
+sett	kasseien rechthoekig
+settlement	nederzetting
+settling	inklinken
+seventh_day_adventist	zevendedagsadventist
+sewage	afvalwater
+sewerage	riool
+shaivism	shaivisme
+shaktism	shaktisme
+share_taxi	taxi_delen
+shed	berging
+shelf	boekenplank
+shelter	afdak
+shia	Sjiiet
+shield	schild
+shop	winkel
+shortcut segment	segment voor afsnijden
+showbiz	showbusiness
+shrimp	garnalen
+siding	zijspoor
+sikh	Sikh
+silver	zilver
+simple-suspension	enkele overspanning
+single_axis	enkele_as
+single_slip	enkele_wissel
+siphon	sifon
+site	plaats
+skin_care	huid_verzorging
+slate	leisteen
+slatted	panelen op dwarsligger
+sled	slee
+sleigh	slee
+sliding	schuifdeur
+slipway	botenhelling
+slot_machines	gok_machines
+smartism	smartisme
+smooth strolling trail	glad wandelpad
+snow_bridge	sneeuwbrug
+snow_park	sneeuw_park
+solar_photovoltaic_panel	zonnepaneel
+solar_thermal_collector	thermocollector
+solid	vast
+spanish	Spaans
+sparse	schaars
+spiritualist	Spiritualist
+split_rail	boomstammen
+sports_centre	Sportcentrum
+spring of waterway	bron van waterweg
+spur	lokaalspoor
+square	vierkant
+squat	Frans toilet
+squeezer	versmalling
+stadium	Stadion
+stamps	postzegels
+stands	fietsaanleunbeugels
+stately	buitenplaats
+statue	standbeeld
+steam	stoom
+steam_generator	stoomgenerator
+steam_turbine	stoomturbine
+steel	staal
+stepover	overstap
+stepping_stones	stapstenen
+stone	steen
+stone_block	steen_blok
+stop position	halte
+stop position (entry only)	halte (alleen instappen)
+stop position (exit only)	halte (alleen uitstappen)
+stop_position	halte_plaats
+stratovolcano	stratovulkaan
+stream	beek
+street	straat
+street (up to 20m)	straat (tot max. 20 m)
+street_lighting	straat_verlichting
+string_bog	aapaveen
+submersible	verzinkbaar
+subway	metro
+suction	afzuiging
+sugar	suiker
+sundial	zonnewijzer
+sunni	Soenniet
+surfing	surfen
+suspension	overspanning
+swamp	broekbos
+sweets	snoepgoed
+swimming	zwemmen
+swimming_pool	zwembad
+swing	hangbrug
+symbols	symbolen
+synagogue	synagoge
+t-bar	T-balk
+tanning	tannen
+taoist	Taoist
+tea_plants	thee_planten
+telephone_vouchers	prepaid-kaarten
+television	televisie
+temple	tempel
+temporary	tijdelijk
+territorial	territoriaal
+tex-mex	Tex-Mex
+thai	Thais
+thermal	thermisch
+three_way	drie_weg
+tibetan	tibetaans
+tidalflat	slik
+tilt	Ophalen
+tilted	schuin
+tilted axis (TSAT)	schuine as (TSAT)
+tip-tilt	top-schuin
+tip-tilt dual axis (TTDAT)	top-schuin duale as (TTDAT)
+to way	naar weg
+toll	tol
+topo	topografisch
+toposcope	markering
+toret	toret ("stierenkop")
+tourism	toerisme
+town	dorp
+toys	speelgoed
+traffic	verkeer
+traffic light or barrier that stops you	verkeerslicht of barrière die u stopt
+traffic_control	verkeer_beheer
+traffic_monitoring	verkeer_monitoren
+traffic_signals	verkeerslichten
+train	trein
+transition	transitie
+transport_management	transport_beheer
+transporter	verplaatsbaar
+trapdoor	valdeur
+trash	prullenbak
+travel_lift	Boten_lift
+trestle	schraag
+trivision_blades	driehoekige_bladen
+truss	steun
+tubular	buisvormig
+tumulus	grafheuvel
+turkish	Turks
+tyres	banden
+uncontrolled	zonder verkeerslichten
+unhewn_cobblestone	onbewerkte kassei
+unitarian_universalist	unitariër_universalist
+united	verenigd
+united_methodist	verenigde_methodist
+unleashed	niet aangelijnd
+unmarked	niet gemarkeerd
+unorthodox	onorthodox
+unpaved	onverhard
+up	omhoog
+urinal	urinoir
+use_sidepath	rijwielstrook_gebruiken
+vaishnavism	vaishnavisme
+variant segment	segment variant
+vasi	VASI
+vertical	verticaal
+vertical (VSAT)	verticaal (VSAT)
+vertical_axis	verticale as
+very_bad	zeer_slecht
+very_horrible	uiterst verschrikkelijk
+via node or ways	via knoop of wegen
+vietnamese	Vietnamees
+village_hall	dorpshuis
+walk-in	inloop
+wall_loops	fietsenklemmen
+wallace	Wallace
+walnut_trees	walnoot_bomen
+ward	zaal
+waste	afval
+wastewater	afvalwater
+watchtower	wachttoren
+water_park	waterpark
+water_tank	Water_reservoir
+waterways (no riverbank)	waterwegen (geen rivieroevers)
+waxing	waxen
+way forming the outline footprint	weg gevormd door de afdruk van de omtrek
+ways being part of street	wegen die deel uitmaken van straat
+ways forming the section of measurement	wegen die het gedeelte voor het meten vormen
+ways passing through the tunnel	wegen die door de tunnel lopen
+ways passing under the bridge	wegen die onder de brug doorlopen
+ways supported by (on top of) the bridge	wegen ondersteund door (boven) de brug
+welded_diamond_mesh	gelaste_diamant_mazen
+wet_barrel	nat_vat
+wet_meadow	nat_land
+wheelchair_toilet	rolstoel_toilet
+where enforcement ends	waar handhaving eindigt
+where to place the label	waar moet het label worden geplaatst
+wildlife	dieren
+wildlife_park	wildpark
+winding	kabels
+winding_posters	rol_doeken
+wings	vleugels
+wire	draad
+wired	bekabeld
+woman	vrouw
+wood	hout
+woodchips	houtsnippers
+wooden_cabinet	houten_kast
+wye	y_wissel
+yard	opstelterrein
+yes	ja
+youth_centre	jongerencentrum
+zinc	zink
+zircon	zirkonium
+zoroastrian	Zoroastriaan

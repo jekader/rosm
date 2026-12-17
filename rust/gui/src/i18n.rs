@@ -97,6 +97,9 @@ struct Definition {
     direction: Direction,
     /// The bundled catalog source.
     raw: &'static str,
+    /// The bundled JOSM tagging-preset translation table, when JOSM ships a
+    /// catalog for this language (`lang/presets/<code>.lang`).
+    preset_raw: Option<&'static str>,
 }
 
 /// Every language whose catalog is compiled in. English comes first and is the
@@ -107,78 +110,92 @@ static DEFINITIONS: &[Definition] = &[
         name: "English",
         direction: Direction::Ltr,
         raw: include_str!("../lang/en.lang"),
+        preset_raw: None,
     },
     Definition {
         code: "de",
         name: "Deutsch",
         direction: Direction::Ltr,
         raw: include_str!("../lang/de.lang"),
+        preset_raw: Some(include_str!("../lang/presets/de.lang")),
     },
     Definition {
         code: "fr",
         name: "Français",
         direction: Direction::Ltr,
         raw: include_str!("../lang/fr.lang"),
+        preset_raw: Some(include_str!("../lang/presets/fr.lang")),
     },
     Definition {
         code: "es",
         name: "Español",
         direction: Direction::Ltr,
         raw: include_str!("../lang/es.lang"),
+        preset_raw: Some(include_str!("../lang/presets/es.lang")),
     },
     Definition {
         code: "nl",
         name: "Nederlands",
         direction: Direction::Ltr,
         raw: include_str!("../lang/nl.lang"),
+        preset_raw: Some(include_str!("../lang/presets/nl.lang")),
     },
     Definition {
         code: "it",
         name: "Italiano",
         direction: Direction::Ltr,
         raw: include_str!("../lang/it.lang"),
+        preset_raw: Some(include_str!("../lang/presets/it.lang")),
     },
     Definition {
         code: "pt_BR",
         name: "Português (Brasil)",
         direction: Direction::Ltr,
         raw: include_str!("../lang/pt_BR.lang"),
+        preset_raw: Some(include_str!("../lang/presets/pt_BR.lang")),
     },
     Definition {
         code: "ru",
         name: "Русский",
         direction: Direction::Ltr,
         raw: include_str!("../lang/ru.lang"),
+        preset_raw: Some(include_str!("../lang/presets/ru.lang")),
     },
     Definition {
         code: "he",
         name: "עברית",
         direction: Direction::Rtl,
         raw: include_str!("../lang/he.lang"),
+        // JOSM ships no he.lang, so preset content falls back to English.
+        preset_raw: None,
     },
     Definition {
         code: "ar",
         name: "العربية",
         direction: Direction::Rtl,
         raw: include_str!("../lang/ar.lang"),
+        preset_raw: Some(include_str!("../lang/presets/ar.lang")),
     },
     Definition {
         code: "zh_CN",
         name: "简体中文",
         direction: Direction::Ltr,
         raw: include_str!("../lang/zh_CN.lang"),
+        preset_raw: Some(include_str!("../lang/presets/zh_CN.lang")),
     },
     Definition {
         code: "zh_TW",
         name: "繁體中文",
         direction: Direction::Ltr,
         raw: include_str!("../lang/zh_TW.lang"),
+        preset_raw: Some(include_str!("../lang/presets/zh_TW.lang")),
     },
     Definition {
         code: "ja",
         name: "日本語",
         direction: Direction::Ltr,
         raw: include_str!("../lang/ja.lang"),
+        preset_raw: Some(include_str!("../lang/presets/ja.lang")),
     },
 ];
 
@@ -186,6 +203,11 @@ static DEFINITIONS: &[Definition] = &[
 pub const SYSTEM_SETTING: &str = "system";
 
 static CATALOGS: [OnceLock<Catalog>; DEFINITIONS.len()] =
+    [const { OnceLock::new() }; DEFINITIONS.len()];
+
+/// The preset tables are parsed lazily and independently of the UI catalogs:
+/// a language without a JOSM source simply has none.
+static PRESET_CATALOGS: [OnceLock<Catalog>; DEFINITIONS.len()] =
     [const { OnceLock::new() }; DEFINITIONS.len()];
 
 /// A parsed `msgid -> msgstr` table.
@@ -338,9 +360,66 @@ impl Language {
         self.direction().is_rtl()
     }
 
+    /// The `name:<code>` tag prefixes JOSM's `getLocalName` tries, most
+    /// specific first, ending with the plain `name` tag. Mirrors
+    /// `LanguageInfo.getOSMLocaleCodes("name:")` for the shipped codes.
+    pub fn osm_name_prefixes(self) -> Vec<String> {
+        let code = self.code();
+        let mut prefixes = Vec::new();
+        match code {
+            "zh_CN" => {
+                for variant in ["zh-Hans-CN", "zh-Hans", "zh"] {
+                    prefixes.push(format!("name:{variant}"));
+                }
+            }
+            "zh_TW" => {
+                for variant in ["zh-Hant-TW", "zh-Hant", "zh"] {
+                    prefixes.push(format!("name:{variant}"));
+                }
+            }
+            _ => {
+                prefixes.push(format!("name:{code}"));
+                if let Some((base, _)) = code.split_once('_') {
+                    prefixes.push(format!("name:{base}"));
+                }
+            }
+        }
+        prefixes.push("name".to_owned());
+        prefixes
+    }
+
     /// The bundled catalog, parsed once.
     pub fn catalog(self) -> &'static Catalog {
         CATALOGS[self.index].get_or_init(|| Catalog::parse(DEFINITIONS[self.index].raw))
+    }
+
+    /// The bundled tagging-preset translation table, when JOSM ships a
+    /// catalog for this language.
+    pub fn preset_catalog(self) -> Option<&'static Catalog> {
+        let raw = DEFINITIONS[self.index].preset_raw?;
+        Some(PRESET_CATALOGS[self.index].get_or_init(|| Catalog::parse(raw)))
+    }
+
+    /// Applies the display pipeline to a translated string: bidi reordering for
+    /// right-to-left languages and CJK break opportunities.
+    fn display<'a>(self, raw: &'a str) -> &'a str {
+        if !crate::bidi::base_direction(self).is_rtl() {
+            return with_cjk_breaks(raw);
+        }
+        let ordered = crate::bidi::visual(raw, Direction::Rtl);
+        if ordered == raw {
+            return with_cjk_breaks(raw);
+        }
+        with_cjk_breaks(display_cache(ordered))
+    }
+
+    /// [`Self::display`] for a string that is already owned.
+    fn display_owned(self, text: String) -> String {
+        if !crate::bidi::base_direction(self).is_rtl() {
+            return crate::ui::cjk::insert_breaks(&text).into_owned();
+        }
+        let ordered = crate::bidi::visual(&text, Direction::Rtl);
+        crate::ui::cjk::insert_breaks(&ordered).into_owned()
     }
 
     /// Translates `msgid`, falling back to the English source on a miss.
@@ -351,15 +430,60 @@ impl Language {
     pub fn t<'a>(self, msgid: &'a str) -> &'a str {
         // The catalog lives in a static; its values coerce to the msgid's
         // lifetime, so callers can keep holding `msgid` (usually a literal).
-        let raw = self.catalog().get(msgid).unwrap_or(msgid);
-        if !crate::bidi::base_direction(self).is_rtl() {
-            return with_cjk_breaks(raw);
+        self.display(self.catalog().get(msgid).unwrap_or(msgid))
+    }
+
+    /// The preset table lookup for `text`, falling back to the UI catalog and
+    /// then to English. The second value says whether the result needs
+    /// JOSM's `MessageFormat` step: the preset table and the English source
+    /// follow JOSM's quoting conventions, the hand-kept UI catalog does not.
+    /// The UI fallback keeps generic preset labels such as `<different>`
+    /// translated for a language without a JOSM preset table (Hebrew), while
+    /// preset-origin strings simply stay English.
+    fn preset_raw<'a>(self, text: &'a str) -> (&'a str, bool) {
+        if let Some(translated) = self.preset_catalog().and_then(|catalog| catalog.get(text)) {
+            return (translated, true);
         }
-        let ordered = crate::bidi::visual(raw, Direction::Rtl);
-        if ordered == raw {
-            return with_cjk_breaks(raw);
+        if let Some(translated) = self.catalog().get(text) {
+            return (translated, false);
         }
-        with_cjk_breaks(display_cache(ordered))
+        (text, true)
+    }
+
+    /// JOSM's `tr(text)` for preset content: a plain lookup, `MessageFormat`
+    /// unquoting, then the display pipeline.
+    pub fn preset_t<'a>(self, text: &'a str) -> &'a str {
+        let (raw, format) = self.preset_raw(text);
+        if !format {
+            return self.display(raw);
+        }
+        let formatted = message_format(raw, false);
+        if formatted == raw {
+            self.display(raw)
+        } else {
+            display_cache(self.display_owned(formatted))
+        }
+    }
+
+    /// JOSM's `trc(context, text)` for preset content: the catalog key is
+    /// `_:<context>\n<text>` and there is no fallback to the plain key.
+    pub fn preset_trc(self, context: &str, text: &str) -> String {
+        let key = format!("_:{context}\n{text}");
+        let raw = self
+            .preset_catalog()
+            .and_then(|catalog| catalog.get(&key))
+            .unwrap_or(text);
+        // JOSM's trc always runs MessageFormat with one null argument.
+        let formatted = message_format(raw, true);
+        self.display_owned(formatted)
+    }
+
+    /// JOSM's `trc` with a context and `tr` without one.
+    pub fn preset_text(self, context: Option<&str>, text: &str) -> String {
+        match context {
+            Some(context) => self.preset_trc(context, text),
+            None => self.preset_t(text).to_owned(),
+        }
     }
 
     /// Translates `msgid` and fills its `{0}`, `{1}`, ... placeholders.
@@ -438,6 +562,57 @@ fn with_cjk_breaks(text: &str) -> &str {
         std::borrow::Cow::Borrowed(text) => text,
         std::borrow::Cow::Owned(broken) => display_cache(broken),
     }
+}
+
+/// The subset of Java `MessageFormat` JOSM's translation layer relies on:
+/// doubled apostrophes become one literal apostrophe, a lone apostrophe
+/// quotes the text that follows (so `{` loses its placeholder meaning), and a
+/// `{0}` placeholder becomes `null` when the one argument is null (JOSM's
+/// `trc` always passes one null argument).
+///
+/// Preset strings contain no `{n}` placeholders, so this only has to match
+/// MessageFormat for quotes and for the `{0}` of a translated preset string.
+fn message_format(text: &str, null_argument: bool) -> String {
+    if !text.contains('\'') && !(null_argument && text.contains("{0}")) {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut quoted = false;
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\'' => {
+                if chars.peek() == Some(&'\'') {
+                    chars.next();
+                    out.push('\'');
+                } else {
+                    quoted = !quoted;
+                }
+            }
+            '{' if !quoted => {
+                let mut inner = String::new();
+                let mut closed = false;
+                for next in chars.by_ref() {
+                    if next == '}' {
+                        closed = true;
+                        break;
+                    }
+                    inner.push(next);
+                }
+                if closed && null_argument && inner == "0" {
+                    out.push_str("null");
+                } else {
+                    out.push('{');
+                    out.push_str(&inner);
+                    if closed {
+                        out.push('}');
+                    }
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// Fills `{0}`, `{1}`, ... placeholders in a translated template.
@@ -796,6 +971,21 @@ mod tests {
     }
 
     #[test]
+    fn osm_name_prefixes_follow_josms_language_codes() {
+        let codes = |code: &str| Language::from_code(code).unwrap().osm_name_prefixes();
+        assert_eq!(codes("de"), vec!["name:de", "name"]);
+        assert_eq!(codes("pt_BR"), vec!["name:pt_BR", "name:pt", "name"]);
+        assert_eq!(
+            codes("zh_CN"),
+            vec!["name:zh-Hans-CN", "name:zh-Hans", "name:zh", "name"]
+        );
+        assert_eq!(
+            codes("zh_TW"),
+            vec!["name:zh-Hant-TW", "name:zh-Hant", "name:zh", "name"]
+        );
+    }
+
+    #[test]
     fn cjk_catalogs_get_break_opportunities() {
         for code in ["zh_CN", "zh_TW", "ja"] {
             let language = Language::from_code(code).unwrap();
@@ -992,5 +1182,115 @@ mod tests {
             "A string no catalog could contain 12345"
         );
         assert_eq!(Language::english().t("Preferences"), "Preferences");
+    }
+
+    #[test]
+    fn message_format_matches_java_quoting() {
+        // A doubled apostrophe is one literal apostrophe.
+        assert_eq!(message_format("Doctor''s Office", false), "Doctor's Office");
+        assert_eq!(message_format("Doctor''s Office", true), "Doctor's Office");
+        // A lone apostrophe quotes what follows, dropping the quotes.
+        assert_eq!(message_format("50% 'til", false), "50% til");
+        assert_eq!(message_format("a 'quoted {0} bit' b", true), "a quoted {0} bit b");
+        // {0} becomes null only when one null argument is passed (trc).
+        assert_eq!(message_format("x {0}", false), "x {0}");
+        assert_eq!(message_format("x {0}", true), "x null");
+        assert_eq!(message_format("x {1}", true), "x {1}");
+        // Fast paths.
+        assert_eq!(message_format("plain", true), "plain");
+    }
+
+    #[test]
+    fn preset_lookups_use_context_keys_and_never_the_plain_key() {
+        let de = Language::from_code("de").unwrap();
+        assert_eq!(de.preset_trc("Highway", "Residential"), "Ortsstraße");
+        // The plain key has a different translation (or none): a contextual
+        // miss returns English, like JOSM's trc.
+        assert_eq!(de.preset_trc("no such context", "Residential"), "Residential");
+        assert_eq!(de.preset_trc("Highway", "no such preset name"), "no such preset name");
+        assert_eq!(de.preset_trc("car", "Parking"), "Parken");
+    }
+
+    #[test]
+    fn preset_plain_lookups_fall_back_to_the_ui_catalog_and_english() {
+        let de = Language::from_code("de").unwrap();
+        // A preset-table entry.
+        assert_eq!(de.preset_t("Optional Attributes:"), "Optionale Merkmale:");
+        // <different> is also a generic UI string; the preset table carries it.
+        assert_eq!(de.preset_t("<different>"), "<unterschiedlich>");
+        // An unknown string stays English.
+        assert_eq!(de.preset_t("a string no preset catalog has"), "a string no preset catalog has");
+        // JOSM's quoting is undone for the English source too.
+        assert_eq!(Language::english().preset_t("Doctor''s Office"), "Doctor's Office");
+    }
+
+    #[test]
+    fn preset_content_for_hebrew_falls_back_to_english_but_keeps_ui_strings() {
+        let he = Language::from_code("he").unwrap();
+        assert!(he.preset_catalog().is_none());
+        // Preset-origin strings have no Hebrew JOSM table: English.
+        assert_eq!(he.preset_trc("Highway", "Residential"), "Residential");
+        // Generic preset UI labels still come from the 100% UI catalog.
+        assert_ne!(he.preset_t("<different>"), "<different>");
+    }
+
+    #[test]
+    fn every_shipped_preset_catalog_parses_and_translates_something() {
+        for language in Language::all() {
+            let Some(catalog) = language.preset_catalog() else {
+                assert!(
+                    matches!(language.code(), "en" | "he"),
+                    "{} has no JOSM preset source",
+                    language.code()
+                );
+                continue;
+            };
+            assert!(catalog.len() > 100, "{}: {}", language.code(), catalog.len());
+            for (msgid, msgstr) in &catalog.entries {
+                assert!(!msgid.is_empty());
+                assert!(
+                    !msgstr.trim().is_empty(),
+                    "{} has an empty preset translation for {msgid:?}",
+                    language.code()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_preset_coverage_report_lists_every_generated_language() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang/presets/COVERAGE.md");
+        let report = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        for language in Language::all() {
+            let code = format!("`{}`", language.code());
+            let row = report.lines().find(|line| {
+                let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                cells.len() == 10 && cells[2] == code
+            });
+            match language.code() {
+                "he" => {
+                    assert!(row.is_none(), "Hebrew must not claim a JOSM source");
+                    assert!(report.contains("`he`: no JOSM"));
+                }
+                "en" => {
+                    let row = row.expect("COVERAGE.md has the English source row");
+                    let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+                    assert_eq!(cells[3], "`en.lang`");
+                }
+                _ => {
+                    let row = row.unwrap_or_else(|| {
+                        panic!("COVERAGE.md has no row for {}", language.code())
+                    });
+                    let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+                    assert_eq!(
+                        cells[3],
+                        format!("`{}.lang`", language.code()),
+                        "{}: JOSM source column",
+                        language.code()
+                    );
+                }
+            }
+        }
     }
 }

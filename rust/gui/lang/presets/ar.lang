@@ -1,0 +1,3570 @@
+# ROSM preset translation catalog: ar
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + ar.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3564 of 3984 preset strings translated (89%); the rest fall back to English.
+(Average) height	متوسط الارتفاع
+(Note: For most charging stations, check ''Cars'' and ''Motorcycles''. Check ''Trucks'' only if there is sufficient space.)	(ملاحظة: لمعظم محطات الشحن، قم بتحديد "السيارات" و"الدراجات النارية"، أما بالنسبة للـ"الشاحنات" فحددها فقط إذا كانت هناك مساحة كافية.)
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	(يرجى استخدام هذا الوسم فقط إذا كان رسم الخرائط المفصل باستخدام أشرطة وخلجان مستحيلًا!)
+(Use number as shown on plate.)	(استخدم الرقم كما هو موضح على اللوحة.)
+(please use isolated_dwelling for an isolated farm)	(يرجى استخدام الوسم isolated_dwelling لمزرعة معزولة)
+... other transportation modes possible	... وسائل النقل الأخرى الممكنة
+1 Mvar	1 مفار
+1/25 mix (mofa/moped)	مزيج 1/25 (للدراجة النارية لصغيرة)
+1/50 mix (mofa/moped)	مزيج 1/50 (للدراجة النارية لصغيرة)
+4WD only	لمركبات الدفع الرباعي فقط
+5 Mvar	5 مفار
+500 kvar	500 كيلوفار
+<different>	<مختلف>
+A Signpost/Guidepost to indicate the directions to different destinations.	لافتة/ دليل للإشارة إلى الاتجاهات إلى وجهات مختلفة.
+A board with a map.	لوحة مع خريطة.
+A board with information.	لوحة مع المعلومات.
+A body of water, such as a lake, pond or river.	مجسم مائي ، مثل بحيرة أو بركة أو نهر.
+A commemorative sign, often mounted on a wall.	علامة تذكارية ، غالبًا ما يتم تثبيتها على الحائط.
+A farm within a bigger settlement	مزرعة داخل مستوطنة أكبر
+A fire hydrant simple outlet located underground.	صنبور إطفاء النار المعتاد الذي يغذى بمنفذ من تحت الأرض.
+A flat area of sand, gravel or pebble next to water.	مساحة مسطحة من الرمل أو الحصى أو الحصى بجوار الماء.
+A footway alongside a street	ممر مشاة بمحاذاة شارع
+A group of artillary (cannon) in a fixed fortification	مجموعة من المدفعية (المدافع) في حصن ثابت
+A line of trees.	خط من الأشجار.
+A low area between hills.	منطقة منخفضة بين التلال.
+A mountain or hill ridge.	سلسلة من القمم الجبلية.
+A non figurative sculpture which does not match any of the other categories.	نحت غير تصويري لا يتطابق مع أي فئة من الفئات الأخرى.
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	صخرة بارزة أو مجموعة من الصخور ، مع واحدة منها على الأقل مرتبطة بقوة بأساس الأرض (حجر الأساس).
+A pedestrian crossing	معبر مشاة
+A pedestrian door or gate near a larger gate	بوابة مشاة صغيرة بجانب بوابة كبيرة
+A persistent body of dense ice that is constantly moving under its own weight.	مجسم مستمر الوجود من الجليد الكثيف الذي يتحرك باستمرار تحت وزنه.
+A pillar type hydrant.	صنبور على شكل عمود.
+A point where groundwater naturally flows to the surface of the earth from underground.	نقطة تتدفق فيها المياه الجوفية بشكل طبيعي من باطن الأرض إلى سطح الأرض.
+A prominent, elevated piece of land sticking out into the sea or large lake.	قطعة بارزة مرتفعة من الأرض تبرز داخل البحر أو البحيرة الكبيرة.
+A saddle point between mountains or hills.	نقطة سرج بين الجبال أو التلال.
+A simple capped pipe, without the usual hydrant shape.	أنبوب بسيط وصغير ، على غير شكل صنبور الاطفاء المعتاد.
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	صخرة واحدة قائمة بذاتها وبارزة، والتي قد تختلف عن تكوين التضاريس التي تقع فيها.
+A single shrub.	شجيرة واحدة.
+A single tree.	شجرة واحدة.
+A small protective fortification	تحصين وقائي صغير
+A steep earth bank, with a significant vertical, or near vertical (leave the lower face to the right of the way).	جرف ترابي شديد الانحدار، ذو وجه رأسي أو شبه رأسي (اترك الوجه السفلي على يمين الطريق).
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	تعريض حاد للوجه الصخري ، ذو رأس عمودي كبير ، أو بالقرب من العمودي (اترك الجانب السفلي على يمين الطريق).
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	نمط من الصنابير التي على شكل عمود فيها يتم ضغط البرميل في جميع الأوقات ، مع وجود صمامات فردية لكل منفذ.
+A style of pillar hydrant where the water shutoff valve is below ground.	نمط لصنابير العمود حيث يكون صمام إغلاق المياه أسفل الأرض.
+A volcano, either dormant, extinct or active.	بركان، إما خامد أو منقرض أو نشط.
+A wall-mounted fire hydrant.	صنبور إطفاء نار مثبت على الحائط.
+A water well.	بئر ماء.
+Abandoned Rail	سكة حديد مهجورة
+Access	الوصول
+Access Restrictions	قيود الوصول
+Access for back entrances and/or emergency access	مسار للمداخل الخلفية و/أو استخدام الطوارئ
+Accommodation	الإقامة
+Accuracy	الدقة
+Actuator	المحرك
+Additives:	الإضافات:
+Address	عنوان
+Address Interpolation	عنوان الاستيفاء
+Address has no house number	العنوان لم يدخل به رقم منزل
+Adit	مدخل منجم
+Administration centre	مركز إداري
+Administrative	إدارية
+Administrative level	المستوى الإداري
+Advanced stop line	خط التوقف متقدم
+Advertising Column	عمود إعلاني
+Advertising Totem	عمود إعلانات لوحي
+Aerialway	النقل بالكابلات
+Aesthetic / Style	جمالية / للشكل
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	المركبات الزراعية (مع قيود مثل 25 كم/ساعة كحد أقصى للسرعة)
+Air Quality	جودة الهواء
+Airfield	مطار
+Airport	مطار
+Airport Ground	أرض المطار
+All vehicles	لجميع المركبات
+Allotments	الحدائق/المزارع المحصصة
+Alpine Hut	كوخ جبلي
+Alternate service tagging	وسوم الخدمات الإضافية
+Alternative name	الاسم البديل
+Alternative tagging: `shop=*` + `second_hand=yes` or `second_hand=only`	وسوم بديلة: `shop=*` لتحديد نوع المتجر + `second_hand=yes` لتحديد أنه يبيع المستعمل أو `second_hand=only` لتحديد أنه يبيع المستعمل فقط
+Ambulance Station	محطة الاسعاف
+American Express	أمريكان اكسبريس
+American Football	كرة القدم الأمريكية
+Amount of Cables	كمية الكابلات
+Amount of Seats	كمية المقاعد
+Amount of Steps	عدد عتبات الدرج
+Amount of circuits	كمية الدوائر
+Amount of poles	كمية الأعمدة
+Amusement arcade	ممر تسلية
+Amusement/Theme Park	حديقة ترفيه
+An accumulation of loose angular rocks.	الصخور المتراكمة ذات الزوايا المتنوعة.
+An accumulation of loose rounded rocks on a beach or riverbed.	تراكم الصخور المستديرة الفضفاضة على الشاطئ أو مجرى النهر.
+An area in which waterborn tailings are pumped to allow the separation of solids from the water	منطقة يتم فيها ضخ المخلفات المائية للسماح بفصل المواد الصلبة عن الماء
+An area of shrubbery that is actively maintained or pruned by humans.	منطقة من الشجيرات يقوم البشر بصيانتها أو تقليمها.
+An area of water mostly surrounded by land but with level connection to the ocean or a lake.	منطقة من المياه محاطة في الغالب بالأرض ولكن مع اتصال مستوي بالمحيط أو البحيرة.
+An office where you can get information about a town or region.	مكتب حيث يمكنك الحصول على معلومات حول بلدة أو منطقة.
+An upright slab engraved or painted with decorations or inscriptions.	بلاطة منتصبة منقوشة أو مطلية بزخارف أو نقوش.
+Analog	تناظري
+Animal	‎‎حيوان‎‎
+Animal boarding	منشأة رعاية حيوانات
+Animal breeding	تربية الحيوان
+Animal enclosure	حظيرة الحيوان
+Animal shelter	مأوى حيوانات
+Animal watering place	حوض تروية للحيوانات
+Animals bred	تربية الحيوانات
+Animated	متحرك
+Annotation	حاشية. ملاحظة
+Antenna	هوائي (أنتنا)
+Antiques	تحف وأنتيكات
+Apartment	شقة
+Approach lighting system	نظام إضاءة الاقتراب
+Apron	منطقة تحميل الطائرات
+Aquaculture	مزرعة سمكية
+Arcade	ممر مسقوف
+Archaeological Site	موقع أثري
+Archery	الرماية
+Area	مساحة
+Arête	عظم السمك
+Ascent (m)	صعود (م)
+Assembly Point	نقطة التجمع
+Assisted Living	مساعدة معيشية
+Associated Street	شارع مترابط
+Attraction	معلم سياحي
+Audio Guide	دليل صوتي
+Audioguide via mobile phone?	دليل صوتي عبر الهاتف المحمول؟
+Australian Football	كرة القدم الأسترالية
+Auto-transformer (windings type)	محول تلقائي (نوع اللفات)
+Automated	الآلي
+Automated Defibrillator	جهاز الصدمات الكهربائية
+Automated Teller Machine	آلة صراف آلي
+Available roles	القواعد المتاحة
+Avalanche Protection	الحماية من الانهيارات الجليدية
+Avalanche Protector	حامي الانهيار الجليدية
+B-double road train	قطار الطريق B-مزدوج
+Baby Hatch/Safe Haven	مأوى أطفال / منطقة آمنة
+Backcountry	منطقة تخييم بدون مرافق
+Backrest	مسند الظهر
+Bag	موزع أكياس براز حيوانات
+Bakery	مخبز
+Bank	البنك
+Bare Rock	مساحة لسطح صخر أساس، حرة (القاعدة الصخرية)
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	الأرض العارية المنخفضة غير المزروعة مع موائل الشجيرات الموجودة أساسًا في التربة الخالية من العقم ، الحمضية ، وتتميز بالنباتات الخشبية المفتوحة والمنخفضة النمو.
+Bare lower lying uncultivated land with bushes but little or no tree cover.	الأرض المنبسطة والمنخفضة والغير مزروعة من قبل البشر وبها شجيرات ولكن درجة تغطية الشجر قليل أو لا تغطي الأرض بالكامل.
+Bare upper lying uncultivated land principally covered with grass and often grazed.	الأراضي العارية العلوية غير المزروعة والمغطاة أساسا بالعشب وغالبا ما ترعى.
+Barracks	ثكنات عسكرية
+Barrier	حاجز
+Barriers	حواجز
+Baseball	بيسبول
+Basin	حوض مائي
+Basketball	كرة سلة
+Batteries	بطاريات
+Battlefield	ساحة معركة
+Bay	خليج
+Beach	شاطئ
+Beach Resort	منتجع شاطئ
+Beach Volleyball	كرة الطائرة الشاطئية
+Beauty	تجميل
+Beauty services	خدمات التجميل
+Bed	مراتب ومنتجات الأسرة
+Beds	الأسرة
+Beekeeper	مربي النحل
+Bench	مقعد
+Beverage cartons	علب المشروبات
+Beverages	مشروبات
+Bicycle	دراجة
+Bicycle Road	طريق الدراجات
+Bicycle Route	مسار الدراجات
+Bicycle Wash	غسيل الدراجات
+Bicycle ramp	منحدر الدراجات
+Bicycle street	شارع دراجات
+Bicycles are rented	تأجير الدراجات
+Bicycles are repaired	إصلاح الدراجات
+Bicycles are sold	بيع الدراجات
+Bicycles are washed (for a fee)	غسيل الدراجات (مقابل رسوم)
+Big Communication Tower	أبراج الاتصالات الكبيرة
+Big communication tower, usually higher than 100 meters.	برج اتصالات كبير، عادة أعلى من 100 متر.
+Bike Dealer	تاجر دراجات
+Billboard	لوحة
+Billiards	بلياردو
+Bio Diesel	وقود الديزل الحيوي
+Biofuel Power Generator	مولد طاقة الوقود الحيوي
+Biofuel Power Plant	محطة طاقة الوقود الحيوي
+Biogas	الغاز الحيوي
+Biogas Power Generator	الغاز الحيوي مولد الطاقة
+Biogas Power Plant	محطة توليد الغاز الحيوي
+Biomass Power Generator	الكتلة الحيوية مولد الطاقة
+Biomass Power Plant	محطة طاقة الكتلة الحيوية
+Bird Hide	مكان لمراقبة الطيور
+Bitcoin	بيتكوين
+Blacksmith	حداد
+Bleachers	المدرجات
+Block	حواجز خرسانية
+Board Content	محتوى اللوحة
+Boat	قارب
+Boatyard	حوض بناء السفن
+Boiling Water Reactor 1 (BWR-1)	مفاعل الماء المغلي 1 (BWR-1)
+Boiling Water Reactor 2 (BWR-2)	مفاعل الماء المغلي 2 (BWR-2)
+Boiling Water Reactor 3 (BWR-3)	مفاعل الماء المغلي 3 (BWR-3)
+Boiling Water Reactor 4 (BWR-4)	مفاعل الماء المغلي 4 (BWR-4)
+Boiling Water Reactor 5 (BWR-5)	مفاعل الماء المغلي 5 (BWR-5)
+Boiling Water Reactor 6 (BWR-6)	مفاعل الماء المغلي 6 (BWR-6)
+Bollard	عمود حاجز
+Bollard type	نوع العمود الحاجز للسير
+Bolts	المسكات
+Book Store	مكتبة - متجر كتب
+Bookmaker	ناشر كتب
+Books	الكتب
+Border Control	معبر حدودي
+Border type	نوع الحدود
+Boulders	الصخور
+Boule	البولينج العشبي
+Boundaries	حدود
+Boundary	حدود
+Boundary Marker	علامة الحدود
+Boundary Stone	حجر/علامة حدودية
+Boundary type	نوع الحدود
+Boutique	بوتيك
+Brand	العلامة التجارية
+Breakwater	كاسر الأمواج
+Bridge	جسر
+Bridge Support	دعامات جسر
+Bridge name	اسم الجسر
+Bridge outline	مساحة ومحيط الجسر
+Bridges	الجسور/الكباري
+Brownfield	أرض صناعية سابقة
+Buddhist Temple	معبد بوذي
+Buffer Stop	مصد قطارات
+Building	مبنى
+Building Passage	ممرات داخل المباني
+Building construction	أعمال بناء
+Building part	جزء من المبنى
+Building type	نوع البناية
+Bump	مطب خفيف
+Bump Gate	بوابة مركبات تمنع مرور الماشية
+Bunker	مستودع محصن
+Bunker Silo	خنادق وأماكن تخزين الصوامع
+Bus	حافلات
+Bus Guideway	مسار الحافلة الموجهة
+Bus Platform	منصة الحافلات
+Bus Station	محطة الحافلات
+Bus Stop	موقف حافلة
+Bus Trap	حاجز أرضي يمنع عبور الحافلات
+Bus bay	خليج الحافلات
+Busway	مسار حافلات
+Butcher	جزار
+Button operated	مشغل بزر
+CANada Deuterium Uranium reactor (CANDU)	مفاعل اليورانيوم ديوتيريوم كاندا (CANDU)
+CNG (Compressed Natural Gas)	الغاز الطبيعي المضغوط (CNG)
+Cable Car	عربة قطار معلقة بالكابل
+Cable barrier	حاجز الكابلات
+Cafe	مقهى
+Cairn	كومة حِجارة / رجم
+Camera	الة تصوير
+Camogie	كاموجي
+Camp pitch	موقع التخييم / موقع الكرفان
+Campsite	موقع تخييم
+Canadian Football	كرة القدم الكندية
+Canal	قناة
+Canoe	قارب الكانو الصغير
+Canoeing/Kayaking	التجديف بالقوارب الصغيرة
+Cans	علب
+Capacity	السعة
+Capacity (overall)	السعة (بشكل عام)
+Capacity (persons)	السعة (بالأشخاص)
+Cape	رأس (بحري)
+Car	سيارة
+Car Dealer	معرض سيارات
+Car brand	العلامات التجارية للسيارات
+Caravan Site/RV Park	موقف عربات كبيرة (كرفانات)
+Caravans allowed	مسموح بالكرفانات
+Cardboard	ورق مقوى
+Cargo	نقل البضائع
+Carpenter	نجار
+Carpet	سجاد
+Carriage	عربة
+Cars	السيارات
+Casette or Elsan Disposal	التخلص من مخلفات المراحيض
+Cash	نقدي
+Cash deposits	الودائع النقدية
+Castle	حصن/ قلعة
+Catenary mast	العمود السلسلي
+Cattle Grid	سياج أرضي مانع لعبور الحيوانات
+Caused by human activity	ناتج عن نشاط بشري
+Cave Entrance	مدخل كهف / غار
+Cemetery	مقبرة
+Cemetery sector	قطاع المقابر
+Center handrail	سياج سلم (درابزين)
+Center pivot irrigation	مركز الري المحوري
+Chain	سلسلة
+Chain tool	أداة السلسلة
+Chair Lift	مصعد كرسي
+Chalet	شاليه
+Changing table	طاولة تغيير الحفاضات
+Charcoal pile	كومة فحم
+Charging Network (Mobility Service Provider)	شبكة الشحن (مزود خدمة التنقل)
+Charging Power (e.g. ''22 kW''):	قوة الشحن (على سبيل المثال: ''22 كيلوواط''):
+Charging Station	محطة شحن
+Charging fee	رسوم الشحن
+Charity	متجر خيري
+Cheese	أجبان
+Chemist	أدوات النظافة الشخصية والتجميل
+Chess	طاولة الشطرنج
+Chicane	مطب اسمنتي مرصوف
+Chimney	مدخنة
+China Pressurized Reactor (CPR-1000)	مفاعل مضغوط الصين (CPR-1000)
+Chocolate	شوكولاتة
+Choker	مطب تنبيه تغير الاتجاه
+Church	كنيسة
+Circular ditched enclosures	مناطق محاطة بخندق دائري
+Circular fortified settlement	مستوطنة محاطة بأسوار دائرية
+Circular junction	تقاطع دائري
+Circumference (meters)	المحيط (بالمتر)
+City	مدينة كبيرة
+City Block	مربع مدينة
+City Limit Sign	علامة حدود المدينة
+City Wall	جدار المدينة
+City gate	باب مدينة
+City name	اسم المدينة
+Citywalls	جدران المدينة
+Cliff	جُرف
+Climbing	تسلق
+Climbing route	مسار التسلق
+Climbing route bottom	أسفل طريق التسلق
+Climbing route top	قمة طريق التسلق
+Climbing routes indoor	مسارات التسلق الداخلية
+Climbing routes outdoor	مسارات التسلق الخارجية
+Climbing site	موقع التسلق
+Climbing styles:	أساليب التسلق:
+Clinic	عيادة
+Clock	ساعة
+Closer description	وصف أقرب
+Clothes	ملابس
+Club	نادي
+Coal Power Generator	محطة لتوليد الكهرباء بالفحم
+Coal Power Plant	محطة توليد الطاقه من الفحم
+Coastline	ساحل
+Coffee	القهوة
+Coin deposits	ودائع العملات المعدنية
+Coins	عملات معدنية
+Cold Air	الهواء البارد
+Cold Water	الماء البارد
+Collection times	أوقات الجمع
+College	كلية
+Colonnade	صف أعمدة
+Color (HTML name or hexadecimal code)	اللون (اسم حسب HTML أو حسب الرقم العشري hex)
+Color of background (HTML name or hexadecimal code)	لون الخلفية (اسم HTML أو رقم هيكس)
+Color of border/arrow (HTML name or hexadecimal code)	لون الحد/السهم (اسم HTML أو رقم هيكس)
+Color of text (HTML name or hexadecimal code)	لون النص (اسم HTML أو رقم هيكس)
+Color of the caps (HTML name or hexadecimal code)	لون الغطاء (اسم HTML أو رمز هيكس)
+Color of the top section (bonnet) (HTML name or hexadecimal code)	لون القسم العلوي (الغطاء) (اسم HTML أو رمز هيكس)
+Combined Foot- and Cycleway	يجمع بين المشاة والدراجات
+Commercial	بيع تجاري
+Common name abbreviation	اختصار الاسم الشائع
+Communication type:	نوع الاتصال:
+Community Centre	مركز المجتمع
+Community gender	الجنس المجتمعي
+Compressed Air	منفاخ إطارات
+Computer	حاسوب ومستلزماته
+Confectionery	حلويات
+Connection Point	نقطة اتصال
+Construction	تحت الإنشاء
+Construction Area	مساحة بناء تحت الإنشاء
+Construction type	نوع البناء
+Contact (Common Schema)	وسائل الاتصال (مخطط مشترك)
+Contact (Schema with ''contact:*'' Prefix)	وسائل الاتصال (بمخطط يضع بادئة ''contact:*'' في مفتاح الوسم)
+Contactless payment	الدفع غير التلامسي
+Content	المحتوى
+Continent	قارة
+Convenience Store	بقالة - متجر صغير
+Copy Shop	محل نسخ
+Cosmetics	مستحضر تجميلي
+Count	عددها
+Country	دولة
+Country code	رمز الدولة
+County	المقاطعة/الإقليم/المركز
+Courthouse	محكمة
+Covered	مغطى
+Covered (with roof)	مغطاة (بسقف أو مظلة)
+Covered Reservoir	خزان مياه مغطى
+Craft	حرف وصنعات
+Crane	رافعة
+Credit cards	بطاقات الائتمان
+Cricket	كريكيت
+Crop	محصول
+Croquet	كروكيت
+Cross	تقاطع
+Cross by bicycle	عبور بالدراجة
+Cross on horseback	عبور على ظهور الخيل
+Crossing	معبر
+Crossing attendant	انتظار العبور
+Crossing type	نوع المعبر
+Crossing type name	اسم نوع المعبر
+Cryptocurrencies	العملات المشفرة
+Cuisine	مطبخ
+Culture	ثقافي
+Culvert	بربخ (عَبارة ماء)
+Curling	كيرلنغ
+Current Status	الحالة الحالية
+Curtain	ستائر
+Cushion	مطبات مركبات صغيرة
+Cutline	خط مقطوع في الغابة
+Cutting	تضاريس مقطوعة ومحفورة ليعبرها ويشقها طريق ما
+Cycle Barrier	حاجز دراجات
+Cycle Lane/Track	درب/مسار دراجة
+Cycleway	طريق الدراجات
+Cycleway Lane Attributes	خصائص مسار الدراجات
+Cycleway left	طريق دراجات على اليسار
+Cycleway right	طريق دراجات على اليمين
+Cycling	ركوب الدراجة
+Dairy	ألبان
+Dairy free	خالي من منتجات الألبان
+Dam	سد
+Debit cards	بطاقات السحب الآلي
+Dedicated Bridleway	مخصص للركاب الخيول
+Dedicated Cycleway	طريق مخصص للدراجات
+Dedicated Footway	مخصص للمشاة
+Deep Water Soloing	التسلق أعلى المياه العميقة
+Deli (Fine Food)	أطعمة لذيذة
+Delivery	توصيل طلبات
+Denomination	المذهب/الطائفة
+Denotation	دلالة وماهية الشجر/ة
+Densely planted shrubbery. Effectively impassible without damaging the shrubbery (which at this point often acts as a hedge) and getting your clothes torn.	شجيرات مزروعة بكثافة ولا يمكن سلوكها بشكل فعال دون الإضرار بالشجيرات وتمزيق ملابسك (والتي غالبًا ما يتم وضعها بغرض أن تكون حائطاً شجرياً).
+Dentist	طبيب أسنان
+Department Store	محل متعدد الأقسام
+Depending on the country, several access tags are implied and do not need to be set.	اعتمادا على البلد، يتم تضمين العديد من علامات الوصول ولا تحتاج إلى تعيين.
+Deposits:	مكامن:
+Depth (meters)	العمق (متر)
+Descent (m)	النزول (م)
+Description	الوصف
+Destination	الوجهة
+Destination Sign	لوحات ولافتات الوجهات
+Destination reference	مرجع الوجهة
+Destination written on sign (w/o distance)	الوجهة المكتوبة على الافته (مع أو بدون المسافة المتبقية)
+Detail Grade	درجة التفاصيل
+Detour Route	مسار طريق جانبي
+Diameter (mm)	القطر (مم)
+Diameter crown (meters)	قطر القمة (بالمتر)
+Diesel	ديزل
+Diesel (Gas To Liquid - ultimate diesel)	ديزل (غاز إلى سائل - ديزل نهائي)
+Diesel Exhaust Fluid (AdBlue/AUS32)	سائل ديزل العادم (AdBlue / AUS32)
+Diesel Power Generator	مولد طاقة بالديزل
+Diesel Power Plant	محطة توليد الطاقة بالديزل
+Diesel for Heavy Good Vehicles	ديزل للمركبات الثقيلة لنقل السلع
+Diet	حمية/نظام غذائي
+Difficulty	الصعوبة
+Digital	رقمي
+Diners Club	داينرز كلوب
+Dip	منخفض لتهدئة السرعة ويسمح بعبور المياه
+Direction	الإتجاه
+Direction in degrees	الاتجاه بالدرجات
+Direction to close	اتجاه الإغلاق
+Disabled	ذوي الاحتياجات الخاصة
+Dispensing	الأدوية الموصوفة
+Display:	العرض:
+Distance (kilometers)	المسافة (كيلومترات)
+District	المحافظة/المديرية
+Disused	مهمل
+Disused Rail	سكة حديد غير مستعملة
+Ditch	مصرف خندقي
+Dive centre	مكان الغوص
+Divided highway	طريق سريع مقسم
+Division	قطاع
+Do-It-Yourself Store	محل عدد وأدوات وأجهزة صيانة وتحسين المنزل
+Dock	رصيف
+Doctor''s Office	مكتب الطبيب
+Dog	كلب
+Dog Park	حديقة كلاب
+Dog Racing	سباق كلاب
+Dog usage	مخصص للكلاب
+Dogecoin	دجكوين
+Door	باب
+Doors	أبواب
+Drag Lift	خط سحب المتزلجين
+Drain	مصرف مياه
+Drinking Water	مياه شرب
+Drive through	الشراء من السيارة
+Driver Training	تدريب السائقين
+Driving School	مدرسة لتعليم القيادة
+Dry Cleaning	مغسلة ملابس بالبخار
+Dump Station	محطة تفريغ صحية
+Dunlop (Woods)	دنلوب (وودز)
+Duration (M, MM, HH:MM, or HH:MM:SS)	المدة (M, MM, HH:MM, أو HH:MM:SS)
+E	شرق
+E10 (10% Ethanol mix)	E10 (مزيج الإيثانول بنسبة 10%)
+E85 (85% Ethanol mix)	E85 (مزيج الإيثانول بنسبة 85%)
+Each coupling diameter (separated by ;)	كل معيار اقتران (مفصولة بـ ؛)
+Earth Bank	جرف ترابي / أخدود
+Edit Highway Attributes:	تحرير سمات الطريق السريع:
+Edit Payment Methods (only if usable without registration)	تعديل طرق الدفع (فقط إذا كان بدون الحاجة لتسجيل)
+Edit also …	حرر أيضاً …
+Education	تعليم
+Effective density	كثافة الشجر
+Electrical Appliances	الأجهزة الكهربائية
+Electrician	كهربائي
+Electricity	الكهرباء
+Electrified	كهربائي
+Electronic	إلكترونيات
+Electronic purses and Charge cards	المحافظ الإلكترونية وبطاقات الشحن
+Electronics	إلكترونيات
+Electronics Repair	تصليح الإلكترونيات
+Elevation (meters)	الارتفاع (متر)
+Elevator	مصعد
+Email Address	عنوان البريد الإلكتروني
+Embankment	سطح مرفوع يسير عليه الطريق (قد تكون مردومة)
+Embedded rails	قضبان مدمجة
+Emergency	الطوارئ
+Emergency Access Point	نقطة دخول طوارئ
+Emergency Bay	خليج الطوارئ
+Emergency Phone	هاتف طوارئ
+Emergency Phone Number	رقم هاتف الطوارئ
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	مسار الطوارئ بجانب المنحدرات الطويلة وهو يكون للشاحنات والمركبات الأخرى للتتمكن من التوقف بأمان إذا تعطل الفرامل.
+Emergency vehicles	مركبات الطوارئ
+Emergency ward entrance	مدخل جناح الطوارئ
+Enforcement	إنفاذ ورصد تطبيق النظام (أجهزة توثيق مخالفات المرور)
+Enforcement (average speed)	إنفاذ ورصد حدود السرعة
+Entrance	مدخل
+Entrance (Barrier Opening)	مدخل (مدخل عبر الحاجز)
+Entrance number	رقم المدخل
+Equestrian Sport	رياضة الفروسية
+Escalator	سلم كهربائى
+Escape	طريق إخلاء
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	شجرة قديمة خاصة ، غالبًا ذات شكل معين، وعادة ما تكون محمية لتفردها.
+Ethanol (alcohol)	الايثانول (الكحول)
+European Pressurized Reactor (EPR)	مفاعل الضغط الأوروبي (EPR)
+Events Venue	صالة مناسبات / قصر أفراح
+Except	باستثناء
+Fabric	بيع أقمشة
+Facilities	مرافق
+Fair Trade	محلات بيع مواد بالجملة
+Farm	مزرعة
+Farm Stand	متجر داخل مزرعة ليبيع منتجاتها
+Farm Store	متجر المزرعة
+Farmland	أرض زراعية
+Farmyard	مرافق مزرعة
+Fast Food	وجبات سريعة
+Fax Number	رقم الفاكس
+Fee	رسوم
+Fell	هضبة
+Fence	سياج حاجز
+Ferry	عبّارة (مركب بحري)
+Ferry Route	مسار عبّارة
+Ferry Terminal	محطة / صالة العبارات
+Field Hockey	مساحة لعبة الهوكى
+Fire Extinguisher	طفاية حريق
+Fire Hose	خرطوم الحريق
+Fire Hydrant	صنبور الاطفاء
+Fire Station	محطة إطفاء
+Firepit	حفرة إشعال نار
+Fireplace	مشب
+Fishing	صيد سمك
+Fitness Centre	مركز لياقة
+Fitness Station	مكان اللياقة
+Fitness Trail	درب اللياقة البدنية
+Fixme	إضافة وسم اصلحني fixme
+Fjord	الخَلَل / الوادي الخِلاَلي
+Flagpole	سارية العلم
+Flat numbers	أرقام الشقق/الوحدات
+Floating	عائم يطفو على السطح
+Flood prone	عرضة للفيضانات
+Florist	بيع الورود والزهور
+Flow rate with unit of measure	معدل التدفق مع وحدة القياس
+Flowerbed	مساحة زهور زينة
+Flowline	المجرى
+Food	أغذية
+Food Bank	بنك طعام
+Food Court	قاعة طعام
+Food+Drinks	طعام و شراب
+Foot	مشي
+Football	كرة القدم
+Footway sections inside a crossing island	أجزاء ممرات المشاة ضمن منطقة جزيرة العبور
+Footway sections that do not exist but are necessary for routing	أجزاء من ممرات المشاة غير المرسومة ولكنها ضرورية لأغراض التوجيه
+For	للـ
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	لمناطق الصخور الصلبة المرئية القليل فيها النبات أو الغير نباتية على الإطلاق.
+For the body	للجسم
+Ford	مخاضة (طريق يشق مجرى مائي)
+Forest	غابة يستخدم البشر مواردها
+Fort	حصن عسكري
+Fortification type	نوع التحصين
+Fortifications for border defense	تحصينات الدفاع عن الحدود
+Forts using a rise of elevation	حصون مبنية على مرتفعات
+Fountain	نافورة
+Fountain type	نوع النافورة
+Free bicycle pump	مضخة هواء مجانية للدراجات
+Freight elevator	مصعد الشحن
+French grading	الدرجات الفرنسية
+French: Main difficulty	الفرنسية: الصعوبة الرئيسية
+French: Most difficult route	الفرنسية: الطريق الأكثر صعوبة
+French: Simplest route	الفرنسية: أبسط طريق
+Frequency in Hertz (Hz)	التردد بالهيرتز
+From (initial stop)	من (التوقف الأولي)
+Frontage road	طريق خدمة
+Frozen food	الأغذية المجمدة
+Fruitarian	فوكه
+Fuel	وقود
+Fuel cards:	بطاقات الوقود:
+Fuel types:	أنواع الوقود:
+Full-Height Turnstile	باب دوار طويل
+Function	تعمل بالـ
+Funeral Directors	محل بيع أكفان ومستلزمات الجنائز
+Funicular	سكة حديدية معلقة
+Furniture	أثاث
+GLONASS Signals	إشارات GLONASS
+GPS Signals	إشارات GPS
+Gaelic Games	ألعاب الغيلية
+Galileo Signals	اشارات غاليليو
+Gallery	المعرض
+Garages	مرائب/كراجات
+Garden	حديقة
+Garden Centre	مركز الحديقة
+Garden type	نوع الحديقة
+Gardener	بستاني
+Gas	غاز
+Gas Power Generator	مولد طاقة الغاز
+Gas Power Plant	محطة توليد الكهرباء بالغاز
+Gas insulated	الغاز المعزول
+Gasoline Power Generator	مولد الطاقة بالبنزين
+Gasoline Power Plant	محطة توليد الكهرباء بالبنزين
+Gasometer	خزان غاز كبير فوق الأرض
+Gate	بوابة
+Gauge (mm)	قياس (مم)
+Gender of students	جنس الطلاب
+General Access	وصول عام
+General Store	متجر عام
+Generator Source	مصدر المولد
+Generator Type	نوع المولدات
+Genus	الجنس
+Geography	جغرافية
+Geothermal Power Generator	مولد الطاقة الحرارية الجوفية/الأرضية
+Geothermal Power Plant	محطة توليد الطاقة الحرارية الجوفية
+Gift/Souvenir	محل بيع هدايا
+Give Way	إعطاء الطريق
+Glacier	نهر جليدي
+Glass	الزجاج
+Glass Bottles	قوارير زجاجية
+Globally, `bicycle=designated` is implied.	على الصعيد العالمي، `bicycle=designated` ضمنية.
+Globally, `foot=designated` is implied.	على الصعيد العالمي، يتم تضمين `foot=designated`.
+Globally, `horse=designated` and `motor_vehicle=no` are implied.	على الصعيد العالمي، مخصص للخيول `horse=designated` و غير مخصص للمركبات `motor_vehicle=no` تكون مضمنة.
+Gluten free	خالي من الغلوتين
+Golf	جولف
+Golf Course	ملعب قولف
+Golf cart	عربة جولف
+Gondola	جندول
+Goods	البضائع
+Goods conveyor	مسار ناقل للمواد على خط إنتاج
+Grass	عشب
+Grassland	أراض عشبية/مرعى
+Graveyard	مقبرة داخل الكنيسة
+Gravity drain for hose	خرطوم التفريغ بالجاذبية
+Green Waste	النفايات الخضراء
+Greenfield	حقول خضراء ستتحول لمباني
+Greengrocer	خضروات
+Greenhouse Horticulture	محمية زراعية
+Grit Bin	صندوق حصى وملح
+Grooming	الاستدراج
+Groundwater	المياه الجوفية
+Group Home	دار جماعية
+Group only access	الوصول متاح للمجموعة فقط
+Groyne	حاجز للرواسب البحرية
+Guard Rail	حاجز حديدي للحماية من الاصدام
+Guest House/Bed & Breakfast	بيت الضيافة / السرير والإفطار
+Guidepost	لافتة إرشادية
+Gymnastics	رياضة بدنية
+Habitat with evergreen and deciduous vegetation.	الموئل مع النباتات دائمة الخضرة والنفضية.
+Hackerspace	معمل الهكر
+Halal	حلال
+Hamlet	قرية صغيرة/هجرة
+Hampshire Gate	بوابة سياجية
+Handball	كرة يد
+Handicap rating	تصنيف الإعاقة
+Handicraft	حرف يدوية
+Handle	المقبض
+Handrail	سياج سلم (درابزين)
+Hangar	حظيرة طائرات
+Hardware	مواد بناء
+Has bottle filler	مزود بصنبور لتعبئة القوارير
+Has bubble?	هل يوجد غطاء للنافذة؟
+Has buffer between automobiles and cycleway (both)	يوجد حاجز بين السيارات ومسار الدراجات (على كلا الجانبين)
+Has buffer between automobiles and cycleway (left)	يوجد حاجز بين السيارات ومسار الدراجات (على الجانب الأيسر)
+Has buffer between automobiles and cycleway (right)	يوجد حاجز بين السيارات ومسار الدراجات (على الجانب الأيمن)
+Has heating?	هل يوجد تدفئة؟
+Hazard	خطر
+Hazardous Area	منطقة خطرة
+Hazardous to human health due to chemical contamination	خطير على صحة الإنسان بسبب التلوث الكيميائي
+Hazmat	المواد الخطرة
+Health	صحة
+Heap	كومة/مكدس
+Hearing Aids	سماعات الأذن الطبية
+Heath	براح/قفار ( أراضي الأشجار القمئية)
+Heavy Goods Vehicles (hgv)	مركبات البضائع الثقيلة (شاحنات البضائع الكبيرة)
+Hedge	حاجز نباتي
+Height (meters)	الارتفاع (متر)
+Height Restrictor	مقيد الارتفاع
+Heliostat	عاكسة الأشعة لإنتاج الطاقة من الشمس
+Helipad	مهبط للطائرات
+Herbalist	الأعشاب الطبية/ عطار
+High Clearance: light duty off-road vehicle	للمركبات المرتفعة :والمركبات التي تعبر الطرق الوعرة
+High-occupancy vehicles (hov)	مركبات عالية الإشغال (فيها أكثر من راكب)
+Highway	طريق سريع
+Highway milestone	لوحة/علامة مسافات الطريق
+Highway type	نوع الطريق
+Highway type the ferry connects	نوع الطريق السريع لربط العبارة
+Highways	الطرق السريعة
+Hiking	المشي الخلوي (هايكنج)
+Hiking Route	مسارات المشي الخلوي (الهايكنق)
+Hindu Temple	معبد هندوسي
+Historic	تاريخي/قديم
+Historic Places	مواقع تاريخية
+Historic monastery	دير تاريخي
+Historical name	الاسم التاريخي/القديم
+Holding Position	مواضع انتظار طائرات
+Home decoration	ديكور المنزل
+Hoops	اطواق
+Horse	حصان
+Horse Racing	سباق خيول
+Horse Riding Centre	مركز ركوب الخيل
+Hospital	مستشفى
+Hostel	نزل / شقة مفروشة
+Hot Air	الهواء الحار
+Hot Water	الماء الساخن
+Hotel	فندق
+House name	اسم المنزل
+House number	رقم المنزل
+Houseware	متجر بيع الأدوات المنزلية الصغيرة
+Hump	مطب
+Hunting Stand	منصة صيد
+Hurling	القذف
+Hvac	ورشة/محل تبريد وتكييف
+Hydrant Position	موقع الخرطوم
+Hydrant is fed by the local distribution network.	يتم تغذية الحنفية بواسطة شبكة التوزيع المحلية.
+Hydro Power Plant	محطة توليد الطاقة الكهرومائية
+IATA	الرابطة الدولية للنقل الجوي
+ICAO	منظمة الطيران المدني الدولي
+ID	المعرف
+IEC Type 1	IEC نوع 1
+IEC Type 2 (Mennekes) socket only	IEC نوع 2 بمنفذ (Mennekes) فقط
+IEC Type 2 (Mennekes) with cable	IEC نوع 2 بكيبل (Mennekes)
+IEC Type 2 Combo (CCS)	IEC نوع 2 كومبو (CCS)
+ISCED level	مستوى ISCED
+Ice Hockey	الهوكى الجليدى
+Ice Skating	التزلج على الجليد
+Ice climbing	تسلق الجليد
+Ice cream	مثلجات
+Ice road	طريق الجليد
+Image	الصورة
+In case of crossing traffic signals:	في حال تجاوز الإشارات الضوئية:
+In case of sport:	في حالة الرياضة:
+In case of traffic signals:	في حالة إشارات المرور:
+In the tidal range	في نطاق المد والجزر
+Inclination in degrees	الميل بالدرجات
+Incline	انحدار الطريق
+Incomplete tower	برج غير مكتمل
+Indoor	داخلي
+Industrial	صناعي
+Inertial Confinement Fusion (ICF)	الانصهار الحبس الذاتي (ICF)
+Informal	غير رسمي
+Information Board	لوحة معلومات
+Information Office	مكتب إستعلامات
+Information Terminal	محطة معلومات
+Information access via electronic methods.	الوصول إلى المعلومات عن طريق الأساليب الإلكترونية.
+Information using headphones or a mobile phone.	معلومات باستخدام سماعات الرأس أو الهاتف المحمول.
+Inner segment	الجزء الداخلي
+Inscription	نقش
+Insulator	عازل
+Interior Decoration	ديكور داخلي
+Intermittent	مجرى متقطع ولا يجري بشكل دائم
+Intermittent (does not permanently contain water)	متقطع (لا يحتوي على الماء بشكل دائم طوال السنة)
+Intermittent (sometimes wet, sometimes dry)	متقطع (رطب أحيانا ، جاف في بعض الأحيان)
+International name	الاسم العالمي/الدولي
+Internet Access	خدمة الإنترنت
+Internet Cafe	مقهى انترنت
+Internet access	الوصول إلى الإنترنت
+Internet access fee	رسوم الوصول إلى الإنترنت
+Interval (M, MM, HH:MM, or HH:MM:SS)	الفاصل الزمني (M, MM, HH:MM, أو HH:MM:SS)
+Island	جزيرة
+Islet	جزيرة صغيرة
+Isolated Dwelling	مساكن متفرقة ومنعزلة
+Jersey Barrier	حواجز من الصبات أو البلاستيك الجاهزة
+Jewellery	مجوهرات
+Junction	تقاطع طرق
+Junction has no name	تقاطع ليس له اسم
+Junction has no reference	ليس لدى التقاطع مرجع
+Junction reference	مرجع التقاطع
+Kart Racing	كارت سباق
+Kerb	رصيف
+Key cutter	ناسخ مفاتيح
+Kiln	فرن (للانتاج والتصنيع)
+Kindergarten	حضانة أطفال
+Kiosk	كشك
+Kissing Gate	بوابة لا تسمح بعبور الماشية
+Kitchen	مطبخ
+Kitchen Opening Hours	ساعات عمل المطبخ
+Kosher	كوشر
+LPG (Liquefied petroleum gas)	غاز البترول المسال (LPG)
+Label point	نقطة التسمية
+Laboratory	مختبر
+Lacto-vegetarian	نباتي ويأكل منتاج الحليب
+Lactose free	خالي من اللاكتوز
+Land use	استخدام الأراضي
+Landfill	مكب نفايات
+Lane Connectivity	ربط مسارات طريق ببعضها
+Lane Markings	علامات المسار
+Lane type (both)	نوع المسار (كلاهما)
+Lane type (left)	نوع المسار (يسار)
+Lane type (right)	نوع المسار (يمين)
+Lanes	مسارات الطريق
+Lanes in way direction	المسارات في اتجاه الطريق
+Lanes opposed to way direction	المسارات عكس اتجاه الطريق
+Language school	مدرسة تعليم لغة
+Large area covered with mud.	مساحة كبيرة مغطاة بالطين.
+Large area covered with sand.	مساحة كبيرة مغطاة بالرمل.
+Laundry	مغسلة ملابس
+Laundry Service	خدمة غسيل الملابس
+Lawn Bowling	لعبة البولنج
+Layer	الطبقة
+Leaf cycle	دورة حياة الأوراق
+Leaf type	نوع الورقة
+Left handrail	الدرابزين الأيسر
+Leisure	استجمام
+Length (meters)	الطول (متر)
+Levee	سد ترابي
+Level Crossing	مستوى العبور
+Library	مكتبة
+License Classes	فئات الترخيص
+Life Guard	منقذ بحري
+Life Ring	خاتم الحياة
+Lift Gate	بوابة من عامود تفتح بشكل عامودية
+Light Commercial Vehicles (goods)	المركبات التجارية الخفيفة (للبضائع)
+Light Rail	السكة الحديدة الخفيفة
+Lighthouse	منارة/فنار
+Lighting	إنارة ولمبات
+Line arrangement	ترتيب الخط
+Line attachment	كيفية ارتباط الكيابل
+Line between the sea and land (with the water on the right side of the way).	خط فاصل بين البحر والأرض (مع المياه على الجانب الأيمن من الطريق).
+Line management	إدارة الخط
+Line type	نوع الخط
+Lit	مضاء
+Litecoin	لايتكوين
+Living Street	شارع معيشة بين المساكن
+Local loop type	نوع الحلقة المحلية
+Local name	الاسم البلدي /المحلي
+Locality	موضع لمكان غير مأهول
+Located inside a building?	يقع داخل مبنى؟
+Location	الموقع
+Location description	وصف الموقع
+Location transition	تغيير الموقع
+Lock	هويس
+Lock Gate	هويس (حوض نقل السفن من مستوى لمستوى)
+Lockable	قابلة للتأمين
+Locksmith	قفال - صانع أقفال
+Log	جذع شجرة
+Luggage ramp	منحدر الأمتعة
+Luminous	مضيئة
+MTB Scale	مستوى صعوبة الدراجة الجبلية
+Magazines	المجلات
+Magic Carpet	البساط السحري
+Mall	مركز تسوق تجاري (مول)
+Man Made	من صنع الإنسان
+Managed	معتنى به
+Manhole	غطاء غرفة التفتيش
+Manor	قصر سكني قديم/تاريخي
+Manually	يدوي
+Manufacturer	المصنع
+Map	خريطة
+Marina	مرسى لليخوت والقوارب الصغيرة
+Marine Fuel	الوقود البحري
+Maritime	بحرية
+Marked footpath in a parking lot	ممشى مُعلَّم في موقف سيارات
+Marker	علامات (لافتات)
+Markings	العلامات
+Mast	عمود/برج عمودي
+Mastercard	ماستركارد
+Material	المواد
+Material associated with the tailings	المواد المرتبطة بالمخلفات
+Max. axleload (tonnes)	أعلى. حموله (بالأطنان)
+Max. height (meters)	أعلى. ارتفاع (متر)
+Max. height (meters, only if enforcement=maxheight)	أعلى ارتفاع (بالأمتار ، فقط إذا كان enforcement=maxheight)
+Max. length (meters)	أعلى. طول (متر)
+Max. speed (km/h)	السرعة القصوى (كم/ساعة)
+Max. speed (km/h, only if enforcement=maxspeed)	أعلى سرعة (كم/ساعة، فقط إذا كان enforcement=maxspeed)
+Max. speed Heavy Goods Vehicles (km/h)	أعلى. سرعة لمركبات البضائع الثقيلة (كم/ساعة)
+Max. speed in way direction	أعلى.سرعة في اتجاه الطريق
+Max. speed opposed to way direction	أعلى.سرعة عكس اتجاه الطريق
+Max. weight (tonnes)	أعلى. وزن (بالأطنان)
+Max. weight (tonnes, only if enforcement=maxweight)	أعلى وزن (بالأطنان، فقط إذا كان enforcement=maxweight)
+Max. width (meters)	أعلى. عرض (متر)
+Maximum age	الحد الأقصى للعمر
+Maximum climbing length (m)	الحد الأقصى لطول التسلق (م)
+Meadow	مرعى/مرج/روضة
+Mechanical coupling	الاقتران الميكانيكي
+Mechanical driver	المحرك الميكانيكي
+Medical Supply	مستلزمات وأجهزة طبية
+Message type	نوع الرسالة
+Metal construction	الإنشاءات المعدنية
+Method	الطريقة
+Microbrewery	ميكروبريويري
+Microwave	موجة كهرومغناطيسية صغيرة
+Milestone	علامة مسافات
+Military	عسكري
+Military observation	المراقبة العسكرية
+Min. speed (km/h)	أدنى. سرعة (كم / ساعة)
+Min. vehicle distance (meters, only if enforcement=mindistance)	الحد الأدنى للمسافة بين المركبات (بالمتر، فقط إذا كان enforcement=mindistance)
+Mine	منجم
+Mine shaft	حفرة عامودية للوصول إلى المنجم
+Mineshaft	نفق عمودي للتعدين/منجم
+Mini bumps	مطبات صغيرة
+Mini-Roundabout	دوار مصغر
+Miniature Golf	ملعب الجولف المصغرة
+Miniature Rail	سكة حديدية مصغرة
+Minimal climbing length (m)	الحد الأقصى لطول التسلق (م)
+Minimum age	الحد الأدنى للعمر
+Mixed Lift	خط سحب مختلط
+Mixed climbing	تسلق متنوع
+Mobile Phone	هاتف محمول
+Mobile phone	هاتف محمول
+Mobile phone number	رقم الهاتف المحمول
+Model Aerodrome	مطار طائرات عن بعد
+Modified by human hand	معدلة يدويا
+Mofa	الدراجات النارية الصغيرة
+Monastery	ديرصومعة
+Money Exchange	صرافة وتحويل أموال
+Money transfer	تحويل أموال
+Monitoring Station	محطة رصد
+Monitoring:	لرصد:
+Monorail	قطار أحادي الخط
+Mooring	مربط سفن ومركبات بحرية
+Moped	الدراجات البخارية
+More information about this feature	مزيد من المعلومات عن هذه السمة
+Mosque	مسجد
+Mostly Soft: Almost always an unpaved track prominently with soil/sand/grass, but with some hard or compacted materials mixed in	لين في الغالب:مسار على تربة/رمال/عشب مختلطة مع بعض المواد الصلبة والمضغوطة مثل الحصى، و تقريباً وبشكل دائم يكون هذا النوع من المسارات غير معبد
+Mostly Solid: Even mixture of hard and soft materials. Almost always an unpaved track	صلب في الغالب: حتى خليط من المواد الصلبة والناعمة، و تقريباً وبشكل دائم يكون هذا النوع من المسارات غير معبد
+Motel	فندق (رخيص)
+Motocross	سباق الدرجات النارية الوعر
+Motor vehicle traffic:	حركة مرور السيارات:
+Motor vehicles	السيارات
+Motorboat	زورق آلي
+Motorcar	السيارات
+Motorcycle	الدراجات النارية
+Motorcycle Dealer	تاجر دراجات نارية
+Motorcycle brand	العلامات التجارية للدراجات النارية
+Motorcycles	الدراجات النارية
+Motorroad	طريق سريع للسيارات فقط
+Motorsport	رياضة السيارات
+Motorway	طريق سريع
+Motorway Junction	تقاطع طريق سريع
+Motorway Link	وصلة طريق سريع
+Mountain Biking Route	مسار ركوب الدراجات الجبلية
+Mountain Pass	ممر جبلي
+Mountainbiking	ركوب الدراجات الجبلية
+Mounted on	مركب على
+Movable Bridge	جسر متحرك
+Mud	طيني
+Multi	متعدد
+Multi-pitch climbing	التسلق متعدد الملاعب
+Multipolygon	المضلعات المتعددة
+Municipality	البلدية
+Museum	متحف
+N	شمال
+Name	الاسم
+Name of river/lake/sea/ocean it runs into	اسم النهر / البحيرة / البحر / المحيط الذي يجري فيه
+Narrow	ضيق
+Narrow Gauge Rail	سكك حديد ضيقة
+National Park	الحديقة الوطنية
+National name	الاسم الوطني
+Nature	طبيعية
+Nature Reserve	محمية طبيعية
+Navigation aid	المساعدة في التوجيه والملاحة
+Neighbourhood	حي
+Network	الشبكة
+Newspaper	صحيفه
+Newspaper Stand	كشك الجرائد
+Nine-pin Bowling	البولينج تسعة أهداف
+No exit (cul-de-sac)	لا يوجد مخرج (طريق مسدود)
+No wheeled vehicle	لا تستطيع المركبة ذات عجلات عبوره
+Node attributes	خصائص العقدة
+Noise	الضوضاء
+Non-motorized traffic:	حركة المرور غير متحكم بها:
+Non-public police facility	مرفق شرطة غير عمومي
+Nuclear Power Plant	محطة طاقة نووية
+Nuclear Reactor	مفاعل نووي
+Nudism	مذهب
+Number	رقم
+Number of Sockets:	عدد المقابس:
+Number of apartments	عدد الشقق
+Number of conductors/wires per cable	عدد الموصلات / الأسلاك لكل كابل
+Number of couplings	عدد من الوصلات
+Number of devices	عدد الاجهزة
+Number of people per car	عدد الأشخاص لكل مركبة
+Number of people per chair	عدد الأشخاص لكل كرسي
+Number of people per gondola	عدد الأشخاص لكل جندول
+Number of people per gondola/chair	عدد الأشخاص لكل جندول / كرسي
+Number of people per hour	عدد الناس في الساعة
+Number of places	عدد الأماكن
+Number of routes	عدد المسارات
+Number of screens	عدد الشاشات
+Number of windings	عدد اللفات
+Numbering scheme	نظام الترقيم
+Nursing Home	دار نقاهة
+Nursing Home (Legacy)	دار نقاهة (قديم)
+OK	مُوافق
+Octane 100	أوكتان 100
+Octane 80	أوكتان 80
+Octane 87	أوكتان 87
+Octane 91	أوكتان 91
+Octane 92	أوكتان 92
+Octane 95	أوكتان 95
+Octane 98	أوكتان 98
+Off-Road: heavy duty off-road vehicle	للمناطق الوعرة مثل: مركبات الطرق الوعرة والمعدات الثقيلة
+Offices	مكاتب
+Official name	الاسم الرسمي
+Official web site (e.g. operator)	الموقع الرسمي (مثل: المشغل)
+Oil Power Generator	مولد الطاقة النفطية
+Oil Power Plant	محطة توليد الطاقة بالنفط
+Oneway	طريق وحيد الاتجاه
+Oneway (bicycle)	طريق وحيد الاتجاه (للدراجات)
+Oneway for bicycle	طريق وحيد الاتجاه للدراجات
+Only for street side parking: 	فقط لوقوف السيارات على جانب الشارع: 
+Only in case of manual actuator or manual mechanical drive: 	فقط في حالة المشغل اليدوي أو المحرك الميكانيكي اليدوي: 
+Open air	في الهواء الطلق/خارج البناء
+Open on left side	يفتح على الجانب الأيسر
+Open on right side	يفتح على الجانب الأيمن
+Opening Hours	ساعات العمل
+Operation times	أوقات الخدمة
+Operator	المُشغل
+Operator (Charge Point Operator)	المشغل (مشغل نقطة الشحن)
+Optician	نظارات/بصريات
+Optional Attributes:	سمات اختيارية:
+Optional crossing attributes:	سمات معبر المشاة الاختيارية:
+Optional tag only for address without addr:street	وسم اختياري وهو فقط للعنوان الذي بدون addr:street
+Optional tag only for address without post:street	وسم اختياري فقط للعنوان بدون اسم الشارع post:street
+Optional tags for specific countries	وسوم اختيارية لبلدان محددة
+Optional values for specific countries	القيم الاختيارية لبلدان محددة
+Orchard	بستان
+Organic	مأكولات عضوية
+Organic/Bio	العضوية / بيو
+Orientation	الاتجاه
+Osmotic Power Generator	مولد الطاقة التناضحي
+Osmotic Power Plant	محطة توليد الطاقة الأسموزية
+Other	أخرى
+Other Information Point	نقطة معلومات أخرى
+Other Place of Worship	مكان آخر للعبادة
+Outdoor	معدات الرحلات - التسلق - التخييم - الملاحة
+Outdoor seating	أماكن جلوس في الخارج
+Outline of building	محيط المبنى
+Output forms of energy (optional):	أشكال انتاج الطاقة (اختياري):
+Output forms of energy:	أشكال انتاج الطاقة:
+Outreach	التوعية
+Overhead trolley wires	كابلات/أسلاك ترولي علوية
+Overtaking	التجاوز
+Ovo-vegetarian	نباتي ويأكل مشتقات الحيوانات
+Paint	الطلاء والبوية
+Painter	دهّان
+Palaeontological Site	موقع الكتابات القديمة
+Paper	ورق
+Paper packaging	تغليف الورق
+Par	المعدل
+Parcel Locker	خزنة الطرود
+Parcel mail in	الطرود البريدية في
+Parcel pickup	استلام الطرود
+Park	متنزه
+Park and Ride	اصطف واركب
+Parking Aisle	طريق داخل مواقف السيارات
+Parking Entrance/Exit	مدخل/مخرج موااقف السيارات
+Parking Space	مساحة موقوف السيارات
+Parking fee	رسوم الوقوف
+Parts	قطع غيار
+Passageways	ممرات محصنة
+Passenger information display	لوحة معلومات المغادرة
+Passing Place	مساحة للتجاوز للطرق
+Passing Places	مساحات مخصصة للتجاوز على الطرق
+Pastry	معجنات
+Path	درب/ممر
+Payment Methods	طرق الدفع
+Peak	قمة جبلية
+Pedestrian	مشاة
+Pedestrian Crossing	معبر مشاة
+Pedestrian crossing type	نوع تقاطع المشاة
+Pedestrians	المشاة
+Pelota	بيلوتا
+Penstock	انابيب ماء منحدرة لتوليد الطاقة
+Perfumery	عطور
+Permanent camping only	منطقة تخييم دائمة
+Pescetarian	نباتيو الأسماك
+Pet	الحيوانات الاليفه
+Pet grooming	العناية بالحيوانات الأليفة
+Petroleum Well	بئر بترول
+Pharmacy	صيدلية
+Phases	المراحل/الفترات
+Phone number	رقم الهاتف
+Photo booth	كشك تصوير
+Picnic Site	موقع تنزه
+Picnic Table	طاولة نزهة
+Pier	رصيف بحري
+Pillar type	نوع العمود
+Pipeline	خط أنابيب
+Pipeline Substation	محطة فرعية لخطوط الأنابيب
+Pipeline Valve	صمام خط الأنابيب
+Piste Route	مسار التزلج
+Piste type	نوع التزلج
+Pitch	ملعب
+Pitches	الملاعب
+Place name	اسم المكان
+Place of Worship	مكان للعبادة
+Place of worship	مكان للعبادة
+Placement	موضع الخط المرسوم نسبة للمسارات
+Placement in way direction	الموضع في اتجاه الخط
+Placement opposed to way direction	الموضع في الاتجاه المعاكس للخط
+Places	أماكن
+Plane Parking Position	موضع وقوف الطائرات
+Plant Nursery	مشتل
+Plant Source	مصدر النبات
+Plant generator type	نوع مولد المحطة
+Planter	أحواض زرع كبيرة
+Planter barrier	حاجز أحواض زراعية كبيرة
+Plants that are leafless for a certain period during the year.	النباتات التي لا تحتوي على أوراق لفترة معينة خلال العام.
+Plants that are never entirely without green foliage.	النباتات التي لا تخلو من الأوراق الخضراء.
+Plants that lose most, but not all, of their foliage for a fraction of the year.	النباتات التي تفقد معظم ، ولكن ليس كل أوراقها لمدة قصيرة من السنة.
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	النباتات التي تفقد أوراق الشجر لفترة قصيرة جدًا ، عندما تسقط الأوراق القديمة ويبدأ نمو أوراق الشجر الجديدة.
+Plastic	بلاستيك
+Plastic Bottles	العبوات البلاستيكية
+Plastic Packaging	التعبئة والتغليف البلاستيكي
+Platform	منصة
+Playground	ملعب
+Playground device	جهاز الملعب
+Plumber	سباك
+Point Name	اسم النقطة
+Point Number	رقم النقطة
+Pole	عمود
+Pole Attributes:	سمات العمود:
+Pole with Switch	عمود مع موصل الكهرب
+Pole with Transformer	عمود مع ناقل
+Police	شرطة
+Political	سياسية
+Pooling	تجميع
+Population	عدد السكان
+Portal design	تصميم البوابة
+Position (kilometers)	الموضع (كيلومتر)
+Position sensor	موقع الاستشعار
+Post Box	صندوق بريد
+Post Office	مكتب بريد
+Post code	الرمز البريدي
+PostFinance Card (ch)	بطاقة PostFinance (ch)
+Postal Code	الرمز البريدي
+Poster box	لوحة دعايات في إطار
+Pottery	فخار
+Power	طاقة
+Power Bay	نقطة تجميع كهربائية
+Power Busbar	شريط ناقل الكهرباء
+Power Cable	سلك الطاقة
+Power Compensator	معوض القدرة
+Power Converter	محول كهرباء
+Power Generator	مولد طاقة
+Power Line	سلك/خط كهربائي
+Power Plant	محطة توليد الكهرباء
+Power Portal	بوابة كهرباء
+Power Street Cabinet	كبينة كهربائية في الشارع
+Power Substation	محطة كهرباء فرعية
+Power Switch	معدة وصل وفصل
+Power Switchgear	وصل وفصل الكهرباء
+Power Tower	برج طاقة
+Power Transformer	ناقل كهربائي
+Power rating (MVA)	تصنيف الطاقة (MVA)
+Power rating (kVA/MVA)	تصنيف الطاقة (kVA/MVA)
+Power rating (kvar/Mvar)	تصنيف الطاقة (kvar/Mvar)
+Power supply	مصدر الطاقة
+Precision approach path indicator	مؤشر مسار الاقتراب الدقيق
+Preserved	مسار قطار تاريخي قديم لا يزال مستخدماً
+Pressure (bar)	الضغط (بار)
+Pressure (bar) or suction	الضغط بالبار /أو الشفط
+Pressure but value unknown.	مضغوط ولكن القيمة غير معروفة.
+Pressure in bar.	الضغط بالبار.
+Pressurized water reactor (PWR)	مفاعل الماء المضغوط (PWR)
+Primary	طريق أولي
+Primary Link	وصلة طريق أولي
+Primary voltage in Volts (V)	الجهد الرئيسي بالفولت (V)
+Printed Material	المواد المطبوعة
+Prison	سجن
+Private Mailbox	صندوق بريد خاص
+Product	المنتج
+Products	المنتجات
+Protect Class	الفئة المحمية
+Protected Area	منطقة محمية
+Province	المحافظة
+Public Bicycle Repair Station	محطة إصلاح الدراجات العامة
+Public Building	مبنى عام
+Public Grill	مكان عام مخصص للشواء
+Public Market	سوق عام
+Public Service Vehicles (psv)	مركبات الخدمة العامة (سيارات النقل العام)
+Public Transport	وسائل النقل العام
+Public Transport (Legacy)	وسائل النقل العام (قديم/تاريخي)
+Public Transport Route (Aerialway)	مسار نقل عام (هوائي)
+Public Transport Route (Bus)	مسار النقل العام (حافلة)
+Public Transport Route (Ferry)	مسار نقل عام (عَبارة)
+Public Transport Route (Rail)	مسار النقل العام (السكك الحديدية)
+Public Transportation Bus	حافلة النقل العام
+Public bath	حمام عام
+Public bookcase	خزانة الكتب العامة
+Public transport route (Legacy)	مسار النقل العام (القديم/التاريخي)
+Public transport route (Legacy) (Aerialway)	مسار نقل عام (قديم/تراثي) (هوائي)
+Public transport route (Legacy) (Ferry)	مسار نقل عام (قديم/تراثي) (عَبارة)
+Pump	مضخة
+Pump mechanism	آلية المضخة
+Pumping station	محطة ضخ
+Purpose	الغرض
+Pylon	عامود داعم لخط التيلفريك
+Quarry	كسّارة، مقلع حجارة
+Quarter	ربع (مجموع مربعات سكنية)
+RC Car	سيارة تعمل بالتحكم عن بعد
+Racetrack	مضمار
+Raceway	مضمار سباق
+Racquetball	كرة المضرب (اسكواش)
+Radiation	الإشعاع
+Radio	راديو
+Rail	السكك الحديديه
+Railway	سكة الحديد
+Railway Halt	محطة توقف السكك الحديدية
+Railway Land	أرض السكك الحديدية
+Railway Platform	منصة السكك الحديدية
+Railway Platform Edge	حافة رصيف السكة الحديدة
+Railway Route	مسار السكك الحديدية
+Railway Signal	إشارة السكك الحديدية
+Railway Switch	محول مسار القطار على السكة الحديدة
+Railway construction	سكة حديدية تحت الإنشاء
+Railway crossing	معبر السكك الحديدية
+Railway milestone	لوحة/علامة مسافات السكة الحديدية
+Railway type	نوع السكك الحديدية
+Raised area of ground for a castle	منطقة مرفوعة لبناء القلعة
+Ramp	منحدر
+Range	ميدان رماية
+Range (meters)	المدى (متر)
+Ranger Station	نقطة حراسة
+Raw	الخام
+Reaction ferry	عبّارة تسير بالكابل
+Reactor Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)	مفاعل Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)
+Reactor Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)	مفاعل Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)
+Receiving country code	استلام رمز البلد
+Recording:	تسجيل:
+Recreation Ground	ميدان ألعاب
+Recycling Centre	مركز إعادة التدوير
+Recycling Container	حاوية إعادة التدوير
+Reef	شعاب مرجانية
+Ref of the way this is a detour to	رقم الطريق هو منعطف لـ
+Reference	المرجع
+Reference (track number)	المرجع (رقم المسار)
+Reference FGKZ (DE)	مرجع FGKZ (DE)
+Reference GNBC (CA)	مرجع GNBC (CA)
+Reference GNIS (USA)	مرجع GNIS (USA)
+Reference REGINE (NO)	مرجع REGINE (NO)
+Reference Sandre (FR)	مرجع Sandre (FR)
+Reference number	الرقم المرجعي
+Refrigerated	مبردة
+Regina	ريجاينا
+Region	قطر/منطقة
+Regional name	الاسم الإقليمي/المناطقي
+Related law	قوانين ذات علاقة
+Relations	العلاقات
+Religion	الدين
+Religious	منطقة دينية
+Remote	التحكم عن بعد
+Rental	تأجير
+Repair	تصليح سيارات
+Repairs cameras	إصلاح الكاميرات
+Repairs computers	إصلاح أجهزة الكمبيوتر
+Repairs hifi equipment	إصلاح معدات hifi
+Repairs mobile phones	إصلاح الهواتف المحمولة
+Reservation	الحجز
+Reservoir	خزان/مستودع مياه
+Residential	سكني
+Residential Area	منطقة سكنية
+Residential Building	مبنى سكني
+Resort	منتجع
+Resource	مواد خام
+Rest Area	منطقة استراحة
+Restaurant	مطعم
+Restriction	قيود الانعطاف
+Retail	بيع بالتجزئة
+Retaining Wall	جدار تثبيت للتربة يمنع الهبوط
+Ridge	سلسلة من القمم الجبلية
+Riding	الركوب
+Riding Route	مسار ركوب الخيل
+Right handrail	الدرابزين الأيمن
+River	نهر / مجرى مائي واسع
+Road (Unknown Type)	طريق/شارع غير معروف تصنيفه
+Road Restrictions	قيود الطريق
+Road Route	مسار طريق
+Robust Wheels: trekking bike, car, rickshaw	للعجلات المتينة مثل: دراجات الرحلات، والسيارات ، وعربات التوكتوك
+Rock	صخرة
+Rock type	نوع الصخور
+Rock/ice quality	جودة الصخور/الجليد
+Roller Skating	تزلج
+Roof edge	حافة السقف
+Roof ridge	حافة السقف
+Roofer	بناء الأسقف والقرميد
+Rooms	الغرف
+Roundabout	دوار مروري
+Rounders	لعبة البيسبول
+Roundtrip	ذهابا وإيابا
+Route Master	مسار رئيسي
+Route Network	شبكة التوجيه
+Route Node Network	شبكة عقدة المسار
+Route length (m)	طول المسار (م)
+Route marker	علامة المسار
+Route references	مراجع المسار
+Route type	نوع المسار
+Routes	المسارات
+Routes shown for:	المسارات المظهره لـ:
+Rowing	تجديف
+Rugby League	دوري الرجبي
+Rugby Union	اتحاد الركبي
+Ruins	أطلال/أنقاض/خرائب
+Rumble strip	مطب تنبيه للسيارت الصغيرة
+Running	جري
+Running Route	مسار جري
+Runway	مدرج المطار
+S	جنوب
+SAC Scale	تصنيف صعوبة مسار المشي
+SIM_cards	بطاقات الاتصال (SIM)
+Saddle	السرج الجبلي (ممر جبلي)
+Safety inspection	فحص السلامة
+Sale	بيع
+Sally Port	مدخل آمن للحصن
+Salt Pond	بركة ملح
+Salt Water	مياه مالحة
+Sand	رمال/نفود
+Sanitary Dump Station	محطة تفريغ صحية
+Sauna	ساونا
+Sawmill	منشرة
+Saxon grading	تصنيف Saxon
+Saxon: Main difficulty	سكسونية: الصعوبة الرئيسية
+Saxon: Most difficult route	سكسونية: الطريق الأكثر صعوبة
+Saxon: Simplest route	سكسونية: أبسط طريق
+School	مدرسة
+Schrader	بلوف اطارات
+Schuko	SCHUKO
+Sclaverand (Presta)	سكلافراند (بريستا)
+Scrap Metal	خردة المعادن (سكراب)
+Scree	حصى / ركام حجارة
+Scrub	فيضة / روضة
+Scuba Diving	غوص
+Scuba diving	معدات الغوص
+Seafood	مأكولات بحرية
+Seasonal	موسمي
+Seasonal availability	متاح في مواسم محددة
+Second Name	الإسم الثاني
+Second hand	بضائع مستعملة
+Second-hand bicycles are sold	بيع الدراجات المستعملة
+Secondary	طريق ثانوي
+Secondary Link	وصلة طريق ثانوي
+Secondary voltage in Volts (V)	الجهد الثانوي بالفولت (V)
+Security	بيع المعدات الأمنية وأدوات السلامة
+See the Wiki for other capacity:[types]=*.	راجع ويكي لأنواع السعات الأخرى capacity:[types]=*.
+Segregated	معزول
+Segregated Foot- and Cycleway	يفصل بين المشاة والدراجات
+Seismic Activity	النشاط الزلزالى
+Self Service	خدمة ذاتية
+Service	خدمة
+Service Device	جهاز الخدمة
+Service Times	أوقات الخدمة
+Service type	نوع الخدمة
+Service way type	نوع طريق الخدمة
+Services	خدمات
+Services:	خدمات:
+Shape	الشكل
+Shape (useful for hedges etc.)	الشكل (مفيد للتحوطات وما إلى ذلك)
+Share taxi	سيارة أجرة مشتركة
+Sharing	مشاركة
+Shelter	مأوى (مكان مغطى للانتظار)
+Shieling	مراعي الجبال المهجورة
+Shingle	حصى الشواطئ
+Shinto Shrine	شنتو ضريح
+Ship	شحن
+Shipping	الشحن
+Shoemaker	إسكافي/ صانع الأحذية
+Shoes	أحذية
+Shooting	رماية
+Shops	مَتاجر/دكاكين
+Shoulder	كتف الطريق
+Shower	دش وأدوات استحمام
+Shown Area	المساحة المعروضة
+Shows barometric pressure	تعرض مستوى الضغط الجوي
+Shows current date	تعرض التاريخ الحالي
+Shows humidity	تعرض مستوى الرطوبة
+Shows temperature	تعرض درجة الحرارة
+Shrub	شجيرة
+Shrubbery	شجيرات
+Shrubbery with a medium density. Able-bodied persons might be able to barge through it, but it takes some effort and might result in scratches or soiled clothing.	شجيرات متوسطة الكثافة، وقد يتمكن الأشخاص الأصحاء من اختراقها، لكن الأمر يتطلب بعض الجهد وقد يؤدي إلى خدوش أو اتساخ الملابس.
+Sides	الجوانب
+Sidewalk	رصيف مشاة
+Sidewalk (both)	رصيف لكلا الجانبين
+Sidewalk (left)	رصيف على اليسار
+Sidewalk (right)	رصيف على اليمين
+Signposted advisory max. speed (km/h)	أعلى السرعة استرشادية حسب لافتات المرور (كم/ساعة)
+Silo	صومعة/صوامع الغلال
+Similar but different tags:	وسوم مشابهة ولكنها مختلفة:
+Similar preset:	قوالب وسوم مماثلة:
+Simultaneously usable charging spots	أماكن شحن قابلة للاستخدام في نفس الوقت
+Sinkhole	دِحل/خفس/هبوط أرضي
+Siren	صفارة إنذار
+Site	موضع
+Site name	اسم الموضع
+Skateboard	لوح تزلج
+Ski	تزلج
+Ski Route	مسار التزلج
+Skiing	التزلّج
+Skipped height (meters)	ارتفاع متخطى / متجاوز (متر)
+Slipway	مزلقة سفن
+Small Appliances	أجهزة صغيرة
+Smoking	التدخين
+Smoothness	درجة الوعورة/النعومة
+Snowmobile	سكوتر / عربة ثلجية
+Soccer	كرة قدم
+Social Centre	مركز اجتماعي
+Social Facility	مرفق اجتماعي
+Social Networks	الشبکات الإجتماعیة
+Soft: Almost always an unimproved track lacking hard materials, same as surrounding soil	لين: مسار يمر عبر التربة /الرمال /العشب ولا يوجد فيه حصى وصخور وتقريبا ودائماً ما يكون هذا النوع من المسارات غير محسن ولا يوجد على سطحه مواد صلبة
+Solar Power Generator	مولد الطاقة الشمسية
+Solar Power Plant	محطة توليد الطاقة من الألواح الشمسية
+Solar tracking type	نوع تتبع الطاقة الشمسية
+Solid but unpaved: Usually an unpaved track with surface of gravel	صلب ولكن غير معبد: عادة مسار غير معبدة مع سطح من الحصى
+Solid: Usually a paved or sealed surface	صلب: عادة بسطح مرصوف/معبد أو مدكوك ومضغوط بشكل قوي
+Some road types already imply some access restrictions which should not be set again.	تتضمن بعض أنواع الطرق بالفعل بعض القيود المفروضة على الوصول والتي لا ينبغي ضبطها مرة أخرى.
+Sound signals	إشارات الصوت
+Spaces for Disabled	مساحات للمعاقين/ذوي الاحتياجات الخاصة
+Spaces for Parents	مساحات للآباء
+Spaces for Women	مساحات للنساء
+Sparsely planted shrubbery. Generally speaking able-bodied persons could walk through them (although this is usually not desirable).	شجيرات مزروعة بكثافة قليلة ويمكن للأشخاص القادرين على العمل المرور من خلالها (على الرغم من أن هذا غير مرغوب فيه بالعادة).
+Speciality	متخصص
+Specialized off-road: tractor, ATV	للمركبات والمعدات المخصصة للطرق الوعرة مثل: الجرار ،ATV (الدبابات الرباعية العجلات)
+Species	النوع
+Speed Camera	كاميرا مراقبة السرعة
+Speed Limit Sign	علامة الحد الأقصى للسرعة
+Spikes	أشواك أرضية
+Sport	رياضة
+Sport (Ball)	رياضة (كرة)
+Sport Facilities	مرافق رياضية
+Sport climbing	رياضة التسلق
+Sports	رياضات
+Sports Centre	مركز رياضي
+Spring	‮‮عين / نبع / ينبوع
+Square	ساحة
+Stadium	استاد رياضي
+Stadium Building	مبنى الاستاد
+Stand	أكشاك للمعارض
+Stars	النجوم
+Start date	تاريخ البداية
+Station or amenities	محطة أو مرافق
+Stationery	قرطاسية وأدوات مكتبية
+Steam	البخار
+Steps	درج/سلم
+Stile	بوابة دوارة لعبور شخص واحد
+Stone	حجر
+Stonemason	مهنة البناء
+Stop	إشارة وقوف
+Stop Area	مساحة توقف
+Stop Position	موضع الوقوف
+Storage Rental	تأجير أماكن التخزين
+Storage Tank	خزان سوائل أو غاز مضغوط
+Storey	الطابق
+Storeys	طوابق
+Strait	مضيق
+Stream	مجرى مائي / شعيب
+Street	شارع
+Street Lamp	عمود إنارة شارع
+Street cabinet	كبينة مرافق وخدمات في الشارع
+Street has no name	الشارع ليس له اسم
+Street has no reference	الشارع ليس له مرجع
+Street name	اسم الشارع
+Streets	الطرق/الشوارع
+Stroller ramp	منحدر عربة أطفال
+Structure	البنية
+Sub area	منطقة فرعية
+Subdistrict	المديرية الفرعية
+Substance	المادة
+Subtype of waterway (largest one of members)	النوع الفرعي من المجرى المائي (أكبر واحد من الأعضاء)
+Suburb	ضاحية
+Subway	قطارات الأنفاق
+Subway Entrance	مدخل مترو الانفاق
+Suction point	نقطة شفط
+Suction pumpout	مضخة شفط
+Summit/route log/register	القمة/سجل المسار/التسجيل
+Supermarket	سوبر ماركت
+Superroute	المسار الفائق
+Supervised	مُشرف عليه
+Support	مدعمة أو مثبتة على
+Surface	السطح
+Surroundings and Fees:	المحيط والرسوم:
+Surveillance Camera	كاميرة مراقبة
+Survey Point	نقطة مسح
+Swimming	سباحة
+Swimming Pool	بركة سباحة
+Swing Gate	بوابة من عامود تفتح بشكل جانبي
+Switch Attributes:	تبديل السمات:
+Symbol description	وصف الرمز
+Synagogue	كنيس
+T1 - hiking trail	T1 - درب المشي
+T2 - mountain hiking trail	T2 - درب المشي في الجبال
+T3 - difficult, exposed hiking trail	T3 - صعب ، درب المشي المعرض للخطر
+T4 - difficult, exposed, steep alpine trail	T4 - صعب ، معرض للخطر، درب جبال الألب حاد
+T5 - difficult alpine trail with climbing	T5 - درب جبال الألب الصعب مع التسلق
+T6 - hazardous alpine trail with climbing	T6 - درب جبال الألب الخطرة مع التسلق
+Table	مطب طويل
+Table Tennis/Ping-Pong	تنس الطاولة/بينج بونج
+Tactile Paving	رصيف بارز (للمكفوفين)
+Tactile paving	رصيف بارز (للمكفوفين)
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	الوسوم الضمنية والتي لا تحتاج إلى ضبط هي عدم دخول المركبات `motor_vehicle=no` و دخول الطوارئ للوصول للوجهات `emergency=destination`.
+Tags which are implied and do not need to be set are:	الوسوم الضمنية والتي لا تحتاج إلى تعيين هي:
+Tailings Pond	بركة المخلفات
+Tailor	خياط
+Takeaway	سفري/وجبات خارجية
+Taxi	سيارات الأجرة
+Taxiway	طريق للمدرج
+Taxon	الأصنوفة
+Tea	الشاي
+Telecom	الاتصالات
+Telecom Street Cabinet	كبينة اتصالات في الشارع
+Telephone	هاتف
+Telephone Exchange	مقسم هاتف
+Telephone cards	بطاقات الهاتف
+Telescope	مِرصَد فلكي (تلسكوب)
+Telescope Diameter (meters)	قطر التلسكوب (متر)
+Television	تلفاز
+Ten-pin Bowling	بولينج عشرة أهداف
+Tennis	تنس
+Tents allowed	يسمح بالخيام
+Terminal	الصالة
+Tertiary	طريق ثالثي
+Tertiary Link	وصلة لطريق ثالثي
+Tertiary voltage in Volts (V)	الجهد العالي بالفولت (V)
+Tesla Supercharger	شاحن تسلا
+The entrance to a cave.	مدخل كهف / غار.
+The material inside the planter	المواد التي داخل الحوض
+The material the planter is made out of	المادة التي يتكون منها الحوض
+The tag `foot=yes` is implied and does not need to be set.	الوسم`foot=yes` ضمني ولا يحتاج إلى وضعه.
+The top (summit) of a mountain or hill.	رأس (قمة) جبل أو تل.
+Thin Rollers: rollerblade, skateboard	للعجلات الرقيقة مثل: أحذية التزحلق ، ألواح التزحلق
+Thin Wheels: racing bike	للعجلات النحيلة مثل: دراجة السباق
+Throw in times	رمي في أوقات
+Ticket	تذاكر
+Ticket Machine	آلة التذاكر
+Tidal Power Plant	محطة توليد الطاقة من المد والجزر
+Tidal Water Turbine	توربينات مياه المد والجزر
+Tidal channel	مجرى مائي طبيعي للمد والجزر
+Tide Level	مستوى المد والجزر
+Tiler	مبلط
+Time (hh:mm, for trekking)	الوقت (hh: mm ، للرحلات)
+Time Limit	بمدة زمنية محددة
+Tires	إطارات
+Title or type of protection	العنوان أو نوع الحماية
+To (terminal stop)	إلى (صالة توقف)
+Toilets	دورات مياه
+Toilets/Restrooms	المراحيض/ دورات المياه
+Toll	رسوم
+Toll Booth	كشك تحصيل رسوم
+Toll gantry	بوابة الرسوم
+Tools for do-it-yourself repair (may be a bike co-operative)	أدوات لمساعدتك للاصلاح بنفسك (قد تكون تعاونية لأصحاب الدراجات)
+Top rope (approach at the route top + letting the rope down)	مع الجزء العلوي (يذهب الحبل إلى نقطة التثبيت في الأعلى ، ثم ينزل إلى الجزء العلوي)
+Tourism	سياحي
+Tourism attraction	معلم سياحي
+Tourist buses	الحافلات السياحية
+Tower	برج
+Tower design	تصميم البرج
+Towers	ابراج
+Town	مدينة
+Town Hall	قاعة المدينه
+Track	ردمية /طريق بري أو غير معبد
+Track and Field Athletics	سباقات المضمار والميدان
+Tracktype	نوع المسار
+Trade	بيع بالجملة ومفرق
+Traditional climbing (no fixed anchors)	التسلق التقليدي (من غير المرتكزات الثابتة)
+Traffic	حركة المرور
+Traffic Calming	تخفيف السرعة
+Traffic Hazard	مخاطر المرور
+Traffic Mirror	مرآة المرور
+Traffic Signal	إشارة مرورية
+Traffic lights	إشارات المرور
+Trail marking	علامات المسار
+Trailhead	بداية المسار
+Train	قطار
+Tram	ترام
+Tram Stop	موقف ترام
+Transformer Attributes:	سمات النواقل:
+Transformer Tower	برج المحولات/الناقلات
+Transport	وسائل النقل
+Transport mode restrictions	قيود وضع النقل
+Travel Agency	وكالة سفر
+Tree	شجرة
+Tree Row	صف أشجار
+Trees	أشجار
+Trees aligned along a road.	الأشجار المحاذية على طول الطريق أو الجادة أو الدرب.
+Trees found within settlements, e.g. in parks or spread through residential areas.	الأشجار الموجودة داخل المناطق الحضرية ، على سبيل المثال في الحدائق أو التي تنتشر في المناطق السكنية.
+Trees in agricultural use.	الأشجار في الاستخدام الزراعي.
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	شجرة أو أشجار رائعة بسبب حجمها أو موقعها البارز ، وعادة ما تكون مرئية من مسافات كبيرة ومفيدة للملاحة.
+Triple tower	برج ثلاثي
+Trolley Bay/Cart Corral	موقف عربات التسوق
+Trolley wire	سلك عربة
+Trolleybus	حافلات كهربائية (ترولي)
+Trucks (HGV)	الشاحنات (HGV)
+Trunk	طريق رئيسي
+Trunk Link	وصلة طريق رئيسي
+Tunnel	نفق
+Tunnel name	اسم النفق
+Turn Restriction	قيود الانعطاف
+Turning Circle	دائرة للرجوع للخلف
+Turning Loop	جزيرة دوار للرجوع للخلف
+Turning Point	نقطة رجوع للخلف
+Turnstile	بوابة دوارة لعبور شخص واحد
+Turntable	القرص الدوار
+Two-sided	ذو وجهين
+Type	النوع
+Type of Turning Circle	نوع دائرة الالتفاف
+Type of compensator	نوع المعوض
+Type of construction	نوع البناء
+Type of converter	نوع المحول
+Type of meadow	نوع المرج/الروضة
+Type of parking	نوع المواقف
+Type of parking space	نوع مكان وقوف السيارات
+Type of shelter	نوع المأوى
+Type of switch	نوع المفتاح
+Types of vehicles which can be charged:	أنواع المركبات التي يمكن شحنها:
+Typical journey time in minutes	وقت الرحلة المعتاد في دقائق
+UIAA grading	تصنيف UIAA
+UIAA: Main difficulty	UIAA: الصعوبة الرئيسية
+UIAA: Most difficult route	UIAA: الطريق الأكثر صعوبة
+UIAA: Simplest route	UIAA: أبسط طريق
+UIC name	اسم معرف الوحدة
+UIC reference	الرمز المرجعي لمعرف الوحدة
+UIC-Reference	الرمز المرجعي لكود تعريف الوحدة
+Unclassified	غير مصنف
+Unit number	رقم الوحدة
+Unit/Suite	رقم الوحدة/ الجناح
+University	جامعة
+Unlock through App	فتح القفل عبر التطبيق
+Unlock through RFID/NFC	فتح القفل عبر RFID/NFC
+Unlocking (Authentication):	فتح القفل (المصادقة):
+Unofficial web site	موقع غير رسمي
+Upholsterer	منجد
+Usable without registration	قابل للاستخدام دون تسجيل
+Usage	الاستخدام
+Usage Position	موقع الاستخدام
+Use E.123 format, e.g. +49 11223 456 7890	استخدم تنسيق E.123 ، على سبيل المثال +49 11223 456 7890
+Used for data communications	تستخدم لاتصالات البيانات
+Used for the water area only.	تستخدم لمنطقة المياه فقط.
+Used in some countries for a named road junction who’s name serves for local orientation.	تُستخدم في بعض البلدان لتقاطع مسمى لطريق محدد والاسم يخدم التوجيه المحلي.
+Usual elevation at the bottom of the routes	الارتفاع المعتاد في أسفل المسارات
+Usual route length (m)	طول المسار المعتاد (م)
+Usually locked	مقفل غالباً
+Utility	الخدمة
+Utility Pole	عمود مرافق
+Vacuum	التفريغ
+Vacuum Cleaner	مكانس كهربائية
+Valley	وادي
+Valve type	نوع الصمام
+Valves	صمامات
+Variety Store	منوعات وكماليات رخيصة
+Vegan	نباتي
+Vegetarian	نباتي ويأكل مشتقات الحيوانات
+Vehicle Inspection	فحص مركبات/الفحص الدوري
+Vehicle access	الوصول للمركبات
+Vehicles per type	المركبات لكل نوع
+Vehicles per use	المركبات لكل استخدام
+Vending Machine	آلة بيع آلية
+Vending products	المنتجات المباعة
+Veterinary	بيطري
+Via (intermediate stops)	عبر (توقف وسيط)
+Viewpoint	منظر سياحي
+Village	قرية
+Village Green	مساحة خضراء في المناطق المأهولة
+Vineyard	حقل عنب
+Visa	فيزا
+Visa Debit	فيزا Debit
+Visa Electron	فيزا الكترون
+Visibility	مدى الرؤية للمسار
+Visibility/readability	مدى إمكانية رؤيتها
+Visible Headframe	رأس الاطار المرئي
+Visual approach slope indicator	مؤشر انحدار الاقتراب البصري
+Vodo-Vodyanoi Energetichesky Reactor (VVER)	مفاعل فودو-فوديانوي حيوية هيسكي (VVER)
+Volcano	بركان
+Volleyball	كرة الطائرة
+Voltage in Volts (V)	الجهد الكهربائي بالفولت (V)
+Volume (liters)	السعة (لتر)
+W	غرب
+Walking Route	مسار مشي
+Wall	حائط/جدار
+Wash	غسيل سيارات
+Waste	نفايات
+Waste Basket/Trash Can	سلة أو سطل نفايات/مهملات
+Waste Disposal/Dumpster	التخلص من النفايات/ القمامة
+Waste Power Generator	مولد الطاقة من النفايات
+Waste Power Plant	محطة توليد الطاقة من النفايات
+Wastewater Treatment Plant	محطة معالجة مياه الصرف الصحي
+Watches	ساعات
+Water	مياه
+Water Body	مجسم المسطح المائي
+Water Park	حديقة ألعاب مائية
+Water Point	نقطة تعبئة مياه شرب
+Water Slide	منزلق مائي
+Water Tank	خزان مياه
+Water Tower	برج خزان مياه
+Water Turbine	التوربينات المائية
+Water Well	بئر ماء
+Water Works	محطة معالجة المياه
+Water access rules:	قواعد الوصول إلى المياه:
+Water is not pressurized, a pump is needed.	لا يتم ضغط الماء ، ولا بد من وجود مضخة لسحب الماء.
+Water level	مستوى المياه
+Water source	مصدر المياه
+Waterfall	شلال ماء
+Waterlogged area, either permanently or seasonally with vegetation.	منطقة مغمورة بالمياه، إما بشكل دائم أو موسمي مع وجود غطاء النباتي.
+Watermill	طاحونة مائية
+Waterway	مجرى مائي
+Wave Energy Converter	محول طاقة موجة الماء
+Wave Power Plant	محطة توليد الطاقة من الأمواج
+Way attributes	خصائص الطريق
+Waypoints	نقاط الطريق
+Ways	طرق
+Weapons	متجر أسلحة
+Weather	الطقس
+Website	الموقع الالكتروني
+Weir	هدار - سد صغير
+Wetland	أرض رطبة
+Wheelchair accessible	مناسب للكراسي المتحركة
+Wheelchair ramp	منحدر الكراسي المتحركة للمعافين
+Wheelchairs	الكراسي المتحركه للمعاقين
+Wheels: city bike, wheelchair, scooter	دراجة المدينة ، الكرسي المتحرك للمعاقين ، السكوتر
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	حيث يهيمن على الغطاء النباتي الأعشاب الـ (نجيلية،فصيلة قبئية،فصيلة كلئية) وغيرها من النباتات العشبية (غير الخشبية). باستثناء المناطق المزروعة والأراضي الرطبة.
+Wholesale	بيع بالجملة
+Wicket Gate	بوابة مشاة صغيرة
+Width (meters)	العرض (متر)
+Wikidata	ويكي بيانات
+Wikipedia	ويكيبيديا
+Wilderness Hut	كوخ بري
+Wind Power Plant	محطة توليد الطاقة من الرياح
+Wind Turbine	توربينة الرياح
+Windings configuration	تكوين اللفات
+Windmill	طاحونة هوائية
+Window construction	تركيب النوافذ
+Windpump	مضخة هوائية
+Windsock	أداة تحديد اتجاه الرياح
+Winter road	طريق الشتاء
+With island	مع الجزيرة
+With shop	مع متجر
+With signals	مع الإشارات
+Wood	خشب
+Woodland where timber production does not dominate use.	غابات لا يسود فيها إنتاج الأخشاب للاستخدام.
+Works	مصانع وأعمال
+Zip line	كابل التنقل المنزلق
+Zone	المنطقة التي يتم مراقبتها
+Zoo	حديقة حيوانات
+_:Barrier\nDitch	خندق
+_:Changing table\nLocation	موقعها
+_:Contact\nSimilar tags but different tagging schema:	قوالب وسوم متشابهة، ولكن مع مخططات وضع وسوم مختلفة:
+_:Highway\nBus Guideway	خط الحافلة الموجهة
+_:Highway\nBus Rapid Transit	خط الحافلات السريعة
+_:Highway\nDedicated Bridleway	خط مخصص ركاب الخيول
+_:Highway\nDedicated Cycleway	خط مخصصركاب للدراجات
+_:Highway\nDedicated Footway	مخصص للمشاة
+_:Highway\nEscape	طريق إخلاء
+_:Highway\nMotorway	طريق سريع
+_:Highway\nMotorway Link	وصلة طريق سريع
+_:Highway\nPath	درب/ممر
+_:Highway\nPedestrian	مشاة
+_:Highway\nPrimary	طريق أولي
+_:Highway\nPrimary Link	وصلة طريق أولي
+_:Highway\nRaceway	مضمار سباق
+_:Highway\nResidential	سكني
+_:Highway\nSecondary	طريق ثانوي
+_:Highway\nSecondary Link	الرابط طريق ثانوي
+_:Highway\nService	خدمة
+_:Highway\nSteps	درج/سلم
+_:Highway\nTertiary	طريق ثالثي
+_:Highway\nTertiary Link	وصلة لطريق ثالثي
+_:Highway\nTrack	ردمية /طريق بري أو غير معبد
+_:Highway\nTrunk	طريق رئيسي
+_:Highway\nTrunk Link	وصلة طريق رئيسي
+_:Highway\nUnclassified	غير مصنف
+_:Highway\nbus_guideway	مسار الحافلة الموجهة
+_:Highway\nconstruction	تحت الإنشاء
+_:Highway\ncycleway	طريق دراجات
+_:Highway\nliving_street	شارع معيشة بين المساكن
+_:Highway\nmotorway	الطريق السريع
+_:Highway\nmotorway_link	وصلة طريق سريع
+_:Highway\npath	درب / ممر
+_:Highway\nprimary	طريق أولي
+_:Highway\nprimary_link	وصلة طريق أولي
+_:Highway\nresidential	سكني
+_:Highway\nsecondary	طريق ثانوي
+_:Highway\nsecondary_link	وصلة طريق ثانوي
+_:Highway\nservice	طرق خدمة (مؤدية لخدمة ما)
+_:Highway\ntertiary	طريق ثالثي
+_:Highway\ntertiary_link	وصلة لطريق ثالثي
+_:Highway\ntrunk	طريق رئيسي
+_:Highway\ntrunk_link	وصلة طريق رئيسي
+_:Highway\nunclassified	غير مصنف
+_:Key:managed\ngrazing	للرعي
+_:Key:managed\nmowing	للقص
+_:Key:managed\nno	لا
+_:Key:managed\nscientific	للمجال العلمي
+_:Key:managed\nundergrowth	للنباتات صغيرة
+_:Key:managed\nyes	نعم
+_:Line management\nbranch	فرعي/ثانوي
+_:Line management\ncross	قاطع
+_:Line management\nsplit	مقسم
+_:Line management\nstraight	مستقيم
+_:Line management\ntermination	نهاية
+_:Line management\ntransition	انتقال
+_:Line management\ntranspose	نقل الموضع
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	هذا لعربات التسوق، وليس لمركبات النقل العام.
+_:Tag:emergency=lifeguard\nbase	قاعدة
+_:Tag:emergency=lifeguard\ntower	برج
+_:Tag:man_made=cairn\nType	النوع
+_:Tag:man_made=cairn\nclearance	الأحجار المزاحة
+_:Tag:man_made=cairn\nsmall	صغير
+_:Tag:shop=agrarian\nagricultural_machinery	المعدات الزراعية
+_:Tag:shop=agrarian\nfeed	علف
+_:Tag:shop=agrarian\nfertilizer	سماد
+_:Tag:shop=agrarian\nmachine_parts	قطع غيار مكائن
+_:Tag:shop=agrarian\npesticide	مبيدات الافات
+_:Tag:shop=agrarian\nseed	بذور
+_:Tag:shop=agrarian\ntools	أدوات
+_:Tag:shop=agrarian\nyes	نعم
+_:Tag:shop=craft\nProvides classes	يوفر دروس
+_:actuator\nelectric_motor	كهربائي
+_:actuator\nhydraulic_cylinder	اسطوانة هيدروليكية
+_:actuator\nmanual	يدوى
+_:actuator\npneumatic_cylinder	اسطوانة هوائية
+_:actuator\nsolenoid	لف لولبي
+_:actuator\nthermostatic	ترموستاتي
+_:addr:\nState	الولاية/المنطقة
+_:aerialway\nStation	محطة
+_:aerialway\npitch	ملعب كورة قدم
+_:aerialway\nsports_centre	مركز/نادي رياضي
+_:aerialway\ntrack	مسار
+_:aeroway holding_position\nILS	نظام الهبوط الآلي
+_:aeroway holding_position\nintermediate	المواقف الوسيطة أو الممر المساعد
+_:aeroway holding_position\nrunway	مدرج المطار
+_:airmark\nBeacon	منارة
+_:airport\nGate	البوابة
+_:animal_breeding\nalpaca	الألبكة
+_:animal_breeding\nbird	طيور
+_:animal_breeding\ncat	قطط
+_:animal_breeding\nchicken	دجاج
+_:animal_breeding\ncow	بقر
+_:animal_breeding\ndog	كلاب
+_:animal_breeding\ndonkey	حمير
+_:animal_breeding\nfish	سمك
+_:animal_breeding\ngoat	معز
+_:animal_breeding\nhorse	خيول
+_:animal_breeding\npoultry	دواجن
+_:animal_breeding\nrabbit	أرانب
+_:animal_breeding\nsheep	غنم
+_:bath:type\nhammam	حمام
+_:bath:type\nhot_spring	العين الحمئة / الينبوع الساخن
+_:bath:type\nlake	بحيرة
+_:bath:type\nonsen	أونسن
+_:bath:type\nriver	نهر
+_:bath:type\nsento	سينتو - حمامات يابانية
+_:bath:type\nthermal	حراري
+_:bicycle\nParking	موقف
+_:bicycle_repair_station\nTools	أدوات
+_:building\nLevels above ground	المستويات/الطوابق فوق الأرض
+_:building\nLevels below ground	المستويات/الطوابق تحت الأرض
+_:building\nSkipped Levels	الطوابق المتجاوزة / المتخطاة
+_:building\nallotment_house	بيوت الحدائق المحصَّصة
+_:building\napartments	شقق
+_:building\nbakehouse	مخبز أو فرن
+_:building\nbarn	إسطبل
+_:building\nboathouse	منزل القوارب
+_:building\nbungalow	بيت من طابق واحد
+_:building\nbunker	ملجأ محصّن
+_:building\ncabin	كوخ
+_:building\ncarport	مرآب/مظلة سيارات
+_:building\ncollege	كلية
+_:building\ncommercial	تجاري
+_:building\nconstruction	تحت الإنشاء
+_:building\ncontainer	حاوية
+_:building\ncowshed	سقيفة/مظلة أبقار
+_:building\ndetached	منزل منفصل
+_:building\ndigester	هاضم - مفاعل حيوي لإنتاج الغاز الحيوي
+_:building\ndormitory	سكن طلابي
+_:building\nfarm	بيت مزرعة
+_:building\nfarm_auxiliary	بناء مزرعة (غير صالح للسكن للآلات وما إلى ذلك)
+_:building\nfire_station	محطة مطافي
+_:building\ngarage	مرآب/كراج
+_:building\ngarages	مرائب/كراجات
+_:building\ngasometer	خزان غاز كبير فوق الأرض
+_:building\ngatehouse	بيت الحراسة (محصن)
+_:building\nger	خيمة محمولة مستديرة (يورت أو جير)
+_:building\ngrandstand	مُدَرج
+_:building\ngreenhouse	محمية زراعية
+_:building\nhangar	حظيرة طائرات
+_:building\nhospital	مستشفى
+_:building\nhotel	فندق
+_:building\nhouse	منزل
+_:building\nhut	كوخ بدائي/عشة
+_:building\nindustrial	مبنى صناعي
+_:building\nkindergarten	روضة أطفال
+_:building\nkiosk	كشك
+_:building\nmanufacture	مصنع
+_:building\nmosque	مسجد
+_:building\noffice	مكتب
+_:building\nparking	مواقف مركبات
+_:building\npavilion	جناح
+_:building\npublic	عام
+_:building\nresidential	سكني
+_:building\nretail	تجاري
+_:building\nriding_hall	ركوب الخيل
+_:building\nroof	سقف
+_:building\nruins	أطلال/أنقاض/خرائب
+_:building\nschool	مدرسة
+_:building\nservice	خدمة
+_:building\nshed	كوخ صغير (مستودع/ورشة عمل صغيرة)
+_:building\nsilo	صومعة غلال
+_:building\nsports_centre	مركز رياضي
+_:building\nsports_hall	صالة رياضية
+_:building\nstable	إسطبل
+_:building\nstadium	ملعب
+_:building\nstilt_house	مساكن البحيرة
+_:building\nstorage_tank	خزان سوائل أو غاز (فوق الأرض)
+_:building\nsupermarket	سوبر ماركت
+_:building\ntent	خيمة
+_:building\nterrace	صف منازل
+_:building\ntoilets	دورات مياه
+_:building\ntrain_station	محطة قطار
+_:building\ntransformer_tower	برج المحولات/الناقلات
+_:building\ntransportation	وسائل النقل
+_:building\nuniversity	جامعة
+_:building\nwarehouse	مستودع
+_:building\nyes	نعم
+_:bunker\ncommand	قيادة
+_:bunker\nfoxhole	حفرة الثعلب
+_:bunker\ngun_emplacement	موقع سلاح
+_:bunker\nhardened_aircraft_shelter	مأوى طائرات مقوى
+_:bunker\nmg_nest	وكر الرشاش الآلي
+_:bunker\nmunitions	الذخائر
+_:bunker\nobservation	مراقبة ورصد
+_:bunker\noverground	على سطح الأرض
+_:bunker\npersonnel_shelter	مأوى شخصي
+_:bunker\npillbox	موقع سلاح من أيام الحرب العالمية الثانية
+_:bunker\ntechnical	تقني
+_:bunker\ntobruk	طبرق-مخبأ صغير به فتحة واسعة في السقف استخدم في الحرب العالمية الثانية
+_:bunker\nunderground	تحت الارض
+_:bunker\nunderwater	تحت الماء
+_:camera:mount\nceiling	على سقف
+_:camera:mount\npole	على عمود
+_:camera:mount\nwall	على حائط
+_:camera:type\ndome	قبة
+_:camera:type\nfixed	ثابتة
+_:camera:type\npanning	ثابتة بمحور للدوران
+_:car\nParking	موقف
+_:car_wash\nAutomated	آلية
+_:cargo\nbicycle	دراجة
+_:cargo\nhgv	مركبات الحمولة الثقيلة
+_:cargo\npassengers	ركاب
+_:cargo\npassengers;vehicle	الركاب، المركبات
+_:cargo\nvehicle	مركبة
+_:clock\nDisplay	طريقة العرض
+_:clock\nFaces	عدد وجوه الساعة
+_:clothes\nbabies	الأطفال الرضع
+_:clothes\nchildren	الأطفال
+_:clothes\ndenim	الدينم (الجينز)
+_:clothes\nfashion	الأزياء
+_:clothes\nfur	الفراء
+_:clothes\nhats	القبعات
+_:clothes\nleather	الجلد
+_:clothes\nmaternity	الأمومة
+_:clothes\nmen	الرجال
+_:clothes\nmotorcycle	الدراجات النارية
+_:clothes\noversize	كبيرة الحجم
+_:clothes\nschoolwear	ملابس مدرسية
+_:clothes\nsports	رياضية
+_:clothes\nsuits	البدلات
+_:clothes\nswimwear	سباحة
+_:clothes\ntraditional	تقليدية
+_:clothes\nunderwear	داخلية
+_:clothes\nwedding	زواج
+_:clothes\nwomen	نسائية
+_:clothes\nworkwear	العمل
+_:club\namateur_radio	برج بث موجات الراديو
+_:club\nart	فن
+_:club\nastronomy	علم الفلك
+_:club\nautomobile	تنقل آلي
+_:club\nboard_games	ألعاب الطاولة
+_:club\ncard_games	ألعاب الورق
+_:club\ncharity	الاعمال الخيرية
+_:club\ncinema	سيينما
+_:club\ncomputer	كمبيوتر
+_:club\ncooking	طبخ
+_:club\nculture	ثقافي
+_:club\ndog	كلاب
+_:club\ndoityourself	دويتيورفس
+_:club\nenvironment_protection	حماية البيئة
+_:club\nethnic	إثني
+_:club\nfan	مروحة
+_:club\nfishing	صيد السمك
+_:club\ngame	لعبة
+_:club\ngardening	الحدائق
+_:club\nhistory	تاريخ
+_:club\nhunting	الصيد
+_:club\nlinux	لينكس
+_:club\nmotorcycle	دراجة نارية
+_:club\nmusic	الموسييقى
+_:club\nnature	طبيعة
+_:club\nphotography	التصوير الجوي
+_:club\npolitics	سياسة
+_:club\nscout	مخيم كشافة
+_:club\nsmoke	المدخنين
+_:club\nsocial	الشبكة الاجتماعية
+_:club\nsport	رياضة
+_:club\nstudent	طلاب
+_:club\nsurf_life_saving	إنقاذ حياة راكبي الأمواج
+_:club\ntourism	سياحة
+_:club\nyachting	اليخوت
+_:color\nblack	أسود
+_:color\nblue	أزرق
+_:color\nbrown	بنى
+_:color\ngray	رمادي
+_:color\ngreen	أخضر
+_:color\norange	برتقالي
+_:color\npurple	بنفسجي
+_:color\nred	أحمر
+_:color\nsilver	فضي
+_:color\nwhite	أبيض
+_:color\nyellow	أصفر
+_:content\nfuel	وقود
+_:content\nmanure	سماد
+_:content\noil	نفط
+_:content\nsewage	مياه مجاري
+_:content\nsilage	مخزون علف
+_:content\nslurry	طين/وحل
+_:content\nwater	ماء
+_:crop\nbarley	شعير
+_:crop\ncereal	حبوب (غلة)
+_:crop\ncorn	ذره
+_:crop\ngrass	عشب
+_:crop\nhop	عشبة الدينار
+_:crop\nrape	سلجم/شلجم/سجلم/بلجم
+_:crop\nrice	أرز
+_:crop\nsoy	صويا
+_:crop\nsugarcane	قصب السكر
+_:crop\ntea	شاي
+_:crop\nwheat	قمح
+_:crossing:barrier\ndouble_half	حواجز مزدوجة
+_:crossing:barrier\nfull	حاجز على كامل الخط
+_:crossing:barrier\nhalf	نصف حاجز
+_:crossing:barrier\nno	لا غير موجود
+_:crossing:barrier\nyes	نعم موجود
+_:crossing:markings\ndashes	شرطات
+_:crossing:markings\ndots	نقاط
+_:crossing:markings\nladder	شكل درج
+_:crossing:markings\nladder:paired	سلم: مزدوج
+_:crossing:markings\nladder:skewed	سلم: منحرف
+_:crossing:markings\nlines	الخطوط
+_:crossing:markings\nlines:paired	الخطوط: زوجية
+_:crossing:markings\nno	لا
+_:crossing:markings\npictograms	الصور التوضيحية
+_:crossing:markings\nsurface	السطح
+_:crossing:markings\nyes	نعم
+_:crossing:markings\nzebra	حمار وحشي
+_:crossing:markings\nzebra:double	حمار وحشي: مزدوج
+_:crossing:markings\nzebra:paired	حمار وحشي: مقترن
+_:cutline\nborder	حدودي
+_:cutline\nfirebreak	لضمان عدم انتشار النيران
+_:cutline\nhunting	للصيد
+_:cutline\nloggingmachine	لأغراض تسجيل الدخول
+_:cutline\npipeline	خط انابيب
+_:cutline\npiste	للتزلج
+_:cutline\nsection	للتقسيم والتجزئة
+_:cycleway\nadvisory	إرشادي
+_:cycleway\nexclusive	مخصص
+_:cycleway\nlane	مسار
+_:cycleway\nseparate	مفصول
+_:cycleway\nshare_busway	طريق حافلات مشترك
+_:cycleway\nshared_lane	مسار مشترك
+_:cycleway\ntrack	درب
+_:description=*\nA short text with additional information.	نص قصير مع معلومات إضافية.
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	قد يكون قابلاً للعرض للمستخدم النهائي (ربما باستخدام نظام بحث أو خريطة بها نوافذ منبثقة).
+_:electrified\ncontact_line	خط اتصال
+_:electrified\nno	لا
+_:electrified\nrail	سكة حديد
+_:electrified\nyes	نعم
+_:entrance\nemergency	طوارئ
+_:entrance\nexit	خروج
+_:entrance\ngarage	مرآب/كراج
+_:entrance\nhome	منزل
+_:entrance\nmain	أساسي
+_:entrance\nsecondary	ثانوي
+_:entrance\nservice	خدمة
+_:entrance\nshop	متجر/دكان
+_:entrance\nstaircase	سلم/درج
+_:entrance\nyes	نعم
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	تلميح للمصممين الآخرين (وليس للمستخدم النهائي) ، أن العنصر يحتاج إلى تحسين.
+_:flag\nadvertising	إعلان
+_:flag\nathletic	رياضي
+_:flag\ngovernmental	حكومي
+_:flag\nmilitary	عسكري
+_:flag\nmunicipal	بلدية
+_:flag\nnational	وطني
+_:flag\norganisation	منظمة
+_:flag\nregional	إقليمي
+_:flag\nreligious	ديني
+_:flag\nsignal	علامة
+_:footway\naccess_aisle	مساحة جانب مواقف مركبات المعاقين للنزول والركوب
+_:footway\nalley	زقاق
+_:footway\ncrossing	معبر مشاة
+_:footway\nlink	وصلة
+_:footway\nsidewalk	رصيف مشاة
+_:footway\ntraffic_island	جزيرة مرورية
+_:gender\nfemale	أنثى
+_:gender\nmale	ذكر
+_:gender\nmixed	مختلط
+_:gender\nseparated	منفصل
+_:generator method\nanaerobic_digestion	اللاهوائي / الهضم / الاحتراق
+_:generator method\nbarrage	وابل
+_:generator method\ncombustion	الإحتراق
+_:generator method\nfission	الانشطار النووي
+_:generator method\nfusion	انصهار
+_:generator method\ngasification	التغويز التحويل للغاز
+_:generator method\nphotovoltaic	الكهروضوئية
+_:generator method\npyrolysis	الانحلال الحراري
+_:generator method\nrun-of-the-river	جريان النهر
+_:generator method\nstream	مجرى
+_:generator method\nthermal	حراري
+_:generator method\nwater-pumped-storage	ضخ المياه التخزين
+_:generator method\nwater-storage	خزان مياه
+_:golf\nBunker	القبو
+_:golf\nDriving range	نطاق القيادة
+_:golf\nFairway	فاصل المساحات الزراعية
+_:golf\nFrontal Water hazard	خطر المياه الأمامية
+_:golf\nGreen	في العشب
+_:golf\nHole	ثقب الغولف
+_:golf\nLateral water hazard	خطر المياه الجانبية
+_:golf\nNatural	طبيعي
+_:golf\nPin	تثبيت
+_:golf\nRough	منطقة خشنة
+_:golf\nTee	مربع الإنطلاق
+_:grill\nFuel	وقود
+_:handle\nbutton	زر
+_:handle\ncrank	مِرفَق (كَرَنك)
+_:handle\ncross	قاطع
+_:handle\nlever	رافعة
+_:handle\nno	لا يوجد
+_:handle\nwheel	عجلة
+_:hazard\nanimal_crossing	معبر حيوانات
+_:hazard\nbump	مطب تخفيف السرعة
+_:hazard\nchildren	منطقة مرور الأطفال
+_:hazard\ncontamination	تلوث
+_:hazard\ncurve	انحناء الطريق
+_:hazard\ncurves	انحناءات الطريق
+_:hazard\ncyclists	سائقي الدرجات
+_:hazard\ndangerous_junction	تقاطع خطير
+_:hazard\ndip	منخفض لتهدئة السرعة ويسمح بعبور المياه
+_:hazard\nfalling_rocks	الصخور المتساقطة
+_:hazard\nfrost_heave	رفع الصقيع
+_:hazard\nhorse_riders	راكبي الخيل
+_:hazard\nice	ثلجي
+_:hazard\nlandslide	الانهيار الارضي
+_:hazard\nloose_gravel	الحصى المتناثر
+_:hazard\nlow_flying_aircraft	طائرات تحلق على ارتفاع منخفض
+_:hazard\nminefield	حقل الغام
+_:hazard\nnuclear	نووي
+_:hazard\npedestrians	المشاة
+_:hazard\nqueues_likely	وجود ازدحام محتمل
+_:hazard\nschool_zone	منطقة مدرسة
+_:hazard\nshooting_range	ميدان رماية
+_:hazard\nside_winds	الرياح الجانبية
+_:hazard\nslippery	زلق/انزلاق
+_:hazard\nturn	انعطاف
+_:hazard\nturns	انعطافات
+_:hazard\nunexploded_ordnance	ذخائر غير منفجرة
+_:healthcare\nbiology	احياء سريرية
+_:healthcare\nblood_check	فحص الدم
+_:healthcare\nclinical_pathology	علم الأمراض السريرية
+_:hunting stand\nHide	مخبئ
+_:hydrant position\ngreen	أخضر
+_:hydrant position\nlane	على مسار
+_:hydrant position\nparking_lot	في موقف سيارات
+_:hydrant position\nsidewalk	رصيف
+_:industrial\nbakery	مخبز
+_:industrial\nbrickyard	مصنع الطوب
+_:industrial\ndepot	مستودع
+_:industrial\ndistributor	موزع
+_:industrial\nfactory	مصنع
+_:industrial\ngrinding_mill	طاحونة
+_:industrial\nheating_station	محطة التدفئة
+_:industrial\nmachine_shop	ورشة ميكانيكية
+_:industrial\nmine	منجم
+_:industrial\noil	نفط
+_:industrial\nport	منفذ
+_:industrial\nsalt_pond	بركة ملح
+_:industrial\nsawmill	منشرة
+_:industrial\nscrap_yard	تشليح/خردة سكراب
+_:industrial\nshipyard	بناء السفن
+_:industrial\nslaughterhouse	مسلخ
+_:industrial\nwarehouse	مستودع
+_:industrial\nwellsite	موقع البئر
+_:junction=yes\nNamed Junction	تقاطع مسمى
+_:kerb\nflush	متسطح
+_:kerb\nlowered	منخفض
+_:kerb\nno	لا يوجد
+_:kerb\nraised	رفيع
+_:kerb\nrolled	منحني
+_:kerb\nyes	نعم موجود
+_:lamp_mount\nbent_mast	عمود منحني
+_:lamp_mount\nstraight_mast	عمود مستقيم
+_:lamp_mount\nsuspended	معلق بكابل أو حبل
+_:lamp_mount\nwall	على حائط
+_:lamp_type\nelectric	مصباح كهربائي
+_:lamp_type\nfloodlight	مصباح إنارة غامرة (عالية الكثافة)
+_:lamp_type\nsodium	مصباح بخار الصوديوم
+_:lamp_type\nsolar_lamp	مصباح بالطاقة الشمسية
+_:landuse\nCemetery	مقبرة
+_:landuse\nCommercial	تجاري
+_:landuse\nEducation	تعليمية
+_:landuse\nGarages	مرائب/كراجات
+_:landuse\nIndustrial	صناعي
+_:landuse\nMilitary	عسكري
+_:landuse\nRailway Land	أرض السكك الحديدية
+_:landuse\nReligious	دينية
+_:landuse\nResidential Area	منطقة سكنية
+_:landuse\nRetail	بيع بالتجزئة
+_:landuse type\napartments	شقق
+_:landuse type\nhalting_site	موقع_التوقف
+_:landuse type\nrural	ريفي
+_:landuse type\nsingle_family	عائلة_واحدة
+_:landuse type\ntrailer_park	موقف_المقطورات
+_:landuse type\nurban	حضري
+_:lift_gate\ndouble	مزدوجة
+_:lift_gate\nsingle	منفردة
+_:main group\nWater	ماء
+_:man_made\nBeacon	منارة
+_:manhole\ndrain	تصريف
+_:manhole\ngas	غاز
+_:manhole\nheat	حرارة
+_:manhole\npower	طاقة وكهرباء
+_:manhole\nrainwater	تصريف مياه الأمطار
+_:manhole\nsewer	صرف صحي
+_:manhole\ntelecom	اتصالات
+_:manhole\nwater	مياه
+_:marker\naerial	جوية
+_:marker\nground	أرضية
+_:marker\npedestal	على قاعدة
+_:marker\nplate	على لوحه
+_:marker\npost	على عمود
+_:marker\nstone	على حجر
+_:mast/tower\nbell_tower	برج الجرس
+_:mast/tower\ncommunication	الإتصالات
+_:mast/tower\ncooling	التبريد/التكييف
+_:mast/tower\ndefensive	دفاعي
+_:mast/tower\nlighting	الإضاءة
+_:mast/tower\nminaret	منارة مسجد (مئذنة)
+_:mast/tower\nmonitoring	الرصد
+_:mast/tower\nobservation	مراقبة ورصد
+_:mast/tower\nradar	رادار
+_:mast/tower\nsiren	صفارة إنذار
+_:mast/tower\nwatchtower	برج مراقبه
+_:meadow\nagricultural	زراعي
+_:meadow\npasture	مرعى
+_:motorcycle\nParking	موقف
+_:mounting/support\nbillboard	على لوحة
+_:mounting/support\nfence	سياج
+_:mounting/support\nground	على الأرض
+_:mounting/support\npillar	عمود
+_:mounting/support\npole	عمود
+_:mounting/support\nwall_mounted	معلقة على الحائط
+_:natural\nWater	مياه
+_:natural\nWood	غابة لا يستخدم مواردها البشر
+_:network\ninternational	دولي
+_:network\ninternational cycling	الدراجات الدولية
+_:network\ninternational riding	الجولة الدولية
+_:network\ninternational walking	المشي الدولي
+_:network\nlocal	محلي
+_:network\nlocal cycling	الدراجات المحلية
+_:network\nlocal riding	الجولة المحلية
+_:network\nlocal walking	المشي المحلي
+_:network\nnational	وطني
+_:network\nnational cycling	الدراجات الوطنية
+_:network\nnational riding	الجولة الوطنية
+_:network\nnational walking	المشي الوطني
+_:network\nregional	إقليمي
+_:network\nregional cycling	الدراجات الإقليمية
+_:network\nregional riding	الجولة الإقليمية
+_:network\nregional walking	المشي الإقليمي
+_:note=*\nAn important hint for other mappers (not for the end user).	تلميح مهم لمصممي الخرائط الآخرين (وليس للمستخدم النهائي).
+_:office\nAccountant	محاسبي
+_:office\nAdvertising agency	وكالة إعلانية
+_:office\nArchitect	مهندس معماري
+_:office\nAssociation	منظمة غير ربحية/جمعية تطوعية
+_:office\nDiplomatic	دبلوماسي
+_:office\nEducational institution	مؤسسة تعليمية
+_:office\nEmployment agency	وكالة توظيف
+_:office\nEstate agent	وكيل عقاري
+_:office\nFinancial	المالية
+_:office\nFoundation	مؤسسة
+_:office\nGovernment	مكتب/دائرة حكومية
+_:office\nIT Specialist	مختصصي تكنولوجيا المعلومات
+_:office\nInsurance	تأمين
+_:office\nLawyer	محاماة
+_:office\nNewspaper	صحيفة/جريدة
+_:office\nNon-governmental organisation (NGO)	منظمة غير حكومية
+_:office\nNotary	كاتب عدل
+_:office\nPolitical party	حزب سياسي
+_:office\nPrivate company	شركة خاصة
+_:office\nReligion	ديني
+_:office\nResearch	ابحاث
+_:office\nTax advisor	مستشار الضرائب
+_:office\nTelecommunication	اتصالات
+_:overtaking\nbackward	إلى الخلف
+_:overtaking\nboth	في كلا الاتجاهين
+_:overtaking\nforward	إلى الأمام
+_:overtaking\nno	غير مسموح
+_:overtaking\nyes	نعم مسموح
+_:parking\ncarports	مظلات سيارات
+_:parking\ngarage_boxes	كراجات مخصصة
+_:parking\nlane	مسار مواقف
+_:parking\nlayby	مكان وقوف السيارة
+_:parking\nmulti-storey	متعدد الطوابق
+_:parking\nrooftop	على السطح
+_:parking\nsheds	مظلله
+_:parking\nstreet_side	جانب الشارع
+_:parking\nsurface	مساحة على الأرض
+_:parking\nunderground	تحت الارض
+_:payment\nNotes	ملاحظات
+_:pipeline\ncompression	ضغط
+_:pipeline\ndistribution	توزيع
+_:pipeline\nfield_gathering	ميدان تجمع
+_:pipeline\ninspection_gauge	قياس التفتيش
+_:pipeline\nmeasurement	نقطة قياس
+_:pipeline\noverground	على سطح الأرض
+_:pipeline\noverhead	علوية
+_:pipeline\npillar	دعامة
+_:pipeline\npipe	‎‎أنبوب‎‎
+_:pipeline\nsurface	السطح
+_:pipeline\nunderground	تحت الارض
+_:pipeline\nunderwater	تحت الماء
+_:pipeline\nvalve	صمام
+_:pipeline\nvalve_group	مجموعة صمامات
+_:pipeline\nwall	على حائط
+_:piste:difficulty\nadvanced	متقدم
+_:piste:difficulty\neasy	سهل
+_:piste:difficulty\nexpert	خبير
+_:piste:difficulty\nfreeride	خبير جدا
+_:piste:difficulty\nintermediate	متوسط
+_:piste:difficulty\nnovice	مبتدئ
+_:piste:grooming\nbackcountry	بككونتري
+_:piste:grooming\nclassic	كلاسيكي
+_:piste:grooming\nclassic+skating	الكلاسيكية + التزلج
+_:piste:grooming\nmogul	قطب
+_:piste:grooming\nscooter	سكوتر
+_:piste:grooming\nskating	تزلج
+_:place\nState	منطقة/ولاية
+_:playground\nactivitypanel	لوحة النشاط
+_:playground\naerialrotator	جهاز الروتاة الهوائية
+_:playground\nbalancebeam	شعاع التوازن
+_:playground\nbasketrotator	السلال
+_:playground\nbasketswing	السلال
+_:playground\nclimbingframe	هيكل التسلق
+_:playground\nclimbingwall	تسلق الجدار
+_:playground\ncushion	مطب سيارات صغيرة
+_:playground\nexercise	تمرين
+_:playground\nhopscotch	الحجلة
+_:playground\nhorizontal_bar	العارضة الأفقية
+_:playground\nmap	خريطة
+_:playground\nplayhouse	مسرح
+_:playground\nroundabout	طريق ملتوي
+_:playground\nsandpit	منطقة لعب بالرمل
+_:playground\nseesaw	مرجيحة
+_:playground\nsledding	التزلج
+_:playground\nslide	زحليقة
+_:playground\nsplash_pad	بركة الرذاذ
+_:playground\nspringy	مقعد نطاط على زنبرك حلزوني
+_:playground\nstructure	بنية (مجموعة اللعب)
+_:playground\nswing	تأرجح
+_:playground\nteenshelter	مراهقون
+_:playground\ntrampoline	النُطيطة (الترامبولين)
+_:playground\nwater	ماء
+_:playground\nzipwire	زيب واير
+_:police\nbarracks	ثكنة
+_:police\ncar_pound	حجز المركبات
+_:police\ncheckpoint	نقطة تفتيش
+_:police\ndetention	مركز توقيف / احتجاز
+_:police\nnaval_base	قاعدة بحرية
+_:police\noffices	مكاتب شرطة
+_:police\nrange	ميدان رماية
+_:police\nstorage	مستودع
+_:police\ntraining_area	منطقة تدريب
+_:police\nyes	نعم
+_:post_box\nlamp	على أعمة الإنارة
+_:post_box\nmeter	صندوق مثل عداد مواقف
+_:post_box\npillar	صندوق قائم عمودي الشكل
+_:post_box\nwall	على الحائط
+_:power\nConnection	الاتصال
+_:power\nTerminal	الصالة
+_:power\nanchor	مرساة
+_:power\nasymmetric	لا متماثل
+_:power\nauxiliary	مساعد
+_:power\nbarrel	برميل
+_:power\ncircuit_breaker	قاطع دائرة
+_:power\ncompensation	تعويضات
+_:power\nconverter	محول
+_:power\ndelta	دلتا
+_:power\ndelta_two-level	على مستوى delta_two
+_:power\ndisconnector	فاصلة
+_:power\ndistribution	توزيع
+_:power\ndonau	دوناو
+_:power\ndonau;one-level	دوناو، على مستوى واحد
+_:power\ndouble	مزدوجة
+_:power\nearthing	التأريض
+_:power\neightfold	ثمانية
+_:power\nfilter	مصفي
+_:power\nfivefold	خماسية
+_:power\nflag	علم
+_:power\nfour-level	أربعة المستوى
+_:power\ngenerator	المولد
+_:power\nh-frame	اطار-h
+_:power\nhorizontal	أفقي
+_:power\nindoor	داخلي
+_:power\nindustrial	صناعي
+_:power\nmain	رئيسي
+_:power\nmechanical	ميكانيكي
+_:power\nminor_distribution	توزيع_ثانوي
+_:power\nnine-level	تسعة المستوى
+_:power\none-level	مستوى واحد
+_:power\noutdoor	في الخارج
+_:power\nphase_angle_regulator	التربيع الداعم
+_:power\npin	تثبيت
+_:power\nplatform	المحطة/المنصة
+_:power\nportal	بوابة
+_:power\nportal_three-level	على مستوى portal_three
+_:power\nportal_two-level	على مستوى portal_two
+_:power\npulley	بكرة
+_:power\nquad	رباعية
+_:power\nroof	سقف/سطح
+_:power\nsemi_horizontal	شبه أفقي
+_:power\nsemi_vertical	شبه عمودي
+_:power\nsingle	منفردة
+_:power\nsix-level	ستة على مستوى
+_:power\nsixfold	سداسية
+_:power\nsquare	مربع
+_:power\nsurface	السطح
+_:power\nsuspension	معلق
+_:power\nthree-level	ثلاثة مستويات
+_:power\ntraction	الجر
+_:power\ntransition	الانتقال
+_:power\ntransmission	النقل
+_:power\ntriangle	مثلث
+_:power\ntriangular	مثلثي
+_:power\ntriple	ثلاثية
+_:power\ntwo-level	مستويين
+_:power\nunarranged	غير مرتبة
+_:power\nunderground	تحت الارض
+_:power\nvertical	عمودي
+_:power\nx-frame	اطار-x
+_:power\ny-frame	اطار-y
+_:power\nyes	نعم
+_:power cable\noverground	فوق الأرض
+_:power cable\noverhead	علوية
+_:power cable\nsurface	السطح
+_:power cable\nunderground	تحت الارض
+_:power cable\nunderwater	تحت الماء
+_:power_windings\ndelta	دلتا
+_:power_windings\nleblanc	لوبلان
+_:power_windings\nopen	مفتوح
+_:power_windings\nopen-delta	دلتا مفتوحة
+_:power_windings\nscott	سكوت
+_:power_windings\nstar	نجم
+_:power_windings\nzigzag	متعرج
+_:preset group\nMilitary	عسكري
+_:pump\nindoor	داخلية
+_:pump\noutdoor	خارجية
+_:pump\nsurface	السطح
+_:pump\nunderground	تحت الارض
+_:pump\nunderwater	تحت الماء
+_:racing\npitch	ملعب كورة قدم
+_:racing\nsports_centre	مركز رياضي
+_:racing\nstadium	استاد رياضي
+_:racing\ntrack	مسار
+_:railway\nStation	محطة
+_:restroom\nFemale	نساء
+_:restroom\nMale	رجال
+_:restroom\nUnisex	للجنسين
+_:riding\nHorse Riding Arena	حلبة ركوب الخيل
+_:riding\nHorse Riding Centre	مركز ركوب الخيل
+_:riding\nRacetrack	مضمار
+_:riding\nSports Centre	مركز رياضي
+_:riding\nStadium	استاد رياضي
+_:running\nfitness_centre	مركز لياقة
+_:running\npitch	ملعب كورة قدم
+_:running\nsports_centre	مركز رياضي
+_:running\nstadium	مدرج ألعاب رياضية
+_:running\ntrack	مضمار/مسار
+_:shelter\nbasic_hut	مسكن صغير
+_:shelter\ngazebo	شرفة أرضية
+_:shelter\nlean_to	كوخ داخل مبنى
+_:shelter\npicnic_shelter	يحمي من المطر
+_:shelter\npublic_transport	النقل العام
+_:shelter\nweather_shelter	مأوى الطقس
+_:shelter\nwildlife_hide	مخبأ عن الحيوانات البرية
+_:shoes\nOffers repairs	يقدم خدمة الإصلاح
+_:shop\nFishing	معدات صيد الأسماك
+_:shop\nShoes	أحذية
+_:shop\nSwimming pool	معدات وإمدادات المسابح
+_:shop=car_repair\nAligns tyres	محاذاة الإطارات (ترصيص)
+_:shop=car_repair\nCar repair	إصلاح السيارات
+_:shop=car_repair\nPaints exterior	الدهانات الخارجية
+_:shop=car_repair\nPerforms diagnostics	تشخيص الأداء
+_:shop=car_repair\nPerforms oil changes	يقوم بتغيير الزيت
+_:shop=car_repair\nRepairs AC	إصلاح مكيفات الهواء
+_:shop=car_repair\nRepairs body	إصلاح الهيكل (سمكره)
+_:shop=car_repair\nRepairs electrical	إصلاح الكهرباء
+_:shop=car_repair\nRepairs glass	إصلاح الزجاج
+_:shop=car_repair\nRepairs motor	إصلاح المحرك
+_:shop=car_repair\nRepairs muffler	إصلاح دبة البيئة (الشكمان)
+_:shop=car_repair\nRepairs transmission	إصلاح ناقل الحركة (القير)
+_:shop=car_repair\nRepairs/replaces batteries	إصلاح / استبدال البطاريات
+_:shop=car_repair\nReplaces tires	استبدال الإطارات
+_:shop=car_repair\nSells car parts	بيع قطع غيار السيارات
+_:shop=car_repair\nSells new cars	بيع السيارات الجديدة
+_:shop=car_repair\nSells used cars	بيع السيارات المستعملة
+_:shop=car_repair\nService	خدمة
+_:shop=car_repair\nServices brakes	إصلاح المكابح (الفرامل)
+_:shop=car_repair\nState mandated inspections	الفحص الدوري والتفتيش المفروض حكومياً
+_:shop=car_repair\nTruck repair	إصلاح الشاحنات
+_:sidewalk\nboth	في كلا الاتجاهين
+_:sidewalk\nleft	يسار
+_:sidewalk\nno	لا
+_:sidewalk\nright	يمين
+_:sidewalk\nseparate	الفاصل
+_:sidewalk\nyes	نعم
+_:social_facility\nShelter	ملجأ
+_:social_network\nFacebook	فيسبوك
+_:social_network\nFoursquare	فور سكوير
+_:social_network\nInstagram	انستجرام
+_:social_network\nLinkedin	لينكدن
+_:social_network\nPinterest	بنترست
+_:social_network\nSkype	سكايب
+_:social_network\nTelegram	تليجرام
+_:social_network\nTripadvisor	TripAdvisor
+_:social_network\nTwitter	تويتر
+_:social_network\nVk	VK
+_:social_network\nWhatsapp	واتساب
+_:social_network\nYoutube	يوتيوب
+_:sport\namerican_football	كرة القدم الأمريكية
+_:sport\narchery	الرماية
+_:sport\nathletics	الالعاب الرياضية
+_:sport\naustralian_football	كرة القدم الاسترالية
+_:sport\nbaseball	بيسبول
+_:sport\nbasketball	كرة سلة
+_:sport\nbeachvolleyball	الكرة الطائرة الشاطئية
+_:sport\nbilliards	بلياردو
+_:sport\nboules	بولنق
+_:sport\nbowls	البولينج العشبي
+_:sport\ncanadian_football	كرة القدم الكندية
+_:sport\ncanoe	قارب الكانو الصغير
+_:sport\nchess	شطرنج
+_:sport\nclimbing	التسلق
+_:sport\ncricket	كريكيت
+_:sport\ncroquet	كروكية
+_:sport\ncurling	كيرلنغ
+_:sport\ncycling	ركوب الدراجات
+_:sport\ndog_racing	سباق كلاب
+_:sport\nequestrian	الفروسية
+_:sport\nfield_hockey	حقل هوكي
+_:sport\nfitness	اللياقه
+_:sport\ngaelic_games	ألعاب الجاليك
+_:sport\ngolf	جولف
+_:sport\ngymnastics	رياضة بدنية
+_:sport\nhandball	كرة اليد
+_:sport\nhorse_racing	سباق خيول
+_:sport\nice_hockey	الهوكى الجليدى
+_:sport\nice_skating	التزلج على الجليد
+_:sport\nkarting	الكارتينج
+_:sport\nmodel_aerodrome	مطار طائرات عن بعد
+_:sport\nmotocross	سباق الدرجات النارية الوعر
+_:sport\nmotor	المحركات الآلية
+_:sport\nmulti	متعدد
+_:sport\npelota	بيلوتا
+_:sport\nracquet	مضرب التنس
+_:sport\nrc_car	سيارة تعمل بالتحكم عن بعد
+_:sport\nroller_skating	التزلج على الزلاجات
+_:sport\nrowing	التجديف
+_:sport\nrugby_league	لعبة الركبي
+_:sport\nrugby_union	اتحاد الركبي
+_:sport\nrunning	جري
+_:sport\nsafety_training	التدريب على السلامة
+_:sport\nscuba_diving	رياضة الغوص
+_:sport\nshooting	الرماية
+_:sport\nskateboard	لوح التزلج
+_:sport\nsoccer	كرة القدم
+_:sport\nsurfing	ركوب الأمواج
+_:sport\nswimming	السباحة
+_:sport\ntable_tennis	تنس طاولة
+_:sport\ntennis	التنس
+_:sport\nvolleyball	الكرة الطائرة
+_:sub group\nWater	ماء
+_:swing_gate\ndouble	مزدوجة
+_:swing_gate\nsingle	منفردة
+_:telescope\ngamma	جاما
+_:telescope\noptical	بصري
+_:telescope\nradio	راديو
+_:the tag note=*\nNote	ملاحظة
+_:toilets\nlimited	محدود
+_:toilets\nno	لا
+_:toilets\nyes	نعم
+_:trade\nagricultural_supplies	الإمدادات الزراعية
+_:trade\nbuilding_supplies	لوازم البناء
+_:trade\ncatering_supplies	خدمات تقديم الطعام
+_:trade\nplumbing	سباكة
+_:trade\ntiles	بلاط
+_:trade\ntimber	خشب
+_:trade\nwindows	نوافذ
+_:traffic_calming\nIsland	مطب تنبيه للجزيرة
+_:trail_visibility\nbad	سيئة
+_:trail_visibility\nexcellent	ممتازه
+_:trail_visibility\ngood	جيده
+_:trail_visibility\nhorrible	خطيره
+_:trail_visibility\nintermediate	متوسطة
+_:trail_visibility\nno	لا يمكن مشاهدة مسار
+_:tree denotation\nagricultural	زراعية
+_:tree denotation\navenue	على الدرب والجادة
+_:tree denotation\nlandmark	معلم
+_:tree denotation\nnatural_monument	معلم متفرد طبيعي
+_:tree denotation\nurban	الحضارية
+_:usage\nfreight	شحن
+_:usage\nheadrace	إنتاج الكهرباء من انصباب الماء من الأنابيب
+_:usage\nindustrial	صناعي
+_:usage\nirrigation	مجرى مخصص للري الزراعي
+_:usage\nspillway	مجرى الانسكاب
+_:usage\ntailrace	انتاج الكهرباء من مخرجات التوربينات
+_:usage\ntourism	سياحة
+_:usage\ntransmission	مسارات النقل
+_:usage\ntransportation	النقل
+_:valve\nball	ربع لفه (كره مثقوبة)
+_:valve\nbutterfly	فراشة
+_:valve\ngate	بوابة
+_:valve\nglobe	القرص الكروي
+_:valve\nneedle	إبرة
+_:valve\nplug	سداد
+_:valve\nspool	التخزين المؤقت
+_:volcano\nactive	نشط
+_:volcano\ndormant	خامد
+_:volcano\nextinct	منقرض
+_:wholesale\nclothes	ملابس
+_:wholesale\nelectro	إلكترونيات
+_:wholesale\nflorist	ورد وزهور
+_:wholesale\nfood	أغذية
+_:wholesale\ngeneral	عام
+_:wholesale\npaper	ورق
+_:wholesale\npharmacy	صيدلانية
+_:wholesale\nsanitary	صحية
+_:wholesale\nseafood	مأكولات بحرية
+_:wholesale\nsupermarket	سوبر ماركت
+`access=no`, `foot=yes` and `bicycle=yes`	`access=no`, `foot=yes` و `bicycle=yes`
+`motor_vehicle=no`, `psv=yes`, `foot=yes` and `bicycle=yes`	`motor_vehicle=no`, `psv=yes`, `foot=yes` و `bicycle=yes`
+abandoned	مهجور
+abutment	دعامة لأحد جوانب الجسر
+acrylic	أكريليك
+actual	فعلي
+addresses belonging to the street	عناوين تخص الشارع
+administrative	مكتب إداري
+admission_tickets	تذاكر الدخول
+adobe	الطين المجفف بالشمس (اللبن)
+aerialway	خط جوي (خط تيلفريك)
+african	أفريقي
+aggregate	تجميع
+agritourism	السياحة الزراعية
+air	هواء
+air_raid	غارة جوية
+airlift	مضخة الجسر الجوي
+all	الكل
+all methods	كل الطرق
+alley	زقاق / ممر
+almond_trees	أشجار اللوز
+alphabetic	أبجدي
+alpine	جبال الالب
+alt-azimuth	السمت البديل
+alternative segment	الجزء البديل
+aluminium	ألومنيوم
+american	أمريكي
+anaerobic_digestion / gasification	anaerobic_digestion / تغويز
+analog	تناظرية
+anchors	مرابط دراجات
+andesite	أنديزيت
+animal_feed	أعلاف حيوانات
+anti_clockwise	عكس عقارب الساعة
+anything related to the street	أي شيء يتعلق بالشارع
+apple_trees	أشجار التفاح
+approach segment	طريقة الأجزاء
+apricot_trees	أشجار المشمش
+aqueduct	قناة مياه على جسر
+arab	عربي
+arboretum	مشتل
+arch	مقوس
+architecture	هندسة معمارية
+area	مساحة
+area (more than 20m)	لمساحة كبيرة (أكثر من 20 م)
+argentinian	أرجنتيني
+artificial_turf	عشب صناعي
+asian	آسيوي
+asphalt	أسفلت/معبد
+athlete	رياضي
+automatic	تلقائي
+aviary	قفص طيور
+avocado_trees	أشجار الأفوكادو
+axial_flow	مضخة محورية التدفق
+azimuth-altitude dual axis (AADAT)	محور مزدوج الارتفاع السمت (AADAT)
+backward	إلى الخلف
+backward halt point	نقطة التوقف الخلفية
+backward segment	الجزء الخلفي
+bad	سيئ
+bagel	كعك بايقل
+bakery_products	مخبوزات
+balkan	بلقاني
+banana_plants	نباتات الموز
+bank	مصرف
+barbecue	شواء
+barbed_wire	سلك شائك
+barrage	وابل
+bars	قضبان متوازية
+basalt	بازلت (حجر بركاني)
+bascule	جسر قاعدي يرتفع
+baseline	حدود
+basilica	كاتدرائية
+basin	حوض مائي
+baths	حمامات
+battery	بطارية
+bauxite	البوكسيت (صخرة طينية غير متبلورة)
+bavarian	بافاري
+beam	ذو العتبة/العارضة/الكمرة
+bed_and_breakfast	غرفة وإفطار
+beef_bowl	وعاء لحم البقر
+belt	حزام
+berm	دفاعي
+bicycle	الدراجات
+bicycle_tube	إطارات داخلية للدراجات
+bioreactor	مفاعل حيوي
+bird	طيور
+birds	طيور
+blueberry_plants	نباتات التوت البري
+bluehole	الثقب الأزرق
+boardwalk	ممر خشبي
+bog	رخاخ
+boiler	مرجل
+bollard	مربط الحبال
+booth	كشك
+botanical	نباتية
+both	كلاهما
+bottle_refill	إعادة تعبئة الزجاجة
+boy	ولد
+branch	فرعي/ثانوي
+branch waterways (no riverbank)	المجاري المائية الفرعية (من دون مساحات مجسمات الأنهار riverbank)
+brand	العلامة التجارية
+brass	نحاس
+brazilian	برازيلي
+brick	طوب
+bricks	طوب
+broadleaved	عريضة الأوراق
+bronze	برونز
+bubbler	الفقاعات
+bucket	دلو
+building	مبنى
+burger	برجر
+bus	حافلة
+butterfly	فراشات
+cable-stayed	المشدود أو المدعوم بالكوابل
+cacao_trees	أشجار الكاكاو
+cairns	رُجوم
+cake	كيك
+canal	قناة
+cantilever	جسر كابولي/طرفه بدون دعم
+canton	إقليم
+caribbean	كاريبي
+castle_wall	جدار قلعة
+cat	قطط
+catacombs	سراديب الموتى
+cathedral	كاتدرائية
+centrifugal	مضخة طرد مركزي
+ceramic	سيراميك
+chain_link	سلسلة
+chapel	كنيسة صغيرة
+charcoal	فحم
+charging	للشحن
+check	تحقق
+chemical	المواد الكيميائية
+cherimoya_trees	أشجار شيريمويا
+cherry_trees	أشجار الكرز
+chestnut_trees	أشجار الكستناء
+chicken	دجاج
+child	طفل
+chinese	صيني
+church	كنيسة
+circle	دوار
+city	مدينة
+civil_defense	الدفاع المدني
+clay	طين
+clockwise	إتجاه عقارب الساعة
+coal	فحم
+coaxial	متحد المحور
+cobblestone	حجر رصف
+coconut_palms	نخيل جوز الهند
+coffea_plants	نباتات كوفيا
+coffee	قهوة
+coffee_shop	قهوة
+cold-fusion	الانصهار البارد
+combined_cycle	الدورة المركبة
+combustion	الإحتراق
+combustion_engine	محرك الاحتراق
+commercial	تجاري
+community	مجتمعية
+community_hall	قاعة المجتمع
+compacted	مضغوط/مرصوص
+concrete	اسمنتي/خراساني
+concrete:lanes	مسارات خرسانية
+concrete:plates	بلاط لوحي خرساني
+connection	وصلة
+connection junction	تقاطع الاتصال
+connection route	مسار الاتصال
+connection segment	جزء الاتصال
+construction	تحت الإنشاء
+consulate	قنصلية
+contiguous	مجاور
+convenience	بقالة - متجر صغير
+copper	نحاسية
+coral	مرجان
+cosmetics	مستحضرات التجميل
+count	عدد
+covered	مغطى
+crannog	كررنوج
+crepe	كريب (بان كيك رقيق)
+crossover	عبور الشارع
+culvert	عبارة تصريف سيول
+curry	كاري
+customary	معتاد
+customers	للزبائن والعملاء فقط
+cut_bank	ضفة متآكلة، جرف مائي
+cylinder	اسطوانة
+dairy	ألبان
+dam	سد
+danish	دانماركي
+date_palms	نخيل التمر
+dealer	تاجر
+deciduous	مستاقطة
+dedicated	مخصصة
+dedicated_room	غرفة مخصصة
+default	إفتراضي
+defensive	دفاعي
+delivery	توصيل طلبات
+dense	كثيفة
+designated	مخصص/محدد
+destination	للوصول للوجهة فقط
+detention	احتجاز
+diagonal	مائلة
+diaphragm	مضخة الحاجز (الغشاء)
+digital	رقمية
+digital_messages	رسائل رقمية
+digital_prices	أسعار رقمية
+dimension_stone	حجر مصقول
+direct	مباشر
+dirt	تراب
+disabled	معاق
+dish	طبقي
+disused	مهملة
+ditch	تصريف
+dog	كلاب
+dog_excrement	براز الكلاب
+doline	دولين
+dome	قبة
+donut	الدونات
+double_slip	الانزلاق المزدوج
+down	تحت
+downhill	انحدار
+drag_lift (general type - use only if exact type (see values below) is unknown)	الامساك للسحب لأعلى (النوع العام - يستخدم فقط إذا كان النوع الدقيق (انظر القيم أدناه) غير معروف)
+drain	تصريف
+drawbridge	جسر مربوط بسلاسل ترفعه من أحد جوانبه
+drinking	للشرب
+drinks	مشروبات
+drive-through	ممر الخدمة عبر السيارة
+driveway	ممر السكن
+dry_barrel	برميل جاف
+dry_stone	حجر جاف
+dual_axis	محور مزدوج
+duck	بط
+edge ways parallel to ''across''	طرق حافة موازية ل "عبر" ''across''
+edge ways parallel to ''through''	طرق حافة موازية لـ "من خلال" "through"
+eductor_jet	حاقن (الضاغط الحراري)
+eez	المنطقة الاقتصادية الخالصة
+electric	كهربائي
+electric_motor	محرك كهربائي
+electronic	إلكترونية
+electronics	إلكترونيات
+elements	عناصر
+elongated_coin	العملات المعدنية الممدودة
+embassy	سفارة
+emergency	الطورائ
+emergency_access	ممر لحالات الطوارئ
+enclosure	حظيرة الحيوان
+english	إنجليزية
+entrances to the site, on the perimeter	مداخل الموضع، على محيط
+entry points	نقاط الدخول
+estavelle	إستافيلي
+estimate	تقديري
+ethiopian	أثيوبي
+evaporation	لأغراض التبخير
+even	زوجي
+events_venue	صالة مناسبات / قصر أفراح
+evergreen	دائم الخضرة
+excellent	ممتاز
+excrement_bags	أكياس البراز
+excursion segment	جزء الرحلة
+falconry	صقور
+family	عائلة
+family_centre	مركز الأسرة
+female_toilet	مرحاض نساء
+fen	مستنقع أعشاب مغذى من المياه الجوفية
+ferry	عبارة بحرية
+fibre	ألياف
+filipino	فلبيني
+fine_gravel	حصباء ناعمة
+fire	الحريق
+first way after junction	الطريق الأول بعد التقاطع
+fish	سمك
+fish_and_chips	السمك والبطاطا
+fission	الانشطار النووي
+fitness station	مركز لياقة بدنية
+fitness_centre	مركز لياقة
+fixed	ثابتة
+floating	عائم يطفو على السطح
+flood_wall	جدار حاجز للفيضان
+flooded	مغمورة بالمياه
+floor-mounted_crane	رافعة مثبتة على الأرض
+flush	شطف/سيفون/ماء متدفق
+foldable	طوي
+folding	طي/انثناء
+food	أغذية وأطعمة
+fork node for alternative routes	عقدة الشوكة للمسارات البديلة
+fortification	جدران دفاعية للتحصين
+fortress	حصن تاريخي
+forward	إلى الأمام
+forward halt point	نقطة التوقف الأمامية
+forward segment	الجزء الأمامي
+fragile	هش قابل للتكسر
+francis_turbine	توربين مائي (فرانسيس)
+freestanding	قائما بذاته
+freight	شحن
+french	فرنسي
+friture	قلي/مقليات
+from way	من الطريق
+front	الجهة الأمامية
+frozen_yogurt	زبادى مثلج
+fuel	وقود
+funicular	سكة حديد معلقة
+furniture	أثاث
+fusion	الانصهار
+gantry_crane	رافعة جسرية
+gas	الغاز
+gas_ignition	إشعال الغاز
+gas_turbine	غاز توربين
+gasification	التغويز التحويل للغاز
+gear	مضخة ذات تروس
+gearbox	ناقل حركة (صندوق تروس)
+geoglyph	جيوجليف
+geology	جيولوجيا
+georgian	جورجي
+german	ألماني
+girl	بنت
+glass	زجاج
+glass_cabinet	خزانة زجاجية
+gold	ذهب
+golf_course	معلب جولف
+good	جيد
+grade1	الدرجة الأولى
+grade2	الدرجة الثانية
+grade3	الدرجة الثالثة
+grade4	الدرجة الرابعة
+grade5	الدرجة الخامسة
+granite	جرانيت
+grass	عشب
+grass_paver	رصيف بالعشب
+grassy_steep_slope	منحدر عشبي شديد الانحدار
+grave_field	مساحة قبور
+gravel	حصباء/حصى
+greek	يوناني
+ground	أرض
+ground_slots	فتحات أرضية
+groundwater	مياه جوفية
+guidepost	لافتة إرشادية
+gully	مجرى ماء
+guyed_lattice	برج شبكي مشدود
+guyed_tube	برج فولاذي على هيكل شبكي
+hail and ride route segment	جزء الطريق حيث يمكن التأشير للحافلات للصعود والنزول
+hair_removal	إزالة شعر
+halt point	نقطة التوقف
+hammer	شكل مطرقة
+hazel_plants	نباتات البندق
+heat_pump	مضخة حرارية
+heating	تدفئة
+heuriger	هيوريجر
+hgv	مركبات البضائع الثقيلة
+hike	مشيا على الاقدام
+hill_fort	حصن جبلي
+hinged	معلق
+history	السجل
+hop_plants	نباتات عشبة الدينار
+horizontal	أفقي
+horizontal axis (HSAT)	المحور الأفقي (HSAT)
+horizontal axis, tilted modules (HTSAT)	المحور الأفقي، الوحدات المائلة (HTSAT)
+horizontal_axis	المحور الافقي
+horizontal_tilted	مائل أفقيًا
+horrible	فظيع/مخيف
+horse	خيول
+hot_dog	نقانق
+hot_water	مياه حارة
+house	منزل
+house (up to 5m)	من مسافة منزل (حوالي 5 أمتار)
+houses belonging to the street	منازل تابعة للشارع
+humpback	أحدب/بارز من الوسط
+hut_circle	كوخ
+hydrodynamic_screw	المسمار الهيدروديناميكي
+ice_cream	آيس كريم
+ice_rink	حلبة تزلج
+ice_skate	تزلج على الجليد
+ilmenite	إلمينيت
+immigrant	مهاجر
+impassable	وعر جدا
+in a grassy area	في منطقة عشبية
+in a parking lot	في موقف للسيارات
+incorrect	غير صحيح
+indian	هندي
+indonesian	أندونيسي
+indoor	داخلية
+inductive	استقرائي
+industrial	صناعي
+infiltration	تسلل
+informal	غير رسمي
+infrastructure	البنية التحتية
+inner segment	الجزء الداخلي
+inspection	فحص وتشخيص
+installation	تركيب
+intermediate	متوسط
+international	عالمي
+iron	حديد
+iron_ore	خام الحديد
+isolated	معزول
+italian	إيطالي
+j-bar	خط سحب نوع جَي
+japanese	ياباني
+jughandle	مسار مخرج (الانعطاف يمين للذهاب لليسار)
+junction	تقاطع
+juvenile	طفولي
+kaplan_turbine	عنفة كابلان (توربين مائي)
+kebab	كباب
+kiosk	كشك
+knuckle	مِفصل انعطاف
+korean	كوري
+ladder	سلم
+lagoon	بحيرة شاطئية (محاذية للبحر)
+lake	بحيرة
+language_centre	مركز اللغة
+last way before junction	آخر طريق قبل التقاطع
+lattice	مبني هيكلياً
+lead	رصاص
+leafless	بلا أوراق
+leashed	مقيديين
+lebanese	لبناني
+left	يسار
+left_of:1	يسار المسار رقم: 1
+left_of:2	يسار المسار رقم: 2
+left_of:3	يسار المسار رقم: 3
+left_of:4	يسار المسار رقم: 4
+left_of:5	يسار المسار رقم: 5
+legal	قانوني
+lemon_trees	أشجار الليمون
+liaison	مكتب الاتصال
+lift	جسر يصعد بكامله للأعلى
+lift_pier	داعمة للجسر المتحرك الذي يرتفع بأكمله
+light_rail	قطار خفيف
+lime	جير
+limes	الجدران الدفاعية
+limestone	حجر الكلس
+limited	محدود
+line	خط
+linguistic_community	المجتماع اللغوية
+link segment	قطعة الارتباط
+loadingdock	رصيف التحميل
+local	محلية
+location of enforcement device	موقع جهاز رصد المخالفات
+lock	هويس
+lockers	خزائن
+low_water_crossing	معبر للمجرى المياه المنخفضة
+macadamia_trees	أشجار المكاداميا
+machinery	الات
+main	رئيسي
+malaysian	ماليزي
+male_toilet	مرحاض رجال
+mammal	الثدييات
+man	رجل
+mango_trees	أشجار المانجو
+mangrove	غابات المانغروف
+manor	قصر سكني قديم/تاريخي
+manual	يدوى
+map	خريطة
+marble	رخام
+maritime	بحرية
+marsh	سبخة/هور
+masonry	طوب البناء
+massage	تدليك
+maxheight	أقصى ارتفاع
+maxspeed	السرعة القصوى
+maxweight	أقصى وزن
+meat	لحم
+mechanical	ميكانيكية
+mediterranean	البحر المتوسط
+medium	متوسط
+meeting_room	قاعة الاجتماعات
+megalith	ميغاليث/جندل/مغليطيا (آثار صخرية)
+member	عضو
+members of site	أعضاء الموضع
+members_only	للأعضاء فقط
+metal	معدن
+metal_cabinet	كبينة/خزانة معدنية
+metro	مترو
+mexican	مكسيكي
+middle_of:1	وسط المسار رقم: 1
+middle_of:2	وسط المسار رقم: 2
+middle_of:3	وسط المسار رقم: 3
+middle_of:4	وسط المسار رقم: 4
+middle_of:5	وسط المسار رقم: 5
+military	عسكري
+milk	حليب
+mindistance	أدنى مسافة بين المركبات
+miniature	مصغّر
+minor_line	خط فرعي
+mixed	مختلط
+monorail	الخط الأحادي
+moroccan	مغربي
+mosque	مسجد
+motorcar	السيارات
+motorcycle	الدراجات النارية
+motte	تل محصن
+mound	تله
+movable	متحرك
+movable_cabinet	خزانة/كبينة منقولة
+mud	طين
+multi	متعدد
+muslim	مسلم
+mussels	بلح البحر
+nails	المسامير
+narrow_gauge	ضيق المقياس
+nasone	الأنف الكبير
+national_park	متنزه وطني
+natural	طبيعي
+nature	الطبيعة
+necropolis	مقبرة كبيرة قديمة
+needleleaved	إبرية
+newspapers	صحف
+nickel	نيكل
+no	غير موجود
+no_left_turn	ممنوع الإنعطاف لليسار
+no_right_turn	ممنوع الإنعطاف لليمين
+no_straight_on	غير مسموح بالذهاب للأمام
+no_u_turn	ممنوع الدوران (اليوترن)
+nodding_donkey	إيماءة الحمار
+node of the intersection	عقدة التقاطع
+node on way where enforcement starts	العقدة في الطريق حيث يبدأ الرصد
+noise_barrier	حاجز ضوضاء
+non_profit	غير ربحي
+none	لا شيء
+noodle	مكرونة
+nordic	شمال أوروبا
+normal	عادي
+notice	تنبيه
+nozzle	فوهه
+obligatory	إجباري
+odd	فردي
+official	الرسمي
+oil	نفط
+oil_palms	نخيل الزيت
+oldtimer	عداد قديم
+olive_trees	أشجار الزيتون
+on a sidewalk	على الرصيف
+on the side of a road lane	على جانب مسار الطريق
+only	فقط
+only_left_turn	منعطف لليسار فقط
+only_right_turn	منعطف لليمين فقط
+only_straight_on	لا يوجد منعطفات (للأمام فقط)
+opinion	رأي
+opposite	الجهة المقابلة
+optical	بصري
+orange_trees	أشجار البرتقال
+outdoor	خارجية
+outer segment	الجزء الخارجي
+output	المخرج
+outside	في الخارج
+oval	بيضاوي
+overhead	علوِي
+oxbow	بحيرة منحنية على شكل U
+oyster	محار
+packaging	التعبئة والتغليف
+palace	قصر
+palm	نخلة
+pampas	البامبا/السهل بالكيشوا وهي الأراضي العشبية في أمريكا الجنوبية (معظمها الأرجنتين)
+pancake	بان كيك (فطيرة مسطحة)
+papaya_trees	أشجار البابايا
+parallel	موازية للطريق
+parent	المرجع
+parking	موقف سيارات
+parking_aisle	طريق داخل مواقف السيارات
+parking_tickets	تذاكر موقف السيارات
+parts	قطع غيار
+pasta	باستا
+paved	مرصوف/معبد
+paving_stones	طوب مرصوف
+peach_trees	أشجار الخوخ
+pear_trees	أشجار الكمثرى
+pebblestone	بحص متنوع
+pecan_trees	أشجار البقان
+pegasus	حصان مجنح
+pelican	بجع
+pelton_turbine	توربين مائي - بيلتون
+perimeter of the site	محيط الموضع
+peristaltic	مضخة تمعجية
+permissive	مسموح من المالك
+permit	تصريح
+perpendicular	عمودية
+persian	فارسي
+persimmon_trees	أشجار البيرسيمون
+peruvian	بيرو
+petroglyph	نحت على الصخر
+petting_zoo	حديقة حيوانات أليفة
+phone_box	هاتف عمومي
+photovoltaic	الكهروضوئية
+picnic_table	طاولة نزهة
+pier	دعامة وسيطة منتصبة تحت الجسر
+pineapple_plants	نباتات الأناناس
+pistachio_trees	أشجار الفستق
+piston	مضخة ذات مكبس
+pit	حفرة لإشعال نار
+pitaya_plants	نباتات بيتايا
+pitch	ملعب
+pitlatrine	حفرة مرحاض
+pivot_pier	دعامة وسيطة للجسر المتحرك
+pizza	بيتزا
+place	تجمع سكاني
+place where waterway ends	المكان الذي ينتهي فيه الممر المائي
+plants	النباتات
+plastic	بلاستيك
+platform	منصة
+platform (entry only)	منصة (الدخول فقط)
+platform (exit only)	منصة (الخروج فقط)
+platter	طبق
+playground	ساحة لعب
+plum_trees	أشجار البرقوق
+pneumatic	اسطوانة هوائية
+pole	عمود
+poles	أعمده
+polish	بولندي
+political	سياسية
+pomegranate_trees	أشجار الرمان
+pond	بركة ماء
+ponor	بالوعة داخل المجرى المائي
+portal_crane	رافعة تحميل سفينة حاويات
+portuguese	برتغالي
+position of sign	موضع العلامة
+postal_code	الكود البريدى
+postal_service	خدمة البريد
+potential	محتمل
+power	الطاقة
+powered	تعمل بالطاقة
+prairie	البراري/ وهي المراعي الطبيعية في وسط أمريكا الشمالية
+private	خاص
+progressive_cavity	مضخة لولبية لامركزية
+protected_area	منطقة محمية
+psv	مركبات النقل العامة
+public	عام
+public_transport_tickets	تذاكر النقل العام
+puffin	البفن طائر بحري
+pulser	المضخة النابضة (رفع بالغاز)
+puszta	بوستزتا/ السهول بالمجرية وهي موجوده في وسط أوروبا
+pylon	برج \\ عمود
+pyrolysis	الانحلال الحراري
+qanat	القنات
+rack	حمالة
+radio	مذياع
+rail	سكة حديد
+railing	درابزين
+ram	مضخة هيدرولكية
+ramen	رامن
+reading_box	مربع القراءة
+reciprocating_engine	المحرك الترددي
+reciprocating_solenoid	متبادل الملف اللولبي
+recommended	المستحسن
+reducer	مخفض
+reedbed	رطب صعب المشي فيه قصب
+region	منطقة
+regional	محلي/إقليمي
+reinforced_concrete	خرسانة مسلحة
+religion	ديني
+removable	قابل للإزالة
+repair	تصليح
+reptile	زواحف
+required	مطلوب
+rescue_service	فقط لخدمة الإنقاذ
+reservoir	خزان/مستودع مياه
+residential	منزلية
+retention	حوض احتجاز مياه الأمطار الصناعي
+retractable	جسر ينسحب
+returns_only	الترجيع_فقط
+reversible	باتجاهين
+revolving	مستديره
+rice	أرز
+right	يمين
+right_of:1	يمين المسار رقم: 1
+right_of:2	يمين المسار رقم: 2
+right_of:3	يمين المسار رقم: 3
+right_of:4	يمين المسار رقم: 4
+right_of:5	يمين المسار رقم: 5
+ring_ditch	خندق محيطي
+ringfort	حصن دائري
+rising	متحركة (ترتفع وتنخفض)
+river	نهر / مجرى مائي واسع
+rock	صخرة
+role	قاعدة
+roman_circus	سيرك روماني
+roman_theater	المسرح الروماني
+roman_villa	رومان فيلا
+roman_wolf	ذئب روماني
+room	غرفة
+rope	مضخة حبل
+rope_tow	حبل السحب
+rotary_vane	مضخة ريشة دوارة
+roundabout	دوار مروري
+route	مسار
+route segment	جزء المسار
+route variant/direction (at least 2)	مسار/اتجاه آخر (2 أو أكثر)
+run-of-the-river	جريان النهر
+run-of-the-river / water-storage	جريان النهر / تخزين المياه
+russian	روسي
+rutile	روتيل
+safari_park	حديقة سفاري
+safety	سلامة
+sales_area	منطقة البيع
+salt	ملح
+saltern	مملحة
+saltmarsh	مستنقع ملحي/سبخة ملحية
+sand	رمل
+sandstone	حجر رملي
+sandwich	ساندويتش
+sausage	سجق
+savanna	سافانا/السهل العشبي بالأسبانية وهي في شرق إفريقيا
+scarp	بِطانة الخندق
+scheme	مخطط
+sconce	الشمعدان
+scoria	مخروطي
+screen	شاشة
+screw	المضخة اللولبية (لولب الماء)
+sculpture	نحت
+seafood	مأكولات بحرية
+seasonal	موسمي
+seated	جلوس
+seated;urinal	جلوس، مبولة
+seawall	حائط الأمواج
+sebilj	سيبيلج
+semi_deciduous	شبه متساقطة الأوراق
+semi_evergreen	شبة دائمة الخضرة
+senior	متقدّم
+separated	مفصول
+sett	قطع الحجارة الصغيرة والمستطيلة
+settlement	مستوطنة
+settling	الترسيب
+sewage	مياه مجاري
+sewerage	الصرف الصحي
+share_taxi	سيارة أجرة مشتركة
+shed	سقيفة(مستودع/ورشة عمل صغيرة)
+shelf	رف/رفوف
+shelter	مأوى (مكان مغطى)
+shield	درعي
+shop	متجر/دكان
+shortcut segment	قطعة/جزء الاختصار
+showbiz	استعراض
+shrimp	قريدس/روبيان
+siding	تحويلة
+silver	فضة
+simple-suspension	معلق بشكل بسيط
+single_axis	محور واحد
+single_slip	الانزلاق الموحد
+siphon	سيفون (المَثْعَب,السحارة)
+site	موقع
+skin_care	عناية البشرة
+skitour	جولة تزلج
+slate	أردواز (حجر سجيل)
+sled	تزلج
+sleigh	مزلقة
+sliding	انزلاق
+slipway	منحدر زلق
+snow_bridge	جسر الجليد
+snow_park	حديقة الثلج
+soba	سوبا
+solar_photovoltaic_panel	لوحة كهروضوئية شمسية
+solar_thermal_collector	المجمع الحراري الشمسي
+solid	صلب
+spa	سبا
+spanish	أسباني
+sparse	متناثرة
+split_rail	حاجز خشبي
+sports_centre	مركز/نادي رياضي
+spring of waterway	مصدر/منبع المجرى المائي
+spur	وصلة قطارات شحن
+square	مربع
+squat	القرفصاء
+squeezer	بشكل معصره (مكان ضيق)
+stadium	استاد رياضي
+stamps	طوابع بريدية
+stands	مواقف
+stately	منزل فخم (قصر كبير)
+steak_house	شريحة لحم (ستيك)
+steam	البخار
+steam_generator	مولد البخار
+steam_turbine	توربينات البخار
+steel	فولاذ
+stellarator	حجرة بلازما مغناطيسية Stellarator
+stepover	درج لتخطي الحاجز
+steppe	السهوب/ أراضي عشبية في وسط أوراسيا
+stepping_stones	عبور مجرى عبر الخطو على الحجارة
+stone	حجر
+stone_block	كتلة حجرية
+stop position	موضع الوقوف
+stop position (entry only)	موضع التوقف (دخول فقط)
+stop position (exit only)	موضع التوقف (خروج فقط)
+stop_position	موضع وقوف
+stratovolcano	طبقي
+stream	مجرى مائي / شعيب
+street	شارع
+street (up to 20m)	من مسافة الشارع (حتى 20 متر)
+street_lighting	إنارة الشوارع
+string_bog	سلسلة رخاخ
+student	طالب
+submersible	جسر يغطس
+subway	قطار الأنفاق
+suction	شفط
+sugar	سكر
+sundial	مزولة
+sunni	السنية
+surfing	ركوب الأمواج
+sushi	سوشي
+suspension	معلق
+swamp	مستنقع غابة
+sweets	حلويات
+swimming	سباحة
+swimming_pool	بركة سباحة
+swing	جسر يدور
+symbols	رموز
+synagogue	كنيس أو مجمع يهودي
+t-bar	خط سحب بشكل تي
+tanning	الدباغه
+tapas	التاباس
+tartan	طرطان
+tea_plants	نباتات وشجيرات الشاي
+telecom	الاتصالات
+telephone_vouchers	قسائم تعبئة الهاتف
+temple	معبد
+terminal	طرفية
+territorial	إقليمي
+tex-mex	تيكس ميكس
+thai	تايلاندي
+thermal	حراري
+three_way	ثلاثي
+tidalflat	الطين الساحلي المترسب من المد والجزر
+tiger	نمر
+tilt	جسر يميل
+tilted	مائل
+tilted axis (TSAT)	المحور المائل (TSAT)
+tin	قصدير
+tip-tilt	إمالة الطرف
+tip-tilt dual axis (TTDAT)	محور مزدوج بإمالة طرف (TTDAT)
+to way	إلى الطريق
+tokamak	توكاماك
+toll	رسوم
+topo	طوبوغراف
+toposcope	لوح طوبوغرافي
+toret	الثور الصغير
+tornado	الأعاصير
+toucan	طير الطوقان
+tourism	سياحي
+town	مدينة
+toys	ألعاب
+traffic	حركة المرور
+traffic light or barrier that stops you	إشارة المرور أو الحاجز الذي يمنعك
+traffic_control	التحكم بالمرور
+traffic_monitoring	مراقبة حركة المرور
+traffic_signals	إشارات_المرور
+train	قطار
+tram	ترام
+transition	انتقال وتحول
+transport_management	إدارة النقل
+transporter	جسر متنقل
+trapdoor	باب سري للأسفل
+trash	قمامة
+travel_lift	رافعة متحركة
+trestle	جسر على سقالات/حوامل متشابكة
+trivision_blades	شفرات مثلثة تظهر اعلان مختلف كلما تستدير
+trolleybus	حافلات كهربائية (ترولي)
+truss	جمالون
+tubular	أنبوبي
+tumulus	جثوة
+turbine	طُوربِين
+turkish	تركي
+tyres	اطارات
+uncontrolled	غير متحكم فيه
+unhewn_cobblestone	حجارة رصف لم تصقل/تقطع
+unisex_toilet	مرحاض للجنسين
+unleashed	مطلقي العنان (بدون طوق)
+unmarked	غير محدد
+unorthodox	غير تقليدية
+unpaved	غير مرصوف/معبد
+up	فوق
+urinal	مبولة
+use_sidepath	مسار الزامي للدراجات
+variant segment	مقطع متغير
+veld	فيلد/ أراضي عشبية جنوب أفريقيا
+vertical	عمودي
+vertical (VSAT)	عمودي (VSAT)
+vertical_axis	المحور العمودي
+very_bad	سيئ جدا
+very_horrible	خطير جدا
+via node or ways	عبر عقدة أو طرق
+viaduct	جسر مدعوم بأعمدة متباعدة ومقوسة
+vietnamese	فيتنامي
+village_hall	قاعة القرية
+walk-in	دخول الأفراد
+wall_loops	مواقف دراجات
+wallace	والاس
+walnut_trees	أشجار الجوز
+ward	جناح
+waste	نفايات
+wastewater	مياه الصرف الصحي
+watchtower	برج المراقبه
+water	الماء
+water_tank	خزان ماء
+waterways (no riverbank)	المجاري المائية (من دون مساحات مجسمات الأنهار riverbank)
+waxing	تشميع
+way forming the outline footprint	الطريق الذي يشكل المحيط الخارجي
+ways being part of street	طرق تكون جزءا من شارع
+ways forming the section of measurement	طرق تشكيل جزء القياس
+ways passing through the tunnel	طرق تمر عبر نفق
+ways passing under the bridge	طرق تمر تحت الجسر
+ways supported by (on top of) the bridge	الطرق التي يدعمها (على رأس) الجسر
+wet_barrel	برميل رطب
+wet_meadow	مرعى/مرج رطب طوال العام
+wheelchair_toilet	مرحاض ذوي الإعاقة
+where enforcement ends	حيث ينتهي الرصد
+where to place the label	مكان وضع التسمية
+wildlife	حيوانات برية
+wildlife_park	حديقة حيوانات برية
+winding	لف
+winding_posters	ملصقات متحركة
+wings	أجنحة
+wire	أسلاك
+wired	سلكي
+wlan	لاسلكية
+woman	مرأة
+wood	خشب
+woodchips	رقائق الخشب
+wooden_cabinet	خزانة خشبية
+yard	فناء
+yes	نعم موجود
+youth_centre	مركز الشباب
+zebra	حمار وحشي
+zinc	زنك
+zircon	الزركون

@@ -6279,3 +6279,5 @@ way
 {0}: {1}
 {0}: {1} of {2} selected primitives have this key
 ```
+
+Tagging-preset translations are a separate table: see `lang/presets/COVERAGE.md`.

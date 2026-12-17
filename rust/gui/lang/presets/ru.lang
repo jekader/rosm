@@ -1,0 +1,3831 @@
+# ROSM preset translation catalog: ru
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + ru.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3825 of 3984 preset strings translated (96%); the rest fall back to English.
+(Average) height	(Средняя) высота
+(Note: For most charging stations, check ''Cars'' and ''Motorcycles''. Check ''Trucks'' only if there is sufficient space.)	(Примечание: для большинства зарядных станций отмечайте «Автомобили» и «Мотоциклы». Отмечайте «Грузовые автомобили», только если есть достаточно места.)
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	(Пожалуйста, используйте этот тег только тогда, когда подробная разметка с обозначением сборных шин и ячеек невозможна!)
+(Use number as shown on plate.)	(Введите номер так, как он указан на табличке.)
+(please use isolated_dwelling for an isolated farm)	(используйте isolated_dwelling для фермы, расположенной не в поселении)
+... other transportation modes possible	...другие возможные способы передвижения
+1/25 mix (mofa/moped)	топливная смесь 1/25 (для мопедов)
+1/50 mix (mofa/moped)	топливная смесь 1/50 (для мопедов)
+10cm × 10cm brass plaque commemorating victims of Nazi persecution. (EU,RU)	Латунная табличка 10 см × 10 см в память о жертвах нацистских преследований. (EU,RU)
+4WD only	Только полноприводная техника
+<different>	<различные>
+A Signpost/Guidepost to indicate the directions to different destinations.	Указательный столб с направлениями на различные пункты назначения.
+A bench placed in memory of someone or something; usually has a plaque, and sometimes a statue sitting on (part of) it.	Скамья, установленная в память о ком-то или о чём-то; обычно имеет мемориальную доску, а иногда и статую, сидящую на ней (её части).
+A bicycle painted white permanently placed as memorial for a victim of a road accident (usually cyclists).	Велосипед, выкрашенный в белый цвет и установленный в память о жертве дорожно-транспортного происшествия (обычно велосипедисте).
+A blue plaque commemorating a historical link to that location. (UK)	Синяя табличка, напоминающая об исторической связи с этим местом. (ВЕЛИКОБРИТАНИЯ)
+A board with a map.	Информационная доска с картой.
+A board with information.	Стенд с информацией.
+A body of water, such as a lake, pond or river.	Водоём, такой как озеро, пруд или река.
+A building, monument, statue or other edifice celebrating a victory or commemorating those who died or were injured in a war.	Здание, памятник, статуя или другое сооружение, посвящённое победе или памяти тех, кто погиб или был ранен на войне.
+A commemorative sign, often mounted on a wall.	Памятный знак, часто закреплённый на стене.
+A cross-shaped memorial.	Памятник в форме креста.
+A farm within a bigger settlement	Ферма в пределах более крупного поселения
+A fire hydrant simple outlet located underground.	Выпускное отверстие гидранта, расположенное под землёй.
+A flat area of sand, gravel or pebble next to water.	Ровная прибрежная область, покрытая песком, гравием или галькой.
+A footway alongside a street	Пешеходная дорожка вдоль улицы
+A group of artillary (cannon) in a fixed fortification	Группа артиллерии (пушек) в стационарном укреплении
+A line of trees.	Ряд деревьев.
+A low area between hills.	Линейно вытянутая область пониженного рельефа между холмами
+A mountain or hill ridge.	Горный хребет или гряда холмов.
+A non figurative sculpture which does not match any of the other categories.	Не изображающая реальный образ скульптура, не попадающая в другие категории.
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	Примечательная скала или группа больших камней, из которых как минимум один прочно связан с нижележащей коренной породой.
+A pedestrian crossing	Пешеходный переход
+A pedestrian door or gate near a larger gate	Пешеходные дверь или ворота рядом с большими воротами
+A persistent body of dense ice that is constantly moving under its own weight.	Масса плотного льда, постоянно перемещающегося под собственным весом.
+A pillar type hydrant.	Столбовый гидрант
+A point where groundwater naturally flows to the surface of the earth from underground.	Место, где подземные воды естественным путём выходят на земную поверхность.
+A prominent, elevated piece of land sticking out into the sea or large lake.	Участок суши, выдающийся острым углом в море или большое озеро.
+A saddle point between mountains or hills.	Перевал между горами или холмами.
+A simple capped pipe, without the usual hydrant shape.	Простая труба с крышкой, не в форме гидранта.
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	Примечательный отдельно стоящий камень, который может выделяться на фоне окружающего ландшафта.
+A single shrub.	Одиночный куст.
+A single tree.	Отдельное дерево.
+A small protective fortification	Небольшое защитное сооружение
+A statue representing a person.	Статуя, представляющая человека.
+A steep earth bank, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Крутая земляная осыпь, со значительной вертикалью или близко к ней (нижняя грань располагается справа от линии).
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Крутой скальный обрыв с близкими к вертикали склонами (скала должна быть слева от линии, обрыв — справа).
+A stone with an inscription, picture, or similar.	Камень с надписью, изображением или чем-то подобным.
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	Столбовый гидрант, в котором вода постоянно под давлением, с отдельными клапанами на каждом выпускном отверстии.
+A style of pillar hydrant where the water shutoff valve is below ground.	Столбовый гидрант, у которого запорный клапан расположен под землёй.
+A volcano, either dormant, extinct or active.	Вулкан: спящий, потухший или действующий.
+A wall-mounted fire hydrant.	Настенный пожарный гидрант.
+A water well.	Колодец.
+AK	AK - Аляска
+AL	AL - Алабама
+AR	AR - Арканзас
+AS	AS - Американское Самоа
+AZ	AZ - Аризона
+Abandoned Rail	Разобранные пути
+Access	Доступ
+Access Restrictions	Ограничения доступа
+Access for back entrances and/or emergency access	Доступ к чёрным входам и/или для экстренных служб
+Accommodation	Жильё
+Accuracy	Точность
+Actuator	Привод
+Additives:	Добавки:
+Address	Адрес
+Address Interpolation	Интерполяция адресов
+Address has no house number	В адресе нет номера дома
+Adit	Штольня
+Administration centre	Административный центр
+Administrative	Административная
+Administrative level	Административный уровень
+Adult gaming centre	Зал игровых автоматов для взрослых
+Advanced stop line	Зона остановки велосипедистов (ASL)
+Advertising Column	Рекламная тумба
+Advertising Totem	Рекламный тотем
+Aerialway	Канатная дорога
+Aesthetic / Style	Стиль
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	Сельхозтехника (с ограничениями, например до 25 км/ч)
+Air Quality	Чистотой воздуха
+Airfield	Аэродром
+Airport	Аэропорт
+Airport Ground	Территория аэропорта
+Alcohol	Алкогольная продукция
+All vehicles	Все транспортные средства
+Allotments	Огородные участки
+Alpine Hut	Альпинистский домик
+Alternate service tagging	Дополнительные теги автосервиса
+Alternative name	Альтернативное название
+Alternative tagging: `shop=*` + `second_hand=yes` or `second_hand=only`	Альтернативное обозначение: `shop=*` + `second_hand=yes` или `second_hand=only`
+Ambulance Station	Станция скорой помощи
+American Football	Американский футбол
+Amount of Cables	Количество токонесущих кабелей (без грозозащитных)
+Amount of Seats	Количество мест
+Amount of Steps	Количество ступенек
+Amount of circuits	Количество цепей
+Amount of poles	Количество полюсов
+Amusement arcade	Зал игровых автоматов
+Amusement/Theme Park	Парк развлечений/Тематический парк
+An accumulation of loose angular rocks.	Скопление угловатых камней или обломков горных пород.
+An accumulation of loose rounded rocks on a beach or riverbed.	Скопление скруглённых камней на пляже или берегу реки.
+An area in which waterborn tailings are pumped to allow the separation of solids from the water	Зона, в которую откачиваются хвосты с водой для отделения твёрдых частиц от воды
+An area of shrubbery that is actively maintained or pruned by humans.	Участок кустарника, который активно обрабатывается или подрезается людьми.
+An area of water mostly surrounded by land but with level connection to the ocean or a lake.	Часть крупного водоёма, вдающаяся в сушу и имеющая свободный водообмен с основной его частью.
+An obelisk.	Обелиск.
+An office where you can get information about a town or region.	Бюро, где можно получить информацию о городе или регионе.
+An upright slab engraved or painted with decorations or inscriptions.	Вертикальная плита с выгравированными или нарисованными украшениями или надписями.
+Analog	Аналоговый
+Animal	Животные
+Animal boarding	Гостиница для животных
+Animal breeding	Разведение животных
+Animal enclosure	Вольер для животных
+Animal shelter	Приют для животных
+Animal watering place	Водопой
+Animals bred	Разводимые животные
+Animated	Анимированный
+Annotation	Аннотация
+Antenna	Антенна
+Antiques	Антиквариат
+Apartment	Меблированные квартиры
+Approach lighting system	Система огней приближения
+Apron	Перрон
+Aquaculture	Аквакультура
+Arcade	Сводчатая галерея
+Archaeological Site	Археологические раскопки
+Archery	Стрельба из лука
+Area	Полигон
+Art	Произведения искусства
+Artist Name	Автор
+Arts Centre	Центр искусств
+Artwork	Произведения искусства
+Arête	Скальная гряда
+Ascent (m)	Подъём (м)
+Assembly Point	Точка сбора
+Assisted Living	Учреждение совместного проживания
+Associated Street	Ассоциированная улица
+Attraction	Достопримечательность
+Audio Guide	Аудиоинформатор
+Audioguide via mobile phone?	Аудиогид через мобильный телефон?
+Australian Football	Австралийский футбол
+Auto-transformer (windings type)	Автотрансформатор (по типу обмотки)
+Automated	Автоматическая
+Automated Defibrillator	Автоматизированный дефибриллятор
+Automated Teller Machine	Банкомат
+Available roles	Доступные роли
+Avalanche Protection	Противолавинная защита
+Avalanche Protector	Лавинозащитная галерея
+B-double road train	Сдвоенные автопоезда
+Baby Hatch/Safe Haven	Бэби-бокс
+Backcountry	Вне обитаемых мест
+Backrest	Спинка
+Bag	Сумки и чемоданы
+Bakery	Булочная
+Bandstand	Павильон для оркестра
+Bank	Банк
+Bar	Бар
+Bare Rock	Обнажённая коренная порода
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	Невозделываемые земли с низкорослой древесно-кустарниковой растительностью, характерной для неплодородных, закислённых почв.
+Bare lower lying uncultivated land with bushes but little or no tree cover.	Невозделываемая земля, заросшая кустарником. Деревьев нет или мало.
+Bare upper lying uncultivated land principally covered with grass and often grazed.	Невозделываемая обнажённая земля, местами покрытая травой, часто пригодной для выпаса скота.
+Barracks	Казармы
+Barrier	Ограждение
+Barriers	Преграды
+Baseball	Бейсбол
+Basin	Сточный бассейн
+Basketball	Баскетбол
+Batteries	Батарейки
+Battlefield	Поле битвы
+Bay	Бухта
+Beach	Пляж
+Beach Resort	Обслуживаемый пляж
+Beach Volleyball	Пляжный волейбол
+Beauty	Салон красоты
+Beauty services	Косметические услуги
+Bed	Постельные принадлежности
+Beds	Количество постелей
+Beekeeper	Пчеловод
+Beer Garden	Пивной сад
+Bench	Скамейка
+Beverage cartons	Картонные упаковки напитков
+Beverages	Напитки
+Bicycle	Велосипеды
+Bicycle Road	Велосипедная дорога
+Bicycle Route	Велосипедный маршрут
+Bicycle Wash	Мойка велосипедов
+Bicycle ramp	Велосипедный пандус
+Bicycle street	Велосипедная улица
+Bicycles are rented	Прокат велосипедов
+Bicycles are repaired	Ремонт велосипедов
+Bicycles are sold	Продажа велосипедов
+Bicycles are washed (for a fee)	Мойка велосипедов (за отдельную плату)
+Big Communication Tower	Большая башня связи
+Big communication tower, usually higher than 100 meters.	Очень большая телекоммуникационная башня, обычно высотой более 100 метров.
+Bike Dealer	Веломагазин
+Billboard	Рекламный щит
+Billiards	Бильярд
+Bio Diesel	биодизель
+Biofuel Power Generator	Генератор на биотопливе
+Biofuel Power Plant	Биотопливная энергостанция
+Biogas	Биогаз
+Biogas Power Generator	Генератор на биогазе
+Biogas Power Plant	Энергостанция на биогазе
+Biomass Power Generator	Генератор на биомассе
+Biomass Power Plant	Энергостанция на биомассе
+Bird Hide	Укрытие для наблюдения за птицами
+Blacksmith	Кузница
+Bleachers	Открытые трибуны
+Block	Бетонный блок
+Board Content	Содержимое указателя
+Boat	Лодки
+Boatyard	Лодочная мастерская
+Boiling Water Reactor 1 (BWR-1)	Кипящий водо-водяной реактор 1 (BWR-1)
+Boiling Water Reactor 2 (BWR-2)	Кипящий водо-водяной реактор 2 (BWR-2)
+Boiling Water Reactor 3 (BWR-3)	Кипящий водо-водяной реактор 3 (BWR-3)
+Boiling Water Reactor 4 (BWR-4)	Кипящий водо-водяной реактор 4 (BWR-4)
+Boiling Water Reactor 5 (BWR-5)	Кипящий водо-водяной реактор 5 (BWR-5)
+Boiling Water Reactor 6 (BWR-6)	Кипящий водо-водяной реактор 6 (BWR-6)
+Bollard	Столбик
+Bollard type	Тип столбика
+Bolts	Крепления
+Book Store	Книжный магазин
+Bookmaker	Букмекерская контора
+Books	Книги
+Border Control	Пограничный контроль
+Border type	Тип границы
+Boulders	Боулдеринг
+Boule	Бочче
+Boundaries	Границы
+Boundary	Граница
+Boundary Marker	Пограничный знак
+Boundary Stone	Пограничный камень
+Boundary type	Тип границы
+Boutique	Бутик
+Brand	Бренд
+Breakwater	Волнорез
+Brewery	Пивоварня
+Bridge	Мост
+Bridge Support	Опора моста
+Bridge name	Название моста
+Bridge outline	Контур моста
+Bridges	Мосты
+Brothel	Бордель
+Brownfield	Расчистка застройки
+Buddhist Temple	Буддистский храм
+Buffer Stop	Тупик
+Building	Здание
+Building Passage	Сквозной проезд в здании
+Building construction	Строительство здания
+Building part	Часть здания
+Building type	Тип здания
+Bump	Лежачий полицейский
+Bump Gate	Ворота, открываемые бампером
+Bunker	Укрытие
+Bunker Silo	Силосная яма
+Bus	Автобус
+Bus Guideway	Автобусные рельсы
+Bus Platform	Автобусная платформа
+Bus Station	Автобусная станция
+Bus Stop	Автобусная остановка
+Bus Trap	Проезд для автобусов
+Bus bay	Автобусный карман
+Busway	Выделенная для общественного транспорта
+Butcher	Мясная лавка
+Button operated	Управляемый кнопкой
+CA	CA - Калифорния
+CANada Deuterium Uranium reactor (CANDU)	Реактор CANDU (CANada Deuterium Uranium)
+CNG (Compressed Natural Gas)	природный газ
+CO	CO - Колорадо
+CT	CT - Коннектикут
+Cable Car	Фуникулер
+Cable barrier	Тросовое ограждение
+Cafe	Кафе
+Cairn	Пирамида из камней (тур)
+Camera	Камера
+Camogie	Камоги
+Camp pitch	Участок в кемпинге
+Campsite	Кемпинг
+Canadian Football	Канадский футбол
+Canal	Канал
+Canoe	Каноэ
+Canoeing/Kayaking	Гребля на каноэ и каяках
+Cans	Консервные банки
+Capacity	Вместимость
+Capacity (overall)	Вместимость (общая)
+Capacity (persons)	Вместимость (чел.)
+Cape	Мыс
+Car	Автомобиль
+Car Dealer	Автосалон
+Car brand	Марка автомобиля
+Caravan Site/RV Park	Кемпинг для домов на колёсах
+Caravans allowed	Разрешены дома на колёсах
+Cardboard	Упаковочный картон
+Cards (of any type)	Карточки (любого типа)
+Cargo	Что перевозит
+Carpenter	Столяр или плотник
+Carpet	Ковёр
+Carriage	Гужевые повозки
+Cars	Автомобили
+Casette or Elsan Disposal	Кассета или контейнер Elsan
+Cash	Наличные
+Cash deposits	Принимает наличные
+Casino	Казино
+Castle	Замок
+Catenary mast	Подвеска
+Caterer	Кейтеринговое агентство
+Cattle Grid	Лежачая решётка (против скота)
+Caused by human activity	Возникла из-за человеческой деятельности
+Cave Entrance	Вход в пещеру
+Cemetery	Кладбище
+Cemetery sector	Сектор кладбища
+Center handrail	Посередине
+Center pivot irrigation	Центр кругового орошения
+Chain	Цепь
+Chain tool	Инструмент для ремонта цепи
+Chair Lift	Кресельная
+Chalet	Съёмный домик (шале)
+Changing table	Пеленальный стол
+Charcoal pile	Углежогная куча
+Charging Network (Mobility Service Provider)	Сеть зарядных станций (поставщик услуг мобильности)
+Charging Power (e.g. ''22 kW''):	Мощность зарядки (например, «22 kW»):
+Charging Station	Станция зарядки
+Charging fee	Плата за зарядку
+Charity	Благотворительный магазин
+Cheese	Сыр
+Chemist	Бытовая химия
+Chess	Шахматы
+Chicane	Шикана
+Chimney	Дымовая труба
+China Pressurized Reactor (CPR-1000)	Китайский водо-водяной ядерный реактор (CPR-1000)
+Chocolate	Шоколад
+Choker	Сужение дороги
+Church	Церковь
+Circuit section	Секция электрической цепи
+Circuit topology	Топология схемы
+Circular ditched enclosures	Ограждение в виде кольцевой канавы
+Circular fortified settlement	Круговое укреплённое поселение
+Circular junction	Круговой перекрёсток
+Circumference (meters)	Обхват ствола (в метрах)
+City	Город (более 100 000)
+City Block	Городской квартал
+City Limit Sign	Знак границ населенного пункта
+City Wall	Городская стена
+City gate	Городские ворота
+City name	Город
+Citywalls	Городские стены
+Cliff	Утёс
+Climbing	Альпинизм
+Climbing route	Скалолазная трасса
+Climbing route bottom	Начало маршрута восхождения
+Climbing route top	Вершина маршрута восхождения
+Climbing routes indoor	Скалолазные трассы в помещении
+Climbing routes outdoor	Скалолазные трассы снаружи
+Climbing site	Альпинистская площадка
+Climbing styles:	Стили скалолазания:
+Clinic	Клиника
+Clock	Часы
+Closer description	Подробное описание
+Clothes	Одежда
+Club	Клуб
+Coal Power Generator	Работающий на угле
+Coal Power Plant	Угольная энергостанция
+Coastline	Береговая линия
+Coffee	Кофе
+Coin deposits	Принимает монеты
+Coins	Монеты
+Cold Air	Холодный воздух
+Cold Water	Холодная вода
+Collection times	Время выемки писем
+College	Профессиональное училище
+Colonnade	Колоннада
+Color (HTML name or hexadecimal code)	Цвет (HTML-имя или шестнадцатиричный код)
+Color of background (HTML name or hexadecimal code)	Цвет фона (HTML-название или шестнадцатиричный код)
+Color of border/arrow (HTML name or hexadecimal code)	Цвет рамки/стрелки (HTML-название или шестнадцатиричный код)
+Color of text (HTML name or hexadecimal code)	Цвет текста (HTML-название или шестнадцатиричный код)
+Color of the caps (HTML name or hexadecimal code)	Цвет крышек (HTML-название или 16-ричный код)
+Color of the top section (bonnet) (HTML name or hexadecimal code)	Цвет верхней секции (колпака) (HTML-название или 16-ричный код)
+Combined Foot- and Cycleway	Совмещённые пешеходная и велодорожка
+Commercial	Деловая территория
+Common name abbreviation	Аббревиатура
+Communication type:	Тип связи:
+Community Centre	Общественный центр
+Community gender	Пол сообщества
+Compressed Air	Компрессор для шин
+Computer	Компьютеры
+Confectionery	Кондитерские изделия
+Connection Point	Точка подключения
+Construction	Строительство
+Construction Area	Строительная площадка
+Construction type	Тип строительства
+Contact (Common Schema)	Контактная информация (общая схема)
+Contact (Schema with ''contact:*'' Prefix)	Контактная информация (схема с префиксом ''contact:*'')
+Contactless payment	Бесконтактная оплата
+Content	Содержимое
+Continent	Континент
+Continuous trail, with somewhat bigger obstacles like stones, smaller rocks. Exposed areas made more secure. Terrain steep in places and may pose fall hazards.	Непрерывная тропа с более крупными препятствиями, такими как камни и валуны поменьше. Открытые участки стали более безопасными. Местность местами крутая, что может привести к падению.
+Convenience Store	Небольшой магазин
+Copy Shop	Копировальные и полиграфические услуги
+Cosmetics	Косметика
+Count	Количество
+Country	Страна
+Country code	Код страны
+County	Округ
+Courthouse	Суд
+Covered	Под навесом
+Covered (with roof)	Закрытая (с крышей)
+Covered Reservoir	Крытый резервуар
+Craft	Мастерская
+Crane	Кран
+Credit cards	Кредитные карты
+Cricket	Крикет
+Crop	Урожай
+Croquet	Крокет
+Cross	Крест
+Cross by bicycle	Разрешён переезд на велосипеде
+Cross on horseback	Разрешён переезд на лошади
+Crossing	Переход через рельсовые пути
+Crossing attendant	Под наблюдением постового
+Crossing type	Тип перехода
+Crossing type name	Название типа пересечения
+Cryptocurrencies	Криптовалюты
+Cuisine	Кухня
+Culture	Культура
+Culvert	Водопропускная труба
+Curling	Кёрлинг
+Current Status	Текущее состояние
+Curtain	Шторы
+Cushion	Лежачий полицейский с разрывами
+Cutline	Просека
+Cutting	Выемка
+Cycle Barrier	Преграда для велосипедов
+Cycle Lane/Track	Велосипедная полоса/дорожка
+Cycleway	Велодорожка
+Cycleway Lane Attributes	Атрибуты велосипедной полосы
+Cycleway left	Велодорожка слева
+Cycleway right	Велодорожка справа
+Cycling	велосипедные
+DC	DC - округ Колумбия
+DE	DE - Делавэр
+Dairy	Молочные продукты
+Dairy free	Без молочных продуктов
+Dam	Дамба
+Dance	Танцплощадка
+Debit cards	Дебетовые карты
+Dedicated Bridleway	Дорога для верховой езды
+Dedicated Cycleway	Велодорожка
+Dedicated Footway	Пешеходная дорожка
+Deep Water Soloing	Соло над водой
+Deli (Fine Food)	Деликатесы
+Delivery	Доставка
+Denomination	Конфессия
+Denotation	Значение
+Densely planted shrubbery. Effectively impassible without damaging the shrubbery (which at this point often acts as a hedge) and getting your clothes torn.	Плотно посаженный кустарник. Практически непроходим, если не повредить кустарник (который в этот момент часто выполняет роль живой изгороди) и не порвать одежду.
+Dentist	Стоматология
+Department Store	Универмаг
+Depending on the country, several access tags are implied and do not need to be set.	В зависимости от страны, некоторые теги подразумеваются, и их не нужно указывать явно.
+Deposits:	Приём денег:
+Depth (meters)	Глубина (метры)
+Descent (m)	Спуск (м)
+Description	Описание
+Destination	Место назначения
+Destination Sign	Указатель направлений
+Destination reference	Указатель пункта назначения
+Destination written on sign (w/o distance)	Направление, указанное на знаке (без расстояния)
+Detail Grade	Тип карты
+Detour Route	Объездной маршрут
+Diameter (mm)	Диаметр (мм)
+Diameter crown (meters)	Диаметр кроны (в метрах)
+Diesel	дизельное
+Diesel (Gas To Liquid - ultimate diesel)	дизельное синтетическое (GTL-технология)
+Diesel Exhaust Fluid (AdBlue/AUS32)	Реагент для очистки выхлопов дизелей (AdBlue/AUS32)
+Diesel Power Generator	Работающий на дизельном топливе
+Diesel Power Plant	Дизельная энергостанция
+Diesel for Heavy Good Vehicles	дизельное для тяжёлого транспорта
+Diet	Диета
+Difficulty	Сложность
+Digital	Цифровой
+Dip	Жёлоб
+Direction	Направление
+Direction in degrees	Направление в градусах
+Direction to close	Направление закрытия
+Disabled	ТС с опознавательным знаком «Инвалид»
+Dispensing	Отпуск лекарств по рецептам
+Display:	Интерфейс:
+Distance (kilometers)	Расстояние (км)
+District	Район
+Disused	Не эксплуатируется
+Disused Rail	Неиспользуемые пути
+Ditch	Канава
+Dive centre	Дайвинг-центр
+Divided highway	Дорога с разделительной полосой
+Division	Деление
+Do-It-Yourself Store	Строительный гипермаркет
+Dock	Док
+Doctor''s Office	Кабинет врача
+Dog	Собаки
+Dog Park	Площадка для выгула собак
+Dog Racing	Собачьи бега
+Dog usage	Использование собаками
+Door	Дверь
+Doors	Двери
+Drag Lift	Бугельная
+Drain	Дренажный канал
+Drinking Water	Питьевая вода
+Drive through	Доступен, не выходя из автомобиля
+Drive-in theater	Автокинотеатр
+Driver Training	Обучение водителей
+Driving School	Автошкола
+Dry Cleaning	Химчистка
+Dump Station	Сливная станция
+Duration (M, MM, HH:MM, or HH:MM:SS)	Длительность (М, ММ, ЧЧ:ММ или ЧЧ:ММ:СС)
+E	В
+E-cigarette	Электронные сигареты
+E10 (10% Ethanol mix)	E10 (10% смесь этанола)
+E85 (85% Ethanol mix)	E85 (85% смесь этанола)
+Each coupling diameter (separated by ;)	Диаметр каждой муфты (разделённые ;)
+Earth Bank	Земляная осыпь
+Edit Highway Attributes:	Свойства дороги:
+Edit Payment Methods (only if usable without registration)	Редактирование способов оплаты (только если можно использовать без регистрации)
+Edit also …	Изменить также...
+Education	Образование
+Effective density	Эффективная густота
+Electrical Appliances	Электроприборы
+Electrician	Электрик
+Electricity	Электричество
+Electrified	Электрифицированная
+Electronic	Электроника
+Electronic purses and Charge cards	Электронные средства оплаты
+Electronics	Бытовая электроника
+Electronics Repair	Ремонт электроники
+Elevation (meters)	Высота (в метрах)
+Elevator	Лифт
+Email Address	Адрес электронной почты
+Embankment	Насыпь
+Embedded rails	Встроенные рельсы
+Emergency	Экстренная помощь
+Emergency Access Point	Точка экстренной помощи
+Emergency Bay	Аварийный карман
+Emergency Phone	Телефон экстренного вызова
+Emergency Phone Number	Телефон экстренной службы
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	Полоса безопасности вдоль длинных склонов для аварийной остановки грузовиков и другого автотранспорта при поломке тормозной системы.
+Emergency vehicles	Аварийные службы (emergency)
+Emergency ward entrance	Вход в отделение экстренной помощи
+Enforcement	Ограничение
+Enforcement (average speed)	Ограничение (средняя скорость)
+Entrance	Вход
+Entrance (Barrier Opening)	Проход или проезд (проём в преграде)
+Entrance number	Номер подъезда
+Equestrian Sport	Конный спорт
+Erotic	Секс-шоп
+Escalator	Эскалатор
+Escape	Полоса аварийного торможения
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	Очень старое дерево, иногда особой формы. Обычно защищено законом из-за своей уникальности.
+Ethanol (alcohol)	Этанол (спирт)
+European Pressurized Reactor (EPR)	Европейский водо-водяной ядерный реактор (EPR)
+Events Venue	Место проведения мероприятий
+Except	За исключением
+FL	FL - Флорида
+Fabric	Ткани
+Facilities	Услуги
+Fair Trade	Справедливая торговля
+Farm	Ферма
+Farm Stand	Фермерский магазин
+Farm Store	Фермерский магазин
+Farmland	Сельскохозяйственные угодья
+Farmyard	Двор фермы
+Fast Food	Ресторан быстрого питания
+Fax Number	Номер факса
+Fee	Денежный сбор
+Fell	Каменистая пустошь
+Female	Женский
+Fence	Забор
+Ferry	Паром
+Ferry Route	Маршрут водного транспорта
+Ferry Terminal	Причал
+Field Hockey	Хоккей на траве
+Fire Extinguisher	Огнетушитель
+Fire Hose	Пожарный рукав
+Fire Hydrant	Пожарный кран
+Fire Station	Пожарная часть
+Firepit	Место разведения костра
+Fireplace	Очаг
+Fishing	Место для рыбалки
+Fitness Centre	Фитнес-центр
+Fitness Station	Площадка для фитнеса
+Fitness Trail	Оздоровительная тропа
+Fjord	Фиорд
+Flagpole	Флагшток
+Flat numbers	Номера квартир
+Floating	Плавучий
+Flood prone	Подвержена затоплениям
+Florist	Цветочный магазин
+Flow rate with unit of measure	Расход с единицами измерения
+Flowerbed	Клумба
+Flowline	Линия потока
+Food	Еда
+Food Bank	Кухня или столовая для бездомных
+Food Court	Ресторанный дворик
+Food+Drinks	Общественное питание
+Foot	Пешком
+Football	Футбол
+Footway sections inside a crossing island	Участки пешеходной дорожки внутри островка безопасности на пешеходном переходе
+Footway sections that do not exist but are necessary for routing	Участки пешеходных дорожек, которые не существуют физически, но необходимы для связной прокладки маршрута
+For	Для
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	Для областей, где сплошь обнажена скальная коренная порода, с редкой или отсутствующей растительностью.
+For the body	Для тела
+Ford	Брод
+Forest	Лесопосадки
+Fort	Форт
+Fortification type	Тип укрепления
+Fortifications for border defense	Укрепление для защиты границы
+Forts using a rise of elevation	Укрепления, использующие возвышенность
+Fountain	Фонтан
+Fountain type	Тип фонтана
+Frame	Рамки
+Free bicycle pump	Бесплатный велосипедный насос
+Freight elevator	Грузовой лифт
+French grading	Французская классификация
+French: Main difficulty	Французская: основная сложность
+French: Most difficult route	Французская: самый сложный маршрут
+French: Simplest route	Французская: самый простой маршрут
+Frequency in Hertz (Hz)	Частота в герцах (Гц)
+From (initial stop)	От (начальная)
+Frontage road	Проезжая часть
+Frozen food	Замороженная еда
+Fruitarian	Фрукторианская
+Fuel	Заправочная станция
+Fuel cards:	Топливные карты:
+Fuel types:	Виды топлива:
+Full-Height Turnstile	Полноростовой турникет
+Function	Функция
+Funeral Directors	Ритуальные услуги
+Funicular	Фуникулёр
+Furniture	Мебельный
+GA	GA - Джорджия
+GLONASS Signals	Сигналами GLONASS
+GPS Signals	Сигналами GPS
+GU	GU - Гуам
+Gaelic Games	Гэльские игры
+Galileo Signals	Сигналами Galileo
+Gallery	Галерея
+Gambling	Азартные игры
+Games	Игры
+Garages	Гаражи
+Garden	Сады
+Garden Centre	Садово-огородный магазин
+Garden type	Тип сада
+Gardener	Садовник или ландшафтный дизайнер
+Gas	Газ
+Gas Power Generator	Работающий на природном газе
+Gas Power Plant	Газовая энергостанция
+Gas insulated	С элегазовой изоляцией
+Gasoline Power Generator	Работающий на бензине
+Gasoline Power Plant	Бензиновая энергостанция
+Gasometer	Газгольдер
+Gate	Ворота/калитка
+Gauge (mm)	Ширина колеи (в мм)
+Gender neutral	Гендерно нейтральный
+Gender of students	Пол студентов
+General Access	Доступ для всех
+General Store	Магазин смешанного ассортимента
+Generator Source	Источник генератора
+Generator Type	Тип генератора
+Genus	Род
+Geography	География
+Geothermal Power Generator	Геотермальный генератор
+Geothermal Power Plant	Геотермальная энергостанция
+Gift/Souvenir	Подарки и сувениры
+Give Way	Уступите дорогу
+Glacier	Ледник
+Glass	Стекло
+Glass Bottles	Стеклянные бутылки
+Globally, `bicycle=designated` is implied.	Для всех стран подразумевается тег `bicycle=designated`.
+Globally, `foot=designated` is implied.	Для всех стран подразумевается тег `foot=designated`.
+Globally, `horse=designated` and `motor_vehicle=no` are implied.	Для всех стран подразумеваются `horse=designated` и `motor_vehicle=no`.
+Gluten free	Безглютеновая
+Golf	Гольф
+Golf Course	Поле для гольфа
+Golf cart	Гольфкары
+Gondola	Гондольная
+Goods	Грузовая
+Goods conveyor	Транспортировочный конвейер
+Grass	Газон
+Grassland	Луг
+Grave	Могила
+Graveyard	Погост
+Gravity drain for hose	Соединитель шланга для слива самотёком
+Green Waste	Растительный мусор
+Greenfield	Зона под застройку
+Greengrocer	Продавец фруктов или овощей
+Greenhouse Horticulture	Парниковое садоводство
+Grit Bin	Контейнер с песком (щебнем)
+Grooming	Подготовка
+Groundwater	Подземные воды
+Group Home	Учреждение группового проживания
+Group only access	Доступ только в группе
+Groyne	Буна
+Guard Rail	Дорожное ограждение (отбойник)
+Guest House/Bed & Breakfast	Гостевой дом/Bed & Breakfast
+Guidepost	Указатель направлений
+Gymnastics	Гимнастика
+HI	HI - Гавайи
+Habitat with evergreen and deciduous vegetation.	Ареал с вечнозелёной и листопадной растительностью.
+Hackerspace	Хакерспейс
+Hairdresser/Barber	Парикмахерская
+Halal	Халяль
+Hamlet	Деревня
+Hampshire Gate	Проволочные ворота
+Handball	Гандбол
+Handicap rating	Рейтинг препятствия
+Handicraft	Ручная работа
+Handle	Ручка управления
+Handrail	Перила
+Hangar	Ангар
+Hardware	Хозяйственный магазин
+Has bottle filler	Есть наполнитель бутылок
+Has bubble?	Есть купол?
+Has buffer between automobiles and cycleway (both)	Буфер между автомобилями и велодорожкой (обе стороны)
+Has buffer between automobiles and cycleway (left)	Буфер между автомобилями и велодорожкой (слева)
+Has buffer between automobiles and cycleway (right)	Буфер между автомобилями и велодорожкой (справа)
+Has heating?	С подогревом?
+Hazard	Опасность
+Hazardous Area	Опасная зона
+Hazardous to human health due to chemical contamination	Опасность для здоровья человека из-за химического загрязнения
+Hazmat	Транспорт для перевозки опасных грузов
+Health	Здравоохранение
+Heap	Груда
+Hearing Aids	Слуховые аппараты
+Heath	Пустошь
+Heavy Goods Vehicles (hgv)	Большегрузный транспорт
+Hedge	Живая изгородь
+Height (meters)	Высота (метры)
+Height Restrictor	Ограничитель высоты
+Heliostat	Гелиостат
+Helipad	Вертолётная площадка
+Herbalist	Травник
+Hifi	Звуковая аппаратура
+High Clearance: light duty off-road vehicle	Автомобили с высоким клиренсом, "паркетные" внедорожники
+High-occupancy vehicles (hov)	ТС с пассажирами (hov)
+Highway	Дорога
+Highway milestone	Дистанционный столб
+Highway type	Тип автомобильной дороги
+Highway type the ferry connects	Тип дороги, соединённой паромом
+Highways	Дороги
+Hiking	пешие
+Hiking Route	Пеший туристический маршрут
+Hindu Temple	Индуистский храм
+Historic	Имеет историческое значение
+Historic Places	Исторические места
+Historic monastery	Исторический монастырь
+Historical name	Историческое название
+Holding Position	Предварительный старт
+Home decoration	Предметы интерьера
+Hoops	Кольца
+Horse	Всадники
+Horse Racing	Лошадиные бега
+Horse Riding Centre	Центр верховой езды
+Hospital	Больница
+Hostel	Хостел (гостиница)
+Hot Air	Горячий воздух
+Hot Water	Горячая вода
+Hotel	Гостиница
+House name	Название дома
+House number	Номер дома
+Houseware	Домашняя утварь
+Hump	Широкий лежачий полицейский
+Hunting Stand	Охотничья вышка
+Hurling	Хёрлинг
+Hvac	Установка кондиционеров
+Hydrant Position	Расположение
+Hydrant is fed by the local distribution network.	Гидрант питается от местной распределительной сети.
+Hydro Power Plant	Гидроэнергостанция
+IA	IA - Айова
+IATA	Код ИАТА
+ICAO	Код ИКАО
+IEC Type 2 (Mennekes) socket only	IEC Type 2 (Mennekes) - только розетка
+IEC Type 2 (Mennekes) with cable	IEC Type 2 (Mennekes) с кабелем
+IL	IL - Иллинойс
+IN	IN - Индиана
+ISCED level	Уровень по ISCED
+Ice Hockey	Хоккей с шайбой
+Ice Skating	Катание на коньках
+Ice climbing	Ледолазание
+Ice cream	Мороженое
+Ice road	Ледовая дорога
+Image	Изображение
+In case of crossing traffic signals:	В случае светофора с дополнительными функциями:
+In case of sport:	В случае спортивного клуба:
+In case of traffic signals:	При наличии светофора:
+In the tidal range	В зоне прилива
+Inclination in degrees	Наклон в градусах
+Incline	Уклон
+Includes climbing pitches up to UIAA grade II. Severe exposure. Difficult craggy terrain. Glaciers with high risk of sliding.	Включает в себя подъемы до II категории сложности по шкале UIAA. Высокая степень риска. Сложная скалистая местность. Ледники с высоким риском сползания.
+Incomplete tower	Неполная опора
+Independent	Независимый
+Individual easy climbing sections. Exposed and demanding terrain. May include steep rock scrambles, glaciers and snowfields with risk of sliding.	Отдельные несложные участки для восхождения. Открытая и сложная местность. Могут встречаться крутые скальные участки, ледники и снежные поля с риском соскальзывания.
+Indoor	В помещении
+Industrial	Промышленная территория
+Inertial Confinement Fusion (ICF)	Инерциальный управляемый термоядерный синтез (ICF)
+Informal	Неофициальная
+Information Board	Информационный стенд
+Information Office	Справочное бюро
+Information Terminal	Информационная стойка
+Information access via electronic methods.	Доступ к информации с помощью цифровых технологий.
+Information using headphones or a mobile phone.	Получение информации через наушники или мобильный телефон.
+Inner segment	Внутренний сегмент
+Inscription	Надпись
+Insulator	Изолятор
+Interior Decoration	Оформление интерьера
+Intermittent	Пересыхающий водоём
+Intermittent (does not permanently contain water)	Пересыхающий (содержит воду не постоянно)
+Intermittent (sometimes wet, sometimes dry)	Пересыхающий (иногда влажный, иногда сухой)
+International name	Международное название
+Internet Access	Доступ в интернет
+Internet Cafe	Интернет-кафе
+Internet access	Точка доступа в интернет
+Internet access fee	Платный доступ в интернет
+Interval (M, MM, HH:MM, or HH:MM:SS)	Интервал (М, ММ, ЧЧ:ММ или ЧЧ:ММ:СС)
+Island	Остров
+Islet	Островок
+Isolated Dwelling	Изолированное жилье
+Jersey Barrier	Заграждение из блоков
+Jewellery	Ювелирный магазин
+Junction	Перекрёсток
+Junction has no name	Съезд не имеет названия
+Junction has no reference	Съезд не имеет номера (обозначения)
+Junction reference	Номер (или название) съезда
+KS	KS - Канзас
+KY	KY - Кентукки
+Kart Racing	Картинг
+Kerb	Бордюр
+Key cutter	Изготовление дубликатов ключей
+Kiln	Обжиговая печь
+Kindergarten	Детский сад
+Kiosk	Киоск
+Kissing Gate	Ворота "Kissing Gate"
+Kitchen	Кухня
+Kitchen Opening Hours	Часы работы кухни
+Kosher	Кошерная
+LA	LA - Луизиана
+LPG (Liquefied petroleum gas)	пропан-бутан (АГЗС)
+Label point	Точка подписи
+Laboratory	Лаборатория
+Lacto-vegetarian	Лакто-вегетарианская
+Lactose free	Безлактозная
+Land use	Землепользование
+Landfill	Свалка
+Lane Connectivity	Соединения полос
+Lane Markings	Разметка полос движения
+Lane type (both)	Тип полосы (обеих)
+Lane type (left)	Тип полосы (слева)
+Lane type (right)	Тип полосы (справа)
+Lanes	Кол-во полос
+Lanes in way direction	Кол-во полос в направлении линии
+Lanes opposed to way direction	Кол-во полос против направления линии
+Language school	Языковая школа
+Large area covered with mud.	Большая область, покрытая грязью.
+Large area covered with sand.	Большая область, покрытая песком.
+Laundry	Прачечная
+Laundry Service	Услуги прачечной
+Lawn Bowling	Игра в шары на траве
+Layer	Уровень
+Leaf cycle	Фенологический цикл
+Leaf type	Тип листьев
+Left handrail	Слева
+Leisure	Досуг
+Length (meters)	Длина (метры)
+Levee	Насыпь для защиты от наводнений
+Level Crossing	Железнодорожный переезд
+Library	Библиотека
+License Classes	Категории
+Life Guard	Спасатель
+Life Ring	Спасательный круг
+Lift Gate	Шлагбаум
+Light Commercial Vehicles (goods)	Лёгкие грузовики (goods) (обычно до 3,5 т включительно)
+Light Rail	Лёгкая железная дорога
+Lighthouse	Маяк
+Lighting	Освещение
+Like a statue, but only showing the upper half of a person.	Как статуя, но представляет только верхнюю половину человека.
+Line arrangement	Расположение линии
+Line attachment	Крепление провода
+Line between the sea and land (with the water on the right side of the way).	Линия между морем и сушей (вода с правой стороны от линии).
+Line management	Управление линией
+Line type	Тип линии
+Lit	Освещённая
+Living Street	Жилая улица
+Local loop type	Тип локальной петли
+Local name	Местное название
+Locality	Местность
+Located inside a building?	Расположен внутри здания?
+Location	Расположение
+Location description	Описание местонахождения
+Location transition	Изменение расположения
+Lock	Шлюз
+Lock Gate	Ворота шлюза
+Lockable	Запирается на замок
+Locksmith	Изготовление замков и ключей
+Log	Бревно
+Lottery	Лотерейные билеты
+Luggage ramp	Пандус для багажа
+Luminous	Светящаяся
+MA	MA - Массачусетс
+MD	MD - Мэриленд
+ME	ME - Мэн
+MI	MI - Мичиган
+MN	MN - Миннесота
+MO	MO - Миссури
+MP	MP - Северные Марианские острова
+MS	MS - Миссисипи
+MT	MT - Монтана
+MTB Scale	Шкала MTB
+Magazines	Журналы
+Magic Carpet	Ленточный подъёмник
+Male	Мужской
+Mall	Крупный торговый центр
+Man Made	Рукотворное
+Managed	Обслуживаемый
+Manhole	Люк
+Manor	Особняк
+Manually	Вручную
+Manufacturer	Производитель
+Map	Карта
+Marina	Пристань для яхт
+Marine Fuel	Судовое топливо
+Maritime	Морская
+Marked footpath in a parking lot	Размеченная пешеходная дорожка на парковке
+Marker	Маркер
+Markings	Разметка
+Massage	Массаж
+Mast	Мачта
+Material	Материал
+Material associated with the tailings	Материал, связанный с хвостохранилищем
+Max. axleload (tonnes)	Макс. нагрузка на ось (тонн)
+Max. height (meters)	Макс. высота (метры)
+Max. height (meters, only if enforcement=maxheight)	Макс. высота (метры, только если enforcement=maxheight)
+Max. length (meters)	Макс. длина (метры)
+Max. speed (km/h)	Макс. скорость (км/ч)
+Max. speed (km/h, only if enforcement=maxspeed)	Макс. скорость (км/ч, только если enforcement=maxspeed)
+Max. speed Heavy Goods Vehicles (km/h)	Макс. скорость тяжелого грузового транспорта (км/ч)
+Max. speed in way direction	Макс. скорость в направлении линии
+Max. speed opposed to way direction	Макс. скорость против направления линии
+Max. weight (tonnes)	Макс. масса (в тоннах)
+Max. weight (tonnes, only if enforcement=maxweight)	Макс. масса (тонны, только если enforcement=maxweight)
+Max. width (meters)	Макс. ширина (метры)
+Maximum age	Максимальный возраст
+Maximum climbing length (m)	Максимальная дистанция восхождения (м)
+Meadow	Сенокосный луг
+Mechanical coupling	Механическое сопряжение
+Mechanical driver	Механический привод
+Medical Supply	Медицинские принадлежности
+Memorial	Памятник
+Mep (pt)	Mep (PT)
+Message type	Тип сообщения
+Metal construction	Изделия из металла
+Method	Способ
+Microbrewery	Пивоварня
+Microwave	Микроволны
+Milestone	Дистанционный столб
+Military	Военная зона
+Military observation	Военное наблюдение
+Min. speed (km/h)	Мин. скорость (в км/ч)
+Min. vehicle distance (meters, only if enforcement=mindistance)	Мин. дистанция (метры, только если enforcement=mindistance)
+Mine	Шахта
+Mine shaft	Шахтный ствол
+Mineshaft	Шахта
+Mini bumps	Мини-неровности
+Mini-Roundabout	Мини-круговое движение
+Miniature Golf	Поле для минигольфа
+Miniature Rail	Миниатюрная железная дорога
+Minimal climbing length (m)	Минимальная дистанция восхождения (м)
+Minimum age	Минимальный возраст
+Minipay (it)	Minipay (IT)
+Mixed Lift	Смешанный подъёмник
+Mixed climbing	Смешанное (скалы и лёд)
+Mobile Phone	Мобильный телефон
+Mobile phone	Мобильный телефон
+Mobile phone number	Номер мобильного телефона
+Model Aerodrome	Авиамодельный спорт
+Modified by human hand	Изменена руками людей
+Mofa	Минимопеды
+Monastery	Монастырь
+Mondero 4b (es)	Mondero 4b (ES)
+Money Exchange	Обмен валют
+Money transfer	Денежные переводы
+Monitoring Station	Станция наблюдения
+Monitoring:	Наблюдение за:
+Monorail	Монорельс
+Monument	Монумент
+Mooring	Швартовка
+Moped	Мопеды
+More information about this feature	Подробнее
+Mosque	Мечеть
+Mostly Soft: Almost always an unpaved track prominently with soil/sand/grass, but with some hard or compacted materials mixed in	Почти мягкая: почти всегда без покрытия, состоящая из почвы/песка/травы с примесью твёрдых материалов
+Mostly Solid: Even mixture of hard and soft materials. Almost always an unpaved track	Почти твёрдая: равномерная смесь твёрдых и сыпучих материалов. Почти всегда без покрытия
+Motel	Мотель
+Motocross	Мотокросс
+Motor vehicle traffic:	Моторизованное движение:
+Motor vehicles	Механические транспортные средства
+Motorboat	Моторные лодки
+Motorcar	Автомобили
+Motorcycle	Мотоциклы
+Motorcycle Dealer	Продажа мотоциклов
+Motorcycle brand	Марка мотоцикла
+Motorcycles	Мотоциклы
+Motorroad	Автомагистраль
+Motorsport	Мотоспорт
+Motorway	Автомагистраль
+Motorway Junction	Съезд с магистрали
+Motorway Link	Съезд с автомагистрали
+Mountain Biking Route	Маршрут горных велосипедов
+Mountain Pass	Перевал
+Mountainbiking	для горного велосипеда
+Mounted on	Установлена на
+Movable Bridge	Разводной мост
+Movie Theater/Cinema	Кинотеатр
+Mud	Грязь
+Multi	Многоборье
+Multi-pitch climbing	Мультипитч
+Multipolygon	Мультиполигон
+Municipality	Муниципалитет
+Museum	Музей
+Music	Музыка
+Music school	Музыкальная школа
+Musical Instrument	Музыкальные инструменты
+N	С
+NC	NC - Северная Каролина
+ND	ND - Северная Дакота
+NE	NE - Небраска
+NH	NH - Нью-Хэмпшир
+NJ	NJ - Нью-Джерси
+NM	NM - Нью-Мексико
+NV	NV - Невада
+NY	NY - Нью-Йорк
+Name	Название
+Name of river/lake/sea/ocean it runs into	Название реки/озера/моря/океана в который впадает
+Narrow	Узкий участок дороги
+Narrow Gauge Rail	Узкоколейка
+National Park	Национальный парк
+National name	Национальное название
+Nature	Природа
+Nature Reserve	Заповедник
+Navigation aid	Средство визуальной навигации
+Neighbourhood	Микрорайон
+Network	Сеть
+Newspaper	Газеты
+Newspaper Stand	Газетный киоск
+Night Club	Ночной клуб
+Nine-pin Bowling	Кегельбан (9 кеглей)
+No exit (cul-de-sac)	Тупик
+No wheeled vehicle	Непроходимо ни для какой колёсной техники
+Node attributes	Атрибуты точки
+Noise	Шумом
+Non-motorized traffic:	Безмоторное движение:
+Non-public police facility	Служебные объекты полиции
+Nuclear Power Plant	Атомная энергостанция
+Nuclear Reactor	Ядерный реактор
+Nudism	Нудизм
+Number	Номер
+Number of Sockets:	Количество разъёмов:
+Number of apartments	Число квартир
+Number of conductors/wires per cable	Число жил/проводов в кабеле
+Number of couplings	Количество муфт
+Number of devices	Число устройств
+Number of people per car	Пассажиров в кабинке
+Number of people per chair	Пассажиров в кресле
+Number of people per gondola	Пассажиров в кабинке
+Number of people per gondola/chair	Количество человек в гондоле/кресле
+Number of people per hour	Пассажиров в час
+Number of places	Число мест
+Number of routes	Количество трасс
+Number of screens	Число экранов
+Number of windings	Число обмоток
+Numbering scheme	Схема нумерации
+Nursing Home	Дом престарелых
+Nursing Home (Legacy)	Дом престарелых (устаревший тег)
+OH	OH - Огайо
+OR	OR - Орегон
+Obstacles like boulders. Exposed areas ordinarily secured with fixed ropes or chains. Use of hands for balance potentially needed. Portions of the route exposed with danger of falling. Trail may have unmarked portions and cross fields of loose scree or talus.	Препятствия в виде валунов. Открытые участки, как правило, закреплены веревками или цепями. Потенциально требуется использовать руки для сохранения равновесия. Участки маршрута, на которых есть опасность падения. Тропа может иметь немаркированные участки и пересекать осыпи или курумы.
+Octane 100	бензин АИ-100
+Octane 80	бензин АИ-80
+Octane 87	бензин АИ-87
+Octane 91	бензин АИ-91
+Octane 92	бензин АИ-92
+Octane 95	бензин АИ-95
+Octane 98	бензин АИ-98
+Off-Road: heavy duty off-road vehicle	Хорошие внедорожники
+Offices	Офисы
+Official name	Официальное название
+Official web site (e.g. operator)	Официальный веб-сайт (например, организатора)
+Oil Power Generator	Работающий на мазуте
+Oil Power Plant	Нефтяная энергостанция
+Oneway	Односторонняя
+Oneway (bicycle)	одностороннее движение (велосипедов)
+Oneway for bicycle	Односторонняя для велосипедов
+Only for street side parking: 	Только для парковки в кармане дороги: 
+Only in case of manual actuator or manual mechanical drive: 	Только в случае ручного управляющего устройства или ручного механического привода: 
+Open air	На открытом воздухе
+Open on left side	Открыт с левой стороны
+Open on right side	Открыт с правой стороны
+Opening Hours	Часы работы
+Operation times	Время работы
+Operator	Оператор
+Operator (Charge Point Operator)	Оператор (оператор зарядного пункта)
+Optician	Оптика
+Optional Attributes:	Дополнительные атрибуты:
+Optional crossing attributes:	Необязательные атрибуты перехода:
+Optional tag only for address without addr:street	Необязательный тег только для адресов без addr:street
+Optional tag only for address without post:street	Необязательный тег только для адреса без post:street
+Optional tags for specific countries	Необязательные теги для определённых стран
+Optional values for specific countries	Необязательные значения для отдельных стран
+Orchard	Фруктовый сад
+Organic	Натуральные продукты
+Organic/Bio	Натуральные продукты
+Orientation	Ориентация
+Osmotic Power Generator	Осмотический генератор
+Osmotic Power Plant	Осмотическая энергостанция
+Other	Другие
+Other Information Point	Другая информационная точка
+Other Place of Worship	Другое культовое место
+Outdoor	Товары для активного отдыха
+Outdoor seating	Столики на улице
+Outline of building	Контур здания
+Output forms of energy (optional):	Выходные формы энергии (необязательно):
+Output forms of energy:	Виды генерируемой энергии:
+Outreach	Социальное учреждение без проживания
+Overhead trolley wires	Подвесные троллейбусные провода
+Overtaking	Обгон разрешён
+Ovo-vegetarian	Ово-вегетарианская
+PA	PA - Пенсильвания
+PR	PR - Пуэрто-Рико
+Paint	Краски
+Painter	Маляр
+Palaeontological Site	Палеонтологические раскопки
+Paper	Бумага
+Paper packaging	Бумажная упаковка
+Par	Пар
+Parcel Locker	Постамат
+Parcel mail in	Отправка посылок
+Parcel pickup	Получение посылок
+Park	Парк
+Park and Ride	Перехватывающая парковка
+Parking Aisle	Между рядами парковки
+Parking Entrance/Exit	Въезд на парковку/выезд с парковки
+Parking Space	Парковочное место
+Parking fee	Плата за парковку
+Parts	Запчасти
+Party supplies	Товары для праздников и вечеринок
+Passageways	Проезды
+Passenger information display	Информационное табло
+Passing Place	Место разъезда
+Passing Places	Место для разъезда
+Pastry	Выпечка
+Path	Тропа
+Pawnbroker	Ломбард
+Payment Methods	Способы оплаты
+Peak	Вершина
+Pedestrian	Пешеходная улица
+Pedestrian Crossing	Пешеходный переход
+Pedestrian crossing type	Тип пешеходного перехода
+Pedestrians	Пешеходы
+Pelota	Пелота
+Penstock	Турбинный водовод
+Perfumery	Парфюмерия
+Permanent camping only	Только для постоянных съёмщиков
+Pescetarian	Пескетарианская
+Pet	Зоомагазин
+Pet grooming	Салон по уходу за домашними животными
+Petroleum Well	Нефтяная скважина
+Pharmacy	Аптека
+Phases	Количество фаз
+Phone number	Номер телефона
+Photo	Фотография
+Photo booth	Фотоавтомат
+Photographer	Фотограф
+Picnic Site	Место для пикника
+Picnic Table	Стол для пикника
+Pier	Пирс
+Pillar type	Столб
+Pipeline	Трубопровод
+Pipeline Substation	Трубопроводная подстанция
+Pipeline Valve	Задвижка трубопровода
+Piste Route	Маршрут лыжни
+Piste type	Тип лыжни
+Pitch	Спортивное поле
+Pitches	Количество питчей
+Place name	Название места
+Place of Worship	Культовое место
+Place of worship	Культовое место
+Placement	Расположение
+Placement in way direction	Расположение по направлению линии
+Placement opposed to way direction	Расположение против направления линии
+Places	Места
+Plane Parking Position	Место стоянки самолёта
+Plant Nursery	Питомник растений
+Plant Source	Источник энергии
+Plant generator type	Тип генератора на станции
+Planter	Садок
+Planter barrier	Барьер садка
+Plants that are leafless for a certain period during the year.	Растения, полностью сбрасывающие листву в определённый период года.
+Plants that are never entirely without green foliage.	Растения, никогда не сбрасывающие листву полностью.
+Plants that lose most, but not all, of their foliage for a fraction of the year.	Растения, сбрасывающие большую часть листы (но не всю) в определённый период года.
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	Растения, остающиеся без листвы на очень короткий период, когда старые листья опадают, а новые начинают расти.
+Plastic	Пластик
+Plastic Bottles	Пластиковые бутылки
+Plastic Packaging	Пластиковая тара
+Platform	Платформа
+Playground	Игровая площадка
+Playground device	Игровое оборудование
+Plumber	Сантехник
+Point Name	Название точки
+Point Number	Номер пункта
+Pole	Столб
+Pole Attributes:	Свойства столба:
+Pole with Switch	Столб с разъединителем
+Pole with Transformer	Столб с трансформатором
+Police	Полиция/милиция
+Political	Политическая
+Pooling	Карпулинг
+Population	Население
+Portal design	Дизайн портальной опоры
+Position (kilometers)	Позиция (километры)
+Position sensor	Датчик положения
+Post Box	Почтовый ящик
+Post Office	Почтовое отделение
+Post code	Почтовый индекс
+Postal Code	Почтовый индекс
+Poster box	Сити-формат
+Pottery	Гончарная мастерская
+Power	Электроэнергия
+Power Bay	Ячейка
+Power Busbar	Сборная шина
+Power Cable	Электрический кабель
+Power Compensator	Компенсатор
+Power Converter	Преобразователь
+Power Generator	Генератор
+Power Line	Линия электропередачи
+Power Plant	Электростанция
+Power Portal	Портальная опора
+Power Street Cabinet	Электротехнический шкаф
+Power Substation	Подстанция
+Power Switch	Разъединитель
+Power Switchgear	Распределительное устройство
+Power Tower	Опора ЛЭП
+Power Transformer	Трансформатор
+Power circuit	Силовая цепь
+Power line section	Участок линии электропередачи
+Power rating (MVA)	Номинальная мощность (МВА)
+Power rating (kVA/MVA)	Номинальная мощность (кВА/МВА)
+Power rating (kvar/Mvar)	Номинальная мощность (квар/Мвар)
+Power supply	Электроснабжение
+Precision approach path indicator	Глиссадные огни
+Preserved	Историческая железная дорога
+Pressure (bar)	Давление (бар)
+Pressure (bar) or suction	Давление (бар) или всасывание
+Pressure but value unknown.	Под давлением, но значение неизвестно
+Pressure in bar.	Давление в барах.
+Pressurized water reactor (PWR)	Водо-водяной ядерный реактор (PWR)
+Primary	Основная
+Primary Link	Съезд с основной
+Primary voltage in Volts (V)	Первичное напряжение в вольтах (В)
+Printed Material	Печатные материалы
+Prison	Тюрьма
+Private Mailbox	Индивидуальный почтовый ящик
+Product	Продукт
+Products	Продукция
+Protect Class	Класс охраны
+Protected Area	Особо охраняемая природная территория
+Province	Край/область
+Pub	Пивная
+Public Bicycle Repair Station	Стойка для ремонта велосипедов
+Public Building	Общественное здание
+Public Grill	Публичный мангал
+Public Market	Рынок
+Public Service Vehicles (psv)	Общественный транспорт
+Public Transport	Общественный транспорт
+Public Transport (Legacy)	Общественный транспорт (устаревший)
+Public Transport Route (Aerialway)	Маршрут общественного транспорта (авиационный)
+Public Transport Route (Bus)	Маршрут общественного транспорта (автобус)
+Public Transport Route (Ferry)	Маршрут общественного транспорта (паром)
+Public Transport Route (Rail)	Маршрут общественного транспорта (железнодорожный)
+Public Transportation Bus	Автобусы общественного транспорта
+Public bath	Общественная купальня
+Public bookcase	Общественный книжный шкаф
+Public transport route (Legacy)	Маршрут общественного транспорта (устаревший)
+Public transport route (Legacy) (Aerialway)	Маршрут общественного транспорта (устаревший) (авиационный)
+Public transport route (Legacy) (Ferry)	Маршрут общественного транспорта (устаревший) (паром)
+Pump	Насос
+Pump mechanism	Механизм насоса
+Pumping station	Насосная станция
+Purpose	Назначение
+Pylon	Опора
+QR code	QR код
+Quarry	Карьер
+Quarter	Квартал
+RC Car	Машинка на дистанционном управлении
+RI	RI - Род-Айленд
+Racetrack	Трек
+Raceway	Гоночная трасса
+Racquetball	Ракетбол
+Radiation	Радиацией
+Radio	Радио
+Rail	Железная дорога
+Railway	Рельсовый транспорт
+Railway Halt	Остановочный пункт
+Railway Land	Земли железной дороги
+Railway Platform	Платформа
+Railway Platform Edge	Край железнодорожной платформы
+Railway Route	Железнодорожный маршрут
+Railway Signal	Железнодорожный сигнал
+Railway Switch	Железнодорожная стрелка
+Railway construction	Строящаяся железная дорога
+Railway crossing	Пересечение путей
+Railway milestone	Ж/д дистанционный столб
+Railway type	Тип линии
+Raised area of ground for a castle	Возвышенный участок земли, образующий основу для замка
+Ramp	Пандус
+Range	Полигон
+Range (meters)	Дальность слышимости (метры)
+Ranger Station	Пост рейнджеров
+Raw	Сыроедение
+Reaction ferry	Реакционный паром
+Reactor Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)	Реактор большой мощности канальный 1000 (RBMK-1000)
+Reactor Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)	Реактор большой мощности канальный 1500 (RBMK-1500)
+Receiving country code	Код страны получателя
+Recording:	Запись::
+Recreation Ground	Общественная земля для отдыха и игр
+Recycling Centre	Пункт приёма перерабатываемых отходов
+Recycling Container	Контейнер для перерабатываемых отходов
+Reef	Риф
+Ref of the way this is a detour to	Объездом какой дороги является
+Reference	Обозначение (ref)
+Reference (track number)	Номер платформы (пути)
+Reference number	Справочный номер
+Refrigerated	Холодильник для скоропортящихся посылок
+Region	Область
+Regional name	Региональное название
+Related law	Правовой акт
+Relations	Отношения
+Religion	Религия
+Religious	Религия
+Remote	Дистанционная
+Rental	Прокат
+Repair	Автомастерская
+Repairs cameras	Ремонт фото- и видеокамер
+Repairs computers	Ремонт компьютеров
+Repairs hifi equipment	Ремонт звукового оборудования
+Repairs mobile phones	Ремонт мобильных телефонов
+Reservation	Резервирование
+Reservoir	Резервуар
+Residential	Местного значения
+Residential Area	Жилая зона
+Residential Building	Жилое здание
+Resort	Курорт
+Resource	Добыча
+Rest Area	Место для отдыха
+Restaurant	Ресторан
+Restriction	Ограничение
+Retail	Розничная торговля
+Retaining Wall	Подпорная стена
+Ridge	Кряж или горный хребет
+Riding	конные
+Riding Route	Конный маршрут
+Right handrail	Справа
+River	Река
+Road (Unknown Type)	Дорога (тип неизвестен)
+Road Restrictions	Дорожные ограничения
+Road Route	Автомобильный маршрут
+Robust Wheels: trekking bike, car, rickshaw	Гибридные велосипеды, леговые автомобили, рикши
+Rock	Скала
+Rock type	Тип скалы
+Rock/ice quality	Качество скалы/льда
+Roller Skating	Катание на роликовых коньках
+Roof edge	Край крыши
+Roof ridge	Конёк крыши
+Roofer	Кровельщик
+Rooms	Количество комнат
+Roundabout	Круговое движение
+Rounders	Английская лапта
+Roundtrip	Замкнутый маршрут
+Route Master	Мастер-маршрут
+Route Network	Сеть маршрутов
+Route Node Network	Сеть маршрутов с нумерованными узлами
+Route length (m)	Длина маршрута (м)
+Route marker	Маркер маршрута
+Route references	Маршрутные ссылки
+Route type	Тип маршрута
+Routes	Маршруты
+Routes shown for:	Показаны маршруты:
+Rowing	Академическая гребля
+Rugby League	Лига регби
+Rugby Union	Объединение регби
+Ruins	Развалины
+Rumble strip	Стиральная доска
+Running	Бег
+Running Route	Беговой маршрут
+Runway	Взлётно-посадочная полоса
+S	Ю
+SAC Scale	Шкала SAC
+SC	SC - Южная Каролина
+SD	SD - Южная Дакота
+SIM_cards	SIM-карты
+Saddle	Перевал
+Safety inspection	Проверка безопасности
+Sale	Точка продаж
+Sally Port	Двойные ворота
+Salt Pond	Соляной пруд
+Salt Water	Солёная вода
+Sand	Песок
+Sanitary Dump Station	Ассенизационная сливная станция
+Sauna	Сауна
+Sawmill	Пилорама
+Saxon grading	Саксонская классификация
+Saxon: Main difficulty	Саксонская: основная сложность
+Saxon: Most difficult route	Саксонская: самый сложный маршрут
+Saxon: Simplest route	Саксонская: самый простой маршрут
+School	Школа
+Schrader	Клапан Шрадера
+Scrap Metal	Металлолом
+Scree	Каменистая осыпь
+Scrub	Дикий кустарник
+Scuba Diving	Подводное плавание
+Scuba diving	Подводное плавание
+Seafood	Морепродукты
+Seasonal	Зависит от сезона
+Seasonal availability	Сезонная доступность
+Second Name	Второе название
+Second hand	Подержанные
+Second-hand bicycles are sold	Продажа подержанных велосипедов
+Secondary	Вторичная
+Secondary Link	Съезд со вторичной
+Secondary voltage in Volts (V)	Вторичное напряжение в вольтах (В)
+Section segment	Сегмент участка
+Security	Системы безопасности
+See the Wiki for other capacity:[types]=*.	Смотри в Wiki другие категории вместимости capacity:[types]=*.
+Segregated	С разделением движения
+Segregated Foot- and Cycleway	Разделённые пешеходная и велодорожка
+Seismic Activity	Сейсмической активностью
+Self Service	Самообслуживание
+Service	Служебная
+Service Device	Сервисное устройство
+Service Times	Часы служб
+Service type	Тип служебного пути
+Service way type	Тип служебного проезда
+Services	Придорожный сервис
+Services:	Услуги:
+Shape	Форма
+Shape (useful for hedges etc.)	Форма (полезно для живых изгородей и т.д.)
+Share taxi	Маршрутное такси
+Sharing	Кратковременный прокат
+Shelter	Навес
+Shieling	Пастушья хижина
+Shingle	Галька
+Shinto Shrine	Святилище синто
+Ship	Корабль
+Shipping	Судоходство
+Shoemaker	Пошив или ремонт обуви
+Shoes	Обувь
+Shooting	Стрельба
+Shops	Магазины, служба быта
+Shoulder	Обочина
+Shower	Душ
+Shown Area	Показанная область
+Shows barometric pressure	Показывают атмосферное давление
+Shows current date	Показывают текущую дату
+Shows humidity	Показывают влажность
+Shows temperature	Показывают температуру
+Shrub	Кустарник
+Shrubbery	Декоративный кустарник
+Shrubbery with a medium density. Able-bodied persons might be able to barge through it, but it takes some effort and might result in scratches or soiled clothing.	Кустарник средней густоты. Трудоспособные люди могут пробраться через него, но это требует определенных усилий и может привести к царапинам или испачканной одежде.
+Sides	Стороны
+Sidewalk	Тротуар
+Sidewalk (both)	Тротуар (с обеих сторон)
+Sidewalk (left)	Тротуар (слева)
+Sidewalk (right)	Тротуар (справа)
+Signposted advisory max. speed (km/h)	Рекомендуемая макс. скорость (км/ч)
+Silo	Хранилище для сыпучих материалов
+Similar but different tags:	Другие подобные теги:
+Similar preset:	Похожая заготовка:
+Simultaneously usable charging spots	Одновременно используемые зарядные устройства
+Sinkhole	Карстовый провал
+Siren	Сирена
+Site	Место
+Site name	Название места
+Skateboard	Скейтбординг
+Ski	Лыжники
+Ski Route	Лыжный маршрут
+Skiing	лыжные
+Skipped height (meters)	Пропущенная высота (метры)
+Slipway	Слип
+Small Appliances	Мелкая бытовая техника
+Smoking	С местами для курения
+Smooth trail with no obstacles usually wide enough to be walked side-by-side. No exposed areas. Terrain level; no risk of falling or tripping over minor obstacles.	Ровная тропа без препятствий, обычно достаточно широкая, чтобы по ней можно было идти бок о бок. Нет открытых участков. Рельеф ровный, нет риска упасть или споткнуться о мелкие препятствия.
+Smoothness	Проходимость
+Snowmobile	Снегоходы
+Socar	ГНКАР (SOCAR)
+Soccer	Футбол (европейский)
+Social Centre	Общественный центр
+Social Facility	Социальные услуги
+Social Networks	Социальные сети
+Soft: Almost always an unimproved track lacking hard materials, same as surrounding soil	Мягкая: почти всегда грунтовка без добавления каких-либо твёрдых материалов
+Solar Power Generator	Солнечный генератор
+Solar Power Plant	Солнечная энергостанция
+Solar tracking type	Тип слежения за солнцем
+Solid but unpaved: Usually an unpaved track with surface of gravel	Твёрдая, но неукатанная: обычно дорога с поверхностью из неуплотнённого гравия
+Solid: Usually a paved or sealed surface	Твёрдая: обычно с мощёным или хорошо укатанным гравийным покрытием
+Some road types already imply some access restrictions which should not be set again.	Некоторые типы дорог уже подразумевают некоторые ограничения доступа, которые не следует указывать ещё раз.
+Sound signals	Звуковые сигналы
+Spaces for Disabled	Места для инвалидов
+Spaces for Parents	Места для родителей
+Spaces for Women	Места для женщин
+Sparsely planted shrubbery. Generally speaking able-bodied persons could walk through them (although this is usually not desirable).	Негусто рассаженные кусты. Как правило, через них могут пройти трудоспособные люди (хотя обычно это нежелательно).
+Speciality	Специализация
+Specialized off-road: tractor, ATV	Тракторы, мотовездеходы и т.п.
+Species	Вид
+Speed Camera	Камера-скоростемер
+Speed Limit Sign	Знак ограничения скорости
+Spikes	Шипы
+Sport	Спорт
+Sport (Ball)	Спорт (с мячом)
+Sport Facilities	Спортивные сооружения
+Sport climbing	Спортивное скалолазание
+Sports	Спорт
+Sports Centre	Спортивный центр
+Spring	Родник
+Square	Площадь
+Stadium	Стадион
+Stadium Building	Здание стадиона
+Stand	Ремонтная стойка
+Stars	Звёзды
+Start date	Дата открытия
+Station or amenities	Станция или услуги
+Stationery	Канцтовары
+Steam	Пар
+Steps	Лестница
+Stile	Ступени через ограду
+Stone	Камень
+Stonemason	Каменщик
+Stop	Стоп
+Stop Area	Зона остановки
+Stop Position	Место остановки транспорта
+Storage Rental	Аренда хранилища
+Storage Tank	Резервуар
+Storey	Этаж
+Storeys	Этажи
+Strait	Пролив
+Stream	Ручей
+Street	Улица
+Street Lamp	Уличный фонарь
+Street cabinet	Уличный шкаф
+Street has no name	Улица не имеет названия
+Street has no reference	Улица не имеет обозначения
+Street name	Улица
+Streets	Улицы
+Strip Club	Стрип-клуб
+Stroller ramp	Пандус для колясок
+Structure	Структура
+Studio	Студия
+Sub area	Подчиненная территория
+Subdistrict	Подрайон
+Subject	Предмет произведния
+Substance	Вещество
+Subtype of waterway (largest one of members)	Подтип водного пути (крупнейший из участников)
+Suburb	Пригород
+Subway	Метрополитен
+Subway Entrance	Вход в метро
+Suction point	Точка забора воды
+Suction pumpout	Всасывающий насос
+Summit/route log/register	Регистрация на вершине/маршруте
+Supermarket	Супермаркет
+Superroute	Супермаршрут
+Supervised	Охраняемая
+Support	Крепление
+Surface	Дорожное покрытие
+Surroundings and Fees:	Окружение и плата
+Surveillance Camera	Камера видеонаблюдения
+Survey Point	Геодезический пункт
+Swimming	Плавание
+Swimming Pool	Плавательный бассейн
+Swing Gate	Поворотный шлагбаум
+Switch Attributes:	Характеристики разъединителя:
+Symbol description	Описание знака
+Synagogue	Синагога
+T1 - hiking trail	T1 - пеший туризм
+T2 - mountain hiking trail	T2 - горный туризм
+T3 - difficult, exposed hiking trail	T3 - сложный, пеший туризм
+T4 - difficult, exposed, steep alpine trail	T4 - сложный, горный туризм по изученным маршрутам
+T5 - difficult alpine trail with climbing	T5 - сложный горный туризм с элементами скалолазания
+T6 - hazardous alpine trail with climbing	T6 - очень сложный горный туризм с элементами скалолазания
+TN	TN - Теннесси
+TX	TX - Техас
+Table	Стол
+Table Tennis/Ping-Pong	Настольный теннис (пинг-понг)
+Tactile Paving	Тактильное мощение
+Tactile paving	Тактильное мощение
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	Теги, которые подразумеваются, и их не нужно указывать явно: `motor_vehicle=no` и `emergency=destination`.
+Tags which are implied and do not need to be set are:	Теги, которые подразумеваются и не требуют явного указания:
+Tailings Pond	Хвостохранилище
+Tailor	Портной
+Takeaway	Блюда на вынос
+Tap point	Точка касания
+Tattoo	Татуировка
+Taxi	Такси
+Taxiway	Рулёжная дорожка
+Taxon	Таксон
+Tea	Чай
+Telecom	Связь
+Telecom Street Cabinet	Уличная будка
+Telephone	Телефон
+Telephone Exchange	Телефонная станция
+Telephone cards	Телефонные карты
+Telescope	Телескоп
+Telescope Diameter (meters)	Диаметр телескопа (в метрах)
+Television	Телевидение
+Ten-pin Bowling	Боулинг (10 кеглей)
+Tennis	Теннис
+Tents allowed	Разрешены палатки
+Terminal	Терминал
+Tertiary	Третичная
+Tertiary Link	Съезд с третичной
+Tertiary voltage in Volts (V)	Третичное напряжение в вольтах (В)
+The entrance to a cave.	Вход в пещеру
+The material inside the planter	Материал внутри садка
+The material the planter is made out of	Материал, из которого изготовлен садок
+The tag `foot=yes` is implied and does not need to be set.	Тег `foot=yes` подразумевается и не требует явного указания.
+The top (summit) of a mountain or hill.	Вершина горы или холма.
+Theatre	Театр
+Thin Rollers: rollerblade, skateboard	Роликовые коньки, скейтборды и т.п.
+Thin Wheels: racing bike	Гоночные велосипеды
+Throw in times	Время приёма отходов
+Ticket	Билетная касса
+Ticket Machine	Автомат для покупки билетов
+Tidal Power Plant	Приливная энергостанция
+Tidal Water Turbine	Приливная турбина
+Tidal channel	Приливный канал
+Tide Level	Уровнем прилива
+Tiler	Укладка плитки
+Time (hh:mm, for trekking)	Время (чч:мм, для трекинга)
+Time Limit	Ограничения по времени
+Tires	Шины
+Title or type of protection	Тип ООПТ
+To (terminal stop)	До (конечная)
+Tobacco	Табачные изделия
+Toilets	Туалет
+Toilets/Restrooms	Общественный туалет
+Toll	Платная
+Toll Booth	Пункт оплаты за проезд
+Toll gantry	Рамка оплаты проезда
+Tomb	Гробница
+Tools for do-it-yourself repair (may be a bike co-operative)	Инструменты для самостоятельного ремонта (может быть объединение велосипедистов)
+Top rope (approach at the route top + letting the rope down)	С верхней страховкой (верёвка идёт к точке страховки на вершине, затем спускается к страхующему)
+Tourism	Туризм
+Tourism attraction	Туристическая достопримечательность
+Tourist buses	Туристические автобусы
+Tower	Башня
+Tower design	Дизайн опоры
+Towers	Башни
+Town	Город (до 100 000)
+Town Hall	Административное здание
+Toys	Игрушки
+Track	Полевая/лесная дорога
+Track and Field Athletics	Лёгкая атлетика
+Tracktype	Уровень проходимости
+Trade	Оптовый склад
+Traditional climbing (no fixed anchors)	Традиционное скалолазание (без заранее установленных точек страховки)
+Traffic	Дорожным движением
+Traffic Calming	Приспособление для ограничения скорости
+Traffic Hazard	Опасность на дороге
+Traffic Mirror	Дорожное зеркало
+Traffic Signal	Светофор
+Traffic lights	Светофор
+Trail marking	Маркировка троп
+Trail well cleared or with rather minor obstacles like roots, usually walked single file. Exposed areas well secured. Terrain level or inclined; no risk of falling with appropriate behaviour.	Тропа хорошо расчищена или имеет небольшие препятствия, например корни, по которым обычно идут гуськом. Открытые участки хорошо закреплены. Рельеф ровный или с небольшим уклоном; при соблюдении правил безопасности риск падения отсутствует.
+Trailhead	Начало тропы
+Train	Поезд
+Tram	Трамвай
+Tram Stop	Трамвайная остановка
+Transformer Attributes:	Свойства трансформатора:
+Transformer Tower	Трансформаторная башня
+Transport	Транспорт
+Transport mode restrictions	Ограничения режима передвижения
+Travel Agency	Туристическое агентство
+Tree	Дерево
+Tree Row	Ряд деревьев
+Trees	Деревья
+Trees aligned along a road.	Деревья, посаженные в ряд вдоль дороги.
+Trees found within settlements, e.g. in parks or spread through residential areas.	Деревья на территории поселений, например, в парках или жилых зонах.
+Trees in agricultural use.	Деревья сельскохозяйственного значения.
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	Деревья, примечательные из-за размера или местоположения, обычно видны издалека и полезны для навигации.
+Triple tower	Тройная опора
+Trolley Bay/Cart Corral	Место для товарных тележек
+Trolley wire	Троллейбусный провод
+Trolleybus	Троллейбус
+Trucks (HGV)	Грузовые автомобили (HGV)
+Trunk	Автострада
+Trunk Link	Съезд с автострады
+Tunnel	Тоннель
+Tunnel name	Название туннеля
+Turn Restriction	Ограничение на поворот
+Turning Circle	Разворотный круг
+Turning Loop	Разворотная петля
+Turning Point	Место разворота
+Turnstile	Турникет
+Turntable	Поворотный стол
+Two-sided	Двусторонняя
+Type	Тип
+Type of Turning Circle	Тип поворотного круга
+Type of compensator	Тип компенсатора
+Type of construction	Конструкция
+Type of converter	Тип преобразователя
+Type of meadow	Тип луга
+Type of parking	Тип парковки
+Type of parking space	Тип парковочного места
+Type of shelter	Тип навеса
+Type of switch	Тип разъединителя
+Types of vehicles which can be charged:	Типы транспорта, которые можно зарядить:
+Typical journey time in minutes	Среднее время пути
+UIAA grading	Классификация UIAA
+UIAA: Main difficulty	UIAA: основная сложность
+UIAA: Most difficult route	UIAA: самый сложный маршрут
+UIAA: Simplest route	UIAA: самый простой маршрут
+UIC name	Название в UIC
+UIC reference	Код UIC
+UIC-Reference	код UIC
+UM	UM - Внешние малые острова
+UT	UT - Юта
+Unclassified	Не классифицировано
+Unisex	Оба пола
+Unit number	Номер блока
+Unit/Suite	Блок/комплекс
+University	Вуз
+Unlock through App	Разблокировка через приложение
+Unlock through RFID/NFC	Разблокировка с помощью RFID/NFC
+Unlocking (Authentication):	Разблокировка (аутентификация):
+Unofficial web site	Неофициальный веб-сайт
+Upholsterer	Драпировщик
+Usable without registration	Возможность использования без регистрации
+Usage	Использование
+Usage Position	Положение
+Use E.123 format, e.g. +49 11223 456 7890	Используйте формат  E.123, например, +7 495 1234567
+Use of hands needed in order to advance in certain places. Terrain already quite exposed, including steep grassy pitches, talus slopes, easy snowfields, or snow-free glacier crossings.	В некоторых местах для продвижения вперед необходимо использовать руки. Местность уже достаточно открытая, с крутыми травянистыми склонами, осыпными склонами, легкими снежными полями и незаснеженными участками ледников.
+Used for data communications	Используется для передачи данных
+Used for the water area only.	Используется только для самой ванны бассейна (не здания).
+Used in some countries for a named road junction who’s name serves for local orientation.	Используется в некоторых странах для именованных перекрёстков, названия которых служат для локальной ориентации.
+Usual elevation at the bottom of the routes	Обычная высота у подножия трасс
+Usual route length (m)	Обычная длина маршрута (м)
+Usually locked	Обычно закрыто
+Utility	Назначение
+Utility Pole	Столб коммунального назначения
+VA	VA - Вирджиния
+VI	VI - Американские Виргинские острова
+VT	VT - Вьермонт
+Vacuum	Вакуум
+Vacuum Cleaner	Пылесос
+Valley	Долина
+Valve type	Тип задвижки
+Valves	Типы клапана
+Variety Store	Магазин с фиксированной ценой
+Vegan	Веганская
+Vegetarian	Вегетарианская
+Vehicle Inspection	Осмотр транспортного средства
+Vehicle access	Доступ автотранспорта
+Vehicles per type	Транспортные средства по типу
+Vehicles per use	Транспортные средства  по использованию
+Vending Machine	Торговый автомат
+Vending products	Реализуемая продукция
+Veterinary	Ветеринария
+Via (intermediate stops)	Через (промежуточные остановки)
+Video	Видео
+Video Games	Видеоигры
+Viewpoint	Место с хорошим видом
+Village	Село
+Village Green	Общественное пространство (Village Green)
+Vineyard	Виноградники
+Visibility	Видимость
+Visibility/readability	Контрастность/четкость
+Visible Headframe	Виден шахтный подъём
+Visual approach slope indicator	Визуальный указатель наклона глиссады
+Vodo-Vodyanoi Energetichesky Reactor (VVER)	Водо-водяной энергетический реактор (VVER)
+Volcano	Вулкан
+Volleyball	Волейбол
+Voltage in Volts (V)	Напряжение в вольтах (В)
+Volume (liters)	Вместимость (литры)
+W	З
+WA	WA - Вашингтон
+WI	WI - Висконсин
+WV	WV - Западная Вирджиния
+Walking Route	Пеший маршрут
+Wall	Стена
+Wash	Автомойка
+Waste	Общий контейнер для утиля
+Waste Basket/Trash Can	Урна
+Waste Disposal/Dumpster	Мусорный бак
+Waste Power Generator	Работающий на отходах
+Waste Power Plant	Энергостанция по переработке мусора
+Wastewater Treatment Plant	Сооружения для очистки сточных вод
+Watches	Часы
+Water	Вода
+Water Body	Водоём
+Water Park	Аквапарк
+Water Point	Пункт набора воды
+Water Slide	Водная горка
+Water Tank	Резервуар с водой
+Water Tower	Водонапорная башня
+Water Turbine	Гидравлическая турбина
+Water Well	Колодец
+Water Works	Станция водоподготовки
+Water access rules:	Правила доступа к воде:
+Water is not pressurized, a pump is needed.	Вода не под давлением, необходим насос.
+Water level	Уровнем воды
+Water source	Источник воды
+Waterfall	Водопад
+Waterlogged area, either permanently or seasonally with vegetation.	Заболоченная область с постоянной или сезонной растительностью.
+Watermill	Водяная мельница
+Waterway	Водный путь
+Wave Energy Converter	Преобразователь энергии волн
+Wave Power Plant	Волновая энергостанция
+Way attributes	Атрибуты линии
+Waypoints	Точки на дорогах
+Ways	Линии
+Wayside Cross	Придорожный крест
+Wayside Shrine	Придорожная святыня
+Weapons	Оружие
+Weather	Погодой
+Website	Сайт
+Weir	Небольшая плотина
+Wetland	Заболоченные земли
+Wheelchair accessible	Доступность для инвалидных колясок
+Wheelchair ramp	Пандус для  инвалидных колясок
+Wheelchairs	Инвалидные коляски
+Wheels: city bike, wheelchair, scooter	Дорожные велосипеды, инвалидные коляски, скутеры
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	Место, где в растительности доминируют злаки (Poaceae) и другие травянистые растения. За исключением возделываемых и заболоченных земель.
+Wholesale	Оптовый магазин
+Wicket Gate	Калитка
+Width (meters)	Ширина (метры)
+Wikidata	Викиданные
+Wikipedia	Википедия
+Wilderness Hut	Туристический домик
+Wind Power Plant	Ветряная энергостанция
+Wind Turbine	Ветротурбина
+Windings configuration	Схема соединения обмоток
+Windmill	Ветряная мельница
+Window construction	Изготовление и установка окон
+Windpump	Ветряной насос
+Windsock	Ветроуказатель (флюгер)
+Wine	Вино
+Winery	Винодельня
+Winter road	Зимняя дорога
+With island	С островком безопасности
+With shop	С магазином
+With signals	Со светофором
+Wood	Древесина
+Woodland where timber production does not dominate use.	Лес, основным назначением которого не является заготовка древесины.
+Works	Цеха
+Zip line	Зиплайн
+Zone	Область наблюдения
+Zoo	Зоопарк
+_:Barrier\nDitch	Канава
+_:Changing table\nLocation	Расположение
+_:Contact\nSimilar tags but different tagging schema:	Похожие теги с другими схемами обозначения:
+_:Highway\nBus Guideway	Дорога для направляемых автобусов
+_:Highway\nBus Rapid Transit	Дорога для скоростных автобусов
+_:Highway\nDedicated Bridleway	Дорога для верховой езды
+_:Highway\nDedicated Cycleway	Велодорожка
+_:Highway\nDedicated Footway	Пешеходная дорожка
+_:Highway\nEscape	Полоса аварийного торможения
+_:Highway\nMotorway	Автомагистраль
+_:Highway\nMotorway Link	Съезд с автомагистрали
+_:Highway\nPath	Тропа
+_:Highway\nPedestrian	Пешеходная улица
+_:Highway\nPrimary	Основная
+_:Highway\nPrimary Link	Съезд с основной
+_:Highway\nRaceway	Гоночная трасса
+_:Highway\nResidential	Местного значения
+_:Highway\nSecondary	Вторичная
+_:Highway\nSecondary Link	Съезд со вторичной
+_:Highway\nService	Служебная
+_:Highway\nSteps	Лестница
+_:Highway\nTertiary	Третичная
+_:Highway\nTertiary Link	Съезд с третичной
+_:Highway\nTrack	Полевая/лесная дорога
+_:Highway\nTrunk	Автострада
+_:Highway\nTrunk Link	Съезд с автострады
+_:Highway\nUnclassified	Не классифицировано
+_:Highway\nbus_guideway	автобусный рельс
+_:Highway\nconstruction	строящаяся дорога
+_:Highway\ncycleway	велосипедная дорожка
+_:Highway\nliving_street	жилая улица
+_:Highway\nmotorway	автомагистраль
+_:Highway\nmotorway_link	съезд с автомагистрали
+_:Highway\npath	тропа
+_:Highway\nprimary	основная
+_:Highway\nprimary_link	съезд с основной
+_:Highway\nresidential	местного значения
+_:Highway\nsecondary	вторичная
+_:Highway\nsecondary_link	съезд со вторичной
+_:Highway\nservice	служебный
+_:Highway\ntertiary	третичная
+_:Highway\ntertiary_link	съезд с третичной
+_:Highway\ntrunk	автострада
+_:Highway\ntrunk_link	съезд с автострады
+_:Highway\nunclassified	не классифицировано
+_:Key:managed\ngrazing	выпас скота
+_:Key:managed\nmowing	скашивание
+_:Key:managed\nno	нет
+_:Key:managed\nscientific	управляется учёными
+_:Key:managed\nundergrowth	расчистка подлеска
+_:Key:managed\nyes	да
+_:Line management\nbranch	ответвление
+_:Line management\ncross	пересечение
+_:Line management\nsplit	разделение
+_:Line management\nstraight	прямая
+_:Line management\ntermination	конец линии
+_:Line management\ntransition	переход
+_:Line management\ntranspose	перегруппировка
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	Это относится к товарным тележкам, а не к общественному транспорту.
+_:Tag:emergency=lifeguard\nbase	база
+_:Tag:emergency=lifeguard\ntower	вышка
+_:Tag:man_made=cairn\nType	Тип
+_:Tag:man_made=cairn\nclearance	россыпь
+_:Tag:man_made=cairn\nsmall	малый
+_:Tag:shop=agrarian\nagricultural_machinery	сельскохозяйственная техника
+_:Tag:shop=agrarian\nfeed	подкормка
+_:Tag:shop=agrarian\nfertilizer	удобрение
+_:Tag:shop=agrarian\nmachine_parts	запчасти сельхозтехники
+_:Tag:shop=agrarian\npesticide	пестицид
+_:Tag:shop=agrarian\nseed	семена
+_:Tag:shop=agrarian\ntools	инструменты
+_:Tag:shop=agrarian\nyes	да
+_:Tag:shop=craft\nProvides classes	Проводит обучение
+_:actuator\nelectric_motor	электродвигатель
+_:actuator\nhydraulic_cylinder	гидравлический цилиндр
+_:actuator\nmanual	ручной
+_:actuator\npneumatic_cylinder	пневматический цилиндр
+_:actuator\nsolenoid	соленоид
+_:actuator\nthermostatic	термостатический
+_:addr:\nState	Штат
+_:aerialway\nStation	Станция
+_:aerialway\npitch	спортивное поле
+_:aerialway\nsports_centre	спортивный центр
+_:aerialway\ntrack	дорожка
+_:aeroway holding_position\nILS	зона действия ILS
+_:aeroway holding_position\nintermediate	у пересечения РД
+_:aeroway holding_position\nrunway	въезд/выезд ВПП
+_:airmark\nBeacon	Радиомаяк
+_:airport\nGate	Выход на посадку
+_:animal_breeding\nalpaca	альпаки
+_:animal_breeding\nbird	птицы
+_:animal_breeding\ncat	кошки
+_:animal_breeding\nchicken	куры
+_:animal_breeding\ncow	коровы
+_:animal_breeding\ndog	собаки
+_:animal_breeding\ndonkey	ослы
+_:animal_breeding\nfish	рыбы
+_:animal_breeding\ngoat	козы
+_:animal_breeding\nhorse	лошади
+_:animal_breeding\npig	свиньи
+_:animal_breeding\npoultry	домашняя птица
+_:animal_breeding\nrabbit	кролики
+_:animal_breeding\nsheep	овцы
+_:bath:type\nhammam	хамам
+_:bath:type\nhot_spring	горячие источники
+_:bath:type\nlake	озеро
+_:bath:type\nonsen	онсэн
+_:bath:type\nriver	река
+_:bath:type\nsento	сэнто
+_:bath:type\nthermal	термальная ванна
+_:bicycle\nParking	Парковка
+_:bicycle_repair_station\nTools	Инструменты
+_:building\nLevels above ground	Наземные этажи
+_:building\nLevels below ground	Подземные этажи
+_:building\nSkipped Levels	Пропущенные этажи
+_:building\nallotment_house	садовый домик
+_:building\napartments	многоквартирный жилой дом
+_:building\nbakehouse	пекарня
+_:building\nbarn	амбар
+_:building\nbasilica	базилика
+_:building\nboathouse	эллинг
+_:building\nbungalow	бунгало
+_:building\nbunker	бункер
+_:building\ncabin	хижина
+_:building\ncarport	навес для автомобиля
+_:building\ncathedral	собор
+_:building\nchapel	часовня
+_:building\nchurch	церковь
+_:building\ncollege	колледж
+_:building\ncommercial	место деловой активности
+_:building\nconstruction	строительство
+_:building\ncontainer	контейнер
+_:building\ncowshed	коровник
+_:building\ndetached	отдельно стоящий дом
+_:building\ndigester	биогазовый реактор
+_:building\ndormitory	общежитие
+_:building\nfarm	ферма
+_:building\nfarm_auxiliary	нежилое здание фермы
+_:building\nfire_station	пожарная часть
+_:building\ngarage	гараж
+_:building\ngarages	гаражи
+_:building\ngasometer	газгольдер
+_:building\ngatehouse	сторожка
+_:building\nger	юрта
+_:building\ngrandstand	крытые трибуны
+_:building\ngreenhouse	теплица
+_:building\nhangar	ангар
+_:building\nhospital	больница
+_:building\nhotel	гостиница
+_:building\nhouse	индивидуальный жилой дом
+_:building\nhut	хижина
+_:building\nindustrial	промышленное
+_:building\nkindergarten	детский сад
+_:building\nkiosk	киоск
+_:building\nmanufacture	производственное
+_:building\nmonastery	монастырь
+_:building\nmosque	мечеть
+_:building\noffice	офис
+_:building\nparking	парковка
+_:building\npavilion	спортивный павильон
+_:building\npublic	общественное
+_:building\nresidential	жилое
+_:building\nretail	розничная торговля
+_:building\nriding_hall	манеж для верховой езды
+_:building\nroof	крыша или навес
+_:building\nruins	руины
+_:building\nschool	школа
+_:building\nservice	служебная постройка
+_:building\nshed	сарай
+_:building\nsilo	хранилище для сыпучих материалов
+_:building\nsports_centre	спортивный центр
+_:building\nsports_hall	спортивный зал
+_:building\nstable	конюшня
+_:building\nstadium	стадион
+_:building\nstilt_house	свайное жилище
+_:building\nstorage_tank	резервуар
+_:building\nsty	свинарник
+_:building\nsupermarket	супермаркет
+_:building\nsynagogue	синагога
+_:building\ntemple	храм
+_:building\ntent	палатка
+_:building\nterrace	ряд стандартных домиков
+_:building\ntoilets	туалеты
+_:building\ntrain_station	железнодорожный вокзал
+_:building\ntransformer_tower	трансформаторная башня
+_:building\ntransportation	пассажироперевозки
+_:building\nuniversity	университет
+_:building\nwarehouse	склад
+_:building\nwayside_shrine	придорожное святилище
+_:building\nyes	да
+_:bunker\ncommand	командный
+_:bunker\nfoxhole	стрелковый окоп
+_:bunker\ngun_emplacement	орудийный окоп
+_:bunker\nhardened_aircraft_shelter	арочное укрытие
+_:bunker\nmg_nest	пулемётное гнездо
+_:bunker\nmunitions	боеприпасы
+_:bunker\nobservation	наблюдательный
+_:bunker\noverground	надземный
+_:bunker\npersonnel_shelter	укрытие для личного состава
+_:bunker\npillbox	блиндаж
+_:bunker\ntechnical	технический
+_:bunker\ntobruk	тобрук
+_:bunker\nunderground	подземный
+_:bunker\nunderwater	подводный
+_:camera:mount\nceiling	потолке
+_:camera:mount\npole	столбе
+_:camera:mount\nwall	стене
+_:camera:type\ndome	купольная
+_:camera:type\nfixed	неподвижная
+_:camera:type\npanning	панорамирующая
+_:car\nParking	Парковка
+_:car_wash\nAutomated	Автоматическая
+_:cargo\nbicycle	велосипеды
+_:cargo\nhgv	большегрузный транспорт
+_:cargo\npassengers	пассажиры
+_:cargo\npassengers;vehicle	пассажиры;транспорт
+_:cargo\nvehicle	транспорт
+_:clock\nDisplay	Циферблат
+_:clock\nFaces	Количество циферблатов
+_:clothes\nbabies	для новорождённых
+_:clothes\nchildren	детская
+_:clothes\ncostumes	костюмы (карнавальные и т.п.)
+_:clothes\ndenim	джинсовая
+_:clothes\nfashion	модная
+_:clothes\nfur	меховая
+_:clothes\nhats	головные уборы
+_:clothes\nleather	кожаная
+_:clothes\nmaternity	для беременных
+_:clothes\nmen	мужская
+_:clothes\nmotorcycle	мотоциклетные костюмы
+_:clothes\noversize	больших размеров
+_:clothes\nschoolwear	школьная форма
+_:clothes\nsports	спортивная
+_:clothes\nsuits	мужские костюмы
+_:clothes\nswimwear	для купания
+_:clothes\ntraditional	национальная одежда
+_:clothes\nunderwear	нижнее бельё
+_:clothes\nwedding	свадебная
+_:clothes\nwomen	женская
+_:clothes\nworkwear	спецодежда
+_:club\namateur_radio	любительская радиосвязь
+_:club\nart	искусство
+_:club\nastronomy	астрономия
+_:club\nautomobile	автомобили
+_:club\nboard_games	настольные игры
+_:club\ncard_games	игра в карты
+_:club\ncharity	благотворительность
+_:club\ncinema	кино
+_:club\ncomputer	компьютеры
+_:club\ncooking	кулинария
+_:club\nculture	культура
+_:club\ndog	собаки
+_:club\ndoityourself	сделай сам
+_:club\nenvironment_protection	защита окружающей среды
+_:club\nethnic	этническая культура
+_:club\nfan	фанклуб
+_:club\nfilmmaking	создание любительских фильмов
+_:club\nfishing	рыбалка
+_:club\nfreemasonry	масонская ложа
+_:club\ngame	игры
+_:club\ngardening	садоводство
+_:club\nhistory	история
+_:club\nhunting	охота
+_:club\nlinux	группа пользователей Linux (LUG)
+_:club\nmotorcycle	мотоклуб
+_:club\nmusic	музыка
+_:club\nnature	природа
+_:club\nnudism	нудизм
+_:club\nphotography	фотография
+_:club\npolitics	политика
+_:club\nscout	база скаутов
+_:club\nsmoke	курение
+_:club\nsocial	социальная группа
+_:club\nsport	спорт
+_:club\nstudent	студенты
+_:club\nsurf_life_saving	волонтёры-спасатели
+_:club\ntheatre	театр
+_:club\ntourism	туризм
+_:club\nveterans	ветераны
+_:club\nyachting	яхт-клуб
+_:club\nyouth_movement	молодёжное движение
+_:color\nblack	чёрный
+_:color\nblue	синий
+_:color\nbrown	коричневый
+_:color\ngray	серый
+_:color\ngreen	зелёный
+_:color\norange	оранжевый
+_:color\npurple	фиолетовый
+_:color\nred	красный
+_:color\nsilver	серебряный
+_:color\nwhite	белый
+_:color\nyellow	жёлтый
+_:content\nfuel	топливо
+_:content\nmanure	органическое удобрение
+_:content\noil	нефть
+_:content\nsewage	сточные воды
+_:content\nsilage	силос
+_:content\nslurry	цементный раствор
+_:content\nwater	вода
+_:content\nwine	вино
+_:crop\nbarley	ячмень
+_:crop\ncereal	зерновые
+_:crop\ncorn	кукуруза
+_:crop\ngrass	трава
+_:crop\nhop	хмель
+_:crop\nrape	рапс
+_:crop\nrice	рис
+_:crop\nsoy	соя
+_:crop\nsugarcane	сахарный тростник
+_:crop\ntea	чай
+_:crop\nwheat	пшеница
+_:crossing:barrier\ndouble_half	двойное половинное
+_:crossing:barrier\nfull	полное
+_:crossing:barrier\nhalf	половинное
+_:crossing:barrier\nno	нет
+_:crossing:barrier\nyes	да
+_:crossing:markings\ndashes	прерывистые боковые линии
+_:crossing:markings\ndots	боковые точки
+_:crossing:markings\nladder	«лестница»
+_:crossing:markings\nladder:paired	парная «лестница»
+_:crossing:markings\nladder:skewed	косая «лестница»
+_:crossing:markings\nlines	боковые линии
+_:crossing:markings\nlines:paired	двойные боковые линии
+_:crossing:markings\nno	нет
+_:crossing:markings\npictograms	пиктограммы
+_:crossing:markings\nsurface	покрытие
+_:crossing:markings\nyes	есть
+_:crossing:markings\nzebra	«зебра»
+_:crossing:markings\nzebra:bicolour	двухцветная «зебра»
+_:crossing:markings\nzebra:double	двойная «зебра»
+_:crossing:markings\nzebra:paired	парная «зебра»
+_:cutline\nborder	граница земельных владений
+_:cutline\nfirebreak	огнезащитная
+_:cutline\nhunting	для охоты
+_:cutline\nloggingmachine	для лесозаготовительных машин
+_:cutline\npipeline	для трубопровода
+_:cutline\npiste	лыжня
+_:cutline\nsection	граница лесных кварталов
+_:cycleway\nadvisory	рекомендуемая
+_:cycleway\nexclusive	исключительная
+_:cycleway\nlane	полоса
+_:cycleway\nseparate	отдельная
+_:cycleway\nshare_busway	общая полоса с общественным транспортом
+_:cycleway\nshared_lane	общая полоса с автотранспортом
+_:cycleway\ntrack	дорожка
+_:description=*\nA short text with additional information.	Короткий текст с дополнительной информацией.
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	Он может быть виден пользователю карты (возможно, с помощью поисковой системы или карты со всплывающими комментариями).
+_:electrified\ncontact_line	контактный провод
+_:electrified\nno	нет
+_:electrified\nrail	контактный рельс
+_:electrified\nyes	да
+_:entrance\nemergency	аварийный выход
+_:entrance\nexit	выход
+_:entrance\ngarage	в гараж
+_:entrance\nhome	в частный дом
+_:entrance\nmain	главный
+_:entrance\nsecondary	вспомогательный
+_:entrance\nservice	служебный
+_:entrance\nshop	магазин
+_:entrance\nstaircase	к лестнице
+_:entrance\nyes	да
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	Пометка другим картографам (не пользователям карты) о том, что объект нуждается в исправлении.
+_:flag\nadvertising	рекламный
+_:flag\nathletic	спортивный
+_:flag\ngovernmental	правительственный
+_:flag\nmilitary	военный
+_:flag\nmunicipal	муниципальный
+_:flag\nnational	национальный
+_:flag\norganisation	общественной организации
+_:flag\nregional	региональный
+_:flag\nreligious	религиозный
+_:flag\nsignal	сигнальный
+_:footway\naccess_aisle	проход между парковочными местами
+_:footway\nalley	проулок
+_:footway\ncrossing	пешеходный переход
+_:footway\nlink	связка
+_:footway\nsidewalk	тротуар
+_:footway\ntraffic_island	островок безопасности
+_:gender\nfemale	женский
+_:gender\nmale	мужской
+_:gender\nmixed	смешанный
+_:gender\nseparated	раздельное обучение
+_:generator method\nanaerobic_digestion	анаэробное сбраживание
+_:generator method\nbarrage	плотина
+_:generator method\ncombustion	сгорание
+_:generator method\nfission	деление ядер
+_:generator method\nfusion	синтез
+_:generator method\ngasification	преобразование в газ
+_:generator method\nphotovoltaic	фотогальваническое преобразование
+_:generator method\npyrolysis	пиролиз
+_:generator method\nrun-of-the-river	течение реки
+_:generator method\nstream	водный поток
+_:generator method\nthermal	термальный
+_:generator method\nwater-pumped-storage	водохранилище, наполняемое насосом
+_:generator method\nwater-storage	водохранилище
+_:golf\nBunker	Бункер
+_:golf\nDriving range	Тренировочная зона
+_:golf\nFairway	Гладкое поле
+_:golf\nFrontal Water hazard	Фронтальная водная преграда
+_:golf\nGreen	Лужайка
+_:golf\nHole	Путь к лунке
+_:golf\nLateral water hazard	Боковая водная преграда
+_:golf\nNatural	Наполнитель
+_:golf\nPin	Лунка
+_:golf\nRough	Неровное поле
+_:golf\nTee	Стартовая площадка
+_:grill\nFuel	Топливо
+_:handle\nbutton	кнопка
+_:handle\ncrank	коленчатый рычаг
+_:handle\ncross	крестообразная
+_:handle\nlever	рычаг
+_:handle\nno	нет
+_:handle\nwheel	колесо
+_:hazard\nanimal_crossing	перебегающие животные
+_:hazard\nbump	неровность (возвышение)
+_:hazard\nchildren	дети
+_:hazard\ncontamination	химическое загрязнение
+_:hazard\ncurve	искривление дороги
+_:hazard\ncurves	искривления дороги
+_:hazard\ncyclists	велосипедисты
+_:hazard\ndangerous_junction	опасный перекрёсток
+_:hazard\ndip	неровность (впадина)
+_:hazard\nfalling_rocks	падение камней
+_:hazard\nfrost_heave	морозное пучение грунта
+_:hazard\nhorse_riders	конные всадники
+_:hazard\nice	лёд
+_:hazard\nlandslide	оползень
+_:hazard\nloose_gravel	выброс гравия
+_:hazard\nlow_flying_aircraft	низколетящие самолёты
+_:hazard\nminefield	минное поле
+_:hazard\nnuclear	радиоактивность
+_:hazard\npedestrians	пешеходы
+_:hazard\nqueues_likely	автомобильный затор
+_:hazard\nschool_zone	школьная зона
+_:hazard\nshooting_range	стрельбище
+_:hazard\nside_winds	боковой ветер
+_:hazard\nslippery	скользкая дорога
+_:hazard\nturn	крутой поворот
+_:hazard\nturns	крутые повороты
+_:hazard\nunexploded_ordnance	неразорвавшиеся боеприпасы
+_:healthcare\nbiology	биология
+_:healthcare\nblood_check	анализ крови
+_:healthcare\nclinical_pathology	клиническая патология
+_:hunting stand\nHide	Укрытие
+_:hydrant position\ngreen	газон
+_:hydrant position\nlane	переулок
+_:hydrant position\nparking_lot	автостоянка
+_:hydrant position\nsidewalk	тротуар
+_:industrial\nbakery	хлебозавод
+_:industrial\nbrewery	пивзавод
+_:industrial\nbrickyard	кирпичный завод
+_:industrial\ndepot	территория депо
+_:industrial\ndistributor	дистрибьютор
+_:industrial\nfactory	завод
+_:industrial\ngrinding_mill	мельница
+_:industrial\nheating_station	котельная
+_:industrial\nmachine_shop	механическая мастерская
+_:industrial\nmine	шахта
+_:industrial\noil	нефтяная промышленность
+_:industrial\nport	порт
+_:industrial\nsalt_pond	соляной пруд
+_:industrial\nsawmill	лесопильный завод
+_:industrial\nscrap_yard	автосвалка
+_:industrial\nshipyard	судоверфь
+_:industrial\nslaughterhouse	скотобойня
+_:industrial\nwarehouse	склад
+_:industrial\nwellsite	буровая площадка
+_:jewish\nconservative	консервативный иудаизм
+_:jewish\nnondenominational	внеконфессионная
+_:jewish\northodox	православие
+_:jewish\nreform	реформистский иудаизм
+_:junction=yes\nNamed Junction	Именованный перекрёсток
+_:kerb\nflush	вровень с дорогой
+_:kerb\nlowered	пониженный
+_:kerb\nno	нет
+_:kerb\nraised	приподнятый
+_:kerb\nrolled	скруглённый
+_:kerb\nyes	да
+_:lamp_mount\nbent_mast	изогнутая мачта
+_:lamp_mount\nstraight_mast	прямая мачта
+_:lamp_mount\nsuspended	подвесной
+_:lamp_mount\nwall	настенный
+_:lamp_type\nelectric	электрический
+_:lamp_type\nfloodlight	прожектор
+_:lamp_type\nsodium	натриевый газоразрядный
+_:lamp_type\nsolar_lamp	с солнечной панелью
+_:landuse\nCemetery	Кладбище
+_:landuse\nCommercial	Деловая территория
+_:landuse\nEducation	Образование
+_:landuse\nGarages	Гаражи
+_:landuse\nIndustrial	Промышленная территория
+_:landuse\nMilitary	Военная зона
+_:landuse\nRailway Land	Земли железной дороги
+_:landuse\nReligious	Религия
+_:landuse\nResidential Area	Жилая зона
+_:landuse\nRetail	Розничная торговля
+_:landuse type\napartments	жилой комплекс
+_:landuse type\nhalting_site	место стоянки автокочевников
+_:landuse type\nrural	сельская застройка
+_:landuse type\nsingle_family	отдельные дома
+_:landuse type\ntrailer_park	трейлерный парк
+_:landuse type\nurban	городская застройка
+_:lift_gate\ndouble	двойной
+_:lift_gate\nsingle	одиночный
+_:main group\nWater	Вода
+_:man_made\nBeacon	Бакен
+_:manhole\ndrain	дренаж
+_:manhole\ngas	газопровод
+_:manhole\nheat	теплотрасса
+_:manhole\npower	электричество
+_:manhole\nrainwater	дождевая вода
+_:manhole\nsewer	канализация
+_:manhole\ntelecom	телекоммуникации
+_:manhole\nwater	вода
+_:marker\naerial	видимый с воздуха
+_:marker\nground	наземный
+_:marker\npedestal	постамент
+_:marker\nplate	табличка
+_:marker\npost	столбик с информацией
+_:marker\nstone	камень
+_:mast/tower\nbell_tower	колокольня
+_:mast/tower\ncommunication	связь
+_:mast/tower\ncooling	градирня
+_:mast/tower\ndefensive	оборонительная
+_:mast/tower\nlighting	освещение
+_:mast/tower\nminaret	минарет
+_:mast/tower\nmonitoring	мониторинг
+_:mast/tower\nobservation	наблюдательная
+_:mast/tower\nradar	радар
+_:mast/tower\nsiren	сирена
+_:mast/tower\nwatchtower	сторожевая
+_:meadow\nagricultural	сельскохозяйственный
+_:meadow\npasture	пастбище
+_:memorial\nbench	скамья
+_:memorial\nblue_plaque	синяя табличка
+_:memorial\nbust	бюст
+_:memorial\ncross	крест
+_:memorial\nghost_bike	призрачный велосипед
+_:memorial\nobelisk	обелиск
+_:memorial\nplaque	мемориальная доска
+_:memorial\nsculpture	скульптура
+_:memorial\nstatue	статуя
+_:memorial\nstele	стела
+_:memorial\nstolperstein	камень преткновения
+_:memorial\nstone	камень
+_:memorial\nwar_memorial	военный мемориал
+_:motorcycle\nParking	Парковка
+_:mounting/support\nbillboard	на рекламном щите
+_:mounting/support\nfence	забор
+_:mounting/support\nground	наземные
+_:mounting/support\npillar	тумба
+_:mounting/support\npole	на столбе
+_:mounting/support\nwall_mounted	на стене
+_:natural\nWater	Вода
+_:natural\nWood	Деревья
+_:network\ninternational	международная
+_:network\ninternational cycling	международная велосипедная
+_:network\ninternational riding	международная конная
+_:network\ninternational walking	международная пешеходная
+_:network\nlocal	локальная
+_:network\nlocal cycling	локальная велосипедная
+_:network\nlocal riding	локальная конная
+_:network\nlocal walking	локальная пешеходная
+_:network\nnational	национальная
+_:network\nnational cycling	национальная велосипедная
+_:network\nnational riding	национальная конная
+_:network\nnational walking	национальная пешеходная
+_:network\nregional	региональная
+_:network\nregional cycling	региональная велосипедная
+_:network\nregional riding	региональная конная
+_:network\nregional walking	региональная пешеходная
+_:note=*\nAn important hint for other mappers (not for the end user).	Важная заметка для других картографов (не для пользователей карты).
+_:office\nAccountant	Бухгалтерский
+_:office\nAdvertising agency	Рекламное агентство
+_:office\nArchitect	Архитектурный
+_:office\nAssociation	Некоммерческая организация
+_:office\nDiplomatic	Дипломатический
+_:office\nEducational institution	Учебное заведение
+_:office\nEmployment agency	Бюро по трудоустройству
+_:office\nEstate agent	Агентство недвижимости
+_:office\nFinancial	Финансовый
+_:office\nFoundation	Учреждение
+_:office\nGovernment	Государственное учреждение
+_:office\nIT Specialist	Информационные технологии
+_:office\nInsurance	Страховая компания
+_:office\nLawyer	Юридические услуги
+_:office\nNewspaper	Редакция газеты или журнала
+_:office\nNon-governmental organisation (NGO)	Общественная организация
+_:office\nNotary	Нотариус
+_:office\nPolitical party	Политическая партия
+_:office\nPrivate company	Частная компания
+_:office\nReligion	Религиозная организация
+_:office\nResearch	Научно-исследовательская организация
+_:office\nTax advisor	Налоговый консультант
+_:office\nTelecommunication	Телекоммуникационная компания
+_:overtaking\nbackward	против направления линии
+_:overtaking\nboth	в обоих направлениях
+_:overtaking\nforward	по направлению линии
+_:overtaking\nno	нет
+_:overtaking\nyes	да
+_:parking\ncarports	навесы
+_:parking\ngarage_boxes	гаражные боксы
+_:parking\nlane	на полосе
+_:parking\nlayby	в месте отдыха
+_:parking\nmulti-storey	многоуровневая
+_:parking\nrooftop	на крыше
+_:parking\nsheds	частные лёгкие укрытия (ракушки, пеналы)
+_:parking\nstreet_side	в кармане дороги
+_:parking\nsurface	открытая наземная
+_:parking\nunderground	подземная
+_:payment\nNotes	Банкноты
+_:pipeline\ncompression	сжатие
+_:pipeline\ndistribution	распределение
+_:pipeline\nfield_gathering	собирающая
+_:pipeline\ninspection_gauge	контрольный датчик
+_:pipeline\nmeasurement	измерение
+_:pipeline\noverground	наземный
+_:pipeline\noverhead	надземный
+_:pipeline\npillar	столб
+_:pipeline\npipe	труба
+_:pipeline\nsurface	на поверхности
+_:pipeline\nunderground	подземный
+_:pipeline\nunderwater	подводный
+_:pipeline\nvalve	вентиль
+_:pipeline\nvalve_group	группа вентилей
+_:pipeline\nwall	настенный
+_:piste:difficulty\nadvanced	усложнённая
+_:piste:difficulty\neasy	простая
+_:piste:difficulty\nexpert	для экспертов
+_:piste:difficulty\nfreeride	фрирайд
+_:piste:difficulty\nintermediate	средняя
+_:piste:difficulty\nnovice	для новичков
+_:piste:grooming\nbackcountry	без подготовки
+_:piste:grooming\nclassic	для классического хода
+_:piste:grooming\nclassic+skating	для классического и конькового
+_:piste:grooming\nmogul	для могула
+_:piste:grooming\nscooter	проложена снегоходом
+_:piste:grooming\nskating	для конькового хода
+_:place\nState	Штат
+_:playground\nactivitypanel	игровая панель
+_:playground\naerialrotator	подвесная вертушка
+_:playground\nbalancebeam	бревно
+_:playground\nbasketrotator	корзина-карусель
+_:playground\nbasketswing	качели-«гнездо»
+_:playground\nclimbingframe	конструкция для лазания
+_:playground\nclimbingwall	детский скалодром
+_:playground\ncushion	надувной батут
+_:playground\nexercise	уличный тренажёр
+_:playground\nhopscotch	разметка для классиков
+_:playground\nhorizontal_bar	турник
+_:playground\nmap	карта
+_:playground\nplayhouse	игровой домик
+_:playground\nroundabout	карусель
+_:playground\nsandpit	песочница
+_:playground\nseesaw	качели-балансир
+_:playground\nsledding	горка для санок
+_:playground\nslide	горка
+_:playground\nsplash_pad	площадка для игр с водой
+_:playground\nspringy	качалка на пружине
+_:playground\nstructure	игровой городок
+_:playground\nswing	качели
+_:playground\nteenshelter	навес
+_:playground\ntrampoline	батут
+_:playground\nwater	водяное
+_:playground\nyouth_bench	параллельные брусья
+_:playground\nzipwire	тарзанка
+_:police\nbarracks	казармы
+_:police\ncar_pound	стоянка для задержанных автомобилей
+_:police\ncheckpoint	контрольно-пропускной пункт
+_:police\ndetention	пенитенциарное учреждение
+_:police\nnaval_base	база водной полиции
+_:police\noffices	офисы
+_:police\nrange	стрельбище
+_:police\nstorage	хранилище
+_:police\ntraining_area	тренировочная зона
+_:police\nyes	да
+_:post_box\nlamp	на столбе
+_:post_box\nmeter	для промаркированных отправлений
+_:post_box\npillar	тумба
+_:post_box\nwall	настенный
+_:power\nConnection	Соединение
+_:power\nTerminal	Ввод ЛЭП
+_:power\nanchor	анкерная
+_:power\nasymmetric	асимметричная
+_:power\nauxiliary	вспомогательный
+_:power\nback-to-back	вставка постоянного тока
+_:power\nbarrel	бочковидная
+_:power\nbipole	двухполярная
+_:power\ncircuit_breaker	автоматический выключатель
+_:power\ncompensation	компенсирующая
+_:power\nconverter	преобразовательная
+_:power\ndelta	дельтовидная
+_:power\ndelta_two-level	дельтовидная двухуровневая
+_:power\ndisconnector	разъединитель
+_:power\ndistribution	распределительная
+_:power\ndonau	"дунайского" типа
+_:power\ndonau;one-level	"дунайского" типа, одноуровневая
+_:power\ndouble	2
+_:power\nearthing	заземлитель
+_:power\neightfold	8
+_:power\nfilter	фильтр
+_:power\nfivefold	5
+_:power\nflag	флаговидная
+_:power\nfour-level	четырехуровневая
+_:power\ngenerator	генераторный
+_:power\nguyed_h-frame	H-образная с растяжками
+_:power\nguyed_v-frame	V-образная с растяжками
+_:power\nh-frame	H-образная
+_:power\nhorizontal	горизонтальное
+_:power\nindoor	в помещении
+_:power\nindustrial	промышленная
+_:power\nlcc	преобразователь с линейной коммутацией (LCC)
+_:power\nmain	основной
+_:power\nmechanical	механический выключатель
+_:power\nminor_distribution	потребительская
+_:power\nmonopolar	однополярная
+_:power\nnine-level	девятиуровневая
+_:power\none-level	одноуровневая
+_:power\noutdoor	на открытом воздухе
+_:power\nphase_angle_regulator	фазоповоротный
+_:power\npin	штырь
+_:power\nplatform	платформа
+_:power\nportal	портал
+_:power\nportal_three-level	трехуровневый портал
+_:power\nportal_two-level	двухуровневый портал
+_:power\npulley	роликовый подвес
+_:power\nquad	4
+_:power\nroof	крыша
+_:power\nsemi_horizontal	полугоризонтальное
+_:power\nsemi_vertical	полувертикальное
+_:power\nseries_capacitor	Конденсаторная батарея
+_:power\nseries_reactor	Реакторная батарея
+_:power\nshunt_capacitor	шунтирующий конденсатор
+_:power\nshunt_reactor	шунтирующий реактор
+_:power\nsingle	1
+_:power\nsix-level	шестиуровневая
+_:power\nsixfold	6
+_:power\nsquare	квадратное
+_:power\nstatcom	статический синхронный компенсатор
+_:power\nstatic_var	статический тиристорный
+_:power\nsurface	на поверхности
+_:power\nsuspension	промежуточная
+_:power\nsynchronous_condenser	синхронный компенсатор
+_:power\nthree-level	трёхуровневая
+_:power\ntraction	тяговая
+_:power\ntransition	переходная
+_:power\ntransmission	передающая
+_:power\ntriangle	треугольная
+_:power\ntriangular	треугольное
+_:power\ntriple	3
+_:power\ntwo-level	двухуровневая
+_:power\nunarranged	неорганизованное
+_:power\nunderground	под землёй
+_:power\nvertical	вертикальное
+_:power\nvsc	транзисторный преобразователь (VSC)
+_:power\nx-frame	X-образная
+_:power\ny-frame	Y-образная
+_:power\nyes	да
+_:power cable\noverground	наземный
+_:power cable\noverhead	надземный
+_:power cable\nsurface	на поверхности
+_:power cable\nunderground	подземный
+_:power cable\nunderwater	подводный
+_:power_windings\ndelta	треугольник
+_:power_windings\nleblanc	схема Леблана
+_:power_windings\nopen	незамкнутая
+_:power_windings\nopen-delta	разомкнутый треугольник
+_:power_windings\nscott	схема Скотта
+_:power_windings\nstar	звезда
+_:power_windings\nzigzag	зигзаг
+_:preset group\nMilitary	Военные объекты
+_:pump\nindoor	в помещении
+_:pump\noutdoor	снаружи
+_:pump\nsurface	на поверхности
+_:pump\nunderground	под землёй
+_:pump\nunderwater	под водой
+_:racing\npitch	спортивное поле
+_:racing\nsports_centre	спортивный центр
+_:racing\nstadium	стадион
+_:racing\ntrack	трек
+_:railway\nStation	Станция
+_:restroom\nFemale	Женский
+_:restroom\nMale	Мужской
+_:restroom\nUnisex	Оба пола
+_:riding\nHorse Riding Arena	Манеж для верховой езды
+_:riding\nHorse Riding Centre	Центр верховой езды
+_:riding\nRacetrack	Трек
+_:riding\nSports Centre	Спортивный центр
+_:riding\nStadium	Стадион
+_:running\nfitness_centre	фитнес-центр
+_:running\npitch	спортивное поле
+_:running\nsports_centre	спортивный центр
+_:running\nstadium	стадион
+_:running\ntrack	дорожка
+_:shelter\nbasic_hut	хижина
+_:shelter\ngazebo	беседка
+_:shelter\nlean_to	односкатный навес
+_:shelter\npicnic_shelter	навес для пикника
+_:shelter\npublic_transport	общественный транспорт
+_:shelter\nweather_shelter	укрытие от непогоды
+_:shelter\nwildlife_hide	укрытие_от_пожара
+_:shoes\nOffers repairs	Предлагают ремонт
+_:shop\nFishing	Рыбалка
+_:shop\nShoes	Обувь
+_:shop\nSwimming pool	Товары для бассейнов
+_:shop=car_repair\nAligns tyres	Балансировка колёс
+_:shop=car_repair\nCar repair	Ремонт автомобилей
+_:shop=car_repair\nPaints exterior	Наружная окраска
+_:shop=car_repair\nPerforms diagnostics	Проведение диагностики
+_:shop=car_repair\nPerforms oil changes	Замена масла
+_:shop=car_repair\nRepairs AC	Ремонт кондиционеров
+_:shop=car_repair\nRepairs body	Ремонт кузова
+_:shop=car_repair\nRepairs electrical	Ремонт электрики
+_:shop=car_repair\nRepairs glass	Ремонт стёкол
+_:shop=car_repair\nRepairs motor	Ремонт двигателя
+_:shop=car_repair\nRepairs muffler	Ремонт глушителя
+_:shop=car_repair\nRepairs transmission	Ремонт трансмиссии
+_:shop=car_repair\nRepairs/replaces batteries	Ремонт/замена аккумуляторов
+_:shop=car_repair\nReplaces tires	Замена колёс
+_:shop=car_repair\nSells car parts	Продажа автомобильных запчастей
+_:shop=car_repair\nSells new cars	Продажа новых автомобилей
+_:shop=car_repair\nSells used cars	Продажа подержанных автомобилей
+_:shop=car_repair\nService	Услуга
+_:shop=car_repair\nServices brakes	Обслуживание тормозов
+_:shop=car_repair\nState mandated inspections	Проведение техосмотра
+_:shop=car_repair\nTruck repair	Ремонт грузовиков
+_:sidewalk\nboth	с обеих сторон
+_:sidewalk\nleft	слева
+_:sidewalk\nno	нет
+_:sidewalk\nright	справа
+_:sidewalk\nseparate	отдельный
+_:sidewalk\nyes	да
+_:social_facility\nShelter	Учреждение для временного проживания или ночлега
+_:social_network\nOk	Одноклассники
+_:social_network\nVk	ВКонтакте
+_:social_network\nWhatsapp	WhatsApp
+_:sport\n10pin	10-кегельный боулинг
+_:sport\n9pin	9-кегельный боулинг
+_:sport\namerican_football	американский футбол
+_:sport\narchery	стрельба из лука
+_:sport\nathletics	атлетика
+_:sport\naustralian_football	австралийский футбол
+_:sport\nbaseball	бейсбол
+_:sport\nbasketball	баскетбол
+_:sport\nbeachvolleyball	пляжный волейбол
+_:sport\nbilliards	бильярд
+_:sport\nboules	бул
+_:sport\nbowls	боулз
+_:sport\ncanadian_football	канадский футбол
+_:sport\ncanoe	байдарки и каяки
+_:sport\nchess	шахматы
+_:sport\nclimbing	скалолазание
+_:sport\ncricket	крикет
+_:sport\ncroquet	крокет
+_:sport\ncurling	кёрлинг
+_:sport\ncycling	велоспорт
+_:sport\ndog_racing	собачьи бега
+_:sport\nequestrian	верховая езда
+_:sport\nfield_hockey	хоккей на траве
+_:sport\nfitness	фитнес
+_:sport\ngaelic_games	гэльские игры
+_:sport\ngolf	гольф
+_:sport\ngymnastics	гимнастика
+_:sport\nhandball	гандбол
+_:sport\nhorse_racing	скачки на лошадях
+_:sport\nice_hockey	хоккей
+_:sport\nice_skating	катание на коньках
+_:sport\nkarting	картинг
+_:sport\nmodel_aerodrome	авиамодельный спорт
+_:sport\nmotocross	мотокросс
+_:sport\nmotor	автомотоспорт
+_:sport\nmulti	несколько
+_:sport\npelota	пелота
+_:sport\nracquet	игры с ракетками
+_:sport\nrc_car	радиоуправляемые автомодели
+_:sport\nroller_skating	катание на роликовых коньках
+_:sport\nrowing	академическая гребля
+_:sport\nrugby_league	регби-лиг (регби-13)
+_:sport\nrugby_union	регби-юнион (регби-15)
+_:sport\nrunning	бег
+_:sport\nsafety_training	обучение технике безопасности
+_:sport\nscuba_diving	подводное плавание
+_:sport\nshooting	стрельба
+_:sport\nskateboard	скейтборд
+_:sport\nsoccer	футбол
+_:sport\nsurfing	сёрфинг
+_:sport\nswimming	плавание
+_:sport\ntable_tennis	настольный теннис
+_:sport\ntennis	теннис
+_:sport\nvolleyball	волейбол
+_:sub group\nWater	Вода
+_:swing_gate\ndouble	двойной
+_:swing_gate\nsingle	одинарный
+_:telescope\ngamma	гамма-телескоп
+_:telescope\noptical	оптический
+_:telescope\nradio	радиотелескоп
+_:the tag note=*\nNote	Заметка
+_:toilets\nlimited	ограничена
+_:toilets\nno	нет
+_:toilets\nyes	да
+_:tomb\ncolumbarium	колумбарий
+_:tomb\ncrypt	крипта
+_:tomb\nhypogeum	гипогей
+_:tomb\nmausoleum	мавзолей
+_:tomb\npyramid	пирамида
+_:tomb\nrock-cut	высеченная в скале
+_:tomb\nsarcophagus	саркофаг
+_:tomb\ntumulus	курган
+_:tomb\nvault	склеп
+_:tomb\nwar_grave	братская могила
+_:trade\nagricultural_supplies	сельхозоборудование
+_:trade\nbuilding_supplies	строительные материалы
+_:trade\ncatering_supplies	инвентарь для ресторанного обслуживания
+_:trade\nplumbing	сантехника
+_:trade\ntiles	плитка
+_:trade\ntimber	пиломатериалы
+_:trade\nwindows	окна
+_:traffic_calming\nIsland	Островок
+_:trail_visibility\nbad	плохая
+_:trail_visibility\nexcellent	отличная
+_:trail_visibility\ngood	хорошая
+_:trail_visibility\nhorrible	ужасная
+_:trail_visibility\nintermediate	средняя
+_:trail_visibility\nno	нет
+_:tree denotation\nagricultural	сельскохозяйственное
+_:tree denotation\navenue	аллея
+_:tree denotation\nlandmark	ориентир
+_:tree denotation\nnatural_monument	памятник природы
+_:tree denotation\nurban	городское
+_:usage\nfreight	грузоперевозки
+_:usage\nheadrace	подводящий канал
+_:usage\nindustrial	промышленное
+_:usage\nirrigation	орошение
+_:usage\nspillway	водосброс
+_:usage\ntailrace	отводящий канал
+_:usage\ntourism	туризм
+_:usage\ntransmission	передача
+_:usage\ntransportation	перевозка
+_:valve\nball	шаровой
+_:valve\nbutterfly	дисковый затвор
+_:valve\ngate	задвижка
+_:valve\nglobe	плунжерный
+_:valve\nneedle	игольчатый
+_:valve\nplug	конусный
+_:valve\nspool	золотниковый
+_:volcano\nactive	активный
+_:volcano\ndormant	спящий
+_:volcano\nextinct	потухший
+_:wholesale\nclothes	одежда
+_:wholesale\nelectro	электротовары
+_:wholesale\nflorist	цветы
+_:wholesale\nfood	продукты питания
+_:wholesale\ngeneral	универсальный магазин
+_:wholesale\npaper	бумага
+_:wholesale\npharmacy	медикаменты
+_:wholesale\nsanitary	санитарно-гигиенические товары
+_:wholesale\nseafood	морепродукты
+_:wholesale\nsupermarket	супермаркет
+`access=no`, `foot=yes` and `bicycle=yes`	`access=no`, `foot=yes` и `bicycle=yes`
+`motor_vehicle=no`, `psv=yes`, `foot=yes` and `bicycle=yes`	`motor_vehicle=no`, `psv=yes`, `foot=yes` и `bicycle=yes`
+abandoned	заброшены
+abt	стрелка Абта
+abutment	береговой устой
+acrylic	акрил
+actual	фактическая
+addresses belonging to the street	адреса, принадлежащие улице
+administrative	административная
+admission_tickets	входные билеты
+adobe	саман
+aerialway	канатная дорога
+african	африканская
+aggregate	наполнитель бетона
+agritourism	агротуризм
+air	вентиляционная
+air_raid	воздушная тревога
+airlift	эрлифт
+all	все
+all methods	все методы
+alley	проулок
+almond_trees	миндаль
+alphabetic	алфавитный
+alpine	горные лыжи
+als	ALS
+alt-azimuth	азимутально-высотное
+alternative segment	альтернативный сегмент
+aluminium	алюминий
+american	американская
+anaerobic_digestion / gasification	анаэробное разложение/газификация
+analog	стрелочный
+anchors	якорь
+andesite	андезит
+anglican	англиканская
+animal_feed	корм для животных
+anti_clockwise	против часовой стрелки
+anything related to the street	что-либо, связанное с улицей
+apple_trees	яблони
+approach segment	сегмент подхода
+apricot_trees	абрикосы
+aqueduct	акведук
+arab	арабская
+arboretum	дендрарий
+arch	арочный
+architecture	архитектура
+area	полигон
+area (more than 20m)	площадь (более 20м)
+argentinian	аргентинская
+artificial_turf	искусственная трава
+asian	азиатская
+asphalt	асфальт
+athlete	спортсменов
+audio	аудио
+automatic	автоматический
+aviary	авиарий
+avocado_trees	авокадо
+axial_flow	осевой
+azimuth-altitude dual axis (AADAT)	азимутально-высотная двухосевая система (AADAT)
+backward	назад
+backward halt point	конечная назад
+backward segment	сегмент назад
+bad	плохая
+bagel	бублики (бейглы)
+bahai	бахаи
+bakery_products	выпечка
+balkan	балканская
+banana_plants	бананы
+bank	банк
+baptist	баптисты
+barbecue	барбекю
+barbed_wire	колючая проволока
+barrage	плотина
+bars	прутки
+basalt	базальт
+bascule	раскрывающийся
+baseline	исходная линия
+basilica	базилика
+basin	искусственный водоём
+baths	ванны
+battery	батарея
+bauxite	боксит
+bavarian	баварская
+beam	балочный
+bed_and_breakfast	мини-гостиница B&B
+beef_bowl	гюдон
+beer	пиво
+belt	ремень
+berm	противолавинный барьер
+betting	ставки
+bicycle	велосипедов
+bicycle_tube	велосипедная шина
+bingo	бинго
+bioreactor	биореактор
+bipole	биполярный
+bird	птицы
+birds	птицы
+blueberry_plants	голубика
+bluehole	голубая дыра
+boardwalk	дощатый настил
+bog	верховое болото
+boiler	бойлер
+bollard	столбики
+booth	будка
+botanical	ботанический
+both	в обоих направлениях
+bottle_refill	наполнитель бутылок
+boy	юношей
+branch	ветка
+branch waterways (no riverbank)	ответвления водных путей (не берега)
+branched	разветвленная
+brand	марка
+brass	латунь
+brazilian	бразильская
+brick	кирпич
+bricks	кирпичи
+broadleaved	широколиственный
+bronze	бронза
+bubbler	фонтанчик со слабой струйкой
+bucket	ведро
+buddhist	буддизм
+building	здание
+burger	бутерброды
+bus	автобусный
+bust	бюст
+butterfly	бабочки
+cable-stayed	вантовый
+cacao_trees	шоколадные деревья (какао)
+cairns	туры
+cake	пирожные
+canal	канал
+cantilever	консольный
+canton	кантон
+caodaism	каодаизм
+caribbean	карибская
+castle_wall	стена замка
+cat	кошки
+catacombs	катакомбы
+cathedral	собор
+catholic	католики
+centrifugal	центробежный
+ceramic	керамика
+chain_link	сетка Рабица
+chapel	часовня
+charcoal	уголь
+charging	место для зарядки
+check	пункт контроля
+chemical	химический
+cherimoya_trees	черимойя
+cherry_trees	вишни
+chestnut_trees	каштаны
+chicken	курятина
+child	детей
+chinese	китайская
+christian	христианство
+church	церковь
+church_of_scotland	церковь Шотландии
+cigarettes	сигареты
+circle	круг
+city	город
+civil_defense	гражданская оборона
+clay	глина
+clockwise	по часовой стрелке
+club_home	клуб или ассоциация
+coal	угольная
+coaxial	коаксиал
+cobblestone	булыжник
+coconut_palms	кокосовые пальмы
+coffea_plants	кофейная плантация
+coffee	кофе
+coffee_shop	кофейня
+cold-fusion	холодный синтез
+combined_cycle	парогазовый цикл
+combustion	сгорание
+combustion_engine	двигатель внутреннего сгорания
+commercial	коммерческая
+community	общественный
+community_hall	общественный центр
+compacted	уплотнённое
+concrete	бетон
+concrete:lanes	бетонные плиты (колея)
+concrete:plates	бетонные плиты (сплошные)
+condoms	презервативы
+confucian	конфуцианство
+connection	соединительная
+connection junction	соединительный узел
+connection route	соединительный маршрут
+connection segment	связывающий сегмент
+conservative	консервативный иудаизм
+construction	строятся
+consulate	консульство
+contiguous	прилежащая зона
+convenience	продуктовый
+copper	медь
+coral	коралловый
+cosmetics	косметика
+count	количество
+covered	крытый
+crannog	кранног
+crepe	французские блинчики
+crossover	стрелочный съезд
+cultural_centre	культурный центр
+culvert	водопропускная труба
+curry	карри
+customary	преимущественный
+customers	клиенты
+cut_bank	береговой откос
+cylinder	цилиндр
+dairy	молочная продукция
+dam	плотина
+danish	датская
+date_palms	финиковые пальмы
+dealer	автомобильный дилер
+deciduous	Листопадный
+dedicated	выделенный
+dedicated_room	в специальной комнате
+default	по умолчанию
+defensive	оборонительный замок
+delivery	доставка
+dense	густой
+designated	осн. предназначение
+destination	резиденты
+detention	сухой паводкоаккумулирующий
+diagonal	диагональная
+diaphragm	мембранный
+digital	цифровой
+digital_messages	электронное табло с сообщениями
+digital_prices	электронное табло с ценами
+dimension_stone	природный камень
+direct	прямой привод
+dirt	грунт
+disabled	инвалидов
+dish	тарелка
+disused	не используется
+ditch	канава
+dog	собаки
+dog_excrement	собачьи экскременты
+doline	долина
+dome	купол
+donut	пончики
+double_slip	двусторонний стрелочный перевод
+down	вниз
+downhill	горные лыжи
+drag_lift (general type - use only if exact type (see values below) is unknown)	бугельный подъёмник (общий тип - используйте, только если точный тип (см. значения ниже) неизвестен)
+drain	дренажная канава
+drawbridge	подъёмный
+drinking	питьевой фонтанчик
+drinks	напитки
+drive-through	обслуживание в авто
+driveway	подъездная дорога
+dry_barrel	сухой стояк
+dry_stone	сухая кладка
+dual_axis	две оси
+duck	утки
+edge ways parallel to ''across''	краевые линии, параллельные ''across''
+edge ways parallel to ''through''	краевые линии, параллельные ''through''
+eductor_jet	эжекторный
+eez	исключительная экономическая зона
+electric	электричество
+electric_motor	электродвигатель
+electronic	электронная
+electronics	электроника
+elements	элементы
+elongated_coin	удлинённые монеты
+embassy	посольство
+emergency	экстренных служб
+emergency_access	для экстренных служб
+enclosure	вольеры
+english	английский
+entrances to the site, on the perimeter	входы, на периметре
+entry points	стартовые точки
+environment_centre	экологический центр
+estavelle	эставелла
+estimate	приблизительная
+ethiopian	эфиопская
+evangelical	евангелисты
+evaporation	выпаривание
+even	чётные
+events_venue	общественное пространство для мероприятий
+evergreen	вечнозелёный
+excellent	отличная
+excrement_bags	пакеты для экскрементов
+excursion segment	экскурсионный сегмент
+eyebrow	брови
+eyelash	ресницы
+falconry	ловчие птицы
+family	семей
+family_centre	семейный центр
+female_toilet	женский туалет
+fen	низинное болото
+ferry	по воде
+fibre	волокно
+filipino	филиппинская
+fine_gravel	мелкий гравий
+fire	пожар
+first way after junction	первая линия после пересечения
+fish	рыба
+fish_and_chips	рыба и чипсы
+fission	деление ядер
+fitness station	уличные спортивные тренажёры
+fitness_centre	фитнес-центр
+fixed	неподвижный
+floating	на плавучих опорах
+flood_wall	защитная дамба
+flooded	затапливаемый
+floor-mounted_crane	наземный кран
+flush	смывной
+foldable	складной
+folding	складная
+food	продукты питания
+fork node for alternative routes	точка ответвления альтернативных маршрутов
+fortification	фортификационное сооружение
+fortress	крепость
+forward	вперёд
+forward halt point	конечная вперёд
+forward segment	сегмент вперёд
+fragile	хрупкое
+francis_turbine	турбина Френсиса
+freestanding	свободно стоящая
+freight	грузовой
+french	французская
+friture	фритерия
+from way	с линии
+front	лицевая
+frozen_yogurt	замороженный йогурт
+fuel	топливо
+funicular	фуникулёр
+furniture	мебель
+fusion	синтез
+gantry_crane	козловой кран
+gas	газ
+gas_ignition	воспламенитель
+gas_turbine	газовая турбина
+gasification	преобразование в газ
+gear	шестерёнчатый
+gearbox	коробка передач
+geoglyph	геоглиф
+geology	геология
+georgian	грузинская
+german	немецкая
+girl	девушек
+glass	стекло
+glass_cabinet	стеклянный шкаф
+gold	золото
+golf_course	поле для гольфа
+good	хорошая
+grade1	тип1
+grade2	тип2
+grade3	тип3
+grade4	тип4
+grade5	тип5
+graffiti	граффити
+granite	гранит
+grass	трава
+grass_paver	газонная решётка
+grassy_steep_slope	травянистый крутой склон
+grave_field	могильник
+gravel	гравий
+greek	греческая
+greek_catholic	грекокатолические церкви
+greek_orthodox	греческое православие
+ground	грунтовая
+ground_slots	прорези под колесо
+groundwater	грунтовые воды
+guidepost	указатель направления
+gully	овраг
+guyed_lattice	решётчатая с оттяжками
+guyed_tube	труба с оттяжками
+hail and ride route segment	сегмент «остановка по требованию» ("hail and ride") маршрута
+hair_removal	удаление волос
+halt point	конечная точка
+hammer	Т-образный
+hazel_plants	фундук
+heat_pump	тепловой насос
+heating	тепловая сеть
+heuriger	хойригер
+hgv	для большегрузного транспорта
+hike	зимняя пешеходная тропа
+hill_fort	городище
+hindu	индуизм
+hinged	на петлях
+history	история
+homosexual	гомосексуалов
+hop_plants	плантация хмеля
+horizontal	горизонтальное
+horizontal axis (HSAT)	горизонтальная ось (HSAT)
+horizontal axis, tilted modules (HTSAT)	горизонтальная ось, наклонные модули (HTSAT)
+horizontal_axis	горизонтальная ось
+horizontal_tilted	горизонтальное наклонное
+horrible	ужасная
+horse	лошади
+hot_dog	хот-доги
+hot_water	горячая вода
+house	дом
+house (up to 5m)	здание (до 5 м)
+houses belonging to the street	дома, принадлежащие улице
+humpback	горбатый мост
+hut_circle	круг хижины
+hydrodynamic_screw	шнековая гидротурбина
+ibadi	ибадиты
+ice_cream	мороженое
+ice_rink	каток
+ice_skate	коньки
+iglesia_ni_cristo	церковь Христа (Филиппины)
+ilmenite	ильменит
+immigrant	иммигрантов
+impassable	непроезжаемая
+in a grassy area	на газоне
+in a parking lot	на стоянке
+incorrect	неправильное
+indian	индийская
+indonesian	индонезийская
+indoor	внутренняя
+inductive	индуктивный
+industrial	промышленный
+infiltration	инфильтрационный
+informal	неофициальная
+infrastructure	инфраструктура
+inner segment	внутренний сегмент
+inspection	осмотр
+installation	инсталляция
+intermediate	средняя
+international	международная
+iron	железо
+iron_ore	железная руда
+isolated	изолированный
+italian	итальянская
+j-bar	J-образный
+jain	джайнизм
+japanese	японская
+jehovahs_witness	свидетели Иеговы
+jewish	иудаизм
+jughandle	Ответвление в форме ручки кувшина
+junction	узел
+juvenile	молодёжи
+kaplan_turbine	турбина Каплана
+kebab	кебаб
+kiosk	киоск
+knuckle	разворотный круг
+korean	корейская
+ladder	лестница
+lagoon	лагуна
+lake	озеро
+language_centre	лингвистический центр
+last way before junction	последняя линия перед пересечением
+lattice	решётчатая
+lead	свинец
+leafless	без листьев
+leashed	на поводке
+lebanese	ливанская
+left	слева
+left_of:1	по левому краю:1
+left_of:2	по левому краю:2
+left_of:3	по левому краю:3
+left_of:4	по левому краю:4
+left_of:5	по левому краю:5
+legal	юридическое
+lemon_trees	лимоны
+lgbtq	ЛГБТ-сообществ
+liaison	отделение связи
+lift	вертикально-подъёмный
+lift_pier	опора подъёмного пролёта
+light_rail	лёгкое_метро
+lime	известь
+limes	лимес (сторожевой вал)
+limestone	известняк
+limited	ограничено
+line	высоковольтная
+linear	линейная
+linguistic_community	языковое сообщество
+link segment	соединительный сегмент
+loadingdock	погрузочный док
+local	местное
+location of enforcement device	расположение ограничивающего устройства
+lock	шлюз
+lockers	запираемые отсеки
+lottery	лотереи
+low_water_crossing	низководный
+lutheran	лютеране
+macadamia_trees	макадамия
+machinery	оборудование
+mahayana	махаяна
+main	основной
+malaysian	малазийская
+male_toilet	мужской туалет
+mammal	млекопитающие
+man	мужчин
+mango_trees	манго
+mangrove	мангровый лес
+manor	главный дом поместья
+manual	ручной
+map	карта
+marble	мрамор
+maritime	морская
+marsh	заболоченный берег
+masonry	неуказанный тип кладки
+massage	массаж
+maxheight	максимальная высота
+maxspeed	максимальная скорость
+maxweight	максимальный вес
+meat	мясная продукция
+mechanical	механическая
+mediterranean	средиземноморская
+medium	среднее
+meeting_room	комната для собраний и лекций
+megalith	мегалит
+member	участник
+members of site	участники места
+members_only	только для членов организации
+metal	металл
+metal_cabinet	металлический шкаф
+methodist	методисты
+metro	метро
+mexican	мексиканская
+middle_of:1	по центру:1
+middle_of:2	по центру:2
+middle_of:3	по центру:3
+middle_of:4	по центру:4
+middle_of:5	по центру:5
+military	военный
+milk	молоко
+mindistance	минимальная дистанция
+miniature	миниатюрные
+minor_line	низковольтная
+mixed	Смешанный
+monopole	монополярный
+monorail	монорельс
+mormon	мормоны
+moroccan	марокканская
+mosque	мечеть
+motorcar	автомобилей
+motorcycle	для мотоциклов
+motte	мотт
+mound	курган
+movable	подвижный
+movable_cabinet	передвижной шкаф
+mud	грязь
+multi	несколько
+multigeneration	любых возрастов
+mural	фреска
+muslim	ислам
+mussels	моллюски
+nails	маникюр/педикюр
+narrow_gauge	узкоколейные
+nasone	римский фонтан (nasone)
+national_park	национальный парк
+natural	природный
+nature	природа
+necropolis	некрополь
+needleleaved	хвойный
+new_apostolic	новоапостольская церковь
+newspapers	газеты
+nickel	никель
+no	нет
+no_left_turn	поворот налево запрещён
+no_right_turn	поворот направо запрещён
+no_straight_on	движение прямо запрещено
+no_u_turn	разворот запрещён
+nodding_donkey	станок-качалка
+node of the intersection	точка пересечения
+node on way where enforcement starts	точка начала ограничения на линии
+noise_barrier	шумозащитный экран
+non_profit	некоммерческое
+nondenominational	внеконфессионная
+none	ничего
+noodle	лапша
+nordic	беговые лыжи
+normal	обычное
+notice	объявления
+nozzle	сопло
+obligatory	обязательный
+odd	нечётные
+official	официальное
+oil	нефть
+oil_palms	масличные пальмы
+old_catholic	старокатолицизм
+oldtimer	классические
+olive_trees	оливковые деревья
+on a sidewalk	на тротуаре
+on the side of a road lane	на обочине дороги
+only	только
+only_left_turn	только налево
+only_right_turn	только направо
+only_straight_on	только прямо
+opinion	мнение
+opposite	тыльная
+optical	оптический
+orange_trees	апельсины
+orthodox	православные
+outdoor	внешняя
+outer segment	внешний сегмент
+output	выходной
+outside	снаружи
+oval	овал
+overhead	подъёмная
+oxbow	старица
+oyster	устричный
+pachinko	патинко
+packaging	упаковочные материалы
+painting	картина
+palace	дворец
+palm	пальма
+pampas	пампасы
+pancake	блинчики
+papaya_trees	папайя
+papi	PAPI
+parallel	параллельная
+parent	семейное
+parish_hall	зал собраний религиозной общины
+parking	парковка
+parking_aisle	между рядами парковки
+parking_tickets	талоны на парковку
+parts	запчасти
+pasta	паста
+paved	с покрытием
+paving_stones	тротуарная плитка
+peach_trees	персики
+pear_trees	груши
+pebblestone	галька
+pecan_trees	пекан
+pegasus	pegasus (для верховой езды)
+pelican	pelican (со светофором)
+pelton_turbine	турбина Пелтона
+pentecostal	пятидесятники
+perimeter of the site	периметр места
+peristaltic	перистальтический
+permissive	разрешено владельцем
+permit	по талонам
+perpendicular	перпендикулярная
+persian	персидская
+persimmon_trees	хурма
+peruvian	перуанская
+petroglyph	петроглиф
+petting_zoo	контактный зоопарк
+phone_box	телефонная будка
+photovoltaic	фотогальваническое преобразование
+picnic_table	столик для игры
+pier	бык
+pineapple_plants	ананасы
+pistachio_trees	фисташковые деревья
+piston	поршневой
+pit	яма
+pitaya_plants	питайя (питахайя)
+pitch	спортивное поле
+pitlatrine	ямный туалет
+pivot_pier	опора разводного пролёта
+pizza	пицца
+place	место
+place where waterway ends	место, где кончается водный путь
+plants	растения
+plastic	пластик
+platform	платформа
+platform (entry only)	платформа (только посадка)
+platform (exit only)	платформа (только высадка)
+platter	тарелочный
+playground	для игр и обучения
+plum_trees	сливы
+pneumatic	пневматическая
+poker	покер
+pole	столб
+poles	столбы
+polish	польская
+political	политическая
+pomegranate_trees	гранатовые деревья
+pond	пруд
+ponor	понор
+portal_crane	портальный кран
+portuguese	португальская
+position of sign	позиция знака
+postal_code	почтовый индекс
+postal_service	почтовая служба
+potential	возможная
+power	электричество
+powered	автоматический
+prairie	прерия
+presbyterian	пресвитериане
+private	по пропускам
+progressive_cavity	эксцентриковый винтовой
+protected_area	особо охраняемая территория
+protestant	протестанты
+psv	пассажирского транспорта
+public	общедоступное
+public_transport_tickets	билеты на общественный транспорт
+puffin	puffin (со светофором с кнопкой)
+pulser	импульсный
+puszta	пуста
+pylon	пилон
+pyrolysis	пиролиз
+qanat	кяриз
+quaker	квакеры
+rack	рама-стойка
+radio	радио
+rail	рельс
+railing	перильное ограждение
+ram	гидротаранный
+ramen	рамэн
+reading_box	коробка с книгами
+reciprocating_engine	поршневой двигатель
+reciprocating_solenoid	электромагнитный возвратно-поступательный
+recommended	рекомендуется
+reducer	редуктор
+reedbed	тростниковые заросли (плавни)
+reform	реформистский иудаизм
+reformed	кальвинизм
+region	регион
+regional	региональная
+reinforced_concrete	железобетон
+religion	религиозное
+removable	удаляемый
+repair	ремонт
+reptile	рептилии
+required	обязательно
+rescue_service	для спасательных служб
+reservoir	водохранилище
+residential	местного значения
+retention	паводкоаккумулирующий
+retractable	отодвигаемый
+returns_only	только возврат
+reversible	со сменой направления
+revolving	вращающаяся
+rice	рис
+right	справа
+right_of:1	по правому краю:1
+right_of:2	по правому краю:2
+right_of:3	по правому краю:3
+right_of:4	по правому краю:4
+right_of:5	по правому краю:5
+ring_ditch	рондела
+ringfort	круглый форт
+rising	поднимающийся
+river	река
+rock	скальный
+role	роль
+roman_catholic	римско-католическая церковь
+roman_circus	цирк
+roman_theater	римский театр
+roman_villa	римская вилла
+roman_wolf	римский волк
+romanian_orthodox	румынское православие
+room	в отдельной комнате
+rope	канатный
+rope_tow	движущийся канат
+rotary_vane	пластинчатый
+roundabout	круговое движение
+route	маршрут
+route segment	сегмент маршрута
+route variant/direction (at least 2)	вариант маршрута/направление (как минимум 2)
+run-of-the-river	течение реки
+run-of-the-river / water-storage	течение реки / водохранилище
+russian	русская
+russian_orthodox	русское православие
+rutile	рутил
+safari_park	сафари-парк
+safety	безопасность
+sales_area	в торговом зале
+salt	соль
+saltern	бассейн для выпаривания соли
+saltmarsh	прибрежное солёное болото (марши)
+sand	песок
+sandstone	песчаник
+sandwich	сэндвичи
+sausage	колбасы/сосиски
+savanna	саванна
+scarp	откос
+scheme	план-схема
+sconce	шанец
+scoria	шлаковый конус
+screen	экран
+screw	винт
+sculpture	скульптура
+seafood	морепродукты
+seasonal	в зависимости от сезона
+seated	сидячее
+seated;urinal	сидячее;писуар
+seawall	волнолом
+sebilj	себиль
+semi_deciduous	полулистопадный
+semi_evergreen	полувечнозелёный
+senior	пожилых
+separated	разделённый
+serbian_orthodox	сербское православие
+sett	брусчатка
+settlement	поселение
+settling	осаждение
+seventh_day_adventist	церковь адвентистов седьмого дня
+sewage	канализация
+sewerage	канализация
+shaivism	шиваизм
+shaktism	шактизм
+share_taxi	маршрутное такси
+shed	навес
+shelf	стеллаж
+shelter	под навесом
+shia	шииты
+shield	щитовой вулкан
+shinto	синтоизм
+shop	магазин
+shortcut segment	сегмент кратчайшего пути
+showbiz	шоу-бизнес
+shrimp	ракообразные
+siding	боковой путь
+sikh	сикхизм
+silver	серебро
+simple-suspension	висячий
+single_axis	одна ось
+single_slip	односторонний стрелочный перевод
+siphon	сифонный
+site	окрестность
+skin_care	уход за кожей
+skitour	лыжный тур
+slate	сланец
+sled	санки
+sleigh	сани
+sliding	раздвижная
+slipway	стапель
+slot_machines	игровые автоматы
+smartism	смартизм
+smooth strolling trail	ровная дорожка для прогулок
+snow_bridge	снежный мост
+snow_park	снежный парк
+soba	соба
+solar_photovoltaic_panel	солнечная фотоэлектрическая панель
+solar_thermal_collector	солнечный коллектор
+solid	сплошная
+spa	спа
+spanish	испанская
+sparse	редкий
+spiritist	спиритизм
+spiritualist	спиритуализм
+split_rail	бревенчатый
+sports_centre	спортивный центр
+spring of waterway	исток водного пути
+spur	ответвление
+square	квадрат
+squat	напольный унитаз
+squeezer	узкий проход
+stadium	стадион
+stamps	марки
+stands	стойки
+stately	без функциональной защиты
+statue	статуя
+steak_house	стейк-хаус
+steam	пар
+steam_generator	парогенератор
+steam_turbine	паровая турбина
+steel	сталь
+stellarator	стелларатор
+stepover	перелаз
+steppe	степь
+stepping_stones	переход по камням
+stone	камень
+stone_block	каменный блок
+stop position	место остановки
+stop position (entry only)	место остановки (только посадка)
+stop position (exit only)	место остановки (только высадка)
+stop_position	место остановки
+stratovolcano	стратовулкан
+stream	поток
+street	карта улиц
+street (up to 20m)	улица (до 20 м)
+street_lighting	уличное освещение
+string_bog	аапа-болото
+student	студентов
+submersible	затопляемый
+subway	линия метро
+suction	всасывание
+sugar	сахар
+sundial	солнечные часы
+sunni	сунниты
+surfing	сёрфинг
+sushi	суши
+suspension	подвесной
+swamp	заболоченный лес
+sweets	сладости
+swimming	плавание
+swimming_pool	плавательный бассейн
+swing	поворотный мост
+symbols	символы
+synagogue	синагога
+t-bar	T-образный
+tanning	солярий
+taoist	даосизм
+tapas	тапас
+tartan	тартан
+tea_plants	чайные растения
+telecom	телекоммуникации
+telephone_vouchers	телефонные карты
+television	телевидение
+temple	храм
+tenrikyo	тэнрикё
+terminal	терминал
+territorial	территориальные воды
+tex-mex	текс-мекс
+thai	тайская
+theravada	тхеравада
+thermal	термальный
+three_way	стрелочный перевод на 3 пути
+tibetan	тибетский буддизм
+tidalflat	затопляемый приливами участок (ватты)
+tiger	tiger (нерегулируемый вело-пешеходный)
+tilt	наклоняемый
+tilted	наклонное
+tilted axis (TSAT)	наклонная ось (TSAT)
+tin	олово
+tip-tilt	наклонно-поворотное
+tip-tilt dual axis (TTDAT)	наклонно-поворотная двухосевая система (TTDAT)
+to way	на линию
+tokamak	токамак
+toll	плата за проезд
+topo	топографическая
+toposcope	топоскоп
+toret	туринский фонтан (toret)
+tornado	торнадо
+toucan	toucan (вело-пешеходный со светофором)
+tourism	туристический
+town	адм. центр
+toys	игрушки
+traffic	дорожное движение
+traffic light or barrier that stops you	светофор или препятствие, останавливающее Вас
+traffic_control	управление дорожным движением
+traffic_monitoring	мониторинг дорожного движения
+traffic_signals	регулируемый
+train	поезд
+tram	трамвайный
+transition	переходное
+transport_management	управление транспортом
+transporter	летающий паром
+trapdoor	люк
+trash	мусор
+travel_lift	мобильный подъёмник
+trestle	на рамных опорах
+trivision_blades	призматрон
+trolleybus	троллейбус
+truss	ферменный
+tubular	трубчатая
+tumulus	курган
+turbine	турбина
+turkish	турецкая
+tyres	шины
+uncontrolled	нерегулируемый
+unhewn_cobblestone	необработанный булыжник
+unisex_toilet	в унисекс-туалете
+unitarian_universalist	унитарианский универсализм
+united	объединённая церковь Канады
+united_methodist	объединённая методистская церковь
+unleashed	без поводка
+unmarked	без обозначений
+unorthodox	нестандартный
+unpaved	без покрытия
+up	вверх
+urinal	писуар
+use_sidepath	по отдельной полосе
+vaishnavism	вайшнавизм
+vajrayana	ваджраяна
+variant segment	сегмент варианта пути
+vasi	VASI
+veld	вельд
+vertical	вертикальное
+vertical (VSAT)	вертикальное (VSAT)
+vertical_axis	вертикальная ось
+very_bad	очень плохая
+very_horrible	очень ужасная
+via node or ways	через точку или линии
+viaduct	виадук
+video	видео
+vietnamese	вьетнамская
+viktorija_zdenac	хорватская колонка (viktorija_zdenac)
+village_hall	сельский клуб
+walk-in	для самостоятельно приходящих людей
+wall_loops	держатели колеса
+wallace	фонтанчик Уоллеса
+walnut_trees	грецкий орех
+ward	административный район (ward)
+waste	мусор
+wastewater	отстойник сточных вод
+watchtower	сторожевая башня
+water	вода
+water_park	аквапарк
+water_tank	резервуар для воды
+waterways (no riverbank)	водные пути (не берега)
+waxing	депиляция
+way forming the outline footprint	линия, формирующая контур
+ways being part of street	линии - части улицы
+ways forming the section of measurement	линии, формирующие отрезок измерения
+ways passing through the tunnel	линии, проходящие через туннель
+ways passing under the bridge	линии, проходящие под мостом
+ways supported by (on top of) the bridge	линии, поддерживаемые (на верху) мостом
+wet_barrel	мокрый стояк
+wet_meadow	заболоченный луг
+wheelchair_toilet	туалет для колясочников
+where enforcement ends	конец ограничения
+where to place the label	размещение метки
+wildlife	животный мир
+wildlife_park	парк дикой природы
+winding	эксплуатационная
+winding_posters	перематывающиеся постеры
+wings	куриные крылышки
+wire	проволока
+wired	проводной доступ в сеть
+wlan	беспроводная сеть
+woman	женщин
+wood	дерево
+woodchips	щепа
+wooden_cabinet	деревянный шкаф
+wye	Y-образный
+yard	депо
+yes	да
+youth_centre	детский или молодёжный центр
+zebra	zebra (нерегулируемый)
+zen	японский сад камней
+zinc	цинк
+zircon	цирконий
+zoroastrian	зороастризм

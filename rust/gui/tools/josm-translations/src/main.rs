@@ -18,6 +18,11 @@
 //!   never overwritten unless `--regenerate` asks for a fresh catalog.
 //! - `merge` folds a hand-written catalog fragment into a shipped catalog,
 //!   which is how a batch of manual translations is applied.
+//! - `presets` generates the bundled tagging-preset translation tables
+//!   (`lang/presets/<code>.lang`) and their coverage report from JOSM's
+//!   `en.lang` + `<code>.lang`, filtered to the strings the embedded presets
+//!   actually display. The GUI catalogs are not touched, so their 100%
+//!   coverage contract stays intact.
 //!
 //! Usage, from `rust/gui`:
 //!
@@ -30,9 +35,14 @@
 //!     --overrides tools/josm-translations/overrides
 //! cargo run --manifest-path tools/josm-translations/Cargo.toml -- merge \
 //!     --code de --from /tmp/de-batch-1.lang
+//! cargo run --manifest-path tools/josm-translations/Cargo.toml -- presets \
+//!     --josm ../../../josm/resources/data \
+//!     --presets ../resources/data/defaultpresets.xml \
+//!     --out lang/presets --report lang/presets/COVERAGE.md \
+//!     --langs de,fr,es,nl,it,pt_BR,ru,ar,zh_CN,zh_TW,ja,he
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -52,6 +62,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         "report" => report(ReportOptions::parse(args)?),
         "import" => import(ImportOptions::parse(args)?),
         "merge" => merge(MergeOptions::parse(args)?),
+        "presets" => presets(PresetsOptions::parse(args)?),
         "-h" | "--help" | "help" => {
             println!(
                 "usage: josm-translations <command> [options]\n\
@@ -61,7 +72,9 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                            [--josm DIR] [--report FILE] [--emit-missing CODE]\n\
                    import  --josm DIR [--en FILE] [--langs-dir DIR] --langs de,...\n\
                            [--overrides DIR] [--regenerate]\n\
-                   merge   [--en FILE] [--langs-dir DIR] --code de --from FILE"
+                   merge   [--en FILE] [--langs-dir DIR] --code de --from FILE\n\
+                   presets --josm DIR [--presets FILE] [--out DIR] [--report FILE]\n\
+                           --langs de,..."
             );
             Ok(())
         }
@@ -354,6 +367,10 @@ fn render_report(
         }
         out.push_str("```\n");
     }
+    out.push_str(
+        "\nTagging-preset translations are a separate table: see \
+         `lang/presets/COVERAGE.md`.\n",
+    );
     out
 }
 
@@ -506,8 +523,7 @@ impl MergeOptions {
     }
 }
 
-fn merge(options: MergeOptions) -> Result<(), String> {
-    let english = options.common.english()?;
+fn merge(options: MergeOptions) -> Result<(), String> {    let english = options.common.english()?;
     let fragment = std::fs::read_to_string(&options.from)
         .map_err(|error| format!("cannot read {}: {error}", options.from.display()))?;
     let mut catalog = options.common.read_catalog(&options.code)?;
@@ -549,6 +565,276 @@ fn merge(options: MergeOptions) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// UI strings JOSM shows around preset content and translates from the same
+/// catalog. They are added to every generated preset table so the preset UI
+/// has them even when a preset does not use them itself.
+const PRESET_UI_STRINGS: &[&str] = &[
+    "Optional Attributes:",
+    "Edit also …",
+    "More information about this feature",
+    "<different>",
+    "Available roles",
+    "role",
+    "count",
+    "elements",
+];
+
+struct PresetsOptions {
+    josm: PathBuf,
+    presets: PathBuf,
+    out: PathBuf,
+    report: Option<PathBuf>,
+    langs: Vec<String>,
+}
+
+impl PresetsOptions {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut josm = None;
+        let mut presets = PathBuf::from("../resources/data/defaultpresets.xml");
+        let mut out = PathBuf::from("lang/presets");
+        let mut report = None;
+        let mut langs = Vec::new();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--josm" => {
+                    josm = Some(PathBuf::from(
+                        args.next().ok_or("--josm needs a directory")?,
+                    ))
+                }
+                "--presets" => {
+                    presets = PathBuf::from(args.next().ok_or("--presets needs a file")?)
+                }
+                "--out" => out = PathBuf::from(args.next().ok_or("--out needs a directory")?),
+                "--report" => {
+                    report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?))
+                }
+                "--langs" => langs = parse_langs(&mut args)?,
+                other => return Err(format!("unknown argument {other:?}; try --help")),
+            }
+        }
+        if langs.is_empty() {
+            return Err("--langs is required (for example de,fr,es,nl,it,pt_BR,ru,ar,zh_CN,zh_TW,ja)".to_owned());
+        }
+        Ok(Self {
+            josm: josm.ok_or("--josm is required")?,
+            presets,
+            out,
+            report,
+            langs,
+        })
+    }
+}
+
+/// One language's preset coverage.
+struct PresetStats {
+    needed: usize,
+    translated: usize,
+    untranslated: usize,
+    no_source: usize,
+}
+
+impl PresetStats {
+    fn percent(&self) -> String {
+        if self.needed == 0 {
+            "100%".to_owned()
+        } else {
+            format!("{:.0}%", self.translated as f32 * 100.0 / self.needed as f32)
+        }
+    }
+}
+
+fn presets(options: PresetsOptions) -> Result<(), String> {
+    let xml = std::fs::read_to_string(&options.presets)
+        .map_err(|error| format!("cannot read {}: {error}", options.presets.display()))?;
+    let catalog = rosm_core::preset::xml::PresetCatalog::parse(&xml);
+    if catalog.items.is_empty() {
+        return Err(format!(
+            "{} yields no preset; is it a JOSM preset document?",
+            options.presets.display()
+        ));
+    }
+    // The exact lookup keys of the preset display: the context key
+    // `_:context\ntext` for trc, the plain text for tr, with fixPresetString
+    // applied exactly where JOSM applies it.
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    for key in catalog.translatable_strings() {
+        let text = if key.fixed {
+            rosm_core::preset::fix_preset_string(&key.text)
+        } else {
+            key.text
+        };
+        keys.insert(match &key.context {
+            Some(context) => rosm_core::preset::preset_context_key(context, &text),
+            None => text,
+        });
+    }
+    for text in PRESET_UI_STRINGS {
+        keys.insert((*text).to_owned());
+    }
+
+    let en_path = options.josm.join("en.lang");
+    let en_bytes = std::fs::read(&en_path)
+        .map_err(|error| format!("cannot read {}: {error}", en_path.display()))?;
+    let en = parse_josm_singles(&en_bytes)
+        .map_err(|error| format!("{}: {error}", en_path.display()))?;
+    // JOSM's catalog loader keeps the first occurrence of a duplicate key.
+    let mut index: BTreeMap<&str, usize> = BTreeMap::new();
+    for (position, text) in en.iter().enumerate() {
+        if let Some(text) = text {
+            index.entry(text.as_str()).or_insert(position);
+        }
+    }
+
+    std::fs::create_dir_all(&options.out)
+        .map_err(|error| format!("cannot create {}: {error}", options.out.display()))?;
+    let mut rows: Vec<(String, PresetStats)> = Vec::new();
+    for code in &options.langs {
+        let path = options.josm.join(format!("{code}.lang"));
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("{code}: no JOSM catalog ({}); preset content falls back to English", error);
+                continue;
+            }
+        };
+        let translations = parse_josm_singles(&bytes)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if translations.len() != en.len() {
+            return Err(format!(
+                "{} has {} single strings, en.lang has {}; the files do not pair",
+                path.display(),
+                translations.len(),
+                en.len()
+            ));
+        }
+        let mut matches: BTreeMap<String, String> = BTreeMap::new();
+        let mut stats = PresetStats {
+            needed: 0,
+            translated: 0,
+            untranslated: 0,
+            no_source: 0,
+        };
+        for key in &keys {
+            let Some(&position) = index.get(key.as_str()) else {
+                stats.no_source += 1;
+                continue;
+            };
+            stats.needed += 1;
+            match &translations[position] {
+                Some(text) if !text.trim().is_empty() && text != key => {
+                    matches.insert(key.clone(), text.clone());
+                    stats.translated += 1;
+                }
+                _ => stats.untranslated += 1,
+            }
+        }
+        let out = options.out.join(format!("{code}.lang"));
+        std::fs::write(&out, render_preset_catalog(code, &matches, &stats))
+            .map_err(|error| format!("cannot write {}: {error}", out.display()))?;
+        println!(
+            "{code}: {} of {} preset strings ({}), {} untranslated, {} without a JOSM source -> {}",
+            stats.translated,
+            stats.needed,
+            stats.percent(),
+            stats.untranslated,
+            stats.no_source,
+            out.display()
+        );
+        rows.push((code.clone(), stats));
+    }
+    if let Some(path) = &options.report {
+        let text = render_preset_report(&rows, &options.langs, keys.len());
+        std::fs::write(path, text)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+/// Renders one bundled preset translation table.
+fn render_preset_catalog(code: &str, matches: &BTreeMap<String, String>, stats: &PresetStats) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "# ROSM preset translation catalog: {code}");
+    let _ = writeln!(
+        out,
+        "# Format: msgid<TAB>msgstr (escapes: \\\\, \\t, \\n). msgid is JOSM's key:"
+    );
+    let _ = writeln!(out, "# the text for tr, or _:context\\ntext for trc.");
+    let _ = writeln!(
+        out,
+        "# Generated from JOSM's en.lang + {code}.lang by tools/josm-translations presets;"
+    );
+    let _ = writeln!(out, "# filtered to the strings the embedded presets display.");
+    let _ = writeln!(
+        out,
+        "# {} of {} preset strings translated ({}); the rest fall back to English.",
+        stats.translated,
+        stats.needed,
+        stats.percent()
+    );
+    for (msgid, msgstr) in matches {
+        let _ = writeln!(out, "{}\t{}", escape(msgid), escape(msgstr));
+    }
+    out
+}
+
+/// Renders the per-language preset coverage report.
+fn render_preset_report(
+    rows: &[(String, PresetStats)],
+    wanted: &[String],
+    total_keys: usize,
+) -> String {
+    let mut out = String::new();
+    out.push_str("# Tagging preset translation coverage\n\n");
+    out.push_str(
+        "Generated by `tools/josm-translations presets` from JOSM's `en.lang` and \
+         `<code>.lang`, filtered to the strings the embedded tagging presets \
+         actually display (names, group names, labels, display values, short \
+         descriptions, roles, preset links and link texts) plus the preset UI \
+         strings. These tables are separate from the GUI catalogs in \
+         `lang/*.lang`, which keep their own coverage contract.\n\n",
+    );
+    out.push_str("| Language | Code | JOSM catalog | Preset strings | Translated | Coverage | Untranslated | No JOSM source |\n");
+    out.push_str("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |\n");
+    let _ = writeln!(
+        out,
+        "| English (source) | `en` | `en.lang` | {total_keys} | {total_keys} | 100% | 0 | 0 |"
+    );
+    for (code, stats) in rows {
+        let _ = writeln!(
+            out,
+            "| {} | `{code}` | `{code}.lang` | {} | {} | {} | {} | {} |",
+            language_name(code),
+            stats.needed,
+            stats.translated,
+            stats.percent(),
+            stats.untranslated,
+            stats.no_source
+        );
+    }
+    let missing: Vec<&String> = wanted
+        .iter()
+        .filter(|code| !rows.iter().any(|(row, _)| row == *code))
+        .collect();
+    if !missing.is_empty() {
+        out.push_str("\n## Fallbacks\n\n");
+        for code in missing {
+            let _ = writeln!(
+                out,
+                "- `{code}`: no JOSM `{code}.lang` source is available, so preset content \
+                 (names, labels, values) stays English. The GUI catalog still covers the \
+                 interface itself."
+            );
+        }
+    }
+    out.push_str(
+        "\nA preset string without a translation falls back to its English source. \
+         `No JOSM source` counts keys JOSM's English catalog does not carry either \
+         (raw tag values and similar), which are shown untranslated by JOSM too.\n",
+    );
+    out
 }
 
 fn parse_langs(args: &mut impl Iterator<Item = String>) -> Result<Vec<String>, String> {
@@ -888,6 +1174,67 @@ mod tests {
             catalog.get("Apply").map(String::as_str),
             Some("Anwenden (kuratiert)")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_generate_a_filtered_table_and_a_coverage_report() {
+        let dir = temp_dir("presets");
+        std::fs::create_dir_all(dir.join("josm")).unwrap();
+        std::fs::create_dir_all(dir.join("out")).unwrap();
+        std::fs::write(
+            dir.join("presets.xml"),
+            r#"<presets>
+                 <item name="Cafe" name_context="amenity">
+                   <combo key="wheelchair" text="Wheelchair" values="yes" display_values="Yes" />
+                 </item>
+               </presets>"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("josm/en.lang"),
+            josm_block(&[
+                Some("_:amenity\nCafe"),
+                Some("Wheelchair"),
+                Some("Yes"),
+                Some("Unrelated"),
+            ]),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("josm/de.lang"),
+            josm_block(&[
+                Some("Café"),
+                Some("Rollstuhl"),
+                Some("Ja"),
+                Some("Unabhängig"),
+            ]),
+        )
+        .unwrap();
+        let report = dir.join("out/COVERAGE.md");
+        presets(PresetsOptions {
+            josm: dir.join("josm"),
+            presets: dir.join("presets.xml"),
+            out: dir.join("out"),
+            report: Some(report.clone()),
+            langs: vec!["de".to_owned(), "he".to_owned()],
+        })
+        .unwrap();
+        let german = parse_catalog(&std::fs::read_to_string(dir.join("out/de.lang")).unwrap());
+        assert_eq!(
+            german.get("_:amenity\nCafe").map(String::as_str),
+            Some("Café")
+        );
+        assert_eq!(
+            german.get("Wheelchair").map(String::as_str),
+            Some("Rollstuhl")
+        );
+        assert_eq!(german.get("Yes").map(String::as_str), Some("Ja"));
+        // JOSM's unrelated strings are not bundled.
+        assert!(!german.contains_key("Unrelated"));
+        let report = std::fs::read_to_string(report).unwrap();
+        assert!(report.contains("`de.lang`"), "{report}");
+        assert!(report.contains("`he`: no JOSM"), "{report}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

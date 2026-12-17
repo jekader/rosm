@@ -7,3 +7,8 @@ description = "Map JOSM's .lang translations onto ROSM's English msgid catalogs"
 
 # A standalone helper: the GUI workspace does not build or test it.
 [workspace]
+
+[dependencies]
+# The preset catalog parser enumerates exactly the strings the GUI displays;
+# re-implementing its XML rules here would drift from it.
+rosm-core = { path = "../../../rosm-core" }

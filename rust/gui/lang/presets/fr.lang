@@ -1,0 +1,3453 @@
+# ROSM preset translation catalog: fr
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + fr.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3447 of 3984 preset strings translated (87%); the rest fall back to English.
+#	n°
+(Average) height	Hauteur (moyenne)
+(Note: For most charging stations, check ''Cars'' and ''Motorcycles''. Check ''Trucks'' only if there is sufficient space.)	(Note : pour la plupart des stations de recharge, cocher ''Voitures'' et ''Motos''. Cocher ''Camions'' seulement si il y a suffisamment d’espace.)
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	(S''il vous plaît utiliser uniquement cet attribut si une cartographie plus détaillée avec des barres et des baies n''est pas possible!)
+(Use number as shown on plate.)	(Utilisez le numéro indiqué sur la plaque.)
+(please use isolated_dwelling for an isolated farm)	(prière d’utiliser isolated_dwelling pour une ferme isolée)
+... other transportation modes possible	…autres modes de transport possibles
+1/25 mix (mofa/moped)	Mélange 1/25 (cyclomoteur)
+1/50 mix (mofa/moped)	Mélange 1/50 (cyclomoteur)
+10cm × 10cm brass plaque commemorating victims of Nazi persecution. (EU,RU)	Pavé de métal ou de béton de 10cm × 10cm honorant la mémoire d’une victime du nazisme. (EU,RU)
+4WD only	4x4 seulement
+<different>	<différent>
+A Signpost/Guidepost to indicate the directions to different destinations.	Un panneau de signalisation pour indiquer les directions vers différentes destinations.
+A bench placed in memory of someone or something; usually has a plaque, and sometimes a statue sitting on (part of) it.	Un banc placé en mémoire de quelqu''un ou de quelque chose; possède habituellement une plaque, et parfois une statue assise (en partie) dessus.
+A bicycle painted white permanently placed as memorial for a victim of a road accident (usually cyclists).	Une bicyclette peinte en blanc et placée en permanence à la mémoire d’une victime d’un accident de la route (généralement des cyclistes).
+A blue plaque commemorating a historical link to that location. (UK)	Une plaque bleue commémorant un lien historique avec ce lieu. (Royaume-Uni)
+A board with a map.	Un panneau d’affichage avec une carte.
+A board with information.	Un panneau d’affichage avec des informations.
+A body of water, such as a lake, pond or river.	Une étendue d’eau, comme un lac, un étang ou une rivière.
+A building, monument, statue or other edifice celebrating a victory or commemorating those who died or were injured in a war.	Un bâtiment, une statue ou un autre édifice célébrant une victoire ou commémorant des victimes de guerre.
+A commemorative sign, often mounted on a wall.	Plaque commémorative généralement fixée à un mur.
+A cross-shaped memorial.	Un monument commémoratif en forme de croix.
+A farm within a bigger settlement	Une ferme à l’intérieur d’un peuplement plus grand
+A fire hydrant simple outlet located underground.	Une simple sortie de bouche d''incendie située en sous-sol.
+A flat area of sand, gravel or pebble next to water.	Une surface plane de sable, de graviers ou de galets à côté de l''eau.
+A footway alongside a street	Chemin piéton le long de la rue
+A group of artillary (cannon) in a fixed fortification	Un groupe d’artillerie (canon) dans une fortiﬁcation ﬁxe
+A line of trees.	Une ligne d’arbres.
+A low area between hills.	Une zone basse entre des collines.
+A mountain or hill ridge.	La crête d''un massif montagneux.
+A non figurative sculpture which does not match any of the other categories.	Une sculpture non figurative qui ne correspond à aucune des autres catégories.
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	Un rocher notable ou un groupe de rochers, avec au moins l’un d’entre eux fermement attaché à la roche sous-jacente.
+A pedestrian crossing	Traversée de voie représentée par un way
+A pedestrian door or gate near a larger gate	Une petite porte pour les piétons ou une porte à côté d’un grand portail
+A persistent body of dense ice that is constantly moving under its own weight.	Un corps durable de glace dense qui se déplace en permanence sous son propre poids.
+A pillar type hydrant.	Une bouche d’incendie de type colonne.
+A point where groundwater naturally flows to the surface of the earth from underground.	Un point d’où de l’eau souterraine sort naturellement à la surface depuis les profondeurs de la terre.
+A prominent, elevated piece of land sticking out into the sea or large lake.	Terrain proéminent et surélevé qui se jette dans la mer ou dans un grand lac.
+A saddle point between mountains or hills.	Un col entre des montagnes ou des collines.
+A simple capped pipe, without the usual hydrant shape.	Un simple tuyau recouvert, sans la forme habituelle des prises de bouches.
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	Une pierre isolée, remarquable et sans support, manifestement d''une autre matière que le sol environnant.
+A single shrub.	Un seul arbuste.
+A single tree.	Un arbre unique
+A small protective fortification	Une petite fortiﬁcation de protection
+A statue representing a person.	Une statue représentant une personne.
+A steep earth bank, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Talus naturel, avec une face vertical ou peu s’en faut (cartographier avec le bas sur la droite du chemin).
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	Une paroi rocheuse abrupte, avec une pente verticale ou quasi-verticale (le pied de la falaise doit être à droite du tracé).
+A stone with an inscription, picture, or similar.	Une pierre portant une inscription, une image ou similaire.
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	Une bouche d’incendie de type colonne où le fût est en permanence sous pression, avec des vannes individuelles pour chaque sortie.
+A style of pillar hydrant where the water shutoff valve is below ground.	Une bouche d’incendie de type colonne où la valve de fermeture de l’eau est sous terre.
+A volcano, either dormant, extinct or active.	Un volcan, soit endormi, éteint ou actif.
+A wall-mounted fire hydrant.	Une bouche d''incendie fixé au mur.
+A water well.	Un puits d''eau.
+Abandoned Rail	Voie abandonnée
+Access	Accès
+Access Restrictions	Restrictions d’accès
+Access for back entrances and/or emergency access	Accès pour les entrées secondaires et/ou les accès d’urgence
+Accommodation	Logement
+Accuracy	Précision
+Actuator	Actionneur
+Additives:	Additifs
+Address	Adresse
+Address Interpolation	Interpolation d’adresse
+Address has no house number	L''adresse n''a pas de numéro
+Adit	Entrée de mine
+Administration centre	centre administratif
+Administrative level	Niveau administrative
+Adult gaming centre	Centre de jeux pour adultes
+Advanced stop line	Ligne d''arrêt avancée
+Advertising Column	Colonne Morris
+Advertising Totem	Totem publicitaire
+Aerialway	Remontées mécaniques
+Aesthetic / Style	Style esthétique ou fonctionnel
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	Véhicules agricoles (avec restrictions, par ex. max. 25 km/h)
+Air Quality	Qualité de l’air
+Airfield	Aérodrome
+Airport	Aéroport
+Airport Ground	Aéroport
+Alcohol	Boissons alcoolisées
+All vehicles	Tous types de véhicules
+Allotments	Jardins familiaux
+Alpine Hut	Refuge gardé
+Alternate service tagging	Désignation de service alternatif
+Alternative name	Autre nom
+Alternative tagging: `shop=*` + `second_hand=yes` or `second_hand=only`	Tagging alternatif : `shop=*` + `second_hand=yes` ou `second_hand=only`
+Ambulance Station	Garage d''ambulance
+American Football	Football américain
+Amount of Cables	Nombre de câbles
+Amount of Seats	Nombre de places
+Amount of Steps	Nombre de marches
+Amount of circuits	Somme des circuits
+Amount of poles	Quantité de pôles
+Amusement arcade	Jeux d’arcade
+Amusement/Theme Park	Parc d’attractions/Parc à thème
+An accumulation of loose angular rocks.	Accumulation en vrac de roches anguleuses.
+An accumulation of loose rounded rocks on a beach or riverbed.	Galets ronds accumulés en vrac sur une plage ou un lit de rivière
+An area in which waterborn tailings are pumped to allow the separation of solids from the water	Une zone dans laquelle les effluents sont envoyés pour permettre le dépôt des solides en suspension
+An area of shrubbery that is actively maintained or pruned by humans.	Un massif d’arbuste qui est activement entretenu et taillé par l’homme
+An area of water mostly surrounded by land but with level connection to the ocean or a lake.	Une étendue d''eau principalement entourée de terre mais reliée a l''océan ou à un lac.
+An obelisk.	Un obélisque.
+An office where you can get information about a town or region.	Un organisme où vous pouvez obtenir de l’information sur une ville ou une région.
+An upright slab engraved or painted with decorations or inscriptions.	Plaque verticale gravée ou peinte de décorations ou d’inscriptions.
+Analog	Analogique
+Animal	Animaux
+Animal boarding	Embarquement d''animaux
+Animal breeding	Élevage d’animaux
+Animal enclosure	Enclos pour animaux
+Animal shelter	Abri pour animaux
+Animal watering place	Abreuvoir
+Animals bred	Animaux élevés
+Animated	Animé
+Annotation	Commentaire
+Antenna	Antenne
+Antiques	Antiquités
+Apartment	Appartement
+Approach lighting system	Système d''éclairage d''approche
+Apron	Aire de stationnement
+Arcade	Passage sous arcades
+Archaeological Site	Site archéologique
+Archery	Tir à l’arc
+Area	Surface
+Artist Name	Nom de lʼartiste
+Arts Centre	Centre artistique
+Artwork	Œuvre d’art
+Ascent (m)	Montée (m)
+Assembly Point	Point de rassemblement
+Assisted Living	Résidence avec aide à la personne
+Associated Street	Rue associée
+Audio Guide	Guide audio
+Audioguide via mobile phone?	Guide audio par téléphone mobile ?
+Australian Football	Football australien
+Auto-transformer (windings type)	Autotransformateur (type d’enroulements)
+Automated	Automatique
+Automated Defibrillator	Défibrillateur automatique
+Automated Teller Machine	Distributeur automatique
+Available roles	Rôle disponible
+Avalanche Protection	Protection Paravalanche
+Avalanche Protector	Galerie pare-neige
+B-double road train	Éco combi
+Baby Hatch/Safe Haven	Tour d’abandon
+Backcountry	Camp isolé
+Backrest	Dossier
+Bag	Bagagerie
+Bakery	Boulangerie
+Bandstand	Kiosque à musique
+Bank	Banque
+Bare Rock	Roche mère
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	Terrains de basse altitude incultes type lande, principalement des terres acides et drainantes couvertes de sous-arbrisseaux
+Bare lower lying uncultivated land with bushes but little or no tree cover.	Terrain inculte de faible altitude, couvert de buissons mais sans couverture arborée ou presque
+Bare upper lying uncultivated land principally covered with grass and often grazed.	Hauteurs dénuées et incultes couvertes principalement d''herbacées, souvent érodées.
+Barracks	Casernes
+Barrier	Barrière
+Barriers	Barrières
+Basin	Bassin
+Battlefield	Lieu de bataille
+Bay	Baie
+Beach	Plage
+Beach Resort	Plage aménagée
+Beach Volleyball	Volleyball de plage
+Beauty	Salon de beauté
+Beauty services	Service de soint de beauté
+Bed	Lit
+Beds	Lits
+Beekeeper	Apiculteur
+Beer Garden	Biergarten
+Bench	Banc
+Beverage cartons	Cartonnettes
+Beverages	Boissons
+Bicycle	Vélos
+Bicycle Road	Piste cyclable
+Bicycle Route	Itinéraire cycliste
+Bicycle Wash	Lavage
+Bicycle ramp	Rampe pour vélo
+Bicycle street	Vélo rue
+Bicycles are rented	Location
+Bicycles are repaired	Réparation
+Bicycles are sold	Vente de vélos
+Bicycles are washed (for a fee)	Lavage
+Big Communication Tower	Grande tour de télécommunications
+Big communication tower, usually higher than 100 meters.	Grande tour de télécommunications, généralement de plus de 100 mètres de haut.
+Bike Dealer	Magasin de vélos
+Billboard	Panneau dʼaffichage
+Billiards	Billard
+Bio Diesel	Biogazole
+Biofuel Power Generator	Générateur bio-carburant
+Biofuel Power Plant	Centrale électrique à biocarburant
+Biogas	Biogaz
+Biogas Power Generator	Générateur bio-gaz
+Biogas Power Plant	Centrale électrique à biogaz
+Biomass Power Generator	Générateur biomasse
+Biomass Power Plant	Centrale électrique à biomasse
+Bird Hide	Observatoire ornithologique
+Blacksmith	Forgeron
+Bleachers	gradins
+Block	Obstacle
+Board Content	Contenu du panneau
+Boat	Bateau
+Boatyard	Chantier naval
+Boiling Water Reactor 1 (BWR-1)	Génératrice à vapeur 1 (BWE-1)
+Boiling Water Reactor 2 (BWR-2)	Génératrice à vapeur 2 (BWE-2)
+Boiling Water Reactor 3 (BWR-3)	Génératrice à vapeur 3 (BWE-3)
+Boiling Water Reactor 4 (BWR-4)	Génératrice à vapeur 4 (BWE-4)
+Boiling Water Reactor 5 (BWR-5)	Génératrice à vapeur 5 (BWE-5)
+Boiling Water Reactor 6 (BWR-6)	Génératrice à Vapeur 6 (BWR-6)
+Bollard	Plot
+Bollard type	Type de plot
+Bolts	Pitons à expansion
+Book Store	Librairie
+Books	Livres
+Border Control	Douane
+Border type	Type de frontière
+Boulders	Blocs
+Boule	Jeu de boules
+Boundaries	Frontière
+Boundary	Frontière
+Boundary Marker	Borne frontière
+Boundary Stone	Pierre frontalière
+Boundary type	Type de frontière
+Boutique	Haute Couture
+Brand	Marque
+Breakwater	Digue
+Brewery	Brasserie
+Bridge	Pont
+Bridge Support	Pilier de pont
+Bridge name	Nom du pont
+Bridge outline	Limite du pont
+Bridges	Ponts
+Brothel	Bordel
+Brownfield	Terrain vague
+Buddhist Temple	Temple Bouddhiste
+Buffer Stop	Butoir
+Building	Bâtiment
+Building Passage	Passage couvert par bâti
+Building construction	Bâtiment en construction
+Building part	Annexe de bâtiment
+Building type	Type de bâtiment
+Bump	Ralentisseur
+Bump Gate	Barrière pendulaire
+Bunker Silo	Silo en béton
+Bus Guideway	Bus guidé
+Bus Platform	Plateforme de bus
+Bus Station	Gare routière
+Bus Stop	Arrêt de bus
+Bus Trap	Entrée de voie de bus (Allemagne)
+Bus bay	Baie de refuge bus
+Busway	Voie de bus
+Butcher	Boucherie
+Button operated	Actionné par un bouton
+CANada Deuterium Uranium reactor (CANDU)	Centrale Nucléaire CANadien (CANDU)
+CNG (Compressed Natural Gas)	GNV (Gaz Naturel pour Véhicules)
+Cable Car	Téléphérique
+Cable barrier	Glissière à câble
+Cafe	Café
+Camera	Caméra
+Camp pitch	Emplacement de camping
+Campsite	Terrain de camping
+Canadian Football	Football canadien
+Canoe	Canoé
+Canoeing/Kayaking	Canoë-kayak
+Cans	Canettes
+Capacity	Capacité
+Capacity (overall)	Capacité
+Capacity (persons)	Capacité (personnes)
+Cape	Cap
+Car	Autos
+Car Dealer	Concessionnaire auto
+Car brand	Marque de voiture
+Caravan Site/RV Park	Aire de service et/ou stationnement pour camping-car
+Caravans allowed	Caravanes autorisées
+Cardboard	Carton
+Cargo	Type de transport
+Carpenter	Charpentier
+Carpet	Tapis
+Carriage	Voiture à cheval
+Cars	Voitures
+Casette or Elsan Disposal	Cassette ou type Elsan
+Cash	Espèces
+Cash deposits	Dépôt d’espèces
+Castle	Château
+Catenary mast	Mât de caténaire
+Caterer	Traiteur
+Cattle Grid	Barrière canadienne
+Caused by human activity	Causé par l''activité humaine
+Cave Entrance	Grotte
+Cemetery	Cimetière
+Cemetery sector	Secteur de cimetière
+Center handrail	Main courante centrale
+Center pivot irrigation	Irrigation à pivot central
+Chain	Chaîne
+Chain tool	Outil pour chaîne
+Chair Lift	Télésiège
+Chalet	Meublé de tourisme
+Changing table	Table à langer
+Charcoal pile	Tas de charbon de bois
+Charging Network (Mobility Service Provider)	Réseau de recharge (fournisseur du service de mobilité)
+Charging Power (e.g. ''22 kW''):	Puissance de recharge (par exemple ''22 kW'') :
+Charging Station	Station de recharge
+Charging fee	Frais de recharge
+Charity	Association caritative
+Cheese	Fromage
+Chemist	Droguerie
+Chess	Jeu d’échecs
+Chimney	Cheminée
+China Pressurized Reactor (CPR-1000)	Centrale Nucléaire Chinoise (CPR-1000)
+Chocolate	Chocolat
+Choker	Écluse
+Church	Église
+Circular ditched enclosures	Enceintes circulaires à fossés  néolithiques
+Circular fortified settlement	Site circulaire fortifié
+Circular junction	Jonction circulaire
+Circumference (meters)	Circonférence (mètres)
+City	Ville de plus de 100 000 habitants
+City Block	Bloc urbain
+City Limit Sign	Panneau de limite d''agglomération
+City Wall	Rempart
+City gate	Porte de fortifications
+City name	Ville
+Citywalls	Fortifications
+Cliff	Falaise
+Climbing	Escalade
+Climbing route	Voie d''escalade
+Climbing route bottom	Bas d''une voie d''escalade
+Climbing route top	Sommet d''une voie d''escalade
+Climbing routes indoor	Voies d''escalade en salle
+Climbing routes outdoor	Voies d''escalade en extérieur
+Climbing site	Site d''escalade
+Climbing styles:	Styles d''escalade:
+Clinic	Clinique
+Clock	Horloge
+Closer description	Description
+Clothes	Vêtements
+Coal Power Generator	Générateur au charbon
+Coal Power Plant	Centrale électrique à charbon
+Coastline	Ligne côtière
+Coffee	Café
+Coin deposits	Dépôt de pièces
+Coins	Pièces
+Cold Air	Air Froid
+Cold Water	Eau Froide
+Collection times	Heures de collecte
+College	Enseignement supérieur
+Colonnade	Passage sous colonnades
+Color (HTML name or hexadecimal code)	Couleur (Nom HTML ou code hexadécimal)
+Color of background (HTML name or hexadecimal code)	Couleur du fond (nom HTML ou code hexadécimal)
+Color of border/arrow (HTML name or hexadecimal code)	Couleur de la bordure/flèche (nom HTML ou code hexadécimal)
+Color of text (HTML name or hexadecimal code)	Couleur du texte (nom HTML ou code hexadécimal)
+Color of the caps (HTML name or hexadecimal code)	Couleur des bouchons (nom HTML ou code hexadécimal)
+Color of the top section (bonnet) (HTML name or hexadecimal code)	Couleur de la partie supérieure (coffre) (nom HTML ou code hexadécimal)
+Combined Foot- and Cycleway	Chemin partagé piétons et cyclistes
+Commercial	Zone de bureaux
+Common name abbreviation	Nom abrégé
+Communication type:	Type de communication :
+Community Centre	Centre communautaire
+Community gender	Genre communautaire
+Compressed Air	Air comprimé
+Computer	Informatique
+Confectionery	Confiserie
+Connection Point	Sous-répartition
+Construction	Route en construction
+Construction Area	Zone de construction
+Construction type	Type de construction
+Contact (Common Schema)	Contact (Schéma commun)
+Contact (Schema with ''contact:*'' Prefix)	Contact (Schéma avec le préfixe ''contact:*'')
+Contactless payment	Paiement sans contact
+Content	Contenu
+Convenience Store	Épicerie
+Copy Shop	Magasin de photocopies
+Cosmetics	Cosmétique
+Count	Nombre
+Country	Pays
+Country code	Indicatif du pays
+County	Comté/Canton
+Courthouse	Palais de justice
+Covered	Couvert
+Covered (with roof)	Couvert
+Covered Reservoir	Réservoir couvert
+Craft	Artisanat
+Crane	Grue
+Credit cards	Cartes de crédit
+Crop	Culture
+Cross	Croix
+Cross by bicycle	Traversée à vélo
+Cross on horseback	Traversée à cheval
+Crossing	Passage à niveau piéton
+Crossing attendant	Aide à la traversée
+Crossing type	Type de passage à niveau
+Crossing type name	Type de traversée
+Cryptocurrencies	Crypto-monnaies
+Culvert	Buse
+Current Status	Statut actuel
+Curtain	Rideaux
+Cushion	Coussin berlinois
+Cutline	Layon
+Cutting	Tranchée
+Cycle Barrier	Barrière pour cycles
+Cycle Lane/Track	Bande cyclable
+Cycleway	Bande cyclable
+Cycleway Lane Attributes	Attributs des bandes cyclables
+Cycleway left	Bande cyclable à gauche
+Cycleway right	Bande cyclable à droite
+Cycling	Cyclisme
+Dairy	Laiterie
+Dairy free	Sans produits laitiers
+Dam	Barrage
+Dance	Danse
+Debit cards	Cartes de débit
+Dedicated Bridleway	Chemin équestre
+Dedicated Cycleway	Piste cyclable
+Dedicated Footway	Chemin réservé aux piétons
+Deep Water Soloing	Psicobloc
+Deli (Fine Food)	Épicerie fine
+Delivery	Livraison
+Denomination	Dénomination
+Denotation	Dénotation
+Densely planted shrubbery. Effectively impassible without damaging the shrubbery (which at this point often acts as a hedge) and getting your clothes torn.	Massif d’arbuste entretenu dense. On ne peut pas le passer sans l’endommager ( il sert de barriere) et endommager ses vetements
+Dentist	Cabinet dentaire
+Department Store	Grand magasin
+Depending on the country, several access tags are implied and do not need to be set.	Selon le pays, plusieurs attributs d''accès sont implicites et n''ont pas besoin d''être définis.
+Deposits:	Dépôts
+Depth (meters)	Profondeur (mètres)
+Descent (m)	Descente (m)
+Destination Sign	Panneau de destination
+Destination reference	Référence de destination
+Destination written on sign (w/o distance)	Destination marquée sur le signe (sans la distance)
+Detail Grade	Niveau de détail
+Detour Route	Itinéraire de déviation
+Diameter (mm)	Diamètre (mm)
+Diameter crown (meters)	Diamètre de la couronne (mètres)
+Diesel	Gazole
+Diesel (Gas To Liquid - ultimate diesel)	Gazole de type GTL
+Diesel Exhaust Fluid (AdBlue/AUS32)	Fluide d échappement Diesel (AdBlue/AUS32)
+Diesel Power Generator	Générateur diesel
+Diesel Power Plant	Centrale électrique diesel
+Diesel for Heavy Good Vehicles	Gazole pour poids lourds
+Diet	Régime alimentaire
+Difficulty	Difficulté
+Digital	Numérique
+Dip	Pendage
+Direction	Sens
+Direction in degrees	Orientation en degrés
+Direction to close	Sens de fermeture
+Disabled	Handicapé
+Discover Card	Carte Discover
+Dispensing	Délivre des médicaments
+Display:	Affichage :
+Distance (kilometers)	Distance (kilomètres)
+Disused	Désaffecté
+Disused Rail	Voie désaffectée
+Ditch	Fossé
+Dive centre	Centre de plongée
+Divided highway	Voie rapide à chaussées séparées
+Do-It-Yourself Store	Magasin de bricolage
+Doctor''s Office	Cabinet médical
+Dog	Chien
+Dog Park	Parc canin
+Dog Racing	Course de chiens
+Dog usage	Utilisable par les chiens
+Door	Porte
+Doors	Portes
+Drag Lift	Téléski
+Drain	Canal d’évacuation
+Drinking Water	Eau potable
+Drive through	Drive
+Drive-in theater	Ciné-parc
+Driver Training	Circuit d''entraînement à la conduite
+Driving School	Auto-école
+Dry Cleaning	Pressing
+Dump Station	Station de vidange
+Dunlop (Woods)	Valve Dunlop
+Duration (M, MM, HH:MM, or HH:MM:SS)	Durée (M, MM, HH:MM, ou HH:MM:SS)
+E-cigarette	Cigarette électronique
+E10 (10% Ethanol mix)	E10 (mélange à 10% d’éthanol)
+E85 (85% Ethanol mix)	E85 (Superéthanol)
+Each coupling diameter (separated by ;)	Chaque diamètre de raccordement (séparé par ;)
+Earth Bank	Talus naturel
+Edit Highway Attributes:	Modifier les attributs de la route
+Edit Payment Methods (only if usable without registration)	Éditer les méthodes de paiement (seulement si utilisable sans inscription)
+Edit also …	Modifie aussi …
+Education	Éducation
+Effective density	Densité réelle
+Electrical Appliances	Appareils électriques
+Electrician	Electricien
+Electricity	Électricité
+Electrified	Électrifié
+Electronic	Électronique
+Electronic purses and Charge cards	Porte-monnaie électronique
+Electronics	Électroménager
+Electronics Repair	Réparation de matériel électronique
+Elevation (meters)	Hauteur/Élévation/Altitude (mètres)
+Elevator	Ascenseur
+Email Address	Adresse électronique
+Embankment	Remblai
+Embedded rails	Rails intégrés
+Emergency	Urgence
+Emergency Access Point	Point d’accès d’urgence
+Emergency Bay	Emplacement d''arrêt d''urgence
+Emergency Phone	Borne d’appel d’urgence
+Emergency Phone Number	Numéro de téléphone d’urgence
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	Voie de détresse pour camion et autres véhicules en cas de perte du système de freinage
+Emergency vehicles	Véhicules prioritaires
+Emergency ward entrance	Entrée des urgences
+Enforcement	Sécurité routière
+Enforcement (average speed)	Sécurité routière (vitesse moyenne)
+Entrance	Entrée
+Entrance (Barrier Opening)	Entrée (Ouverture d’une barrière)
+Entrance number	Numéro dʼentrée
+Equestrian Sport	Sport équestre
+Erotic	Érotique
+Escape	Voie de détresse
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	Arbre particulièrement vieux, souvent avec une forme particulière. Habituellement protégé pour son caractère unique.
+Ethanol (alcohol)	Éthanol (alcool)
+European Pressurized Reactor (EPR)	Centrale Nucléaire Européenne (EPR)
+Events Venue	Lieu d''événements
+Except	Excepté
+Fabric	Tissus
+Facilities	Équipements
+Fair Trade	Commerce Équitable
+Farm	Ferme
+Farm Stand	Produits de la ferme
+Farm Store	Produits agricoles
+Farmland	Terre arable
+Farmyard	Ferme
+Fast Food	Fast-food
+Fax Number	Numéro de télécopie
+Fee	Payant
+Fell	Talus
+Female	Féminin
+Fence	Clôture
+Ferry Route	Itinéraire de ferry
+Ferry Terminal	Terminal de ferry
+Field Hockey	Hockey sur gazon
+Fire Extinguisher	Extincteur
+Fire Hose	RIA
+Fire Hydrant	Borne incendie
+Fire Station	Caserne de pompiers
+Firepit	Emplacement de feu
+Fireplace	Feu de camp
+Fishing	Pêche
+Fitness Centre	Centre de fitness
+Fitness Station	Station de fitness
+Fitness Trail	Parcours de fitness
+Fixme	À corriger
+Flagpole	Mât
+Flat numbers	numéros dʼappartement
+Floating	Flottant
+Flood prone	Inondable
+Florist	Fleuriste
+Flow rate with unit of measure	Débit avec unité de mesure
+Flowerbed	Parterre de fleurs
+Flowline	Tronçon fictif
+Food	Alimentation
+Food Bank	Banque alimentaire
+Food Court	Aire de restauration
+Food+Drinks	Restauration
+Foot	Piétons
+Footway sections inside a crossing island	Sections de chemin piéton à l’intérieur d’un îlot de traversée ou de refuge
+Footway sections that do not exist but are necessary for routing	Sections de chemins piétonniers qui n’existent pas mais qui sont nécessaires pour le routage
+For	Public
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	Pour les zones de roche solide et visible avec peu ou pas de végétation
+For the body	Soin du corps
+Ford	Gué
+Forest	Forêt
+Fortification type	Type de fortification
+Fortifications for border defense	Fortiﬁcations de défense de frontière
+Forts using a rise of elevation	Forts utilisant une élévation de terrain
+Fountain	Fontaine
+Fountain type	Type de fontaine
+Frame	Cadres
+Free bicycle pump	Gonflage gratuit
+Freight elevator	Monte-charge
+French grading	Cotation française
+French: Main difficulty	Français: principale difficulté
+French: Most difficult route	Français: voie la plus difficile
+French: Simplest route	Français: voie la plus simple
+Frequency in Hertz (Hz)	Fréquence en Hertz (Hz)
+From (initial stop)	De (départ)
+Frontage road	Voie de desserte
+Frozen food	Aliments surgelés
+Fruitarian	Fruitarien
+Fuel	Station-service
+Fuel cards:	Carte essence:
+Fuel types:	Types de carburants :
+Full-Height Turnstile	Tourniquet de pleine hauteur
+Function	Fonction
+Funeral Directors	Pompes funèbres
+Funicular	Funiculaire
+Furniture	Ameublement
+GLONASS Signals	Signal GLONASS
+GPS Signals	Signal GPS
+Gaelic Games	Jeux Gaéliques
+Galileo Signals	Signal Galiléo
+Gallery	Galerie
+Gambling	Jeux d’argent
+Games	Jeux
+Garden	Jardin
+Garden Centre	Jardinerie
+Garden type	Type de jardin
+Gardener	Paysagiste
+Gas	Gaz
+Gas Power Generator	Générateur au gaz
+Gas Power Plant	Centrale électrique à gaz
+Gas insulated	Isolation gazeuse
+Gasoline Power Generator	Générateur à essence
+Gasoline Power Plant	Centrale électrique essence
+Gasometer	Gazomètre
+Gate	Portail
+Gauge (mm)	Écartement (mm)
+Gender neutral	Genre neutre
+Gender of students	Genre des élèves
+General Access	Autorisations/restrictions d’accès
+General Store	Magasin général
+Generator Source	Source d’énergie
+Generator Type	Tye de générateur
+Genus	Genre
+Geography	Géographie
+Geothermal Power Generator	Générateur géothermique
+Geothermal Power Plant	Centrale géothermique
+Gift/Souvenir	Cadeaux/Souvenir
+Give Way	Cédez-le-passage
+Glass	Verre
+Glass Bottles	Récipients en verre
+Globally, `bicycle=designated` is implied.	Globalement, `bicycle=designated` est implicite.
+Globally, `foot=designated` is implied.	Globalement, `foot=designated` est implicite.
+Globally, `horse=designated` and `motor_vehicle=no` are implied.	Globalement, `horse=designated` et `motor_vehicle=no` sont implicites.
+Gluten free	Sans gluten
+Golf Course	Golf
+Golf cart	Voiturette de golf
+Gondola	Télécabine
+Goods	Marchandises
+Goods conveyor	Convoyeur de marchandises
+Grass	Herbe
+Grassland	Prairie
+Grave	Tombe
+Graveyard	Petit cimetière
+Gravity drain for hose	Vidange gravitaire
+Green Waste	Déchets verts
+Greenfield	Zone d’aménagement
+Greengrocer	Fruits et légumes
+Greenhouse Horticulture	Serre horticole
+Grit Bin	Boîte à sable ou sel
+Grooming	Damage
+Groundwater	Eau souterraine
+Group Home	Résidence collective
+Group only access	Accès réservé aux groupes
+Groyne	Épi
+Guard Rail	Glissière de sécurité
+Guest House/Bed & Breakfast	Chambre d’hôtes/Bed & Breakfast
+Guidepost	Poteau indicateur
+Gymnastics	Gymnastique
+Habitat with evergreen and deciduous vegetation.	Habitat de végétation à feuillage persistant et caduc.
+Hairdresser/Barber	Coiffeur/Barbier
+Hamlet	Hameau
+Hampshire Gate	Porte de clôture
+Handicap rating	Handicap
+Handicraft	fait-main
+Handle	Poignée
+Handrail	Main courante
+Hangar	Hangar (Aviation)
+Hardware	Quincaillerie
+Has bottle filler	Remplissage de bouteilles
+Has bubble?	Avec une bulle ?
+Has buffer between automobiles and cycleway (both)	A une séparation entre les véhicules et la bande cyclable (des deux côtés)
+Has buffer between automobiles and cycleway (left)	A une séparation entre les véhicules et la bande cyclable (gauche)
+Has buffer between automobiles and cycleway (right)	A une séparation entre les véhicules et la bande cyclable (droite)
+Has heating?	Avec chauffage ?
+Hazard	Danger
+Hazardous Area	zone dangereuse
+Hazardous to human health due to chemical contamination	Dangereux pour la santé humaine à cause d''une contamination chimique
+Hazmat	Matières dangereuses
+Health	Santé
+Heap	Tas
+Hearing Aids	Audioprothésiste
+Heath	Lande
+Heavy Goods Vehicles (hgv)	Poids lourds
+Hedge	Haie
+Height (meters)	Hauteur (mètres)
+Height Restrictor	Limiteur de hauteur
+Heliostat	Héliostat
+Helipad	Héliport
+Herbalist	Herboriste
+Hifi	Hi-Fi
+High Clearance: light duty off-road vehicle	Garde haute : véhicules tout terrain standard
+High-occupancy vehicles (hov)	Véhicules de covoiturage
+Highway	Route
+Highway milestone	Borne kilométrique
+Highway type	Type de route
+Highway type the ferry connects	Type de route que le ferry relie
+Highways	Routes
+Hiking	Randonnée
+Hiking Route	Itinéraire de randonnée pédestre
+Hindu Temple	Temple Hindou
+Historic	Historique
+Historic Places	Patrimoine
+Historic monastery	Monastère historique
+Historical name	Nom historique
+Holding Position	Point d’attente
+Home decoration	Décoration
+Hoops	Cerceaux
+Horse	Cavaliers
+Horse Racing	Course de chevaux
+Horse Riding Centre	Centre équestre
+Hospital	Hôpital
+Hostel	Auberge de jeunesse
+Hot Air	Air Chaud
+Hot Water	Eau Chaude
+Hotel	Hôtel
+House name	Nom de maison
+House number	Numéro
+Houseware	Articles ménagers
+Hump	Dos d''âne
+Hunting Stand	Mirador de chasse
+Hvac	Climatisation
+Hydrant Position	Position de la borne incendie
+Hydrant is fed by the local distribution network.	La bouche d’incendie est alimentée par le réseau de distribution local.
+Hydro Power Plant	Centrale hydroélectrique
+IATA	Code AITA
+ICAO	Code OACI
+ID	Identifiant
+IEC Type 1	Type 1
+IEC Type 2 (Mennekes) socket only	Prise type 2 (Mennekes) uniquement
+IEC Type 2 (Mennekes) with cable	Prise type 2 (Mennekes) avec câble
+IEC Type 2 Combo (CCS)	Type 2 combo (CCS)
+ISCED level	niveau CITE
+Ice Hockey	Hockey sur glace
+Ice Skating	Patinage sur glace
+Ice climbing	Escalade glaciaire
+Ice cream	Glace
+Ice road	Route de glace
+In case of crossing traffic signals:	En cas de feux de circulation se croisant :
+In case of sport:	Dans le cas du sport :
+In case of traffic signals:	En cas de feux de signalisation :
+In the tidal range	Est dans la zone de marée
+Inclination in degrees	Inclinaison en degrés
+Incline	Inclinaison
+Incomplete tower	Tour incomplète
+Independent	indépendant
+Indoor	Intérieur
+Industrial	Zone industrielle
+Inertial Confinement Fusion (ICF)	Fusion par confinement inertiel
+Informal	Informel
+Information Board	Panneau d’informations
+Information Office	Office du Tourisme
+Information Terminal	Lieu d’informations
+Information access via electronic methods.	Les informations sont accessibles grâce à des méthodes électroniques.
+Information using headphones or a mobile phone.	Information qui nécessite des écouteurs ou un téléphone mobile.
+Inner segment	Segment intérieur
+Insulator	Isolateur
+Interior Decoration	Décoration intérieure
+Intermittent	Non permanent
+Intermittent (does not permanently contain water)	Intermittent (ne contient pas de l’eau en permanence)
+Intermittent (sometimes wet, sometimes dry)	Intermittent (parfois humide, parfois sec)
+International name	Nom international
+Internet Access	Accès Internet
+Internet Cafe	Cybercafé
+Internet access	Accès Internet
+Internet access fee	Accès Internet payant
+Interval (M, MM, HH:MM, or HH:MM:SS)	Temps d''attente (M, MM, HH:MM, ou HH:MM:SS)
+Island	Île
+Islet	Îlot
+Isolated Dwelling	Lieu-dit habité
+Jersey Barrier	Mur Jersey
+Jewellery	Bijouterie
+Junction	Carrefour
+Junction has no name	La jonction n''a pas de nom
+Junction has no reference	La jonction n''a pas de référence
+Junction reference	Référence de jonction
+Kart Racing	Karting
+Kerb	Bordure
+Key cutter	Reproduction de clés
+Kiln	Four
+Kindergarten	Jardin d’enfants
+Kiosk	Kiosque
+Kissing Gate	Portillon à chicane
+Kitchen	Cuisine
+Kitchen Opening Hours	Heures d''ouverture de la cuisine
+Kosher	Kascher
+LPG (Liquefied petroleum gas)	GPL (Gaz de Pétrole Liquéfié)
+Label point	Point de placement de l’étiquette
+Laboratory	Laboratoire d''analyse
+Lacto-vegetarian	Lacto-végétarien
+Lactose free	Sans lactose
+Land use	Terrain
+Landfill	Décharge
+Lane Connectivity	Connectivité des voies
+Lane Markings	Délimitation des voies
+Lane type (both)	Type de bande (des deux côtés)
+Lane type (left)	Type de bande (à gauche)
+Lane type (right)	Type de bande (à droite)
+Lanes	Nombre de voies
+Lanes in way direction	Voies dans la direction du chemin
+Lanes opposed to way direction	Voies dans la direction opposée
+Language school	École de langues
+Large area covered with mud.	Grand espace couvert de boue.
+Large area covered with sand.	Grande surface recouverte de sable.
+Laundry	Laverie
+Laundry Service	Blanchisserie
+Lawn Bowling	Boulingrin
+Layer	Couche
+Leaf cycle	Phénologie du feuillage
+Leaf type	Type de feuille
+Left handrail	Main courante à gauche
+Leisure	Loisirs
+Length (meters)	Longueur (mètres)
+Levee	Digue
+Level Crossing	Passage à niveau routier
+Library	Bibliothèque
+License Classes	Permis délivré(s)
+Life Guard	Poste de secours
+Life Ring	Bouée de sauvetage
+Lift Gate	Barrière levante
+Light Commercial Vehicles (goods)	Utilitaires
+Light Rail	Train-Tram
+Lighthouse	Phare
+Lighting	Éclairage
+Like a statue, but only showing the upper half of a person.	Comme une statue, mais ne montrant que la moitié supérieure d’une personne.
+Line arrangement	Arrangement des faisceaux
+Line attachment	armement aérien
+Line between the sea and land (with the water on the right side of the way).	La ligne de séparation entre la mer et la terre (avec l’eau sur le bord droit de la route).
+Line management	Topologie des lignes
+Line type	Type de ligne
+Lit	Éclairé
+Living Street	Zone de rencontre
+Local loop type	type boucle locale
+Local name	Nom local
+Locality	Lieu-dit
+Located inside a building?	Situé à lʼintérieur dʼun batiment?
+Location	Position
+Location description	Description de l’emplacement
+Location transition	Transition de localisation
+Lock	Écluse
+Lock Gate	Écluse
+Lockable	Ferme à clé
+Locksmith	Serrurier
+Log	Tronc d''arbre
+Lottery	Loterie
+Luggage ramp	Rampe pour bagage
+Luminous	Lumineux
+MOT	Contrôle technique
+MTB Scale	Niveau de difficulté VTT
+Magic Carpet	Tapis magique
+Male	Masculin
+Mall	Centre commercial
+Man Made	Édifices
+Managed	Géré
+Manhole	regard de chaussée
+Manor	Manoir
+Manually	Manuel
+Manufacturer	Fabricant
+Map	Carte
+Marine Fuel	Essence Marine
+Marked footpath in a parking lot	Cheminement indiqué dans un parking pour faciliter l’accès aux véhicules
+Marker	Borne
+Markings	Marquages
+Mast	mât
+Material	Matériau
+Material associated with the tailings	Type de résidu
+Max. axleload (tonnes)	Charge maximale par essieu (tonnes)
+Max. height (meters)	Hauteur maximale (mètres)
+Max. height (meters, only if enforcement=maxheight)	Hauteur maximale (en mètres, seulement avec enforcement=maxheight)
+Max. length (meters)	Longueur maximale (mètres)
+Max. speed (km/h)	Vitesse maximale (km/h)
+Max. speed (km/h, only if enforcement=maxspeed)	Vitesse maximale (en km/h, seulement avec enforcement=maxspeed)
+Max. speed Heavy Goods Vehicles (km/h)	Vitesse maximale autorisée pour les poids lourds
+Max. speed in way direction	Vitesse max. dans la direction du chemin
+Max. speed opposed to way direction	Vitesse max. dans la direction opposée
+Max. weight (tonnes)	Poids maximal (tonnes)
+Max. weight (tonnes, only if enforcement=maxweight)	Poids maximal (en tonnes, seulement avec enforcement=maxweight)
+Max. width (meters)	Largeur maximale (mètres)
+Maximum age	Age maximal
+Maximum climbing length (m)	Longueur maximale d''escalade (m)
+Meadow	Prairie
+Mechanical coupling	Couplage mécanique
+Mechanical driver	entraînement mécanique
+Medical Supply	Matériel médical
+Memorial	Mémorial
+Message type	Type de message
+Metal construction	Contruction métallique
+Method	Méthode
+Microbrewery	Production de bière
+Microwave	Micro-ondes
+Milestone	Borne
+Military	Terrain militaire
+Military observation	Tour d’observation militaire
+Min. speed (km/h)	Vitesse minimale (km/h)
+Min. vehicle distance (meters, only if enforcement=mindistance)	Distance minimale entre les véhicules (en mètres, seulement avec enforcement=mindistance)
+Mine shaft	Puits de mine
+Mineshaft	Puits de mine
+Mini bumps	Mini dos-d’âne
+Mini-Roundabout	Micro-giratoire
+Miniature Golf	Minigolf
+Miniature Rail	Chemin de fer miniature
+Minimal climbing length (m)	Longueur minimale d''escalade (m)
+Minimum age	Âge minimum
+Mixed Lift	Téléporté mixte
+Mixed climbing	Escalade mixte
+Mobile Phone	Téléphonie mobile
+Mobile phone	Téléphone mobile
+Mobile phone number	Numéro de téléphone portable
+Model Aerodrome	Aéromodélisme
+Modified by human hand	Modifié par la main de l''homme
+Mofa	Cyclomoteur (ne dépassant pas 25 km/h)
+Monastery	Monastère
+Money Exchange	Bureau de change
+Money transfer	Transfert d''argent
+Monitoring Station	Station de mesure
+Monitoring:	Type de mesure :
+Monument	Grand monument commémoratif
+Mooring	Mouillage
+Moped	Cyclomoteur
+More information about this feature	Plus d''informations sur cette fonctionnalité
+Mosque	Mosquée
+Mostly Soft: Almost always an unpaved track prominently with soil/sand/grass, but with some hard or compacted materials mixed in	Partiellement mou : Quasiment toujours un chemin non pavé avec de la terre/sable/herbe, mais avec un peu de matériaux solides ou compacts
+Mostly Solid: Even mixture of hard and soft materials. Almost always an unpaved track	Partiellement solide : Mélange égal de matériaux solides et mous. Quasiment toujours un chemin non pavé
+Motocross	Moto-cross
+Motor vehicle traffic:	Trafic motorisé :
+Motor vehicles	Véhicules motorisés
+Motorboat	Bateau à moteur
+Motorcar	Automobiles
+Motorcycle	Motos
+Motorcycle Dealer	Concessionnaire moto
+Motorcycle brand	Marque de moto
+Motorcycles	Motos
+Motorroad	Route à accès réglementé
+Motorsport	Sports motorisés
+Motorway	Autoroute
+Motorway Junction	Échangeur
+Motorway Link	Bretelle d’accès à une autoroute
+Mountain Biking Route	Itinéraire de vélo tout-terrain (VTT)
+Mountain Pass	Col
+Mountainbiking	VTT
+Mounted on	Montée sur
+Movable Bridge	Pont mobile
+Movie Theater/Cinema	Cinéma
+Mud	Terrain boueux
+Multi	Multisport
+Multi-pitch climbing	Escalade en grande voie
+Multipolygon	Multipolygone
+Municipality	Municipalité
+Museum	Musée
+Music	Musique
+Music school	École de musique
+Musical Instrument	Instruments de musique
+Name	Nom
+Name of river/lake/sea/ocean it runs into	Nom de la rivière/lac/mer/océan dans lequel il se déverse
+Narrow	Étroit(e)
+Narrow Gauge Rail	Voie ferrée étroite
+National Park	Parc National
+National name	Nom national
+Nature Reserve	Réserve naturelle
+Navigation aid	Aide à la navigation
+Neighbourhood	Voisinage
+Network	Réseau
+Newspaper	Journal
+Newspaper Stand	Kiosque à journaux
+Night Club	Boîte de nuit
+Nine-pin Bowling	Bowling neuf quilles
+No exit (cul-de-sac)	Sans issue
+No wheeled vehicle	Aucun véhicule à roue
+Node attributes	Attributs du nœud
+Noise	Bruit
+Non-motorized traffic:	Trafic non motorisé :
+Non-public police facility	Établissement de police non public
+Nuclear Power Plant	Centrale nucléaire
+Nuclear Reactor	Réacteur nucléaire
+Nudism	Nudisme
+Number	Numéro
+Number of Sockets:	Nombre de prises :
+Number of apartments	Nombre d’appartements
+Number of conductors/wires per cable	Nombre de conducteurs/fils par câble
+Number of couplings	Nombre de raccordements
+Number of devices	Nombre d''appareils
+Number of people per car	Nombre de personnes par cabine
+Number of people per chair	Nombre de personnes par siège
+Number of people per gondola	Nombre de personnes par télécabine
+Number of people per gondola/chair	Nombre de passagers par cabine ou siège
+Number of people per hour	Nombre de personnes à l’’heure
+Number of places	Nombre de places
+Number of routes	Nombre de voies
+Number of screens	Nombre d’écrans
+Number of windings	Nombre d''enroulements
+Numbering scheme	Numérotation
+Nursing Home	Maison de soins
+Nursing Home (Legacy)	Maison de retraite
+OK	Valider
+Octane 100	Indice d’octane de 100
+Octane 80	Indice d’octane de 80
+Octane 91	Indice d’octane de 91
+Octane 92	Indice d’octane de 92
+Octane 95	Indice d’octane de 95
+Octane 98	Indice d’octane de 98
+Off-Road: heavy duty off-road vehicle	Tout terrain : véhicules tout terrain spécialisés
+Offices	Bureaux
+Official name	Nom officiel
+Official web site (e.g. operator)	Site Web officiel (p. ex., exploitant)
+Oil Power Generator	Générateur au fioul
+Oil Power Plant	Centrale électrique à fioul
+Oneway	Sens unique
+Oneway (bicycle)	Sens unique
+Oneway for bicycle	Sens unique pour cycle
+Only for street side parking: 	Uniquement pour le stationnement côté rue : 
+Only in case of manual actuator or manual mechanical drive: 	Uniquement en cas d''actionneur manuel ou d''entraînement mécanique manuel : 
+Open air	plein-air
+Open on left side	Ouvert sur le côté gauche
+Open on right side	Ouvert sur le côté droit
+Opening Hours	Horaires d’ouverture
+Operation times	Horaires de fonctionnement
+Operator	Exploitant
+Operator (Charge Point Operator)	Exploitant (exploitant du point de recharge)
+Optician	Opticien
+Optional Attributes:	Attributs facultatifs :
+Optional crossing attributes:	Attributs de passage piéton facultatifs :
+Optional tag only for address without addr:street	Attribut optionnel seulement pour l’adresse sans addr:street
+Optional tag only for address without post:street	Attribut optionnel uniquement pour les adresses sans nom de rue
+Optional tags for specific countries	Attribut optionnel pour certains pays
+Optional values for specific countries	Valeurs optionnelles pour certains pays.
+Orchard	Verger
+Organic	Magasin bio
+Organic/Bio	Organique/Bio
+Osmotic Power Generator	Générateur osmotique
+Osmotic Power Plant	Centrale osmotique
+Other	Autre
+Other Information Point	Autre Point d''Information
+Other Place of Worship	Autre Lieu de Culte
+Outdoor	Sports en plein air
+Outdoor seating	Terrasse
+Outline of building	Grandes lignes du bâtiment
+Output forms of energy (optional):	Type dʼénergie produite (optionnel)
+Output forms of energy:	Energie produite:
+Outreach	Service conseil
+Overhead trolley wires	Caténaires pour trolley
+Overtaking	Dépassement
+Ovo-vegetarian	Ovo-végétarien
+Paint	Peinture
+Painter	Peintre
+Palaeontological Site	Site paléontologique
+Paper	Papier
+Paper packaging	Emballage papier
+Parcel Locker	Consigne automatique de colis
+Parcel mail in	Dépôt de colis
+Parcel pickup	Retrait de colis
+Park	Parc
+Park and Ride	Parc relais
+Parking Aisle	Voie de parking
+Parking Entrance/Exit	Parking Entrée/Sortie
+Parking Space	Places réservées
+Parking fee	Frais de stationnement
+Parts	Pièces détachées
+Party supplies	Fournitures de fête
+Passageways	Passages couverts
+Passenger information display	Affichage de l''information aux passagers
+Passing Place	Aire de croisement
+Passing Places	Aires de croisement
+Pastry	Pâtisserie
+Path	Chemin
+Pawnbroker	Prêteur sur gages
+Payment Methods	Moyen de paiement
+Peak	Sommet
+Pedestrian	Rue piétonne
+Pedestrian Crossing	Passage piéton
+Pedestrian crossing type	Passage piéton
+Pedestrians	Piétons
+Pelota	Pelote
+Penstock	Conduite forcée
+Perfumery	Parfumerie
+Permanent camping only	Camping permanent seulement
+Pescetarian	pesco-végétarien
+Pet	Animaux
+Pet grooming	Toilettage des animaux
+Petroleum Well	Puits d''hydrocarbure
+Pharmacy	Pharmacie
+Phone number	Numéro de téléphone
+Photo	Photographie
+Photo booth	Cabine photographique
+Photographer	Photographe
+Picnic Site	Pique-nique
+Picnic Table	Table de pique-nique
+Pier	Jetée, ponton
+Pillar type	Type de colonne
+Pipeline	Canalisation
+Pipeline Substation	Sous-station de pipeline
+Pipeline Valve	Vanne de canalisation
+Piste Route	Itinéraire de piste
+Piste type	Ski
+Pitch	Terrain de sport
+Pitches	Longueurs
+Place name	Nom du lieu
+Place of Worship	Lieu de culte
+Place of worship	Lieu de culte
+Placement in way direction	Placement dans le sens du tracé
+Placement opposed to way direction	Placement  dans le sens opposé au tracé
+Places	Lieu
+Plane Parking Position	Aire de stationnement d’avion
+Plant Nursery	Pépinière
+Plant Source	Centrale énergétique
+Plant generator type	Type de générateur
+Planter	Jardinière
+Planter barrier	La jardinière sert de barrière
+Plants that are leafless for a certain period during the year.	Plants qui n’ont pas de feuilles pendant une période de l’année
+Plants that are never entirely without green foliage.	Plantes à feuillage persistant.
+Plants that lose most, but not all, of their foliage for a fraction of the year.	Plantes qui perdent la quasi-totalité, mais pas tout, de leur feuillage pendant une partie de l’année.
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	Plantes qui perdent leur feuillage pendant une très courte période, lorsque les anciennes feuilles tombent et que le nouveau feuillage commence à croître.
+Plastic	Plastique
+Plastic Bottles	Bouteilles en plastique
+Plastic Packaging	Emballages en plastique
+Platform	Plateforme
+Playground	Terrain de jeux
+Playground device	Équipement d''aire de jeux
+Plumber	Plombier
+Point Name	Nom du point
+Point Number	Numéro du point
+Pole	Poteau électrique
+Pole Attributes:	Attributs du pylône
+Pole with Switch	Poteau avec sectionneur
+Pole with Transformer	Poteau avec transformateur
+Police	Commissariat de police
+Political	Électorale
+Pooling	Covoiturage
+Portal design	Type de portique
+Position (kilometers)	Position (kilomètres)
+Position sensor	Détecteur de position
+Post Box	Boîte aux lettres
+Post Office	Bureau de poste
+Post code	Code postal
+PostFinance Card (ch)	Carte PostFinance (ch)
+Postal Code	Code postal
+Poster box	caisson publicitaire
+Pottery	Potier
+Power	Électricité
+Power Bay	Départ électrique
+Power Busbar	Barre de puissance
+Power Cable	Câble électrique
+Power Compensator	Compensateur électrique
+Power Converter	Convertisseur électrique
+Power Generator	Générateur d’énergie
+Power Line	Ligne électrique
+Power Plant	Centrale électrique
+Power Portal	Portique
+Power Street Cabinet	Armoire de rue (électrique)
+Power Substation	Poste électrique
+Power Switch	Interrupteur
+Power Switchgear	Jeu de barres de puissance
+Power Tower	Pylône haute-tension
+Power Transformer	Transformateur électrique
+Power circuit	Ligne électrique
+Power rating (MVA)	Puissance électrique apparente (MVA)
+Power rating (kVA/MVA)	Puissance (kVA/MVA)
+Power rating (kvar/Mvar)	Puissance électrique réactive
+Power supply	Alimentation électrique
+Precision approach path indicator	Indicateur de trajectoire d''approche de précision
+Preserved	Voie ferrée touristique
+Pressure (bar)	Pression (bar)
+Pressure (bar) or suction	Pression (bar) ou aspiration
+Pressure but value unknown.	Pression mais valeur inconnue.
+Pressure in bar.	Pression en bar.
+Pressurized water reactor (PWR)	Réacteur à eau pressurisée (REP)
+Primary	Route primaire
+Primary Link	Bretelle d’accès à une route primaire
+Primary voltage in Volts (V)	Tension primaire en Volts (V)
+Printed Material	Matériel d’impression
+Private Mailbox	Boîte aux lettres privée
+Product	Produit
+Products	Produits
+Protect Class	Niveau de protection
+Protected Area	Aire protégée
+Public Bicycle Repair Station	Point de réparation publique pour vélo
+Public Building	Bâtiment public
+Public Grill	Gril
+Public Market	Marché
+Public Service Vehicles (psv)	Véhicules de transport public
+Public Transport	Transports publics
+Public Transport (Legacy)	Transports publics (obsolète)
+Public Transport Route (Aerialway)	Itinéraire de transport en commun (voie aérienne)
+Public Transport Route (Bus)	Itinéraire de transport en commun par bus
+Public Transport Route (Ferry)	Itinéraire de transport en commun (ferry)
+Public Transport Route (Rail)	Itinéraire de transport en commun ferroviaire
+Public Transportation Bus	Bus de transport en commun
+Public bath	Bain public
+Public bookcase	Microbibliothèque
+Public transport route (Legacy)	Itinéraire de transport en commun (historique)
+Public transport route (Legacy) (Aerialway)	Itinéraire de transport en commun (historique) (voie aérienne)
+Public transport route (Legacy) (Ferry)	Itinéraire de transport en commun (historique) (ferry)
+Pump	Pompe
+Pump mechanism	Mécanisme de pompe
+Pumping station	Station de pompage
+Purpose	Usage
+Pylon	Pylône
+Quarry	Carrière
+Quarter	Quartier
+RC Car	Automodélisme
+Racetrack	Circuit
+Raceway	Circuit
+Radiation	Radioactivité
+Rail	Voie ferrée
+Railway	Voies ferrées
+Railway Halt	Halte ferroviaire
+Railway Land	Zone ferroviaire
+Railway Platform	Quai
+Railway Platform Edge	Bordure de quai de gare
+Railway Route	Itinéraire ferroviaire
+Railway Signal	Signalisation ferroviaire
+Railway Switch	Aiguillage
+Railway construction	Construction de chemin de fer
+Railway crossing	Passage à niveau
+Railway milestone	Borne kilométrique ferroviaire
+Railway type	Type de chemin de fer
+Raised area of ground for a castle	Terrain surélevé pour un château
+Ramp	Rampe
+Range	Champ de tir
+Range (meters)	Portée (mètres)
+Ranger Station	Garde forestier
+Raw	Brut
+Reaction ferry	Bac à traille
+Reactor Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)	Réacteur de grande puissance à tubes de force 1000 (RBMK-1000)
+Reactor Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)	Réacteur de grande puissance à tubes de force 1500 (RBMK-1500)
+Receiving country code	Code du pays hôte
+Recording:	Enregistrement :
+Recreation Ground	Aire de jeux
+Recycling Centre	Déchèterie
+Recycling Container	Conteneur pour recyclage
+Reef	Récif
+Ref of the way this is a detour to	Référence du chemin dont ceci est un détour
+Reference	Référence
+Reference (track number)	Voie / ligne
+Reference FGKZ (DE)	Référence FGKZ (DE)
+Reference GNBC (CA)	Référence GNBC (CA)
+Reference GNIS (USA)	Référence GNIS (USA)
+Reference REGINE (NO)	Référence REGINE (NO)
+Reference Sandre (FR)	Référence Sandre (FR)
+Reference number	Numéro de référence
+Refrigerated	Réfrigéré
+Region	Région
+Regional name	Nom régional
+Related law	loi applicable
+Religious	Terrain religieux
+Remote	A distance
+Rental	Location
+Repair	Garagiste
+Repairs cameras	Réparation de caméra
+Repairs computers	Réparation d''ordinateur
+Repairs hifi equipment	Réparation d''équipement Hi-Fi
+Repairs mobile phones	Réparation de téléphone portable
+Repsol	Repsol YPF
+Reservation	Réservation
+Reservoir	Réservoir
+Residential	Rue résidentielle
+Residential Area	Zone résidentielle
+Residential Building	Bâtiment résidentiel
+Resort	Complexe de loisirs
+Resource	Ressource
+Rest Area	Aire de repos
+Retail	Zone commerciale
+Retaining Wall	Mur de soutènement
+Ridge	Ligne de crête
+Riding	Équitation
+Riding Route	Itinéraire de randonnée équestre
+Right handrail	Main courante à droite
+River	Fleuve, rivière
+Road (Unknown Type)	Route (type inconnu)
+Road Restrictions	Restrictions routières
+Road Route	Itinéraire routier
+Robust Wheels: trekking bike, car, rickshaw	Véhicule à grande roues : VTT, voiture, rickshaw
+Rock	Rocher
+Rock type	Type de roche
+Rock/ice quality	Qualité des roches / de la glace
+Roller Skating	Roller
+Roof edge	Bord de toit
+Roof ridge	Faîtage
+Roofer	Couvreur
+Rooms	Chambres
+Roundabout	Giratoire
+Roundtrip	Aller-retour
+Route Master	Itinéraire maître
+Route Network	Réseau routier
+Route Node Network	Réseau d''itinéraires de nœud à nœud
+Route length (m)	Longueur de la voie (m)
+Route marker	Indicateur
+Route references	Références d''itinéraire
+Route type	Itinéraire
+Routes	Itinéraires
+Routes shown for:	Itinéraires affichés :
+Rowing	Aviron
+Rugby League	Rugby professionnel
+Rugby Union	Rugby amateur
+Ruins	Ruine
+Rumble strip	Bande rugueuse
+Running	Course à pied
+Running Route	Itinéraire de course
+Runway	Piste
+SAC Scale	Échelle CAS (classification du Club Alpin Suisse)
+SIM_cards	cartes SIM
+Sa-Su 08:00-20:00	Sa-Di 08:00-20:00
+Saddle	Col
+Safety inspection	Contrôle technique
+Sale	Vente
+Sally Port	Entrée de château, de fort
+Salt Pond	Saline
+Salt Water	Eau salée
+Sand	Sable
+Sanitary Dump Station	Station de vidange de toilettes
+Sawmill	Scierie
+Saxon grading	Cotation saxonne
+Saxon: Main difficulty	Saxon: principale difficulté
+Saxon: Most difficult route	Saxon: voie la plus difficile
+Saxon: Simplest route	Saxon: voie la plus simple
+School	École
+Scrap Metal	Ferraille
+Scree	Éboulis
+Scrub	Broussailles
+Scuba Diving	Plongée sous-marine
+Scuba diving	Plongée sous-marine
+Seafood	Poissonnerie
+Seasonal	Saisonnier
+Seasonal availability	Saisonnier
+Second Name	Nom secondaire
+Second hand	Seconde main, occasion
+Second-hand bicycles are sold	Vente de vélos d’occasion
+Secondary	Route secondaire
+Secondary Link	Bretelle d’accès à une route secondaire
+Secondary voltage in Volts (V)	Tension secondaire en Volts (V)
+Security	Sécurité
+See the Wiki for other capacity:[types]=*.	Voir le Wiki pour les autres types de capacity:[types]=*.
+Segregated	Séparé
+Segregated Foot- and Cycleway	Chemin séparé piétons et cyclistes
+Seismic Activity	Activité Sismique
+Self Service	Self-service
+Service	Voie de service
+Service Device	Appareil de Service
+Service Times	Horaires de service
+Service type	Type de service
+Service way type	Type de voie d''accès
+Services	Voie de service
+Services:	Services :
+Shape	Forme
+Shape (useful for hedges etc.)	Forme
+Share taxi	Taxi partagé
+Sharing	Autopartage
+Shelter	Abri
+Shieling	Alpage
+Shingle	Galet
+Shinto Shrine	Sanctuaire Shinto
+Ship	Navire
+Shipping	Navigation
+Shoemaker	Cordonnier
+Shoes	Chaussures
+Shooting	Tir sportif
+Shops	Commerce
+Shoulder	Accotement
+Shower	Douche
+Shown Area	Zone affichée
+Shows barometric pressure	Affiche la pression barométrique
+Shows current date	Affiche la date
+Shows humidity	Affiche l’humidité
+Shows temperature	Affiche la température
+Shrub	Arbuste
+Shrubbery	Massif d’arbuste taillé
+Shrubbery with a medium density. Able-bodied persons might be able to barge through it, but it takes some effort and might result in scratches or soiled clothing.	Massif d’arbuste entretenu moyennement dense. Une personne valide pourrait passer a travers mais cela va demander des efforts et pourrait se traduire par des vetements abimés ou déchirés
+Sides	Côtés
+Sidewalk	Trottoir
+Sidewalk (both)	Trottoir (des deux côtés)
+Sidewalk (left)	Trottoir (gauche)
+Sidewalk (right)	Trottoir (droite)
+Signposted advisory max. speed (km/h)	Vitesse maximale indiquée dans l’avis (km/h)
+Similar but different tags:	Des attributs similaires mais différents :
+Similar preset:	Préréglage similaire :
+Simultaneously usable charging spots	Emplacements de recharge utilisables simultanément
+Sinkhole	Doline
+Siren	Sirène
+Site name	Nom du site
+Ski Route	Itinéraire de ski
+Skiing	Ski
+Skipped height (meters)	Hauteur ignoré (mètres)
+Slipway	Plan incliné
+Small Appliances	Petit électroménager
+Smoking	Autorisation de fumer
+Smoothness	Lissage
+Snowmobile	Motoneige
+Soccer	Football
+Social Centre	Centre social
+Social Facility	Services sociaux
+Social Networks	Réseaux sociaux
+Soft: Almost always an unimproved track lacking hard materials, same as surrounding soil	Mou : Quasiment toujours un chemin sans matériaux durs
+Solar Power Generator	Générateur solaire
+Solar Power Plant	Centrale électrique solaire
+Solar tracking type	Traqueur solaire
+Solid but unpaved: Usually an unpaved track with surface of gravel	Solide mais non pavée : Généralement un chemin non pavé avec une surface en gravier
+Solid: Usually a paved or sealed surface	Solide : Généralement une surface pavée
+Some road types already imply some access restrictions which should not be set again.	Certains type de routes impliquent des restrictions d’accès qui ne doivent pas être positionnées à nouveau
+Sound signals	Signaux sonores
+Spaces for Disabled	Emplacements pour handicapés
+Spaces for Parents	Emplacements pour parents
+Spaces for Women	Emplacements pour femmes
+Sparsely planted shrubbery. Generally speaking able-bodied persons could walk through them (although this is usually not desirable).	Massif d’arbuste entretenu peu dense. Une personne valide pourrait marcher entre eux (bien que ce ne soit généralement pas le but)
+Speciality	Spécialité
+Specialized off-road: tractor, ATV	Véhicules tout terrais spécialisés : tracteurs, véhicules tout terrains
+Species	Espèce
+Speed Camera	Radar de vitesse fixe
+Speed Limit Sign	Panneau de limitation de vitesse
+Spikes	Pointes
+Sport	Sports
+Sport (Ball)	Sports de balle
+Sport Facilities	Terrains de sport
+Sport climbing	Escalade sportive
+Sports Centre	Centre sportif
+Spring	Source
+Square	Place
+Stadium	Stade
+Stadium Building	Bâtiment de stade
+Stand	Support
+Stars	Étoiles
+Start date	Date de mise en service
+Station or amenities	Gare ou infrastructures
+Stationery	Papeterie
+Steam	Vapeur
+Steps	Escaliers
+Stile	Échalier
+Stone	Pierre
+Stonemason	Tailleur de pierre
+Stop Area	Aire d’arrêt
+Stop Position	Arrêt
+Storage Rental	Location de stockage
+Storage Tank	Réservoir de stockage
+Storey	Étage
+Storeys	Étages
+Strait	Détroit
+Stream	Ruisseau
+Street	Rue
+Street Lamp	Lampadaire
+Street cabinet	Armoire de rue
+Street has no name	La rue n’a pas de nom
+Street has no reference	La rue n''a pas de référence
+Street name	Rue
+Streets	Routes
+Strip Club	Club de strip-tease
+Stroller ramp	Rampe pour poussette
+Sub area	sous-zone
+Subdistrict	Sousdistrict
+Subject	Objet
+Subtype of waterway (largest one of members)	Nature du cours d''eau (le plus gros de ses membres)
+Suburb	Banlieue
+Subway	Métro
+Subway Entrance	Bouche de métro
+Suction point	Point d''aspiration
+Suction pumpout	Vidange par succion
+Summit/route log/register	Sommet / voie journal / registre
+Supermarket	Supermarché
+Superroute	Super route
+Supervised	supervisé
+Surface	Revêtement
+Surroundings and Fees:	Alentours et frais
+Surveillance Camera	Caméra de surveillance
+Survey Point	Point géodésique
+Swimming	Natation
+Swimming Pool	Piscine
+Swing Gate	Barrière pivotante
+Switch Attributes:	Sectionnement
+Symbol description	Symbole
+T1 - hiking trail	T1 - sentier de randonnée
+T2 - mountain hiking trail	T2 - sentier de randonnée de montagne
+T3 - difficult, exposed hiking trail	T3 - sentier de randonnée difficile et exposé
+T4 - difficult, exposed, steep alpine trail	T4 - sentier alpin difficile, escarpé et exposé
+T5 - difficult alpine trail with climbing	T5 - sentier alpin difficile avec escalade
+T6 - hazardous alpine trail with climbing	T6 - sentier alpin dangereux avec escalade
+Table	Plateau traversant
+Table Tennis/Ping-Pong	Tennis de table/Ping-Pong
+Tactile Paving	Bande rugueuse
+Tactile paving	Surface podotactile
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	Les attributs implicites qui n''ont pas besoin d''être définis sont `motor_vehicle=no` et `emergency=destination`.
+Tags which are implied and do not need to be set are:	Les attributss implicites qui n''ont pas besoin d''être positionnés sont :
+Tailings Pond	Bassin de décantation
+Tailor	Tailleur
+Takeaway	Plat à emporter
+Tattoo	Tatouages
+Taxiway	Voie de circulation
+Tea	Thé
+Telecom Street Cabinet	Armoire de rue (télécom)
+Telephone	Cabine téléphonique
+Telephone Exchange	Noeud de raccordement
+Telephone cards	Cartes téléphoniques
+Telescope	Télescope
+Telescope Diameter (meters)	Diamètre du télescope (mètres)
+Television	Télévision
+Ten-pin Bowling	Bowling dix quilles
+Tents allowed	Tentes autorisées
+Tertiary	Route tertiaire
+Tertiary Link	Bretelle d’accès à une route tertiaire
+Tertiary voltage in Volts (V)	Tension tertiaire en Volts (V)
+Tesla Supercharger	Superchargeur Tesla
+The entrance to a cave.	L’entrée d’une grotte.
+The material inside the planter	Le matériau à l''intérieur du bac sous les plantes
+The material the planter is made out of	Le matériau utilisé pour la réalisation de la jardinière
+The tag `foot=yes` is implied and does not need to be set.	L''attribut `foot=yes` est implicite et n''a pas besoin d''être positionné.
+The top (summit) of a mountain or hill.	Le point culminant (sommet) d’une montagne ou d’une colline.
+Theatre	Théâtre
+Thin Rollers: rollerblade, skateboard	Roulettes étroites: roller, skate
+Thin Wheels: racing bike	Roues étroites: vélo de course
+Throw in times	Horaires de dépose
+Ticket Machine	Billetterie automatique
+Tidal Power Plant	Usine marémotrice
+Tidal Water Turbine	Centrale marémotrice
+Tidal channel	Canal de marée
+Tide Level	Niveau de marée
+Tiler	Carreleur
+Time (hh:mm, for trekking)	Temps (hh:mm, pour le trekking)
+Time Limit	Limite de temps
+Tires	Pneus
+Title or type of protection	Titre ou type de protection
+To (terminal stop)	À (terminus)
+Tobacco	Tabac
+Toilets	Toilettes
+Toilets/Restrooms	Toilettes
+Toll	Péage
+Toll Booth	Péage
+Toll gantry	Portique de péage
+Tomb	Tombeau
+Tools for do-it-yourself repair (may be a bike co-operative)	Outils pour une réparation soi-même (peut être une coopérative de cyclistes)
+Top rope (approach at the route top + letting the rope down)	Moulinette (atteindre le bout de la voie + laisser tomber la corde)
+Tourism	Tourisme
+Tourism attraction	Attraction touristique
+Tourist buses	Bus touristique
+Tower	Tour
+Tower design	Type de pylône
+Towers	Tours
+Town	Ville de 10 000 à 100 000 habitants
+Town Hall	Mairie
+Toys	Jouets
+Track	Piste
+Track and Field Athletics	Piste d’athlétisme
+Tracktype	Revêtement
+Trade	Échange
+Traditional climbing (no fixed anchors)	Escalade traditionnelle (sans points d''ancrage)
+Traffic	Trafic
+Traffic Calming	Ralentisseur
+Traffic Hazard	Danger routier
+Traffic Mirror	Miroir de circulation
+Traffic Signal	Feu de circulation
+Traffic lights	Feux de signalisation
+Trail marking	Balisage
+Trailhead	Départ de randonnée
+Tram	Tramway
+Tram Stop	Arrêt de tramway
+Transformer Attributes:	Attributs du transformateur
+Transformer Tower	Tour de transformateur
+Transport	Transports
+Transport mode restrictions	Restrictions par mode de transport
+Travel Agency	Agence de voyage
+Tree	Arbre
+Tree Row	Rangée d''arbres
+Trees	Arbres
+Trees aligned along a road.	Arbres alignés le long d’une route
+Trees found within settlements, e.g. in parks or spread through residential areas.	Arbres trouvés à l’intérieur de zones habitées, par exemple dans des parcs ou dans des zones résidentielles.
+Trees in agricultural use.	Arbres à usage agricole.
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	Arbres remarquables en raison de leur taille ou de leur emplacement proéminent, généralement visibles de loin et utiles pour la navigation.
+Triple tower	Triple tour
+Trolley Bay/Cart Corral	Emplacement pour chariots de supermarchés
+Trolley wire	Caténaires pour trolley
+Trucks (HGV)	Camions (poids lourds)
+Trunk	Voie rapide
+Trunk Link	Bretelle d’accès à une voie rapide
+Tunnel name	nom du tunnel
+Turn Restriction	Interdiction de tourner
+Turning Circle	Rond-point interne
+Turning Loop	Boucle de retournement
+Turning Point	Point de retournement
+Turnstile	Portillon
+Turntable	Plaque tournante
+Two-sided	Biface
+Type of Turning Circle	Forme de rond-point interne
+Type of compensator	Type de compensateur
+Type of construction	Type de construction
+Type of converter	Type de convertisseur
+Type of meadow	Type de prairie
+Type of parking	Type de parking
+Type of parking space	Type de place de parking
+Type of shelter	Type
+Type of switch	Type de sectionnement
+Types of vehicles which can be charged:	Types de véhicules pouvant être rechargés :
+Typical journey time in minutes	Temps moyen du trajet, en minutes
+UIAA grading	Cotation UIAA
+UIAA: Main difficulty	UIAA: principale difficulté
+UIAA: Most difficult route	UIAA: voie la plus difficile
+UIAA: Simplest route	UIAA: voie la plus simple
+UIC name	nom UIC
+UIC reference	référence UIC
+UIC-Reference	Référence UIC
+Unclassified	Route mineure
+Unisex	Unisexe
+Unit number	Numéro d''unité
+Unit/Suite	Unité/Suite
+University	Université
+Unlock through App	Déverrouillage par une app
+Unlock through RFID/NFC	Déverrouillage par RFID/NFC
+Unlocking (Authentication):	Déverrouillage (authentification)
+Unofficial web site	Site Web non officiel
+Upholsterer	Tapissier
+Usable without registration	Utilisable sans inscription
+Usage	Utilisation
+Usage Position	Position dʼutilisation
+Use E.123 format, e.g. +49 11223 456 7890	Utilisez le format E.123, par exemple : +33 678 901 234
+Used for data communications	Utilisé pour la communication de données
+Used for the water area only.	Utilisé uniquement pour la zone aquatique.
+Used in some countries for a named road junction who’s name serves for local orientation.	Utilisé dans certains pays pour des jonctions routières dont le nom sert pour l’orientation dans la zone locale
+Usual elevation at the bottom of the routes	Altitude habituelle au bas des routes
+Usual route length (m)	Longueur habituelle de voie (m)
+Usually locked	Habituellement  fermé à clé
+Utility	Utilitaire
+Utility Pole	Poteau utilitaire
+Vacuum	Vide
+Vacuum Cleaner	Aspirateur
+Valley	Vallée
+Valve type	Type de valve
+Variety Store	Divers
+Vegetarian	Végétarien
+Vehicle Inspection	Contrôle technique
+Vehicle access	Accès véhicule
+Vehicles per type	Par type de véhicule
+Vehicles per use	Par usage de véhicules
+Vending Machine	Distributeur
+Vending products	Produits vendus
+Veterinary	Cabinet vétérinaire
+Via (intermediate stops)	Via (arrêts intermédiaires)
+Video	Vidéo
+Video Games	Jeux vidéo
+Viewpoint	Point de vue
+Village Green	Espace vert
+Vineyard	Vigne
+Visa Debit	Carte de débit Visa
+Visibility	Visibilité
+Visibility/readability	Visibilité
+Visible Headframe	Chevalement visible
+Visual approach slope indicator	Indicateur visuel de pente d''approche
+Vodo-Vodyanoi Energetichesky Reactor (VVER)	Réacteur de puissance à caloporteur et modérateur eau (VVER)
+Volcano	Volcan
+Voltage in Volts (V)	Tension en Volts (V)
+Volume (liters)	Volume (litres)
+W	O
+Walking Route	Itinéraire pédestre
+Wall	Mur
+Wash	Lavage
+Waste	Détritus
+Waste Basket/Trash Can	Poubelle
+Waste Disposal/Dumpster	Benne à ordures
+Waste Power Generator	Incinérateur de déchets
+Waste Power Plant	Centrale électrique à déchets
+Wastewater Treatment Plant	Usine d’épuration d’eau
+Watches	Montres
+Water	Eau
+Water Body	Plan d''eau
+Water Park	Parc aquatique
+Water Point	Point d''eau
+Water Slide	Toboggan
+Water Tank	Réservoir d''eau
+Water Tower	Château d’eau
+Water Turbine	Turbine à eau
+Water Well	Puits à eau
+Water Works	Usine d’eau potable
+Water access rules:	Règles d''accès à l''eau :
+Water is not pressurized, a pump is needed.	L''eau n''est pas sous pression, une pompe est nécessaire.
+Water level	Niveau dʼeau
+Water source	Source d''eau
+Waterfall	Cascade
+Waterlogged area, either permanently or seasonally with vegetation.	Surface détrempée, de façon permanente ou saisonnière avec végétation
+Watermill	Moulin à eau
+Waterway	Cours d’eau
+Wave Energy Converter	Convertisseur de l’énergie des vagues
+Wave Power Plant	Centrale à énergie houlomotrice
+Way attributes	Attribut du chemin
+Waypoints	Balises
+Ways	Chemins
+Wayside Cross	Croix de chemin
+Wayside Shrine	Oratoire
+Weapons	Armes
+Weather	Météo
+Website	Site web
+Weir	Seuil
+Wetland	Zone humide
+Wheelchair accessible	Accessible aux fauteuils roulants
+Wheelchair ramp	Rampe pour fauteuil roulant
+Wheelchairs	Accessible aux fauteuils roulants
+Wheels: city bike, wheelchair, scooter	Véhicules à roues : vélo de ville, chaise roulante, trotinette
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	Où la végétation est dominée par des herbes (Poaceae) et autres plantes herbacées (non ligneuses). Ceci exclut les terrains cultivés et les zones humides.
+Wholesale	Vente en gros
+Wicket Gate	Portillon
+Width (meters)	Largeur (mètres)
+Wikipedia	Wikipédia
+Wilderness Hut	Cabane d''observation
+Wind Power Plant	Centrale éolienne
+Wind Turbine	Éolienne
+Windings configuration	Configuration des enroulements
+Windmill	Moulin à vent
+Window construction	Poseur de fenêtre
+Windpump	éolienne de pompage
+Windsock	Manche à air
+Wine	Vins
+Winery	Chai
+Winter road	Route hivernale
+With island	Avec îlot
+With shop	Boutique
+With signals	Avec feux
+Wood	Bois
+Woodland where timber production does not dominate use.	Zone boisée où l’exploitation forestière n’est pas prédominante.
+Works	Usine
+Zip line	Tyrolienne
+Zone	Périmètre
+_:Barrier\nDitch	Fossé
+_:Changing table\nLocation	Lieu
+_:Contact\nSimilar tags but different tagging schema:	Attributs similaires mais schéma de marquage différent :
+_:Highway\nBus Guideway	Voie de guidage de bus
+_:Highway\nBus Rapid Transit	Voie de bus
+_:Highway\nDedicated Bridleway	Chemin équestre
+_:Highway\nDedicated Cycleway	Piste cyclable
+_:Highway\nDedicated Footway	Chemin réservé aux piétons
+_:Highway\nEscape	Voie de détresse
+_:Highway\nMotorway	Autoroute
+_:Highway\nMotorway Link	Bretelle d’accès à une autoroute
+_:Highway\nPath	Chemin partagé
+_:Highway\nPedestrian	Rue Piétonne
+_:Highway\nPrimary	Route primaire
+_:Highway\nPrimary Link	Bretelle d’accès à une route primaire
+_:Highway\nRaceway	Circuit
+_:Highway\nResidential	Rue résidentielle
+_:Highway\nSecondary	Route secondaire
+_:Highway\nSecondary Link	Bretelle d’accès à une route secondaire
+_:Highway\nService	Voie de service
+_:Highway\nSteps	Escaliers
+_:Highway\nTertiary	Route tertiaire
+_:Highway\nTertiary Link	Bretelle d’accès à une route tertiaire
+_:Highway\nTrack	Piste
+_:Highway\nTrunk	Voie rapide
+_:Highway\nTrunk Link	Bretelle d’accès à une voie rapide
+_:Highway\nUnclassified	Route mineure
+_:Highway\nbus_guideway	voie de bus
+_:Highway\ncycleway	piste cyclable
+_:Highway\nliving_street	zone de rencontre
+_:Highway\nmotorway	autoroute
+_:Highway\nmotorway_link	bretelle d’autoroute
+_:Highway\npath	chemin
+_:Highway\nprimary	primaire
+_:Highway\nprimary_link	liaison primaire
+_:Highway\nresidential	rue résidentielle
+_:Highway\nsecondary	secondaire
+_:Highway\nsecondary_link	liaison secondaire
+_:Highway\nservice	voie d’accès
+_:Highway\ntertiary	tertiaire
+_:Highway\ntertiary_link	liaison tertiaire
+_:Highway\ntrunk	voie rapide
+_:Highway\ntrunk_link	bretelle de voie rapide
+_:Highway\nunclassified	route mineure
+_:Key:managed\ngrazing	pâturage
+_:Key:managed\nmowing	fauche
+_:Key:managed\nno	non
+_:Key:managed\nscientific	scientifique
+_:Key:managed\nundergrowth	sous-bois
+_:Key:managed\nyes	oui
+_:Line management\nbranch	dérivation
+_:Line management\ncross	croisement
+_:Line management\nsplit	divergence
+_:Line management\nstraight	droit
+_:Line management\ntermination	extrémité non connectée
+_:Line management\ntransition	transition (aéro/sout)
+_:Line management\ntranspose	transposition
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	Concerne les chariots de supermarchés, pas les véhicules de transport en commun.
+_:Tag:emergency=lifeguard\ntower	tour
+_:Tag:man_made=cairn\nclearance	épierrage
+_:Tag:man_made=cairn\nsmall	petit
+_:Tag:shop=agrarian\nagricultural_machinery	machine agricole
+_:Tag:shop=agrarian\nfeed	nourriture pour animaux
+_:Tag:shop=agrarian\nfertilizer	engrais
+_:Tag:shop=agrarian\nmachine_parts	pièces détachées pour machine agricole
+_:Tag:shop=agrarian\npesticide	produits phytosanitaires
+_:Tag:shop=agrarian\nseed	graine
+_:Tag:shop=agrarian\ntools	matériel agricole
+_:Tag:shop=agrarian\nyes	oui
+_:Tag:shop=craft\nProvides classes	Ateliers de formation
+_:actuator\nelectric_motor	moteur électrique
+_:actuator\nhydraulic_cylinder	cylindre hydraulique
+_:actuator\nmanual	manuel
+_:actuator\npneumatic_cylinder	cylindre pneumatique
+_:actuator\nsolenoid	solénoïde
+_:actuator\nthermostatic	thermostatique
+_:addr:\nState	État
+_:aerialway\npitch	terrain
+_:aerialway\nsports_centre	complexe sportif
+_:aerialway\ntrack	piste
+_:aeroway holding_position\nintermediate	intermédiaire
+_:aeroway holding_position\nrunway	avant piste
+_:airmark\nBeacon	Balise de radio-navigation
+_:airport\nGate	Porte d’embarquement
+_:animal_breeding\nalpaca	alpaga
+_:animal_breeding\nbird	oiseau
+_:animal_breeding\ncat	chat
+_:animal_breeding\nchicken	poule
+_:animal_breeding\ncow	vache
+_:animal_breeding\ndog	chien
+_:animal_breeding\ndonkey	âne
+_:animal_breeding\nfish	poisson
+_:animal_breeding\ngoat	chèvre
+_:animal_breeding\nhorse	cheval
+_:animal_breeding\npig	cochon
+_:animal_breeding\npoultry	volaille
+_:animal_breeding\nrabbit	lapin
+_:animal_breeding\nsheep	mouton
+_:bath:type\nhot_spring	source d’eau chaude
+_:bath:type\nlake	lac
+_:bath:type\nriver	rivière
+_:bath:type\nsento	sentō
+_:bicycle_repair_station\nTools	Outils
+_:building\nLevels above ground	niveaux au dessus du sol
+_:building\nLevels below ground	niveaux en sous-sol
+_:building\nSkipped Levels	Etages non comptabilisés
+_:building\nallotment_house	maison de lotissement
+_:building\napartments	appartement
+_:building\nbakehouse	four à pain
+_:building\nbarn	hangar agricole
+_:building\nbasilica	basilique
+_:building\nboathouse	Hangar à bateaux
+_:building\ncabin	cabane
+_:building\ncarport	auvent
+_:building\ncathedral	cathédrale
+_:building\nchapel	chapelle
+_:building\nchurch	église
+_:building\ncollege	université
+_:building\ncommercial	batiment commerciale
+_:building\ncontainer	conteneur
+_:building\ncowshed	étable
+_:building\ndetached	indépendant
+_:building\ndigester	digesteur
+_:building\ndormitory	résidence dortoire
+_:building\nfarm	batiment agricole
+_:building\nfarm_auxiliary	dépendance de ferme
+_:building\nfire_station	caserne de pompiers
+_:building\ngasometer	gazomètre
+_:building\ngatehouse	porterie
+_:building\nger	yourte
+_:building\ngrandstand	tribune
+_:building\ngreenhouse	serre horticole
+_:building\nhangar	hangar (aviation)
+_:building\nhospital	hôpital
+_:building\nhotel	hôtel
+_:building\nhouse	maison
+_:building\nhut	refuge
+_:building\nindustrial	bâtiment industriel
+_:building\nkindergarten	jardin d’enfants
+_:building\nkiosk	kiosque
+_:building\nmonastery	monastère
+_:building\nmosque	mosquée
+_:building\noffice	bureau
+_:building\npavilion	Pavillon sportif
+_:building\npublic	bâtiment public
+_:building\nresidential	bâtiment résidentiel
+_:building\nretail	commerce
+_:building\nriding_hall	manège
+_:building\nroof	toiture
+_:building\nruins	ruines
+_:building\nschool	batiment scolaire
+_:building\nservice	technique
+_:building\nshed	baraque
+_:building\nsports_centre	complexe sportif
+_:building\nsports_hall	​salle de sport
+_:building\nstable	écurie
+_:building\nstadium	stade
+_:building\nstilt_house	maison sur pilotis
+_:building\nstorage_tank	réservoir de stockage
+_:building\nsty	porcherie
+_:building\nsupermarket	supermarché
+_:building\ntent	tente
+_:building\nterrace	mitoyen
+_:building\ntoilets	toilettes
+_:building\ntrain_station	station ferroviaire
+_:building\ntransformer_tower	tour de transformateur
+_:building\ntransportation	dédié au transport
+_:building\nuniversity	université
+_:building\nwarehouse	entrepôt
+_:building\nwayside_shrine	oratoire (petit autel)
+_:building\nyes	oui
+_:bunker\ncommand	commande
+_:bunker\nfoxhole	trou de combat
+_:bunker\ngun_emplacement	emplacement de canon
+_:bunker\nhardened_aircraft_shelter	hangar d''avion renforcé
+_:bunker\nmg_nest	nid de mitrailleuse
+_:bunker\noverground	au-dessus du sol
+_:bunker\npersonnel_shelter	abri pour le personnel
+_:bunker\npillbox	casemate
+_:bunker\ntechnical	technique
+_:bunker\nunderground	souterrain
+_:bunker\nunderwater	sous-marin
+_:camera:mount\nceiling	au plafond
+_:camera:mount\npole	pylône
+_:camera:mount\nwall	un mur
+_:camera:type\ndome	dôme
+_:camera:type\nfixed	fixe
+_:camera:type\npanning	panoramique
+_:car_wash\nAutomated	Automatique
+_:cargo\nbicycle	vélo/bicyclette
+_:cargo\nhgv	poids lourd
+_:cargo\npassengers	passagers
+_:cargo\npassengers;vehicle	passagers;véhicule
+_:cargo\nvehicle	véhicule
+_:clock\nDisplay	Cadran
+_:clothes\nbabies	bébés
+_:clothes\nchildren	enfants
+_:clothes\ncostumes	costumes, déguisements
+_:clothes\nfashion	mode
+_:clothes\nfur	fourrure
+_:clothes\nhats	chapeaux
+_:clothes\nleather	cuir
+_:clothes\nmaternity	maternité
+_:clothes\nmen	hommes
+_:clothes\nmotorcycle	moto
+_:clothes\noversize	grandes tailles
+_:clothes\nschoolwear	vêtements scolaires
+_:clothes\nsuits	costumes, complets
+_:clothes\nswimwear	maillots de bain
+_:clothes\ntraditional	traditionnel
+_:clothes\nunderwear	sous-vêtements
+_:clothes\nwedding	mariage
+_:clothes\nwomen	femmes
+_:clothes\nworkwear	vêtements de travail
+_:club\namateur_radio	radio amateur
+_:club\nastronomy	astronomie
+_:club\nboard_games	jeux de plateau
+_:club\ncard_games	jeux de cartes
+_:club\ncharity	association caritative
+_:club\ncinema	cinéma
+_:club\ncomputer	informatique
+_:club\ncooking	cuisine
+_:club\ndog	chien
+_:club\ndoityourself	bricolage
+_:club\nenvironment_protection	protection de l''environnement
+_:club\nethnic	ethnique
+_:club\nfilmmaking	réalisation de films
+_:club\nfishing	pêche
+_:club\nfreemasonry	franc-maçonnerie
+_:club\ngame	jeux
+_:club\ngardening	jardinage
+_:club\nhistory	histoire
+_:club\nhunting	chasse
+_:club\nmotorcycle	moto
+_:club\nmusic	musique
+_:club\nnudism	nudisme
+_:club\nphotography	photographie
+_:club\npolitics	politique
+_:club\nsmoke	tabagisme
+_:club\nstudent	étudiant
+_:club\nsurf_life_saving	sauvetage sportif
+_:club\ntheatre	théâtre
+_:club\ntourism	tourisme
+_:club\nveterans	anciens combattants
+_:club\nyachting	navigation de plaisance
+_:club\nyouth_movement	mouvement de jeunesse
+_:color\nblack	noir
+_:color\nblue	bleu
+_:color\nbrown	marron
+_:color\ngray	gris
+_:color\ngreen	vert
+_:color\npurple	violet
+_:color\nred	rouge
+_:color\nsilver	gris argent
+_:color\nwhite	blanc
+_:color\nyellow	jaune
+_:content\nfuel	carburant
+_:content\nmanure	fumier
+_:content\noil	hydrocarbure
+_:content\nsewage	eaux usées
+_:content\nsilage	ensilage
+_:content\nslurry	purin
+_:content\nwater	eau
+_:content\nwine	vin
+_:crop\nbarley	orge
+_:crop\ncereal	céréales
+_:crop\ncorn	maïs
+_:crop\ngrass	fourrage
+_:crop\nhop	houblon
+_:crop\nrape	colza
+_:crop\nrice	riz
+_:crop\nsoy	soja
+_:crop\nsugarcane	Canne à sucre
+_:crop\ntea	thé
+_:crop\nwheat	blé
+_:crossing:barrier\ndouble_half	double demi-barrière
+_:crossing:barrier\nfull	totale
+_:crossing:barrier\nhalf	demi-barrière
+_:crossing:barrier\nno	aucune
+_:crossing:barrier\nyes	oui
+_:crossing:markings\ndashes	lignes interrompues
+_:crossing:markings\ndots	lignes pointillées
+_:crossing:markings\nladder	échelle
+_:crossing:markings\nladder:paired	échelle couplée
+_:crossing:markings\nladder:skewed	échelle oblique
+_:crossing:markings\nlines	lignes simples
+_:crossing:markings\nlines:paired	paires de lignes
+_:crossing:markings\nno	non
+_:crossing:markings\npictograms	pictogrammes
+_:crossing:markings\nyes	oui
+_:crossing:markings\nzebra:bicolour	zebra bicolore
+_:crossing:markings\nzebra:double	zebra double
+_:crossing:markings\nzebra:paired	zebra couplé
+_:cutline\nborder	limites de propriété
+_:cutline\nfirebreak	pare-feu
+_:cutline\nhunting	chasse
+_:cutline\nloggingmachine	machine forestière
+_:cutline\nsection	limites de parcelle
+_:cycleway\nadvisory	Non exclusive
+_:cycleway\nlane	bande cyclable
+_:cycleway\nseparate	séparé
+_:cycleway\nshare_busway	couloir de bus
+_:cycleway\nshared_lane	voie partagée
+_:cycleway\ntrack	piste
+_:description=*\nA short text with additional information.	Un texte court en complément d''information.
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	Il pourrait être visible à l''utilisateur final (peut-être en utilisant un système de recherche ou une carte avec des pop-ups).
+_:electrified\ncontact_line	caténaire
+_:electrified\nno	non
+_:electrified\nyes	oui
+_:entrance\nemergency	sortie de secours
+_:entrance\nexit	sortie
+_:entrance\nhome	Entrée d un lieu privé
+_:entrance\nmain	principale
+_:entrance\nsecondary	secondaire
+_:entrance\nservice	entrée de service
+_:entrance\nshop	magasin
+_:entrance\nstaircase	marches
+_:entrance\nyes	oui
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	Un indice pour les autres contributeurs (mais pas pour l’utilisateur final), que cet objet a besoin d’amélioration.
+_:flag\nadvertising	publicitaire
+_:flag\nathletic	athlétisme
+_:flag\ngovernmental	gouvernmental
+_:flag\nmilitary	militaire
+_:flag\nregional	régional
+_:flag\nreligious	religieux
+_:footway\naccess_aisle	allée d’accès
+_:footway\nalley	ruelle
+_:footway\ncrossing	croisement
+_:footway\nlink	lien
+_:footway\nsidewalk	trottoir
+_:footway\ntraffic_island	îlot de traversée ou refuge
+_:gender\nfemale	féminin
+_:gender\nmale	masculin
+_:gender\nmixed	mixte
+_:gender\nseparated	séparé
+_:generator method\nanaerobic_digestion	méthanisation
+_:generator method\nbarrage	barrage hydraulique
+_:generator method\ncombustion	centrale à combustion
+_:generator method\nfission	fission nucléaire
+_:generator method\nfusion	fusion nucléaire
+_:generator method\ngasification	gazéification
+_:generator method\nphotovoltaic	génerateur photovoltaique
+_:generator method\npyrolysis	pyrolyse
+_:generator method\nrun-of-the-river	au fil de lʼeau
+_:generator method\nstream	courant
+_:generator method\nthermal	thermique
+_:generator method\nwater-pumped-storage	groupe dʼexploitation hydraulique
+_:generator method\nwater-storage	barrage
+_:golf\nDriving range	Practice
+_:golf\nFrontal Water hazard	Obstacle d eau frontal
+_:golf\nHole	Chemin vers le trou
+_:golf\nLateral water hazard	Obstacle d eau lateral
+_:golf\nNatural	Nature
+_:golf\nPin	Trou
+_:grill\nFuel	Type
+_:handle\nbutton	bouton
+_:handle\ncrank	manivelle
+_:handle\ncross	croix
+_:handle\nlever	levier
+_:handle\nno	non
+_:handle\nwheel	roue
+_:hazard\nanimal_crossing	traversée d''animaux
+_:hazard\nbump	ralentisseur
+_:hazard\nchildren	enfants
+_:hazard\ncurve	courbe
+_:hazard\ncurves	courbes
+_:hazard\ncyclists	cyclistes
+_:hazard\ndangerous_junction	intersection dangereuse
+_:hazard\ndip	cassis
+_:hazard\nfalling_rocks	éboulement
+_:hazard\nfrost_heave	soulèvement dû au gel
+_:hazard\nhorse_riders	cavaliers
+_:hazard\nice	glace
+_:hazard\nlandslide	glissement de terrain
+_:hazard\nloose_gravel	gravillons
+_:hazard\nlow_flying_aircraft	avion à basse altitude
+_:hazard\nminefield	champ de mines
+_:hazard\nnuclear	nucléaire
+_:hazard\npedestrians	piétons
+_:hazard\nqueues_likely	embouteillages fréquents
+_:hazard\nschool_zone	école à proximité
+_:hazard\nshooting_range	champ de tir
+_:hazard\nside_winds	vent latéral
+_:hazard\nslippery	chaussée glissante
+_:hazard\nturn	virage
+_:hazard\nturns	virages
+_:hazard\nunexploded_ordnance	obus non explosé
+_:healthcare\nbiology	biologie
+_:healthcare\nblood_check	prise de sang
+_:healthcare\nclinical_pathology	pathologie clinique
+_:hunting stand\nHide	Masquer
+_:hydrant position\ngreen	pelouse
+_:hydrant position\nlane	voie
+_:hydrant position\nparking_lot	parking
+_:hydrant position\nsidewalk	trottoir
+_:industrial\nbakery	boulangerie
+_:industrial\nbrewery	brasserie
+_:industrial\nbrickyard	briqueterie
+_:industrial\ndepot	dépôt
+_:industrial\ndistributor	Distributeur
+_:industrial\nfactory	usine
+_:industrial\ngrinding_mill	broyeur / minoterie
+_:industrial\nheating_station	Usine de chauffage
+_:industrial\nmachine_shop	Entreprise d’usinage
+_:industrial\noil	Pétrolier
+_:industrial\nsalt_pond	saline
+_:industrial\nsawmill	scierie
+_:industrial\nscrap_yard	Casse Ferrailleur
+_:industrial\nshipyard	chantier naval
+_:industrial\nslaughterhouse	abattoir
+_:industrial\nwarehouse	entrepôt
+_:industrial\nwellsite	champ pétrolifère
+_:jewish\nnondenominational	non confessionnel
+_:jewish\northodox	orthodoxe
+_:jewish\nreform	réformiste
+_:junction=yes\nNamed Junction	Jonction routière
+_:kerb\nflush	chasse
+_:kerb\nlowered	abaissée
+_:kerb\nno	non
+_:kerb\nraised	élevée
+_:kerb\nrolled	roulée
+_:kerb\nyes	oui
+_:lamp_mount\nbent_mast	mât courbé
+_:lamp_mount\nstraight_mast	mât droit
+_:lamp_mount\nsuspended	suspendu
+_:lamp_mount\nwall	murale
+_:lamp_type\nelectric	électrique
+_:lamp_type\nfloodlight	projecteur
+_:lamp_type\nsolar_lamp	lampe solaire
+_:landuse\nCemetery	Cimetière
+_:landuse\nCommercial	Bureaux
+_:landuse\nEducation	Éducation
+_:landuse\nIndustrial	Industriel
+_:landuse\nMilitary	Militaire
+_:landuse\nRailway Land	Terrain ferroviaire
+_:landuse\nReligious	Religieux
+_:landuse\nResidential Area	Zone résidentielle
+_:landuse\nRetail	Commerces
+_:landuse type\napartments	appartements
+_:landuse type\nhalting_site	Aire d''accueil des gens du voyage
+_:landuse type\nsingle_family	maisons individuelles
+_:landuse type\ntrailer_park	parc de mobile-homes
+_:landuse type\nurban	urbain
+_:lift_gate\nsingle	simple
+_:main group\nWater	Eau
+_:man_made\nBeacon	Balise
+_:manhole\ndrain	canal d’évacuation
+_:manhole\ngas	gaz
+_:manhole\nheat	chaleur
+_:manhole\npower	électricité
+_:manhole\nrainwater	eau de pluie
+_:manhole\nsewer	égout
+_:manhole\ntelecom	télécom
+_:manhole\nwater	eau
+_:marker\naerial	aérien
+_:marker\nground	au sol
+_:marker\npedestal	piédestal
+_:marker\nplate	plaque
+_:marker\npost	poteau
+_:marker\nstone	pierre
+_:mast/tower\nbell_tower	clocher
+_:mast/tower\ncommunication	mât de communications
+_:mast/tower\ncooling	tour de refroidissement
+_:mast/tower\ndefensive	défensif
+_:mast/tower\nlighting	tour d’éclairage
+_:mast/tower\nmonitoring	tour de surveillance
+_:mast/tower\nsiren	sirène
+_:mast/tower\nwatchtower	tour de guet
+_:meadow\nagricultural	agricole
+_:meadow\npasture	pâturage
+_:memorial\nbench	banc
+_:memorial\nblue_plaque	plaque bleue (pays anglo-saxons)
+_:memorial\nbust	buste
+_:memorial\ncross	croix mémorielle
+_:memorial\nghost_bike	vélo fantôme
+_:memorial\nobelisk	obélisque
+_:memorial\nstele	stèle
+_:memorial\nstone	pierre
+_:memorial\nwar_memorial	mémorial de guerre
+_:mounting/support\nbillboard	panneau dʼaffichage
+_:mounting/support\nfence	clôture
+_:mounting/support\nground	au sol
+_:mounting/support\npillar	colonne
+_:mounting/support\npole	poteau
+_:mounting/support\nwall_mounted	mural
+_:natural\nWater	Plan d''eau
+_:natural\nWood	Bois
+_:network\ninternational cycling	réseau cycliste international
+_:network\ninternational riding	équitation internationale
+_:network\ninternational walking	marche internationale
+_:network\nlocal cycling	cyclisme local
+_:network\nlocal riding	équitation locale
+_:network\nlocal walking	marche locale
+_:network\nnational cycling	cyclisme national
+_:network\nnational riding	équitation nationale
+_:network\nnational walking	marche nationale
+_:network\nregional	régional
+_:network\nregional cycling	cyclisme régional
+_:network\nregional riding	équitation régionale
+_:network\nregional walking	marche régionale
+_:note=*\nAn important hint for other mappers (not for the end user).	Un indice important pour les autres contributeurs (mais pas pour l’utilisateur final).
+_:office\nAccountant	Comptable
+_:office\nAdvertising agency	Agence publicitaire
+_:office\nArchitect	Architecte
+_:office\nDiplomatic	Diplomatique
+_:office\nEducational institution	Établissement d''enseignement
+_:office\nEmployment agency	Agence de placement
+_:office\nEstate agent	Agent immobilier
+_:office\nFinancial	Financier
+_:office\nFoundation	Fondation
+_:office\nGovernment	Administration gouvernementale
+_:office\nIT Specialist	Spécialistes en informatique
+_:office\nInsurance	Assurance
+_:office\nLawyer	Avocat
+_:office\nNewspaper	Agence de presse
+_:office\nNon-governmental organisation (NGO)	Organisation non gouvernementale (ONG)
+_:office\nNotary	Notaire
+_:office\nPolitical party	Parti politique
+_:office\nPrivate company	Entreprise privée
+_:office\nReligion	Instance religieuse
+_:office\nResearch	Recherche (R&D)
+_:office\nTax advisor	Conseiller fiscal
+_:office\nTelecommunication	Télécommunication
+_:overtaking\nbackward	reculer
+_:overtaking\nboth	dans les deux sens
+_:overtaking\nforward	avancer
+_:overtaking\nno	non autorisé
+_:overtaking\nyes	autorisé
+_:parking\ncarports	abris de voiture
+_:parking\ngarage_boxes	boxes de garage
+_:parking\nlane	voie
+_:parking\nlayby	aire de repos
+_:parking\nmulti-storey	niveaux multiples
+_:parking\nrooftop	toit
+_:parking\nsheds	hangars
+_:parking\nstreet_side	zone de stationnement de rue
+_:parking\nunderground	souterrain
+_:payment\nNotes	Billets
+_:pipeline\nfield_gathering	collecte de champ
+_:pipeline\ninspection_gauge	jauge de contrôle
+_:pipeline\nmeasurement	mesure
+_:pipeline\noverground	au dessus du sol
+_:pipeline\noverhead	aérien
+_:pipeline\npillar	colonne
+_:pipeline\npipe	tuyau
+_:pipeline\nunderground	souterrain
+_:pipeline\nunderwater	sous-marin
+_:pipeline\nvalve_group	groupe de vannes
+_:pipeline\nwall	mural
+_:piste:difficulty\nadvanced	difficile
+_:piste:difficulty\neasy	facile
+_:piste:difficulty\nexpert	experimenté
+_:piste:difficulty\nintermediate	intermediaire
+_:piste:difficulty\nnovice	débutant
+_:piste:grooming\nbackcountry	traces
+_:piste:grooming\nclassic	naturel
+_:piste:grooming\nclassic+skating	patinage+classique
+_:piste:grooming\nmogul	ski de bosses
+_:piste:grooming\nscooter	motoneige
+_:place\nState	État
+_:playground\nactivitypanel	panneau d’activités
+_:playground\naerialrotator	tourniquet aérien
+_:playground\nbalancebeam	poutre (gymnastique)
+_:playground\nbasketrotator	panier tourniquet
+_:playground\nbasketswing	panier à bascule
+_:playground\nclimbingframe	araignée à grimper
+_:playground\nclimbingwall	mur d’escalade
+_:playground\ncushion	coussin
+_:playground\nexercise	exercices
+_:playground\nhopscotch	marelle
+_:playground\nhorizontal_bar	barre horizontale
+_:playground\nmap	carte
+_:playground\nplayhouse	cabane
+_:playground\nroundabout	tourniquet
+_:playground\nsandpit	bac à sable
+_:playground\nseesaw	balançoire à bascule
+_:playground\nsledding	luge
+_:playground\nslide	toboggan
+_:playground\nsplash_pad	pataugeoire
+_:playground\nspringy	fauteuil à ressort
+_:playground\nswing	balançoire
+_:playground\nteenshelter	abri pour enfants
+_:playground\nwater	jeu à base d’eau
+_:playground\nyouth_bench	banc pour enfant
+_:playground\nzipwire	tyrolienne
+_:police\nbarracks	baraquements
+_:police\ncar_pound	fourrière
+_:police\ncheckpoint	poste de contrôle
+_:police\ndetention	détention
+_:police\nnaval_base	base navale
+_:police\noffices	bureaux
+_:police\nrange	poste
+_:police\nstorage	stockage
+_:police\ntraining_area	espace de formation
+_:police\nyes	oui
+_:post_box\nlamp	sur pied
+_:post_box\nmeter	mètre
+_:post_box\npillar	colonne
+_:post_box\nwall	mural
+_:power\nConnection	Connexion
+_:power\nTerminal	Support terminal
+_:power\nanchor	hauban
+_:power\nasymmetric	asymétrique
+_:power\nauxiliary	auxiliaire
+_:power\nback-to-back	tête-bêche
+_:power\nbarrel	six triangles
+_:power\ncircuit_breaker	disjoncteur
+_:power\nconverter	convertisseur
+_:power\ndelta_two-level	delta à deux niveaux
+_:power\ndisconnector	sectionneur
+_:power\ndonau	danube
+_:power\ndonau;one-level	danube;un niveau
+_:power\nearthing	sectionneur relié a la terre
+_:power\neightfold	octuple
+_:power\nfilter	filtre
+_:power\nfivefold	quintuple
+_:power\nflag	mât
+_:power\nfour-level	quatre niveaux
+_:power\ngenerator	générateur
+_:power\nguyed_h-frame	portique haubané
+_:power\nguyed_v-frame	haubanné en X
+_:power\nh-frame	portique
+_:power\nindoor	intérieur
+_:power\nindustrial	industrielle
+_:power\nlcc	convertisseur à résonnace
+_:power\nmain	principal
+_:power\nmechanical	mécanique
+_:power\nminor_distribution	distribution marginale
+_:power\nmonopolar	monopolaire
+_:power\nnine-level	neuf niveaux
+_:power\none-level	un niveau
+_:power\noutdoor	extérieur
+_:power\nphase_angle_regulator	régulateur d’angle de phase
+_:power\npin	tige
+_:power\nplatform	plateforme
+_:power\nportal	portique
+_:power\nportal_three-level	portique à trois niveaux
+_:power\nportal_two-level	portique à deux niveaux
+_:power\npulley	poulie
+_:power\nquad	quadruple
+_:power\nroof	toiture
+_:power\nsemi_horizontal	semi-horizontal
+_:power\nsemi_vertical	semi-vertical
+_:power\nseries_capacitor	condensateurs en série
+_:power\nseries_reactor	inductances en série
+_:power\nshunt_capacitor	condensateur shunt
+_:power\nshunt_reactor	réactance shunt
+_:power\nsingle	simple
+_:power\nsix-level	six niveaux
+_:power\nsixfold	sextuple
+_:power\nsquare	carré
+_:power\nstatcom	compensateur statique
+_:power\nstatic_var	compensateur statique d''énergie réactive
+_:power\nsynchronous_condenser	compensateur synchrone
+_:power\nthree-level	trois niveaux
+_:power\ntransmission	relais
+_:power\ntriangular	triangulaire
+_:power\ntwo-level	deux niveaux
+_:power\nunarranged	sans ordonnancement
+_:power\nunderground	souterrain
+_:power\nvsc	convertisseur de tension
+_:power\nx-frame	en X
+_:power\ny-frame	en Y
+_:power\nyes	oui
+_:power cable\noverground	au dessus du sol
+_:power cable\noverhead	aérien
+_:power cable\nsurface	en surface
+_:power cable\nunderground	souterrain
+_:power cable\nunderwater	sous-marin
+_:power_windings\nopen	ouvert
+_:power_windings\nopen-delta	triangle ouvert
+_:power_windings\nstar	étoile
+_:preset group\nMilitary	Militaire
+_:pump\nindoor	intérieur
+_:pump\noutdoor	extérieur
+_:pump\nunderground	souterrain
+_:pump\nunderwater	sous-marin
+_:racing\npitch	terrain
+_:racing\nsports_centre	complexe sportif
+_:racing\nstadium	stade
+_:racing\ntrack	piste
+_:railway\nStation	Gare
+_:restroom\nFemale	Dames
+_:restroom\nMale	Messieurs
+_:restroom\nUnisex	Unisexe
+_:riding\nHorse Riding Arena	carrière équestre
+_:riding\nHorse Riding Centre	centre équestre
+_:riding\nRacetrack	piste
+_:riding\nSports Centre	complexe sportif
+_:riding\nStadium	stade
+_:running\nfitness_centre	centre de fitness
+_:running\npitch	terrain
+_:running\nsports_centre	centre sportif
+_:running\nstadium	stade
+_:running\ntrack	piste
+_:shelter\nbasic_hut	cabane
+_:shelter\ngazebo	gazébo
+_:shelter\nlean_to	abri
+_:shelter\npicnic_shelter	pique-nique
+_:shelter\npublic_transport	transport en commun
+_:shelter\nweather_shelter	intempéries
+_:shelter\nwildlife_hide	observation
+_:shoes\nOffers repairs	Offre des réparations
+_:shop\nFishing	Pêche
+_:shop\nShoes	Magasin de chaussures
+_:shop\nSwimming pool	Piscine
+_:shop=car_repair\nAligns tyres	Parallélisme des roues
+_:shop=car_repair\nCar repair	Réparation automobile
+_:shop=car_repair\nPaints exterior	Peinture extérieure
+_:shop=car_repair\nPerforms diagnostics	Diagnostic
+_:shop=car_repair\nPerforms oil changes	Vidange
+_:shop=car_repair\nRepairs AC	Réparation d''air conditionné
+_:shop=car_repair\nRepairs body	Carrosserie
+_:shop=car_repair\nRepairs electrical	Propose des réparations électriques
+_:shop=car_repair\nRepairs glass	Réparation de vitrage
+_:shop=car_repair\nRepairs motor	Réparation de moteur
+_:shop=car_repair\nRepairs muffler	Propose la réparation des silencieux
+_:shop=car_repair\nRepairs transmission	Réparation de la transmission
+_:shop=car_repair\nRepairs/replaces batteries	Réparation/remplacement de batteries
+_:shop=car_repair\nReplaces tires	Remplacement de pneus
+_:shop=car_repair\nSells car parts	Vente de pièces détachées
+_:shop=car_repair\nSells new cars	Vente de voitures neuves
+_:shop=car_repair\nSells used cars	Vente de voitures d''occasion
+_:shop=car_repair\nServices brakes	Freinage
+_:shop=car_repair\nState mandated inspections	Contrôle technique
+_:shop=car_repair\nTruck repair	Réparation de camions
+_:sidewalk\nboth	dans les deux sens
+_:sidewalk\nleft	à gauche
+_:sidewalk\nno	non
+_:sidewalk\nright	à droite
+_:sidewalk\nseparate	Séparé
+_:sidewalk\nyes	oui
+_:social_facility\nShelter	Abris
+_:social_network\nYoutube	YouTube
+_:sport\n10pin	bowling
+_:sport\n9pin	jeu de quilles
+_:sport\namerican_football	football_américain
+_:sport\narchery	tir à l’arc
+_:sport\nathletics	athlétisme
+_:sport\naustralian_football	football_australien
+_:sport\nbeachvolleyball	beach-volley
+_:sport\nbilliards	billard
+_:sport\nboules	pétanque
+_:sport\nbowls	jeu de boules
+_:sport\ncanadian_football	football canadien
+_:sport\ncanoe	canoë
+_:sport\nchess	échecs
+_:sport\nclimbing	escalade
+_:sport\ncycling	cyclisme
+_:sport\ndog_racing	course canine
+_:sport\nequestrian	équitation
+_:sport\nfield_hockey	hockey sur gazon
+_:sport\ngaelic_games	sports gaéliques
+_:sport\ngymnastics	gymnastique
+_:sport\nhorse_racing	course hippique
+_:sport\nice_hockey	hockey sur glace
+_:sport\nice_skating	patinage
+_:sport\nmodel_aerodrome	terrain d''aéromodélisme
+_:sport\nmotor	sport mécanique
+_:sport\npelota	pelote
+_:sport\nracquet	raquette
+_:sport\nrc_car	voiture radio-commandée
+_:sport\nroller_skating	roller
+_:sport\nrowing	aviron
+_:sport\nrugby_league	rugby à XIII
+_:sport\nrugby_union	rugby à XV
+_:sport\nrunning	course à pied
+_:sport\nsafety_training	Sauvetage
+_:sport\nscuba_diving	plongée sous-marine
+_:sport\nshooting	stand de tir / Ball-trap
+_:sport\nsoccer	football (européen)
+_:sport\nsurfing	surf
+_:sport\nswimming	natation
+_:sport\ntable_tennis	tennis de table
+_:sport\nvolleyball	volley
+_:sub group\nWater	Hydrographie
+_:swing_gate\nsingle	simple
+_:telescope\noptical	optique
+_:toilets\nlimited	limité
+_:toilets\nno	non
+_:toilets\nyes	oui
+_:tomb\ncolumbarium	Columbarium
+_:tomb\ncrypt	crypte
+_:tomb\nhypogeum	hypogée
+_:tomb\nmausoleum	mausolée
+_:tomb\npyramid	pyramide
+_:tomb\nrock-cut	Tombe creusée dans la roche
+_:tomb\nsarcophagus	sarcophage
+_:tomb\nvault	Caveau
+_:tomb\nwar_grave	Cimetière militaire
+_:trade\nagricultural_supplies	fournitures agricoles
+_:trade\nbuilding_supplies	matériaux de construction
+_:trade\ncatering_supplies	fournitures pour la restauration
+_:trade\nplumbing	plomberie
+_:trade\ntiles	Tuiles/matériaux de couverture
+_:trade\ntimber	bois
+_:trade\nwindows	fenêtres
+_:traffic_calming\nIsland	Îlot central
+_:trail_visibility\nbad	mauvaise
+_:trail_visibility\nexcellent	excellente
+_:trail_visibility\ngood	bonne
+_:trail_visibility\nintermediate	moyenne
+_:trail_visibility\nno	aucune
+_:tree denotation\nagricultural	agricole
+_:tree denotation\nlandmark	point de repère
+_:tree denotation\nnatural_monument	monument naturel
+_:tree denotation\nurban	urbain
+_:usage\nfreight	frêt
+_:usage\nheadrace	amenée
+_:usage\nindustrial	industriel
+_:usage\nspillway	déversoir
+_:usage\ntailrace	restitution
+_:usage\ntourism	tourisme
+_:usage\ntransportation	dédié au transport
+_:valve\nball	sphérique
+_:valve\nbutterfly	papillon
+_:valve\ngate	guillotine
+_:valve\nglobe	clapet
+_:valve\nneedle	aiguille
+_:valve\nplug	pointeau
+_:valve\nspool	distributeur
+_:volcano\nactive	actif
+_:volcano\nextinct	éteint
+_:wholesale\nclothes	Habillement
+_:wholesale\nelectro	Équipement électronique
+_:wholesale\nflorist	Fleurs
+_:wholesale\nfood	alimentation
+_:wholesale\ngeneral	général
+_:wholesale\npaper	papier
+_:wholesale\npharmacy	Produits pharmaceutiques
+_:wholesale\nsanitary	sanitaire
+_:wholesale\nseafood	Produits de la mer
+_:wholesale\nsupermarket	supermarché
+`access=no`, `foot=yes` and `bicycle=yes`	`access=no`, `foot=yes` et `bicycle=yes`
+`motor_vehicle=no`, `psv=yes`, `foot=yes` and `bicycle=yes`	`motor_vehicle=no`, `psv=yes`, `foot=yes` et `bicycle=yes`
+abandoned	chemin de fer abandonné
+abt	évitement Abt
+abutment	culée
+acrylic	acrylique
+actual	réelle
+addresses belonging to the street	adresses appartenant à la rue
+admission_tickets	tickets d’entrée
+aerialway	remontée mécanique
+african	africaine
+aggregate	granulat
+agritourism	agritourisme
+air	aérage
+air_raid	attaque aérienne
+airlift	éjecteur
+all	tous
+all methods	toutes méthodes
+alley	ruelle
+almond_trees	amandiers
+alphabetic	alphabétique
+alpine	alpin
+alt-azimuth	altazimutal
+alternative segment	segment alternatif
+american	américaine
+anaerobic_digestion / gasification	méthanisation / gazéification
+analog	analogique
+anchors	ancrages
+andesite	andésite
+anglican	anglicane
+animal_feed	nourriture pour animaux
+anti_clockwise	anti horaire
+anything related to the street	toute autre chose liée à la rue
+apple_trees	pommiers
+approach segment	segment d''approche
+apricot_trees	abricotier
+aqueduct	aqueduc
+arab	arabe
+arboretum	arborétum
+arch	pont en arc
+area	zone
+area (more than 20m)	aire (plus de 20 m)
+argentinian	argentine
+artificial_turf	gazon artificiel
+asian	asiatique
+asphalt	bitume
+athlete	athlète
+automatic	automatique
+aviary	volière
+avocado_trees	avocatier
+axial_flow	flux axial
+azimuth-altitude dual axis (AADAT)	Double axe azimuth altitude
+backward	en arrière
+backward halt point	arrêt (sens retour uniquement)
+backward segment	route (sens retour uniquement)
+bad	mauvaise
+bahai	bahaïsme
+bakery_products	produit de boulangerie
+balkan	balkanique
+banana_plants	bananiers
+bank	banque
+baptist	baptiste
+barbed_wire	fil barbelé
+barrage	Barrage hydraulique
+bars	barreaux
+basalt	basalte
+bascule	pont basculant
+baseline	ligne de base
+basilica	basilique
+basin	bassin
+baths	bains
+battery	batterie
+bavarian	bavaroise
+beam	pont à poutres
+bed_and_breakfast	chambres d''hôtes
+beef_bowl	gyūdon
+beer	bière
+belt	courroie
+berm	berme
+betting	paris
+bicycle	vélo
+bicycle_tube	chambres à air
+bingo	Bingo
+bioreactor	bioréacteur
+bird	oiseau
+birds	oiseaux
+blueberry_plants	plant de fruits rouges
+bluehole	trou bleu
+boardwalk	pont sur pilotis
+bog	tourbière
+boiler	chaudière
+bollard	borne
+booth	cabine
+botanical	jardin botanique
+both	dans les deux sens
+bottle_refill	Remplissage de bouteille
+boy	garçon
+branch	embranchement
+branch waterways (no riverbank)	branches (sans les berges)
+brand	marque
+brass	laiton
+brazilian	brésilienne
+brick	brique
+bricks	briques
+broadleaved	feuillu
+bubbler	Fontaine à eau
+bucket	réservoir
+buddhist	bouddhiste
+building	bâtiment
+burger	hamburger
+bust	buste
+butterfly	papillon
+cable-stayed	pont à haubans
+cacao_trees	cacaotier
+cairns	cairns (amas de pierres)
+cake	gâteau
+cantilever	pont levant
+caodaism	caodaïsme
+caribbean	caraïbe
+castle_wall	courtine
+cat	chat
+catacombs	catacombes
+cathedral	Cathédrale
+catholic	catholique
+centrifugal	centrifuge
+ceramic	céramique
+chain_link	grillage
+chapel	Chapelle
+charcoal	charbon de bois
+charging	véhicule électrique
+check	Vérification d’autorisation
+chemical	chimique
+cherimoya_trees	chérimoliers
+cherry_trees	cerisiers
+chestnut_trees	châtaignier
+chicken	poulet
+child	enfant
+chinese	chinoise
+christian	chrétienne
+church	église
+church_of_scotland	église_d''écosse
+circle	cercle
+city	ville
+civil_defense	sécurité civile
+clay	terre battue
+clockwise	sens horaire
+club_home	maison de club
+coal	charbon
+cobblestone	galets
+coconut_palms	cocotiers
+coffea_plants	Caféier
+coffee	café
+coffee_shop	brasserie
+cold-fusion	fusion à froid
+combined_cycle	à cycle combiné
+combustion	Centrale à combustion
+combustion_engine	moteur thermique
+community	jardin communautaire
+community_hall	salle communautaire
+compacted	compact
+concrete	béton
+concrete:lanes	Béton: bandes de roulement
+concrete:plates	dalles de béton préfabriquées
+condoms	préservatifs
+confucian	confucianiste
+connection	connexion
+connection junction	jonction
+connection route	itinéraire de liaison
+connection segment	segment de raccordement
+conservative	traditionaliste
+consulate	consulat
+contiguous	contiguë
+convenience	supérette
+copper	cuivre
+coral	corail
+corrugated_metal	plaques métalliques
+cosmetics	maquillage
+count	nombre
+covered	couvert
+crepe	crèpe
+crossover	de croisement
+cultural_centre	centre culturel
+culvert	buse
+customary	d''usage
+customers	clients
+cut_bank	berge haute
+cylinder	vérin
+dairy	produits laitiers
+dam	barrage
+danish	danoise
+date_palms	dattier
+dealer	Distributeur
+deciduous	feuillus
+dedicated	dédié
+dedicated_room	salle dédiée
+default	défaut
+defensive	défensif
+delivery	véhicules de livraison
+designated	signalé
+destination	pour destination
+detention	rétention à sec
+diaphragm	diaphragme
+digital	numérique
+digital_messages	messages numériques
+digital_prices	prix numériques
+dimension_stone	pierre
+dirt	terre brute
+disabled	handicapé
+dish	parabole
+disused	hors service
+ditch	fossé
+dog	chien
+dog_excrement	excréments de chien
+dome	dôme
+donut	beignet
+double_slip	traversée jonction double
+down	vers le bas
+downhill	alpin
+drag_lift (general type - use only if exact type (see values below) is unknown)	téléski (valeur générique - à utiliser quand le modèle exact est inconnu, voir ci-dessous)
+drain	canal d’évacuation
+drawbridge	pont-levis
+drinking	distribution d’eau potable
+drinks	boissons
+drive-through	retrait automobile
+driveway	allée
+dry_barrel	fût_sec
+dry_stone	pierres sèches
+dual_axis	Double axe
+duck	canard
+edge ways parallel to ''across''	bords parallèles à ''across''
+edge ways parallel to ''through''	bords parallèles à ''through''
+eductor_jet	injecteur
+eez	zee
+electric	électrique
+electric_motor	moteur électrique
+electronic	électronique
+electronics	électronique
+elements	éléments
+elongated_coin	pièce écrasée
+embassy	ambassade
+emergency	véhicule de secours
+emergency_access	accès pour services d’urgences
+enclosure	enclos
+english	anglais
+entrances to the site, on the perimeter	entrées du site, sur le périmètre
+entry points	points d''entrée
+environment_centre	centre environnemental
+estimate	estimée
+ethiopian	éthiopienne
+evangelical	évangélique
+evaporation	évaporation
+even	pair
+events_venue	lieu d''événements
+evergreen	persistant
+excrement_bags	sacs pour excrément
+excursion segment	segment d''excursion
+eyebrow	sourcils
+eyelash	cils
+falconry	fauconnerie
+family	famille
+family_centre	centre familial
+female_toilet	Toilettes femme
+fen	marais
+filipino	philippine
+fine_gravel	gravillon
+fire	incendie
+first way after junction	premier chemin après la jonction
+fish	poisson
+fish_and_chips	fish and chips
+fission	fission nucléaire
+fitness station	station de fitness
+fitness_centre	centre de fitness
+fixed	fixe
+floating	pont flottant
+flood_wall	mur anti-inondation
+flooded	inondé
+floor-mounted_crane	Grue_sur_sol
+flush	chasse dʼeau
+foldable	pliable
+folding	pliante
+food	alimentation
+fork node for alternative routes	bifurcation pour itinéraire bis
+fortress	forteresse
+forward	en avant
+forward halt point	arrêt (sens aller uniquement)
+forward segment	route (sens aller uniquement)
+francis_turbine	turbine Francis
+freestanding	indépendant
+freight	fret
+french	française
+from way	du chemin
+front	de face
+frozen_yogurt	yogourt glacé
+fuel	carburant
+funicular	funiculaire
+furniture	Meubles
+gantry_crane	Grue_à_portique
+gas	gaz
+gas_ignition	déclenchement au gaz
+gas_turbine	turbine à gaz
+gasification	gazéification
+gear	engrenage
+gearbox	boîte de vitesse
+geoglyph	géoglyphe
+geology	géologie
+georgian	géorgienne
+german	allemande
+girl	fille
+glass	verre
+glass_cabinet	armoire vitrée
+gold	or
+good	bonne
+grade1	catégorie 1
+grade2	catégorie 2
+grade3	catégorie 3
+grade4	catégorie 4
+grade5	catégorie 5
+granite	Granit
+grass	herbe
+grass_paver	gazon
+grassy_steep_slope	pente enherbée
+grave_field	champ funéraire
+gravel	graviers
+greek	grecque
+greek_catholic	catholique grecque
+greek_orthodox	grecque_orthodoxe
+ground	terre
+ground_slots	emplacements au sol
+groundwater	nappes phréatiques
+guidepost	poteau indicateur
+gully	ravine
+guyed_lattice	treillis haubané
+guyed_tube	tube haubané
+hail and ride route segment	segment d''itinéraire "Héler pour monter"
+hair_removal	épilation
+halt point	arrêt (sens aller et retour)
+hammer	marteau (en T)
+hazel_plants	noisetiers
+heat_pump	pompe à chaleur
+heating	chauffage
+hgv	poids lourd
+hike	randonnée pédestre
+hill_fort	colline fortifiée
+hindu	hindouiste
+hinged	battante
+history	histoire
+homosexual	homosexuel
+hop_plants	houblon
+horizontal axis (HSAT)	horizontal à axe unique
+horizontal axis, tilted modules (HTSAT)	à axe unique incliné horizontal
+horizontal_axis	axe horizontal
+horizontal_tilted	à axe unique incliné horizontal
+horse	cheval
+hot_dog	hot-dog
+hot_water	eau chaude
+house	maison
+house (up to 5m)	maison (jusqu’à 5 m)
+houses belonging to the street	maisons appartenant à la rue
+humpback	pont en dos d’âne
+hut_circle	Fondation de hutte circulaire
+hydrodynamic_screw	vis hydrodynamique
+ibadi	ibadisme
+ice_cream	glaces
+ice_rink	patinoire
+ice_skate	patin à glace
+ilmenite	ilménite
+in a grassy area	dans une zone herbeuse
+in a parking lot	Aire de stationnement
+indian	indienne
+indonesian	indonésienne
+indoor	intérieur
+inductive	inductif
+industrial	zone industrielle
+informal	informel
+inner segment	chemin intérieur
+intermediate	moyenne
+international	internationale
+iron	fer
+iron_ore	fer
+isolated	isolé
+italian	italienne
+j-bar	téléski à enrouleur (pioche simple)
+jain	jaïnisme
+japanese	japonaise
+jehovahs_witness	Témoins de Jehovah
+jewish	judaïque
+jughandle	Voie de sortie (à droite pour tourner à gauche)
+junction	intersection
+juvenile	juvénile
+kaplan_turbine	turbine Kaplan
+kiosk	kiosque
+knee_rail	rebord de protection au niveau des genoux
+knuckle	Cul-de-sac
+korean	coréenne
+ladder	échelle
+lagoon	lagune
+lake	lac
+language_centre	centre linguistique
+last way before junction	dernier chemin avant la jonction
+laterite	latérite
+lattice	treillis
+lead	plomb
+leafless	sans feuilles
+leashed	en laisse
+lebanese	libanaise
+left	à gauche
+left_of:1	à gauche de la voie 1
+left_of:2	à gauche de la voie 2
+left_of:3	à gauche de la voie 3
+left_of:4	à gauche de la voie 4
+left_of:5	à gauche de la voie 5
+legal	Affichage légal
+lemon_trees	citronnier
+lift	pont levant
+lift_pier	pilier de pont levant
+light_rail	métro léger
+lime	chaux
+limestone	calcaire
+limited	limité
+line	ligne
+linguistic_community	groupe linguistique
+link segment	segment de liaison
+loadingdock	quai de chargement
+local	Information locale
+location of enforcement device	position de l’équipement de contrôle
+lock	écluse
+lockers	casiers
+lottery	Loterie
+low_water_crossing	guêt
+lutheran	luthérienne
+macadamia_trees	Macadamias
+machinery	machines
+main	principale
+malaysian	malaisienne
+male_toilet	Toilettes homme
+mammal	mammifère
+man	homme
+mango_trees	manguier
+manor	manoir
+manual	manuel
+map	carte
+marble	marbre
+marsh	marais
+masonry	maçonnerie
+maxheight	hauteur maximale
+maxspeed	vitesse maximale
+maxweight	poids maximal
+meat	viande
+mechanical	mécanique
+mediterranean	méditerranéenne
+medium	Moyenne
+meeting_room	salle de réunion
+megalith	mégalithe
+member	membre
+members of site	membres du site
+members_only	Réservé aux membres
+metal	métal
+metal_cabinet	armoire métallique
+methodist	méthodiste
+metro	métro
+mexican	mexicaine
+middle_of:1	au milieu de la voie 1
+middle_of:2	au milieu de la voie 2
+middle_of:3	au milieu de la voie 3
+middle_of:4	au milieu de la voie 4
+middle_of:5	au milieu de la voie 5
+military	terrain militaire
+milk	lait
+mindistance	distance minimale
+minor_line	Ligne basse tension
+mixed	conifères et feuillus
+mormon	mormone
+moroccan	marocaine
+mosque	Mosquée
+motorcar	Voiture
+motorcycle	moto
+motte	motte castrale
+mound	mur
+movable	mobile
+movable_cabinet	armoire déplacable
+mud	terrain boueux
+multigeneration	multigénération
+mural	peinture murale
+muslim	musulmane
+mussels	moules
+nails	ongles
+narrow_gauge	voie étroite
+national_park	parc national
+natural	nature
+necropolis	nécropole
+needleleaved	aiguilles
+net	filet
+new_apostolic	nouveau_apostolique
+newspapers	presse
+no	non
+no_left_turn	interdiction de tourner à gauche
+no_right_turn	interdiction de tourner à droite
+no_straight_on	interdiction d’aller tout droit
+no_u_turn	Interdiction de faire demi-tour
+nodding_donkey	balancier
+node of the intersection	nœud de l’’intersection
+node on way where enforcement starts	nœud sur la voie où le contrôle commence
+noise_barrier	anti-bruit
+non_profit	associatif
+nondenominational	non confessionnel
+none	aucun
+noodle	nouille
+nordic	nordique
+normal	normale
+notice	annonce
+nozzle	Embout
+obligatory	obligatoire
+odd	impair
+official	officiel
+oil	pétrole
+oil_palms	Elaeis
+old_catholic	vieux_catholique
+oldtimer	ancienne
+olive_trees	oliviers
+on a sidewalk	sur une voie piétonne
+on the side of a road lane	sur le bord d''une voie de circulation
+only	uniquement
+only_left_turn	obligation de tourner à gauche
+only_right_turn	obligation de tourner à droite
+only_straight_on	obligation d’aller tout droit
+opinion	Affichage libre
+opposite	à l’opposé
+optical	optique
+orange_trees	orangers
+orthodox	orthodoxe
+outdoor	extérieur
+outer segment	chemin extérieur
+output	sortie
+outside	en dehors
+oval	ellipse
+overhead	sectionnelle
+oxbow	bras-mort
+oyster	huître
+packaging	emballage
+painting	peinture
+palace	palais
+paling	palissade
+palm	palme
+pampas	pampa
+panel	panneaux
+papaya_trees	arbre à papaye
+parallel	parallèle
+parent	Famille nombreuse
+parish_hall	salle paroissiale
+parking_aisle	voie de parking
+parking_tickets	tickets de parking
+parts	Pièces détachées
+pasta	pâtes
+paved	avec revêtement
+paving_stones	pavés
+peach_trees	pêchers
+pear_trees	poirier
+pebblestone	galets
+pecan_trees	pacanier
+pegasus	passage pour cavaliers
+pelton_turbine	turbine Pelton
+pentecostal	pentecôtiste
+perimeter of the site	périmètre du site
+peristaltic	péristaltique
+permissive	autorisé
+permit	permis
+perpendicular	perpendiculaire
+persian	iranienne
+persimmon_trees	Plaqueminier
+peruvian	péruvienne
+petroglyph	pétroglyphe
+petting_zoo	zoo_pour_enfants
+phone_box	cabine téléphonique
+photovoltaic	photovoltaïque
+picnic_table	table de pique-nique
+pier	Ponton
+pineapple_plants	ananas
+pistachio_trees	pistachier
+pit	fosse
+pitaya_plants	plantes du pitaya
+pitch	terrain
+pitlatrine	latrine à fosse
+pivot_pier	pilier de pont tournant
+place	endroit
+place where waterway ends	embouchure du cours d''eau
+plants	flore
+plastic	plastique
+platform	plateforme
+platform (entry only)	plateforme (entrée seulement)
+platform (exit only)	plateforme (sortie seulement)
+platter	téléski à perches (débrayable)
+playground	terrain de jeux
+plum_trees	pruniers
+pneumatic	pneumatique
+pole	poteaux
+poles	poteaux
+polish	polonaise
+political	politique
+pomegranate_trees	grenadier
+pond	étang
+portal_crane	Grue_à_portique
+portuguese	portugaise
+position of sign	position du signe
+post_and_rail	à poteaux et traverses
+postal_code	code postal
+postal_service	service postal
+potential	regroupé
+power	électricité
+powered	alimenté
+presbyterian	presbytérienne
+private	privé
+progressive_cavity	volumétrique
+protected_area	zone protégée
+protestant	protestante
+psv	véhicule de transport public
+public_transport_tickets	tickets de transport public
+pulser	impulsion
+pylon	Pylône
+pyrolysis	pyrolyse
+quaker	Société religieuse des Amis
+rack	suspendu
+rail	par rail
+railing	rambarde
+ram	bélier
+reading_box	boîte à livres
+reciprocating_engine	moteur à pistons
+reciprocating_solenoid	électro-aimant
+recommended	Recommandée
+reducer	réducteur
+reedbed	roselière
+reform	réformiste
+reformed	réformé
+region	région
+regional	régionale
+reinforced_concrete	béton armé
+religion	Religion
+removable	amovible
+repair	Réparation
+required	obligatoire
+rescue_service	service de secours
+reservoir	retenue artificielle
+residential	résidentiel
+retention	rétention en eau
+retractable	rétractable
+returns_only	Retour uniquement
+reversible	réversible
+revolving	tambour
+rice	riz
+right	à droite
+right_of:1	à droite de la voie 1
+right_of:2	à droite de la voie 2
+right_of:3	à droite de la voie 3
+right_of:4	à droite de la voie 4
+right_of:5	à droite de la voie 5
+ring_ditch	fossé annulaire
+ringfort	fort circulaire
+rising	montant
+river	rivière
+rock	roche
+role	rôle
+roman_catholic	catholique romaine
+roman_circus	cirque romain
+roman_theater	théâtre romain
+roman_villa	villa romaine
+roman_wolf	Louve romaine
+romanian_orthodox	roumain_orthodoxe
+room	pièce séparée
+rope	corde
+rope_tow	téléski à câble bas (fil neige)
+rotary_vane	palettes
+roundabout	Giratoire
+roundpole	en rondins
+route	itinéraire
+route segment	route (sens aller et retour)
+route variant/direction (at least 2)	variante/direction de l’itinéraire (au moins 2)
+run-of-the-river	au fil de lʼeau
+run-of-the-river / water-storage	au fil de l''eau / pompage-turbinage
+russian	russe
+russian_orthodox	russe_orthodoxe
+safari_park	parc_safari
+safety	Sécurité
+sales_area	surface de vente
+salt	sel
+saltern	Marais salant
+saltmarsh	marais salant
+sand	sable
+sandstone	Grès
+sausage	saucisse
+savanna	savane
+scarp	escarpement
+scheme	plan
+sconce	petite fortification
+scoria	scorie
+screen	écran
+screw	vis
+seafood	fruit de mer
+seasonal	saisonnier
+seated	assise
+seated;urinal	assise, urinoir
+seawall	digue
+semi_deciduous	semi-caduc
+semi_evergreen	semi-persistant
+senior	sénior
+separated	séparé
+serbian_orthodox	serbe_orthodoxe
+sett	galet
+settlement	implantation
+settling	sédimentation
+seventh_day_adventist	adventiste_du_septième_jour
+sewage	égouts
+sewerage	gestion des eaux usées
+shaivism	shivaïte
+shaktism	shaktisme
+share_taxi	taxi collectif
+shed	abri
+shelf	étagère
+shelter	abri
+shia	chiisme
+shield	bouclier
+shinto	shintoïste
+shop	magasin
+shortcut segment	raccourci
+showbiz	culturel
+shrimp	crevette
+siding	de garage
+sikh	sikhisme
+silver	argent
+simple-suspension	pont de singe
+single_axis	à axe unique
+single_slip	traversée jonction simple
+skin_care	soins de la peau
+skitour	ski de randonnée
+slate	ardoise
+slatted	à lattes
+sled	luge
+sleigh	traineau
+sliding	porte coulissante
+slipway	Rampe de mise à l’eau
+slot_machines	machines à sous
+smartism	smartisme
+snow_bridge	pont à neige
+snow_park	snowpark
+solar_photovoltaic_panel	panneau solaire photovoltaïque
+solar_thermal_collector	collecteur solaire thermique
+solid	plein
+spanish	espagnole
+sparse	clairsemé
+spiritist	spiritiste
+spiritualist	spiritualisme
+split_rail	Clôture de perches
+sports_centre	centre sportif
+spring of waterway	source du cours d’’eau
+spur	d’embranchement
+square	carré
+squat	accroupis
+squeezer	chicane
+stadium	stade
+stamps	timbres
+stands	arceaux
+stately	seigneurial
+steak_house	rôtisserie
+steam	vapeur
+steam_generator	générateur à vapeur
+steam_turbine	turbine à vapeur
+steel	acier
+stepover	marche-pied
+stepping_stones	Chemin constitués de rochers permettant le passage du cours d’eau
+stone	pierre
+stone_block	Bloc de pierre
+stop position	Arrêt
+stop position (entry only)	Arrêt (entrée seulement)
+stop position (exit only)	Arrêt (sortie seulement)
+stop_position	position d''arrêt
+stratovolcano	stratovolcan
+stream	ruisseau
+street	rue
+street (up to 20m)	rue (jusqu’à 20 m)
+street_lighting	éclairage de rue
+string_bog	Tourbière cordée
+student	étudiant
+submersible	pont submersible
+subway	métro
+suction	aspirante
+sugar	sucre
+sundial	cadran solaire
+sunni	sunnisme
+surfing	surf
+suspension	pont suspendu
+swamp	marécage
+sweets	bonbons
+swimming	nage
+swimming_pool	piscine
+swing	tournant
+symbols	symboles
+synagogue	Synagogue
+t-bar	téléski à enrouleur (pioche double)
+tanning	bronzage
+taoist	taoïsme
+tartan	piste d’athlétisme
+tea_plants	théiers
+telecom	télécom
+telephone_vouchers	bons de rechargement téléphonique
+television	télévision
+temple	Temple
+temporary	temporaire
+tenrikyo	tenrikyō
+territorial	territoriale
+thai	thaïlandaise
+thermal	thermique
+three_way	aiguillage triple
+tibetan	tibétain
+tidalflat	vasière
+tilt	inclinaison
+tilted	incliné
+tilted axis (TSAT)	à axe incliné
+tin	étain
+tip-tilt	inclinaison-basculement
+tip-tilt dual axis (TTDAT)	Double axe inclinaison basculement
+to way	au chemin
+toll	péage
+topo	topographie
+toposcope	table dʼorientation
+toret	torèt
+tornado	tornade
+tourism	tourisme
+town	ville
+toys	jouets
+traffic	trafic
+traffic light or barrier that stops you	Feu ou barrière vous arrêtant
+traffic_control	contrôle du trafic
+traffic_monitoring	suivi du trafic
+traffic_signals	avec feu de circulation
+tram	tramway
+transport_management	gestion du transport
+transporter	pont transbordeur
+trapdoor	trappe
+trash	corbeille
+travel_lift	Portique_lève-bateau
+trestle	tréteaux
+trivision_blades	prismes triangulaires
+truss	pont en treillis
+tubular	tubulaire
+turkish	turque
+tyres	pneus
+uncontrolled	sans feu de circulation
+unhewn_cobblestone	pierre non taillée
+unisex_toilet	Toilettes unisexe
+unitarian_universalist	unitarien_universaliste
+united	unie
+united_methodist	méthodiste unie
+unleashed	sans laisse
+unmarked	non signalé
+unorthodox	originale
+unpaved	sans revêtement
+up	vers le haut
+urinal	urinoir
+use_sidepath	Bande cyclable obligatoire
+vaishnavism	vishnouisme
+variant segment	variante
+vertical (VSAT)	vertical à axe unique
+vertical_axis	Axe vertical
+very_bad	Très mauvaise
+very_horrible	Très horrible (!)
+via node or ways	via le nœud ou les chemins
+viaduct	viaduc
+video	vidéo
+vietnamese	vietnamienne
+viktorija_zdenac	viktorija zdenac
+village_hall	salle communale
+walk-in	piétonnier
+wall_loops	pince-roue
+wallace	Fontaine Wallace
+walnut_trees	noyers
+ward	circonscription
+waste	détritus
+wastewater	Eau usée
+watchtower	tour de guet
+water	eau
+water_park	parc aquatique
+water_tank	réservoir_d''eau
+waterways (no riverbank)	cours d’’eau (sans les berges)
+waxing	épilation à la cire
+way forming the outline footprint	chemin formant le contour de l’empreinte au sol
+ways being part of street	chemins appartenant à la rue
+ways forming the section of measurement	chemins formant la section de mesure
+ways passing through the tunnel	chemins passant à travers le tunnel
+ways passing under the bridge	chemins passant sous le pont
+ways supported by (on top of) the bridge	chemins supportés par le pont
+welded_diamond_mesh	treillis métallique soudé
+wet_barrel	borne_sous eau
+wet_meadow	Prairie humide
+wheelchair_toilet	Toilettes handicapé
+where enforcement ends	où le contrôle s’’arrête
+where to place the label	où placer l’étiquette
+wildlife	faune
+wildlife_park	réserve_naturelle
+winding	ascenseur
+winding_posters	affiches déroulantes
+wings	ailes
+wire	fils de fer
+wired	prise
+wlan	wi-fi
+woman	femme
+wood	bois
+woodchips	copeaux de bois
+wooden_cabinet	armoire en bois
+wye	aiguillage symétrique
+yard	de triage
+yes	oui
+youth_centre	maison des jeunes
+zoroastrian	zoroastrisme

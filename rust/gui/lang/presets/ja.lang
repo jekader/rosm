@@ -1,0 +1,3249 @@
+# ROSM preset translation catalog: ja
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n). msgid is JOSM's key:
+# the text for tr, or _:context\ntext for trc.
+# Generated from JOSM's en.lang + ja.lang by tools/josm-translations presets;
+# filtered to the strings the embedded presets display.
+# 3243 of 3984 preset strings translated (81%); the rest fall back to English.
+(Please only use this tag if more detailed mapping using busbars and bays is impossible!)	(このタグはブスバーとベイを使用して詳細をマッピングできない時のみ使用してください!)
+(Use number as shown on plate.)	(プレートに示された番号を使用してください。)
+(please use isolated_dwelling for an isolated farm)	(独立した農場にはisolated_dwellingを使用してください)
+-10°	-10度
+... other transportation modes possible	... 他の可能な交通手段
+1 Mvar	1Mvar
+1/25 mix (mofa/moped)	25:1混合油(モペッド等)
+1/50 mix (mofa/moped)	50:1混合油(モペッド等)
+100 MVA	100MVA
+10°	10度
+12500 kVA	12500kVA
+15 MVA	15MVA
+2 W	2W
+2700 kVA	2700kVA
+3 kW	3kW
+4WD only	4WD車のみ
+5 MW	5000KW
+5 Mvar	5Mvar
+50 MVA	50MVA
+500 kvar	500kvar
+7 GW	700万KW
+<different>	<差異あり>
+A Signpost/Guidepost to indicate the directions to different destinations.	複数の行き先の方向を示す標識や道標です。
+A board with a map.	地図のある案内板です。
+A board with information.	情報の書かれた看板です。
+A body of water, such as a lake, pond or river.	湖、池、川などの水域です。
+A farm within a bigger settlement	大きい居住地の中にある農場
+A fire hydrant simple outlet located underground.	地下に設置された消火栓の接続口。
+A flat area of sand, gravel or pebble next to water.	水辺にある砂、砂利、小石などの平坦な場所です。
+A line of trees.	木の並びです。
+A low area between hills.	山の間の低いところです。
+A mountain or hill ridge.	山や丘の尾根です。
+A notable rock or group of rocks, with at least one of them firmly attached to the underlying bedrock.	注目すべき岩または岩のグループで、そのうち少なくとも1つは基盤となる岩盤にしっかりと付着しています。
+A persistent body of dense ice that is constantly moving under its own weight.	永続的な氷の塊で、自身の重みで動き続けるものです。
+A pillar type hydrant.	地上式消火栓。
+A point where groundwater naturally flows to the surface of the earth from underground.	地下水が自然に地下から地上に溢れている地点です。
+A saddle point between mountains or hills.	山や丘の間の鞍部です。
+A simple capped pipe, without the usual hydrant shape.	一般的な消火栓の形状とは異なる、蓋のついたシンプルなパイプ型のもの。
+A single notable free-standing rock, which may differ from the composition of the terrain it lies in.	単体の目立つ自立した岩で、地層があるものとは異なります。
+A single shrub.	単一の低木です。
+A single tree.	単一の木です。
+A steep rock face exposure, with a significant vertical, or near vertical (leave the lower face to the right of the way).	完全に垂直または垂直に近い、急な岩が露出したところです（ウェイの右側が低い方になるようにしてください）。
+A style of pillar hydrant where the barrel is pressurized at all times, with individual valves for each outlet.	バレルが常に加圧され、各出口に個別のバルブがある、ピラー消火栓のスタイル。
+A style of pillar hydrant where the water shutoff valve is below ground.	止水栓が地下にあるタイプの柱上消火栓です。
+A volcano, either dormant, extinct or active.	火山です。死火山、休火山、活火山を含みます。
+A wall-mounted fire hydrant.	壁に設置された消火栓。
+A water well.	井戸
+Abandoned Rail	線路跡
+Access	アクセス
+Access Restrictions	アクセス制限
+Accommodation	宿泊施設
+Accuracy	精度
+Additives:	添加物
+Address	住所
+Address Interpolation	住所の補間
+Adit	横坑
+Administration centre	中心機関
+Administrative	行政境界
+Administrative level	管理レベル
+Adult gaming centre	アダルトゲームセンター
+Advertising Column	広告枠
+Aerialway	索道
+Agricultural Vehicles (with restrictions e.g. max. 25 km/h)	農業用車両 (最高時速 25 km/h などの制限付き)
+Air Quality	大気
+Airfield	航空基地
+Airport	飛行場
+Airport Ground	飛行場の敷地
+Alcohol	酒店
+All vehicles	すべての車両種別
+Allotments	市民農園
+Alpine Hut	山小屋
+Alternative name	別名
+Ambulance Station	救急車ステーション
+American Express	アメリカン・エキスプレス
+American Football	アメリカンフットボール
+Amount of Cables	ケーブル数
+Amount of Seats	席の数
+Amount of Steps	階段の段数
+Amount of circuits	回路数
+Amount of poles	構成
+Amusement arcade	ゲームセンター
+Amusement/Theme Park	テーマパーク
+An accumulation of loose angular rocks.	緩い角岩の堆積。
+An accumulation of loose rounded rocks on a beach or riverbed.	海岸または河川敷に堆積した緩い丸い岩。
+An office where you can get information about a town or region.	街や地域の情報を得られる場所です。
+Analog	アナログ
+Animal	動物
+Animal boarding	ペットホテル
+Animal enclosure	動物の囲い
+Animal shelter	動物保護施設
+Animal watering place	動物の水飲み場
+Animated	動画
+Annotation	注釈
+Antenna	アンテナ
+Antiques	古美術品
+Apartment	集合住宅
+Approach lighting system	進入灯
+Apron	エプロン
+Aquaculture	養殖場
+Arcade	アーケード
+Archaeological Site	遺跡
+Archery	アーチェリー
+Area	エリア
+Art	アート
+Artist Name	作者名
+Arts Centre	アートセンター
+Artwork	美術作品
+Ascent (m)	上り坂(m)
+Assembly Point	一時集合場所
+Assisted Living	生活支援
+Associated Street	通り名住居表示
+Attraction	観光名所
+Audio Guide	音声ガイド
+Audioguide via mobile phone?	携帯電話による音声ガイド
+Australian Football	オーストラリアフットボール
+Automated	自動
+Automated Defibrillator	AED(自動体外式除細動器)
+Automated Teller Machine	ATM
+Available roles	利用可能なロール
+Avalanche Protector	覆道
+Baby Hatch/Safe Haven	赤ちゃんポスト
+Backcountry	バックカントリー
+Backrest	背もたれ
+Bag	かばん店
+Bakery	パン屋
+Bandstand	野外ステージ
+Bank	銀行
+Bar	バー
+Bare Rock	岩場
+Bare lower lying uncultivated land with a shrubland habitat found mainly on free-draining infertile, acidic soils, and is characterised by open, low-growing woody vegetation.	低木の植生があるむき出しの未耕作の土地が広がった低地で、主に水がたまっていない痩せた酸性の土壌が見られ、開けていて背が低い木の植生が特徴です。
+Bare lower lying uncultivated land with bushes but little or no tree cover.	低地に位置する未耕作の土地で、藪になってますが木は少ないか全くないものです。
+Bare upper lying uncultivated land principally covered with grass and often grazed.	高地に位置する未耕作の土地で、主に草で覆われ放牧に使われているものです。
+Barracks	兵舎
+Barrier	遮断機
+Barriers	障害物
+Baseball	野球場
+Basin	遊水地
+Basketball	バスケットボール場
+Batteries	バッテリー
+Battlefield	古戦場
+Bay	湾
+Beach	砂浜
+Beach Resort	ビーチリゾート
+Beach Volleyball	ビーチバレー
+Beauty	美容
+Beauty services	美容サービス
+Bed	ベッド
+Beds	ベッド数
+Beekeeper	養蜂場
+Beer Garden	ビアガーデン
+Bench	ベンチ
+Beverage cartons	飲料の紙容器
+Beverages	飲料店
+Bicycle	自転車
+Bicycle Road	自転車道
+Bicycle Route	自転車ルート
+Bicycle ramp	自転車用のスロープ
+Bicycles are rented	レンタル自転車取り扱い
+Bicycles are repaired	自転車修理対応
+Bicycles are sold	新品自転車を販売
+Bicycles are washed (for a fee)	自転車の洗浄(有料)
+Big Communication Tower	高い通信塔
+Big communication tower, usually higher than 100 meters.	通常100メートル以上の大きな通信塔。
+Bike Dealer	自転車店
+Billboard	ビルボード
+Billiards	ビリヤード
+Bio Diesel	バイオディーゼル
+Biofuel Power Generator	バイオ燃料発電
+Biofuel Power Plant	バイオ燃料発電所
+Biogas	バイオガソリン
+Biogas Power Generator	バイオガス発電
+Biogas Power Plant	バイオガス発電所
+Biomass Power Generator	バイオマス発電
+Biomass Power Plant	バイオマス発電所
+Bird Hide	野鳥観察小屋
+Bitcoin	ビットコイン
+Blacksmith	鍛冶場
+Bleachers	(屋根のない) 観客席
+Block	ブロック
+Board Content	掲示板の内容
+Boat	ボート
+Boatyard	ボートヤード(陸上の船置き場)
+Boiling Water Reactor 1 (BWR-1)	沸騰水型原子炉第1世代(BWR-1)
+Boiling Water Reactor 2 (BWR-2)	沸騰水型原子炉第2世代(BWR-2)
+Boiling Water Reactor 3 (BWR-3)	沸騰水型原子炉第3世代(BWR-3)
+Boiling Water Reactor 4 (BWR-4)	沸騰水型原子炉第4世代(BWR-4)
+Boiling Water Reactor 5 (BWR-5)	沸騰水型原子炉第5世代(BWR-5)
+Boiling Water Reactor 6 (BWR-6)	沸騰水型原子炉第6世代(BWR-6)
+Bollard	車止め杭
+Bollard type	車止め杭の種別
+Bolts	ボルト
+Book Store	書店
+Bookmaker	公営競技投票券売り場
+Books	本
+Border Control	国境検査所
+Boulders	ボルダリング
+Boule	ペタンク
+Boundaries	境界線
+Boundary	境界
+Boundary Marker	境界標
+Boundary Stone	境界石
+Boundary type	境界のタイプ
+Boutique	ブティック
+Brand	ブランド(会社名)
+Breakwater	防波堤
+Brewery	地ビール醸造所
+Bridge	橋
+Bridge Support	支持方法
+Bridge name	橋の名称
+Bridge outline	橋の輪郭
+Bridges	橋の種類
+Brothel	売春宿
+Brownfield	再開発用地
+Buddhist Temple	仏教寺院
+Buffer Stop	車止め
+Building	建物
+Building Passage	ビルの通り抜け通路
+Building part	建物の一部
+Building type	建物の種類
+Bump	バンプ
+Bump Gate	バンプ・ゲート
+Bunker	掩蔽壕
+Bunker Silo	バンカーサイロ
+Bus	バス
+Bus Guideway	ガイドウェイバス
+Bus Platform	バス乗り場
+Bus Station	バスターミナル
+Bus Stop	バス停
+Bus Trap	バストラップ
+Bus bay	バス停車帯
+Busway	バス専用路
+Butcher	精肉店
+Button operated	押しボタン式
+CANada Deuterium Uranium reactor (CANDU)	CANDU炉
+CNG (Compressed Natural Gas)	天然ガス
+Cable Car	交走式ロープウェイ
+Cable barrier	ガードケーブル
+Cafe	カフェ
+Cairn	ケルン
+Camera	カメラ
+Camogie	カモジー
+Camp pitch	キャンプピッチ
+Campsite	キャンプ場
+Canadian Football	カナディアンフットボール
+Canal	運河
+Canoe	カヌー
+Canoeing/Kayaking	カヌー・競艇
+Cans	カン
+Capacity	収容台数
+Capacity (overall)	収容能力(全体)
+Capacity (persons)	定員 (人)
+Cape	岬
+Car	自動車
+Car Dealer	自動車販売店
+Car brand	自動車ブランド
+Caravan Site/RV Park	キャンプ場/RVパーク
+Caravans allowed	キャンピングカー可
+Cardboard	ボール紙
+Cargo	積載
+Carpenter	工務店
+Carpet	カーペット
+Carriage	馬車
+Cash	お金
+Casino	カジノ
+Castle	城
+Catenary mast	カテナリー電柱
+Caterer	仕出し店
+Cattle Grid	家畜脱出防止溝
+Cave Entrance	洞窟の出入口
+Cemetery	墓地
+Cemetery sector	墓地の区画
+Center handrail	中央の手すり
+Center pivot irrigation	センターピボットかんがい
+Chain	チェーン
+Chain tool	チェーン修理
+Chair Lift	チェアリフト
+Chalet	貸別荘
+Changing table	おむつ交換台
+Charging Station	充電ステーション
+Charity	チャリティーショップ
+Cheese	チーズ
+Chemist	薬品・化粧品店
+Chess	チェス
+Chevron	シェブロン
+Chicane	シケイン
+Chimney	煙突
+China Pressurized Reactor (CPR-1000)	中国式加圧水型軽水炉(CPR-1000)
+Chocolate	チョコレート
+Choker	チョーカー
+Church	教会
+Circular junction	円形のジャンクション
+Circumference (meters)	外周 (メートル)
+City	市区
+City Limit Sign	市町村境界標識
+City Wall	市壁
+City gate	市門
+City name	市町村名
+Citywalls	市城壁
+Cliff	崖
+Climbing site	登山場所
+Climbing styles:	クライミングの種類:
+Clinic	クリニック
+Clock	時計
+Closer description	詳細な説明
+Clothes	衣料品
+Club	クラブ
+Coal Power Generator	石炭発電機
+Coal Power Plant	石炭発電所
+Coastline	海岸線
+Coffee	コーヒー
+Coins	硬貨
+Cold Air	冷風
+Cold Water	冷水
+Collection times	収集時刻
+College	短大・専門学校
+Colonnade	コロネード
+Color (HTML name or hexadecimal code)	色(HTML名または十六進コード)
+Color of the caps (HTML name or hexadecimal code)	頭部の色(HTML名又は16進値)
+Combined Foot- and Cycleway	統合された歩行者および自転車道
+Commercial	オフィス用地
+Common name abbreviation	略称
+Communication type:	通信の種類
+Community Centre	公民館
+Compressed Air	空気ポンプ
+Computer	コンピューター店
+Confectionery	(焼菓子が中心ではない) 菓子
+Connection Point	接続ポイント
+Construction	工事中道路
+Construction Area	建設用地
+Contact (Common Schema)	連絡先(共通スキーマ)
+Contact (Schema with ''contact:*'' Prefix)	連絡先(''contact:*''接頭辞のついたスキーマ)
+Contactless payment	非接触決済
+Content	内容
+Continent	大陸
+Convenience Store	コンビニエンスストア
+Copy Shop	コピー店
+Cosmetics	化粧品
+Count	個数
+Country	国(country)
+Country code	国コード
+County	郡
+Courthouse	裁判所
+Covered	屋根付き
+Covered (with roof)	屋根付き
+Covered Reservoir	蓋付き貯水池
+Craft	工房
+Crane	クレーン
+Credit cards	クレジットカード
+Cricket	クリケット
+Crop	収穫物
+Croquet	クロッケー
+Cross	クロス
+Cross by bicycle	自転車横断帯
+Cross on horseback	馬用横断帯
+Crossing	歩行者用踏切
+Crossing attendant	有人
+Crossing type	踏切のタイプ
+Cryptocurrencies	暗号通貨
+Cuisine	料理の種類
+Culture	文化
+Culvert	水路トンネル
+Curling	カーリング
+Current Status	現在の状況
+Curtain	カーテン店
+Cushion	クッション
+Cutline	カットライン
+Cutting	切り通し
+Cycle Barrier	自転車止め
+Cycle Lane/Track	自転車専用通行帯
+Cycleway	自転車用道路
+Cycleway left	左側の自転車通行帯
+Cycleway right	右側の自転車通行帯
+Cycling	サイクリング
+Dairy	乳製品
+Dairy free	乳製品含まず
+Dam	ダム
+Debit cards	デビットカード
+Dedicated Bridleway	馬道
+Dedicated Cycleway	自転車道
+Dedicated Footway	歩道
+Deep Water Soloing	ディープウォーターソロ
+Deli (Fine Food)	惣菜屋
+Delivery	配達
+Denomination	宗派
+Denotation	属性
+Dentist	歯科医院
+Department Store	百貨店
+Descent (m)	下り坂(m)
+Description	説明
+Destination	目的地
+Destination Sign	案内標識
+Destination reference	目的地
+Destination written on sign (w/o distance)	案内標識の行き先(距離なし)
+Detail Grade	詳細なグレード
+Detour Route	回り道
+Diameter (mm)	直径 (mm)
+Diameter crown (meters)	樹冠の直径 (メートル)
+Diesel	ディーゼル
+Diesel (Gas To Liquid - ultimate diesel)	軽油(液化ディーゼル燃料)
+Diesel Exhaust Fluid (AdBlue/AUS32)	ディーゼル排気液(AdBlue/AUS32)
+Diesel Power Generator	ディーゼル発電機
+Diesel Power Plant	ディーゼル発電所
+Diesel for Heavy Good Vehicles	大型トラック用軽油
+Diet	食事制限
+Difficulty	難易度
+Digital	デジタル
+Direction	方向
+Direction in degrees	方向(角度)
+Direction to close	閉じる方向
+Discover Card	ディスカバー・カード
+Dispensing	調剤薬局
+Display:	表示方法:
+Distance (kilometers)	距離 (km)
+District	郡
+Disused	未使用
+Disused Rail	休止線路
+Ditch	排水路
+Dive centre	ダイブセンター
+Divided highway	中央分離帯
+Division	境界の種類
+Do-It-Yourself Store	日曜大工用品店
+Dock	ドック
+Doctor''s Office	医院
+Dog	犬
+Dog Park	ドッグパーク
+Dog Racing	ドッグレース
+Door	ドア
+Doors	ドア
+Drag Lift	牽引リフト
+Drain	放水路
+Drinking Water	飲用水
+Drive through	ドライブスルー
+Drive-in theater	ドライブインシアター
+Driver Training	運転教習所
+Driving School	自動車学校
+Dry Cleaning	ドライクリーニング店
+Dump Station	ゴミ捨て場
+Duration (M, MM, HH:MM, or HH:MM:SS)	期間 (M, MM, HH:MM, or HH:MM:SS)
+E	東
+E-cigarette	電子たばこ
+E10 (10% Ethanol mix)	E10 (10%エタノール混合)
+E85 (85% Ethanol mix)	E85(85%エタノール混合)
+Each coupling diameter (separated by ;)	各カップリング直径(;で区切る)
+Edit Highway Attributes:	道路属性の編集:
+Edit also …	関連する他の項目を編集...
+Education	教育
+Electrical Appliances	家電製品
+Electrician	電気工事店
+Electricity	電力
+Electrified	電化状態
+Electronic	電器店
+Electronic purses and Charge cards	電子マネー
+Electronics	家電販売店
+Electronics Repair	電子機器の修理
+Elevation (meters)	標高 (m)
+Elevator	エレベーター
+Email Address	メールアドレス
+Embankment	土手
+Embedded rails	埋め込まれたレール
+Emergency	緊急設備
+Emergency Access Point	夜間急病センター
+Emergency Bay	非常駐車帯
+Emergency Phone	緊急電話
+Emergency Phone Number	緊急電話番号
+Emergency lane beside long descending slopes for trucks and other vehicles to stop safely after brake failure.	長い下り坂の横にある緊急車線で、ブレーキが故障したとき、トラックやその他の車が安全に停止するためのものです。
+Emergency vehicles	緊急車両
+Emergency ward entrance	救急入口
+Enforcement	交通取締り
+Entrance	出入口
+Entrance (Barrier Opening)	出入口 (障害物の開口部)
+Entrance number	出入口番号
+Erotic	成人娯楽店
+Escalator	エスカレーター
+Escape	緊急避難所
+Especially old tree, often with a particular shape. Usually protected for its uniqueness.	特に古い木は特別な形をしています通常、一意性のために保護されます。
+Esso	エッソ
+Ethanol (alcohol)	エタノール (アルコール)
+European Pressurized Reactor (EPR)	欧州加圧水型炉(EPR)
+Events Venue	イベント会場
+Exxon	エクソン
+Fabric	布地店
+Facilities	施設等
+Fair Trade	フェアトレード店
+Farm	農場
+Farm Stand	農産物直売所
+Farmland	農地
+Farmyard	農業施設用地
+Fast Food	ファストフード
+Fax Number	FAX番号
+Fee	料金
+Fell	高原
+Female	女性
+Fence	フェンス
+Ferry	フェリー
+Ferry Route	フェリー航路
+Ferry Terminal	フェリーターミナル
+Field Hockey	フィールドホッケー
+Fire Extinguisher	消火器
+Fire Hose	消火ホース
+Fire Hydrant	消火栓
+Fire Station	消防署
+Firepit	焚火場所
+Fireplace	野外炉
+Fishing	つり場
+Fitness Centre	フィットネスクラブ
+Fitness Station	屋外フィットネス
+Fixme	要修正
+Fjord	フィヨルド
+Flagpole	旗竿
+Flat numbers	部屋番号
+Floating	浮き桟橋
+Flood prone	水害が起きやすい
+Florist	生花店
+Flow rate with unit of measure	単位当たりの流量
+Flowerbed	花壇
+Food	食品
+Food Bank	フードバンク
+Food Court	フードコート
+Food+Drinks	飲食店
+Foot	徒歩
+Football	ゲーリックフットボール
+For	対象者
+For areas of solid visible rock that is sparsely vegetated or not vegetated at all.	密集した岩で覆われている領域で、植物はまばらか全く生えていません。
+For the body	身体用
+Ford	浅瀬(洗い越し)
+Forest	人工林
+Fort	とりで
+Fountain	噴水
+Frame	額縁店
+Free bicycle pump	無料の空気ポンプ
+Freight elevator	荷物用
+French grading	フランス式格付け
+French: Main difficulty	フレンチ: 主要難易度
+French: Most difficult route	フレンチ: 最も難しいルート
+French: Simplest route	フレンチ: 最も簡単なルート
+Frequency in Hertz (Hz)	周波数(Hz)
+From (initial stop)	起点
+Frozen food	冷凍食品
+Fruitarian	果実食主義
+Fuel	ガソリンスタンド
+Fuel cards:	給油カード:
+Fuel types:	燃料の種類:
+Function	機能
+Funeral Directors	葬儀社
+Funicular	ケーブルカー
+Furniture	家具店
+GLONASS Signals	GLONASS信号
+GPS Signals	GPS信号
+Gaelic Games	ゲーリックゲーム
+Galileo Signals	Galileo信号
+Gallery	美術館
+Gambling	賭博場
+Garages	車庫
+Garden	庭園
+Garden Centre	園芸用品店
+Gardener	造園
+Gas	ガス
+Gas Power Generator	ガス発電機
+Gas Power Plant	ガス発電所
+Gas insulated	ガス絶縁
+Gasoline Power Generator	ガソリン発電機
+Gasoline Power Plant	ガソリン発電所
+Gasometer	ガスタンク
+Gate	門
+Gauge (mm)	軌間(mm)
+Gender neutral	性別なし
+Gender of students	学生の性別
+General Access	一般通行
+General Store	雑貨店
+Generator Type	発電機の種類
+Genus	属
+Geography	地理
+Geothermal Power Generator	地熱発電
+Geothermal Power Plant	地熱発電所
+Gift/Souvenir	ギフト・おみやげ店
+Give Way	前方優先道路
+Glacier	氷河
+Glass	ガラス
+Glass Bottles	ガラス瓶
+Gluten free	グルテンフリー
+Golf	ゴルフ
+Golf Course	ゴルフコース
+Golf cart	ゴルフカート
+Gondola	ゴンドラ
+Goods	貨物用索道
+Goods conveyor	商品コンベア
+Grass	芝生
+Grassland	草原
+Grave	墓
+Graveyard	(教会・寺院の)墓所
+Gravity drain for hose	ホースの重力ドレン
+Green Waste	植物の廃棄物
+Greenfield	開発予定地
+Greengrocer	八百屋
+Greenhouse Horticulture	温室領域
+Grit Bin	凍結防止用のグリット入れ
+Grooming	整備状況
+Groundwater	地下水
+Group Home	グループホーム
+Group only access	グループのみのアクセス
+Groyne	防砂堤
+Guard Rail	ガードレール
+Guest House/Bed & Breakfast	ゲストハウス/B&B
+Guidepost	道標
+Gymnastics	体操
+Habitat with evergreen and deciduous vegetation.	常緑樹と落葉樹が混在している植生です。
+Hackerspace	ハッカースペース
+Hairdresser/Barber	理美容店
+Halal	ハラル
+Hamlet	集落
+Hampshire Gate	ワイヤーゲート
+Handball	ハンドボール
+Handicap rating	障害等級
+Handicraft	日用品工房
+Handle	ハンドル
+Handrail	手すり
+Hangar	格納庫
+Hardware	金物屋
+Has bubble?	覆い付き
+Has heating?	暖房付き
+Hazardous Area	危険区域
+Hazardous to human health due to chemical contamination	化学物質による汚染のため人体に有害
+Hazmat	危険物
+Health	健康
+Hearing Aids	補聴器店
+Heath	茂み
+Heavy Goods Vehicles (hgv)	中大型貨物車(hgv)
+Hedge	生垣
+Height (meters)	高さ(m)
+Heliostat	反射鏡
+Helipad	ヘリパッド
+Herbalist	ハーブ店
+Hifi	音響機器店
+High Clearance: light duty off-road vehicle	車高が高い: 軽量オフロード車
+High-occupancy vehicles (hov)	相乗り車(hov)
+Highway	道路
+Highway milestone	幹線道路の距離標
+Highway type	道路の種別
+Highways	道路
+Hiking	ハイキング
+Hiking Route	ハイキングルート
+Hindu Temple	ヒンドゥー教寺院
+Historic Places	史跡
+Historic monastery	歴史的な僧院
+Historical name	歴史的な名称
+Holding Position	待機位置
+Home decoration	インテリア
+Hoops	フープ
+Horse	馬
+Horse Racing	競馬
+Horse Riding Centre	乗馬施設
+Hospital	病院
+Hostel	簡易宿泊所
+Hot Air	温風
+Hot Water	温水
+Hotel	ホテル
+House name	建物名
+House number	住居番号
+Houseware	家庭用品
+Hump	ハンプ
+Hunting Stand	ハンティングスタンド
+Hurling	ハーリング
+Hvac	空調設備
+Hydrant Position	消火栓の位置
+Hydrant is fed by the local distribution network.	消火栓は地域の配水管網によって供給される。
+Hydro Power Plant	水力発電所
+IEC Type 1	IEC タイプ1
+IEC Type 2 (Mennekes) socket only	IEC タイプ2 (メンネケス) ソケットのみ
+IEC Type 2 (Mennekes) with cable	IEC タイプ2 (メンネケス) ケーブル付
+IEC Type 2 Combo (CCS)	IEC タイプ2 コンボ (CCS)
+ISCED level	国際標準教育分類のレベル
+Ice Hockey	アイスホッケー
+Ice Skating	アイススケート
+Ice climbing	アイスクライミング
+Ice cream	アイスクリーム店
+Image	画像
+In case of sport:	スポーツの場合:
+In case of traffic signals:	信号機の場合:
+In the tidal range	潮間帯
+Inclination in degrees	傾き(角度)
+Incline	勾配
+Incomplete tower	未使用あり
+Independent	独立系
+Indoor	室内
+Industrial	工業用地
+Inertial Confinement Fusion (ICF)	慣性閉じ込め核融合(ICF)
+Information Board	案内板
+Information Office	案内所
+Information Terminal	情報端末
+Information access via electronic methods.	電気的な方法でアクセスする情報です。
+Information using headphones or a mobile phone.	ヘッドホンや携帯電話を使った情報です。
+Inscription	碑文
+Insulator	碍子
+Interior Decoration	内装店
+Intermittent	永続的ではない
+Intermittent (does not permanently contain water)	断続的（常に水をたたえているわけではない）
+International name	国際名称
+Internet Access	インターネットアクセス
+Internet Cafe	インターネットカフェ
+Internet access	インターネットアクセス
+Internet access fee	インターネットアクセス費用
+Interval (M, MM, HH:MM, or HH:MM:SS)	間隔 (M, MM, HH:MM, HH:MM:SS)
+Island	島
+Islet	小島
+Isolated Dwelling	一軒家
+Jersey Barrier	ジャージーバリア
+Jewellery	宝石店
+Junction	ジャンクション
+Junction has no name	名前のないジャンクション
+Junction has no reference	番号のないジャンクション
+Junction reference	ジャンクション番号
+Kart Racing	ゴーカート
+Kerb	縁石
+Key cutter	合鍵屋
+Kiln	窯
+Kindergarten	幼稚園
+Kiosk	キオスク
+Kissing Gate	キッシングゲート
+Kitchen	キッチン設備
+Kitchen Opening Hours	調理営業時間
+Kosher	カシェル
+LPG (Liquefied petroleum gas)	LPガス
+Label point	ラベル位置
+Laboratory	研究所
+Lacto-vegetarian	乳菜食主義
+Lactose free	乳糖フリー
+Land use	土地利用
+Landfill	ゴミ最終処分場
+Lane Connectivity	車線接続
+Lane Markings	路面標示
+Lanes	車線数
+Lanes in way direction	ウェイの順方向の車線数
+Lanes opposed to way direction	ウェイの逆方向の車線数
+Language school	語学学校
+Large area covered with mud.	泥に覆われた広い場所です。
+Large area covered with sand.	砂に覆われた広い区域です。
+Laundry	洗濯屋・コインランドリー
+Laundry Service	洗濯サービス
+Lawn Bowling	ローンボウルズ
+Layer	レイヤー
+Leaf cycle	葉のサイクル
+Leaf type	葉の種類
+Left handrail	左側の手すり
+Leisure	レジャー
+Length (meters)	長さ (m)
+Levee	堤防・土手
+Level Crossing	踏切
+Library	図書館
+License Classes	免許の種類
+Life Ring	救命浮輪
+Lift Gate	遮断機
+Light Commercial Vehicles (goods)	軽トラック(goods)
+Light Rail	ライトレール(専用軌道)
+Lighthouse	灯台
+Lighting	照明器具
+Line arrangement	電線の配置形状
+Line attachment	電線の取り付け
+Line between the sea and land (with the water on the right side of the way).	海と陸の境界線です(水面がウェイの右側)。
+Line type	線の種類
+Lit	照明
+Living Street	生活道路
+Local loop type	ローカルループタイプ
+Local name	地元での名称
+Locality	地形名
+Located inside a building?	建物内
+Location	位置
+Location description	場所の説明
+Location transition	位置遷移
+Lock	閘門
+Lock Gate	ロックゲート
+Lockable	ロック可能
+Locksmith	錠前屋
+Lottery	宝くじ売り場
+Luggage ramp	キャリーバッグ用スロープ
+Luminous	発光する
+MTB Scale	MTBスケール
+Magazines	雑誌
+Magic Carpet	マジックカーペット
+Male	男性
+Mall	ショッピングセンター
+Man Made	人工物
+Managed	管理方法
+Manhole	マンホール
+Manor	荘園
+Manually	手動
+Manufacturer	製造元
+Map	案内地図
+Marina	マリーナ
+Marine Fuel	水上燃料補給所
+Maritime	海上境界線
+Massage	マッサージ店、接骨院
+Mast	マスト
+Mastercard	マスターカード
+Material	素材
+Max. axleload (tonnes)	最大軸重 (トン)
+Max. height (meters)	最大高さ(メートル)
+Max. height (meters, only if enforcement=maxheight)	最大高（メートル表記、enforcement=maxheightの場合のみ）
+Max. length (meters)	最大長 (m)
+Max. speed (km/h)	最大速度(km/h)
+Max. speed (km/h, only if enforcement=maxspeed)	最大speed (km/h, only if enforcement=maxspeed)
+Max. speed Heavy Goods Vehicles (km/h)	大型貨物自動車等の最高速度 (km/h)
+Max. speed in way direction	最大進行方向の速度
+Max. speed opposed to way direction	最大反対方向の速度
+Max. weight (tonnes)	最大重量 (トン)
+Max. weight (tonnes, only if enforcement=maxweight)	最大weight (tonnes, only if enforcement=maxweight)
+Max. width (meters)	最大幅 (m)
+Maximum age	年齢上限
+Maximum climbing length (m)	最大登坂長(m)
+Meadow	牧草地
+Mechanical coupling	伝動装置
+Mechanical driver	駆動装置
+Medical Supply	医療用品
+Memorial	記念碑
+Metal construction	金属加工所
+Method	方式
+Microbrewery	地酒醸造所
+Microwave	電波
+Milestone	マイルストーン
+Military	軍用地
+Min. speed (km/h)	最低速度 (km/h)
+Mine	鉱山
+Mine shaft	坑道
+Mineshaft	縦坑
+Mini-Roundabout	小さい環状交差点
+Miniature Golf	ミニチュアゴルフ
+Miniature Rail	ミニ鉄道
+Minimal climbing length (m)	最小登坂長(m)
+Minimum age	最低年齢制限
+Mixed Lift	混合リフト
+Mixed climbing	ミックスクライミング
+Mobil	モービル
+Mobile Phone	携帯電話店
+Mobile phone	携帯電話
+Model Aerodrome	模型飛行機場
+Monastery	僧院
+Money Exchange	両替
+Money transfer	送金
+Monitoring Station	観測所
+Monitoring:	観測対象:
+Monorail	モノレール
+Monument	記念堂
+Mooring	停泊地
+Moped	モペッド
+More information about this feature	この地物・機能の詳細情報
+Mosque	モスク
+Motel	モーテル
+Motocross	モトクロス
+Motor vehicle traffic:	動力付きの交通手段
+Motor vehicles	動力付き車両
+Motorboat	モーターボート
+Motorcar	自動車
+Motorcycle	バイク
+Motorcycle Dealer	バイク店
+Motorcycle brand	オートバイブランド
+Motorroad	車道
+Motorsport	モータースポーツ
+Motorway	自動車専用道路
+Motorway Junction	自動車道のIC/JCT
+Motorway Link	自動車専用道路の連絡路
+Mountain Biking Route	マウンテンバイクルート
+Mountain Pass	峠
+Mountainbiking	マウンテンバイク
+Mounted on	設置場所
+Movable Bridge	可動橋
+Movie Theater/Cinema	映画館
+Mud	泥地
+Multi	多目的
+Multi-pitch climbing	マルチピッチクライミング
+Multipolygon	マルチポリゴン
+Museum	博物館・美術館
+Music	CD店
+Music school	音楽学校
+Musical Instrument	楽器店
+N	北
+Name	名前
+Name of river/lake/sea/ocean it runs into	流れ込む先の川/湖/海の名前
+Narrow Gauge Rail	軽便鉄道
+National Park	国立公園
+National name	国内での名称
+Nature	自然
+Nature Reserve	自然保護区
+Navigation aid	ナビゲーションエイド
+Neighbourhood	小字/丁目
+Network	ネットワーク
+Newspaper	古新聞
+Newspaper Stand	新聞販売店
+Night Club	ナイトクラブ
+Nine-pin Bowling	ボウリング場(9ピン)
+No exit (cul-de-sac)	行き止まり(cul-de-sac)
+No wheeled vehicle	車輪付きの車両では不可
+Noise	騒音
+Non-motorized traffic:	非動力の交通手段
+Non-public police facility	非公共警察施設
+Nuclear Power Plant	原子力発電所
+Nuclear Reactor	原子炉
+Nudism	ヌーディズム
+Number	番号
+Number of Sockets:	ソケット数:
+Number of apartments	部屋数
+Number of conductors/wires per cable	導体の数/ケーブルあたりの本数
+Number of couplings	カップリングの数
+Number of devices	デバイス数
+Number of people per car	車両あたり定員
+Number of people per chair	座席の定員
+Number of people per gondola	ゴンドラあたりの乗員数
+Number of people per gondola/chair	ゴンドラ/椅子あたり定員
+Number of people per hour	1時間あたりの運搬人数
+Number of places	収容数
+Number of routes	ルート数
+Number of screens	スクリーン数
+Numbering scheme	番地付けルール
+Nursing Home	介護施設
+Nursing Home (Legacy)	介護施設 (旧)
+Octane 100	オクタン価100［ハイオク］
+Octane 80	オクタン価80
+Octane 87	オクタン価87
+Octane 91	オクタン価91［レギュラー］
+Octane 92	オクタン価92
+Octane 95	オクタン価95
+Octane 98	オクタン価98
+Off-Road: heavy duty off-road vehicle	オフロード車: 重量オフロード車
+Offices	事務所
+Official name	公式名称
+Official web site (e.g. operator)	公式ウェブサイト (運営者など)
+Oil Power Generator	石油発電機
+Oil Power Plant	石油発電所
+Oneway	一方通行
+Oneway (bicycle)	一方通行(自転車)
+Oneway for bicycle	自転車の一方通行
+Only for street side parking: 	道路脇の駐車場のみ 
+Open air	屋外
+Open on left side	左側が開放
+Open on right side	右側が開放
+Opening Hours	営業時間
+Operation times	営業時間
+Operator	運営者
+Optician	眼鏡店
+Optional Attributes:	オプションの属性:
+Optional crossing attributes:	その他の交差点の属性:
+Optional values for specific countries	国によって使用する値
+Orchard	果樹園
+Organic	自然素材
+Organic/Bio	自然食品店
+Orientation	方角
+Osmotic Power Generator	浸透圧発電
+Osmotic Power Plant	浸透圧発電
+Other	その他
+Other Information Point	その他の情報ポイント
+Other Place of Worship	その他の宗教施設
+Outdoor	アウトドア用品店
+Outdoor seating	屋外席
+Outline of building	建物の輪郭
+Output forms of energy (optional):	エネルギーの出力形式(省略可):
+Output forms of energy:	エネルギーの出力形式:
+Outreach	アウトリーチ
+Overhead trolley wires	トロリーバスの架線
+Overtaking	追い越し
+Ovo-vegetarian	卵子菜食主義
+Paint	画材店
+Painter	塗装店
+Palaeontological Site	化石サイト
+Paper	紙
+Paper packaging	紙製パッケージ
+Par	パー
+Parcel Locker	宅配ロッカー
+Parcel mail in	荷物の発送
+Parcel pickup	荷物の受け取り
+Park	公園
+Park and Ride	パークアンドライド
+Parking Aisle	駐車場内通路
+Parking Entrance/Exit	出入口 (駐車場)
+Parking Space	駐車スペース
+Parts	部品
+Party supplies	パーティ用品
+Passageways	通り抜け通路
+Passenger information display	発車案内板
+Passing Place	対向車待機所
+Passing Places	対向車待機所
+Pastry	焼菓子
+Path	小道
+Pawnbroker	質屋
+Payment Methods	支払方法
+Peak	山頂
+Pedestrian	歩行者天国
+Pedestrian Crossing	横断歩道
+Pedestrian crossing type	横断歩道タイプ
+Pedestrians	歩行者専用道路
+Pelota	ペロタ
+Penstock	水圧鉄管
+Perfumery	香水
+Permanent camping only	永久キャンプのみ
+Pescetarian	魚介菜食主義
+Pet	ペット店
+Pet grooming	ペットグルーミング
+Petroleum Well	油井
+Pharmacy	薬局
+Phases	相数
+Phone number	電話番号
+Photo	写真
+Photo booth	証明写真機
+Photographer	写真スタジオ
+Picnic Site	ピクニック場
+Picnic Table	ピクニックテーブル
+Pier	桟橋
+Pillar type	地上式
+Pipeline	パイプライン
+Pipeline Substation	パイプライン変電所
+Pipeline Valve	パイプラインのバルブ
+Piste Route	スキールート
+Piste type	雪道の種類
+Pitch	競技場
+Pitches	ピッチ
+Place name	地名
+Place of Worship	宗教施設
+Place of worship	宗教施設
+Placement	配置
+Placement in way direction	ウェイの方向に沿って配置
+Placement opposed to way direction	ウェイと逆方向に配置
+Places	地名
+Plane Parking Position	駐機場
+Plant Nursery	育苗場
+Planter	プランター
+Planter barrier	交通バリアとしても機能する
+Plants that are leafless for a certain period during the year.	一年の中で一定の期間、植物に葉がなくなる
+Plants that are never entirely without green foliage.	緑を失うことがない植物です。
+Plants that lose most, but not all, of their foliage for a fraction of the year.	年間で一部の時期に、一部を残して多くの葉が落葉する植物です。
+Plants that lose their foliage for a very short period, when old leaves fall off and new foliage growth is starting.	古い葉が落ちて新しい葉に生え変わるまでの短期間だけ落葉する植物です。
+Plastic	プラスチック
+Plastic Bottles	プラスチック瓶
+Plastic Packaging	プラスチック包装
+Platform	プラットホーム
+Playground	児童公園
+Playground device	遊具
+Plumber	水道工事店
+Point Name	ポイント名
+Point Number	ポイント数
+Pole	電柱
+Pole Attributes:	電柱の属性:
+Pole with Switch	開閉器付き電柱
+Pole with Transformer	変圧器つきの電柱
+Police	警察署・交番
+Political	選挙区・自治区
+Population	人口
+Portal design	門のデザイン
+Post Box	郵便ポスト
+Post Office	郵便局
+Post code	郵便番号
+Postal Code	郵便番号
+Pottery	窯元
+Power	電力関係
+Power Bay	構内回線
+Power Busbar	ブスバー
+Power Cable	電力ケーブル
+Power Compensator	電力補償装置
+Power Converter	整流器
+Power Generator	発電機
+Power Line	送電線
+Power Plant	発電所
+Power Portal	門型鉄構
+Power Street Cabinet	野外仕様キャビネット
+Power Substation	変電所
+Power Switch	開閉器
+Power Switchgear	スイッチギア
+Power Tower	送電塔
+Power Transformer	変圧・変換機
+Power rating (MVA)	変換能力(MVA)
+Power rating (kVA/MVA)	変換能力(kVA/MVA)
+Power rating (kvar/Mvar)	処理能力(kvar/Mvar)
+Power supply	電源
+Precision approach path indicator	進入角指示灯
+Preserved	保存鉄道
+Pressure (bar)	水圧 (bar)
+Pressure (bar) or suction	水圧 (バール単位) または吸引力
+Pressure but value unknown.	加圧されているが値は不明。
+Pressure in bar.	バール単位で水圧を記入。
+Pressurized water reactor (PWR)	加圧水型原子炉(PWR)
+Primary	主要地方道
+Primary Link	主要地方道の連絡路
+Primary voltage in Volts (V)	第1の電圧
+Printed Material	印刷物
+Prison	刑務所・拘置所
+Private Mailbox	私書箱
+Product	製品
+Protect Class	保護クラス
+Protected Area	保護区域
+Province	都道府県
+Pub	居酒屋
+Public Bicycle Repair Station	公共自転車修理場所
+Public Building	公共施設
+Public Grill	バーベキュー場
+Public Market	青空市場
+Public Service Vehicles (psv)	公共交通機関(psv)
+Public Transport	公共交通
+Public Transport (Legacy)	公共交通(旧)
+Public Transport Route (Bus)	路線(バス)
+Public Transport Route (Rail)	路線（鉄道）
+Public bath	公衆浴場
+Public bookcase	公共の本棚
+Pump	ポンプ
+Pump mechanism	ポンプの機構
+Pumping station	ポンプ場
+Purpose	用途
+Pylon	索道用支柱
+Quarry	露天掘り鉱山
+Quarter	大字/町名
+RC Car	ラジコンカー
+Racetrack	競技トラック
+Raceway	レース用道路
+Racquetball	ラケットボール
+Radiation	放射線
+Radio	ラジオ
+Rail	線路
+Railway	鉄道
+Railway Halt	停留所
+Railway Land	鉄道用地
+Railway Platform	鉄道のプラットホーム
+Railway Route	鉄道ルート
+Railway Signal	鉄道信号機
+Railway Switch	分岐器
+Railway construction	建設中鉄道
+Railway crossing	線路の交差
+Railway milestone	鉄道の距離標
+Railway type	鉄道の種類
+Ramp	ランプ
+Range	射撃場
+Ranger Station	森林警備隊の基地
+Raw	無調理
+Reactor Bolshoy Moshchnosti Kanalniy 1000 (RBMK-1000)	軽水冷却黒鉛減速炉1000型(RBMK-1000)
+Reactor Bolshoy Moshchnosti Kanalniy 1500 (RBMK-1500)	軽水冷却黒鉛減速炉1500型(RBMK-1500)
+Recording:	記録方式:
+Recreation Ground	レクレーション広場
+Recycling Centre	リサイクル処理場
+Recycling Container	リサイクルコンテナ
+Reef	礁
+Ref of the way this is a detour to	迂回元道路の参照
+Reference	参照記号
+Reference (track number)	番号(番線)
+Reference FGKZ (DE)	FGKZ番号(独)
+Reference GNBC (CA)	GNBC番号(加)
+Reference GNIS (USA)	GNIS番号(米)
+Reference REGINE (NO)	REGINE番号(ノルウェー)
+Reference Sandre (FR)	Sandre番号(仏)
+Reference number	参照記号
+Refrigerated	冷蔵
+Regina	レジーナ
+Region	地方
+Regional name	地域での名称
+Related law	関連法規
+Relations	リレーション
+Religion	宗教
+Religious	境内
+Remote	遠隔操作
+Rental	レンタル店
+Repair	修理工場
+Repairs cameras	カメラを修理
+Repairs computers	コンピューターを修理
+Repairs hifi equipment	ハイファイ装置を修理
+Repairs mobile phones	携帯電話を修理
+Reservation	予約
+Reservoir	貯水池
+Residential	居住区域内道路
+Residential Area	住宅地
+Residential Building	住宅
+Resort	リゾート区
+Resource	資源
+Rest Area	パーキングエリア
+Restaurant	レストラン
+Restriction	通行制限
+Retail	商業地
+Retaining Wall	擁壁
+Ridge	尾根
+Riding	乗馬
+Riding Route	乗馬コース
+Right handrail	右側の手すり
+River	川
+Road (Unknown Type)	道路(区分不明)
+Road Restrictions	通行制限
+Road Route	道路ルート
+Robust Wheels: trekking bike, car, rickshaw	太い車輪: トレッキングバイク、自動車、人力車
+Rock	岩
+Rock type	岩のタイプ
+Rock/ice quality	岩と氷の状態
+Roller Skating	ローラースケート
+Roof edge	屋根エッジ
+Roof ridge	屋根棟
+Roofer	屋根屋
+Rooms	部屋数
+Roundabout	環状交差点
+Rounders	ラウンダーズ
+Roundtrip	周回ルート
+Route Master	運行系統
+Route Network	道路網
+Route length (m)	ルート長(m)
+Route marker	ルートマーカー
+Route references	ルート参照
+Route type	ルート種類
+Routes	ルート
+Routes shown for:	ルート案内:
+Rowing	漕艇
+Rugby League	ラグビーリーグ
+Rugby Union	ラグビー(通常の)
+Ruins	廃墟
+Rumble strip	ランブルトリップス
+Running	ランニング
+Running Route	ランニングルート
+Runway	滑走路
+S	南
+SAC Scale	SACスケール
+SIM_cards	SIMカード
+Sa-Su 08:00-20:00	土日 午前8時から午後8時まで
+Saddle	鞍部
+Safety inspection	安全点検
+Sale	販売
+Sally Port	城の出撃路
+Salt Pond	塩田
+Salt Water	塩水
+Sand	砂地
+Sanitary Dump Station	汚物廃棄場
+Sauna	サウナ
+Sawmill	製材所
+Saxon grading	ザクセン格付け
+Saxon: Main difficulty	サクソン: 主要難易度
+Saxon: Most difficult route	サクソン: 最も難しいルート
+Saxon: Simplest route	サクソン: 最も簡単なルート
+School	学校
+Schrader	シュレイダー
+Scrap Metal	スクラップ金属
+Scree	ガレ場
+Scrub	やぶ
+Scuba Diving	スキューバダイビング
+Scuba diving	スキューバダイビング
+Seafood	水産物店
+Seasonal	季節的
+Second Name	二つ目の名前
+Second hand	中古品(セコハン)
+Second-hand bicycles are sold	リサイクル自転車を販売
+Secondary	一般都道府県道
+Secondary Link	一般都道府県道の連絡路
+Secondary voltage in Volts (V)	第2の電圧
+Security	セキュリティ
+See the Wiki for other capacity:[types]=*.	他のcapacity:[types]=*についてはWikiを参照してください。
+Segregated Foot- and Cycleway	分割された歩行者および自転車道
+Seismic Activity	地震波
+Self Service	セルフサービス
+Service	敷地内道路
+Service Times	参拝時間
+Service type	線路の種別
+Service way type	敷地内道路の種別
+Services	サービスエリア
+Services:	サービス:
+Shape	形状
+Share taxi	乗合タクシー
+Sharing	カーシェアリング
+Shell	シェル石油
+Shelter	待合室・避難所
+Shieling	仮小屋
+Shingle	シングル
+Shinto Shrine	神社
+Ship	船
+Shipping	港湾関連
+Shoemaker	靴工場
+Shoes	靴店
+Shooting	射撃
+Shops	店舗
+Shoulder	路肩
+Shower	公衆浴場・シャワー
+Shown Area	表示エリア
+Shows barometric pressure	気圧の表示
+Shows current date	現在の日付を表示
+Shows humidity	湿度の表示
+Shows temperature	温度の表示
+Shrub	低木
+Sidewalk	車道の脇の歩道
+Sidewalk (both)	歩道 (両側)
+Sidewalk (left)	道路脇の歩道 (左側)
+Sidewalk (right)	道路脇の歩道 (右側)
+Signposted advisory max. speed (km/h)	標識上の安全速度 (km/h)
+Silo	サイロ
+Similar but different tags:	他の類似タグ:
+Similar preset:	類似のプリセット
+Siren	サイレン
+Site	サイト
+Site name	サイト名
+Skateboard	スケートボード
+Ski	スキー
+Ski Route	スキールート
+Skiing	スキー
+Skipped height (meters)	抜けている高さ (m)
+Slipway	進水路
+Small Appliances	小型家電
+Smoking	喫煙
+Smoothness	滑らかさ
+Snowmobile	スノーモービル
+Soccer	サッカー
+Social Facility	社会福祉施設
+Social Networks	ソーシャルネットワーク
+Solar Power Generator	太陽光発電
+Solar Power Plant	太陽光発電所
+Solar tracking type	太陽追尾方式
+Solid but unpaved: Usually an unpaved track with surface of gravel	固いが未舗装：通常、舗装されていない砂利道です。
+Solid: Usually a paved or sealed surface	固い：通常、路面は舗装されています。
+Some road types already imply some access restrictions which should not be set again.	道路種別によっては、すでに再設定するべきではないアクセス制限が含まれています。
+Sound signals	警報音
+Spaces for Disabled	障がい者用スペース
+Spaces for Parents	保護者用スペース
+Spaces for Women	女性用スペース
+Speciality	専門分野
+Specialized off-road: tractor, ATV	特殊なオフロード車: トラクター、バギー
+Species	種
+Speed Camera	スピードカメラ(オービス)
+Speed Limit Sign	速度制限標識
+Spikes	車止めのとげ
+Sport	スポーツ
+Sport (Ball)	球技
+Sport Facilities	スポーツ施設
+Sport climbing	スポーツクライミング
+Sports	スポーツ
+Sports Centre	スポーツセンター
+Spring	泉
+Stadium	スタジアム
+Stars	星の数
+Start date	運用開始日
+Station or amenities	駅や設備
+Stationery	文具店
+Steam	蒸気
+Steps	階段
+Stile	通路
+Stone	石
+Stonemason	石材加工店
+Stop	停止
+Stop Area	停車場
+Stop Position	停止位置
+Storage Rental	貸倉庫
+Storage Tank	貯蔵タンク
+Storey	階
+Storeys	階
+Strait	海峡
+Stream	小川
+Street	通り
+Street Lamp	街灯
+Street cabinet	街路側キャビネット
+Street has no name	道路に名称がない
+Street has no reference	道路に参照番号がない
+Street name	町名/通り名
+Streets	ストリート
+Strip Club	ストリップクラブ
+Stroller ramp	ベビーカー用のスロープ
+Structure	構造
+Studio	スタジオ
+Sub area	内部境界
+Subject	主題
+Substance	物質
+Subtype of waterway (largest one of members)	水域の種類(メンバーで最も大きいもの)
+Suburb	区
+Subway	地下鉄
+Subway Entrance	地下鉄の出入口
+Suction point	消防水利
+Suction pumpout	排出上
+Supermarket	スーパーマーケット
+Supervised	有人
+Support	設置方法
+Surface	表面
+Surveillance Camera	監視カメラ
+Survey Point	測量標
+Swimming	水泳
+Swimming Pool	遊泳プール
+Swing Gate	スイングゲート
+Switch Attributes:	開閉器の属性:
+Symbol description	シンボルの説明
+Synagogue	シナゴーグ
+T1 - hiking trail	T1 - ハイキングコース
+T2 - mountain hiking trail	T2 - 登山道
+T3 - difficult, exposed hiking trail	T3 - 困難なむき出しの登山道
+T4 - difficult, exposed, steep alpine trail	T4 - 困難な露出した険しい登山道
+T5 - difficult alpine trail with climbing	T5 - 上級者向けの登山道
+T6 - hazardous alpine trail with climbing	T6 - 危険な上級者向け登山道
+Table	スピードテーブル
+Table Tennis/Ping-Pong	卓球
+Tactile Paving	点字ブロック
+Tactile paving	点字ブロック
+Tags which are implied and do not need to be set are `motor_vehicle=no` and `emergency=destination`.	暗黙的であり、設定する必要のないタグは、「motor_vehicle=no」と「emergency=destination」です。
+Tailor	仕立て屋
+Takeaway	テイクアウト
+Tattoo	刺青
+Taxi	タクシー乗り場
+Taxiway	誘導路
+Taxon	群
+Tea	茶
+Telecom	通信
+Telecom Street Cabinet	通信機器用キャビネット
+Telephone	電話
+Telephone Exchange	電話交換機
+Telephone cards	テレフォンカード
+Telescope	望遠鏡
+Telescope Diameter (meters)	望遠鏡の直径(メートル)
+Television	テレビ
+Ten-pin Bowling	ボウリング場
+Tennis	テニス
+Tents allowed	テントが許可されている
+Terminal	ターミナル
+Tertiary	一般道(2車線以上)
+Tertiary Link	一般道の連絡路
+Tertiary voltage in Volts (V)	第3の電圧
+Tesla Supercharger	テスラ・スーパーチャージャー
+The entrance to a cave.	洞窟の出入口です。
+The material inside the planter	プランターの中身の材質
+The material the planter is made out of	プランター自体の材質
+The top (summit) of a mountain or hill.	山や丘の頂上です。
+Theatre	劇場
+Thin Rollers: rollerblade, skateboard	細い車輪: ローラーブレード、スケートボード
+Thin Wheels: racing bike	細い車輪: レース用自転車
+Throw in times	スローインタイム
+Ticket	チケット
+Ticket Machine	券売機
+Tidal Power Plant	潮力発電所
+Tidal Water Turbine	潮力発電
+Tide Level	潮位
+Tiler	タイル店
+Time (hh:mm, for trekking)	所要時間(hh:mm、徒歩で)
+Time Limit	時間制限
+Tires	タイヤ
+Title or type of protection	保護の種類
+To (terminal stop)	終点
+Tobacco	たばこ
+Toilets	トイレ
+Toilets/Restrooms	トイレ
+Toll	料金
+Toll Booth	料金所
+Tomb	霊廟
+Tools for do-it-yourself repair (may be a bike co-operative)	DIY修理のための道具(自転車の協同組合かもしれない)
+Tourism	観光
+Tourism attraction	観光名所
+Tourist buses	観光バス
+Tower	タワー
+Tower design	塔のデザイン
+Towers	塔
+Town	町
+Town Hall	役場
+Toys	玩具店
+Track	農道・林道
+Track and Field Athletics	陸上競技
+Tracktype	農道・林道の状態
+Trade	トレード
+Traditional climbing (no fixed anchors)	トラッドクライミング（固定アンカーなし）
+Traffic	交通
+Traffic Calming	交通静穏化
+Traffic Mirror	交通ミラー
+Traffic Signal	信号機
+Traffic lights	警報灯
+Trail marking	道標
+Train	鉄道
+Tram	路面電車
+Tram Stop	電停
+Transformer Attributes:	変圧器の属性:
+Transformer Tower	変電塔
+Transport	輸送
+Transport mode restrictions	通行制限
+Travel Agency	旅行代理店
+Tree	樹木
+Tree Row	並木
+Trees	樹木
+Trees aligned along a road.	道路沿いに植えられた樹木です。
+Trees found within settlements, e.g. in parks or spread through residential areas.	居住地内にある樹木です。例えば公園や住宅地にあるものです。
+Trees in agricultural use.	農耕のための樹木です。
+Trees remarkable due to its size or prominent location, usually visible from great distances and useful for navigation.	その大きさや位置によって目立ち、遠くからも見えてナビゲーションに役立つもの。
+Triple tower	3連形
+Trolley Bay/Cart Corral	カート置き場
+Trolley wire	トロリ線
+Trolleybus	トロリーバス
+Trunk	国道
+Trunk Link	国道の連絡路
+Tunnel	トンネル
+Tunnel name	トンネルの名称
+Turn Restriction	進行方向制限
+Turning Circle	転回場(島なし)
+Turning Loop	転回ループ(島あり)
+Turning Point	転回場所
+Turnstile	回転式木戸
+Turntable	転車台(ターンテーブル)
+Type	種別
+Type of Turning Circle	転回場の種類
+Type of compensator	電力補償の種別
+Type of construction	構造
+Type of converter	整流器の種別
+Type of parking	駐車場の種類
+Type of parking space	駐車場の種類
+Type of shelter	待合室・避難所の種類
+Types of vehicles which can be charged:	充電可能な車両の型式:
+Typical journey time in minutes	標準所要時間(分)
+UIAA grading	UIAA格付
+UIAA: Main difficulty	UIAA: 主要難易度
+UIAA: Most difficult route	UIAA: 最も難しいルート
+UIAA: Simplest route	UIAA: 最も簡単なルート
+UIC name	UIC名
+UIC reference	UIC番号
+UIC-Reference	UIC番号
+Unclassified	一般道(2車線未満)
+Unisex	両性別
+Unit number	ユニット番号
+University	大学
+Unofficial web site	非公式ウェブサイト
+Upholsterer	家具製造所
+Usage	使用法
+Usage Position	便器の種類
+Use E.123 format, e.g. +49 11223 456 7890	E.123フォーマットで記入してください。例: +49 11223 456 7890
+Used for data communications	通信に利用
+Used for the water area only.	水域にのみ使用してください。
+Used in some countries for a named road junction who’s name serves for local orientation.	移動の目印になる、名前のついた交差点です。（一部の国で使用）
+Usual elevation at the bottom of the routes	ルートの下部の通常の標高
+Usual route length (m)	通常ルート長(m)
+Vacuum	バキューム
+Vacuum Cleaner	掃除機店
+Valley	谷
+Valve type	バルブタイプ
+Valves	バルブ
+Variety Store	雑貨店
+Vegan	ビーガン
+Vegetarian	ベジタリアン
+Vehicle Inspection	車両の検査
+Vehicle access	自動車の通行
+Vehicles per type	車両種類別
+Vehicles per use	車両の利用目的別
+Vending Machine	自動販売機
+Vending products	販売商品
+Veterinary	動物病院
+Via (intermediate stops)	経由点(中間駅・停留所)
+Video	ビデオ
+Video Games	ビデオゲーム
+Viewpoint	展望台
+Village	村
+Village Green	ビレッジグリーン
+Vineyard	ぶどう畑
+Visa Debit	VISAデビット
+Visibility	可視性
+Visibility/readability	可視性/視認性
+Visible Headframe	地上施設
+Visual approach slope indicator	進入角指示灯
+Vodo-Vodyanoi Energetichesky Reactor (VVER)	ロシア型加圧水型原子炉(VVER)
+Volcano	火山
+Volleyball	バレーボールコート
+Voltage in Volts (V)	電圧(V)
+W	西
+Walking Route	ウォーキングルート
+Wall	壁
+Wash	洗車場
+Waste	一般ごみ
+Waste Basket/Trash Can	ゴミ箱
+Waste Disposal/Dumpster	ゴミ集積所
+Waste Power Generator	ごみ発電
+Waste Power Plant	ごみ発電所
+Wastewater Treatment Plant	下水処理場
+Watches	時計
+Water	水域
+Water Body	水域の本体
+Water Park	ウォーターパーク
+Water Point	水汲み場
+Water Slide	ウォータースライダー
+Water Tank	防火用水タンク
+Water Tower	給水塔
+Water Turbine	水力発電機
+Water Well	井戸
+Water Works	浄水場
+Water access rules:	水域交通ルール
+Water is not pressurized, a pump is needed.	水には圧力がかかっていないので、ポンプが必要。
+Water level	水位
+Water source	水源
+Waterfall	滝
+Waterlogged area, either permanently or seasonally with vegetation.	植生のある恒常的または季節的な水浸しの区域です。
+Watermill	水車小屋
+Waterway	水路
+Wave Energy Converter	波力発電
+Wave Power Plant	波力発電所
+Waypoints	ウェイポイント
+Ways	ウェイ
+Wayside Cross	道路際の十字架
+Wayside Shrine	道祖神
+Weapons	武器
+Weather	気象
+Website	ウェブサイト
+Weir	堰
+Wetland	湿地帯
+Wheelchair accessible	車いす利用可能
+Wheelchair ramp	車いす用のスロープ
+Wheelchairs	車いす
+Wheels: city bike, wheelchair, scooter	車輪: 普通の自転車、車いす、スクーター
+Where vegetation is dominated by grasses (Poaceae) and other herbaceous (non-woody) plants. Excludes cultivated areas and wetlands.	植生が草(イネ科)やその他の草質(非木質)植物に支配されている場所。耕作地や湿地を除く。
+Wholesale	卸売店
+Width (meters)	幅(m)
+Wilderness Hut	自然観察小屋
+Wind Power Plant	風力発電所
+Wind Turbine	風力発電
+Windings configuration	巻線構成
+Windmill	風車
+Window construction	建窓
+Windpump	風力ポンプ
+Windsock	吹き流し
+Wine	ワイン店
+Winery	ワイン製造所
+With island	島あり
+With shop	店舗あり
+Wood	自然林
+Woodland where timber production does not dominate use.	木材生産が積極的に行われていない森林です。
+Works	工場
+Zip line	ジップライン
+Zone	対象
+Zoo	動物園
+_:Barrier\nDitch	排水路
+_:Changing table\nLocation	ロケーション
+_:Contact\nSimilar tags but different tagging schema:	類似したタグですが、タグ付けスキーマが異なります。
+_:Highway\nBus Guideway	バスガイドウェイ
+_:Highway\nBus Rapid Transit	BRT
+_:Highway\nDedicated Bridleway	馬道
+_:Highway\nDedicated Cycleway	自転車道
+_:Highway\nDedicated Footway	歩道
+_:Highway\nEscape	緊急避難所
+_:Highway\nMotorway	自動車専用道路
+_:Highway\nMotorway Link	自動車専用道路の連絡路
+_:Highway\nPath	小道
+_:Highway\nPedestrian	歩行者天国
+_:Highway\nPrimary	主要地方道
+_:Highway\nPrimary Link	主要地方道の連絡路
+_:Highway\nRaceway	レースウェイ
+_:Highway\nResidential	居住区域内道路
+_:Highway\nSecondary	一般都道府県道
+_:Highway\nSecondary Link	一般都道府県道の連絡路
+_:Highway\nService	敷地内道路
+_:Highway\nSteps	階段
+_:Highway\nTertiary	一般道(2車線以上)
+_:Highway\nTertiary Link	一般道の連絡路
+_:Highway\nTrack	農道・林道
+_:Highway\nTrunk	国道
+_:Highway\nTrunk Link	国道の連絡路
+_:Highway\nUnclassified	一般道(2車線未満)
+_:Highway\nbus_guideway	ガイドウェイバス
+_:Highway\nconstruction	建設中
+_:Highway\ncycleway	自転車道
+_:Highway\nliving_street	生活道路
+_:Highway\nmotorway	自動車専用道路
+_:Highway\nmotorway_link	自動車専用道路の連絡路
+_:Highway\npath	小道
+_:Highway\nprimary	主要地方道
+_:Highway\nprimary_link	主要地方道の連絡路
+_:Highway\nresidential	居住区域内道路
+_:Highway\nsecondary	一般都道府県道
+_:Highway\nsecondary_link	一般都道府県道の連絡路
+_:Highway\nservice	敷地内道路
+_:Highway\ntertiary	一般道(2車線以上)
+_:Highway\ntertiary_link	一般道の連絡路
+_:Highway\ntrunk	国道
+_:Highway\ntrunk_link	国道の連絡路
+_:Highway\nunclassified	一般道(2車線未満)
+_:Key:managed\ngrazing	草食動物を利用
+_:Key:managed\nmowing	機械による草刈り
+_:Key:managed\nno	いいえ
+_:Key:managed\nscientific	科学者による管理
+_:Key:managed\nundergrowth	下草刈り
+_:Key:managed\nyes	はい
+_:Line management\nbranch	分岐
+_:Line management\ncross	交差
+_:Line management\nsplit	分岐
+_:Line management\nstraight	直線
+_:Line management\ntermination	終端
+_:Line management\ntransition	中継所
+_:Line management\ntranspose	捻架
+_:Tag:amenity=trolley_bay\nThis is for shopping carts, not public transport vehicles.	これはショッピングカート用で、公共交通手段ではありません。
+_:actuator\nmanual	マニュアル
+_:addr:\nState	州
+_:aerialway\nStation	索道駅
+_:aerialway\npitch	競技場
+_:aerialway\nsports_centre	スポーツセンター
+_:aerialway\ntrack	トラック
+_:aeroway holding_position\nintermediate	中間
+_:aeroway holding_position\nrunway	滑走路
+_:airmark\nBeacon	ビーコン
+_:airport\nGate	搭乗口
+_:animal_breeding\nalpaca	アルパカ
+_:animal_breeding\nbird	鳥
+_:animal_breeding\ncat	猫
+_:animal_breeding\nchicken	鶏
+_:animal_breeding\ncow	牛
+_:animal_breeding\ndog	犬
+_:animal_breeding\ndonkey	ロバ
+_:animal_breeding\nfish	魚
+_:animal_breeding\ngoat	山羊
+_:animal_breeding\nhorse	馬
+_:animal_breeding\npig	豚
+_:animal_breeding\npoultry	家禽
+_:animal_breeding\nrabbit	兎
+_:animal_breeding\nsheep	羊
+_:bath:type\nhammam	ハマム
+_:bath:type\nhot_spring	温泉
+_:bath:type\nlake	湖
+_:bath:type\nonsen	温泉
+_:bath:type\nriver	河川
+_:bath:type\nsento	銭湯
+_:bath:type\nthermal	太陽熱
+_:bicycle\nParking	駐車場・駐輪場
+_:building\nLevels above ground	地上の階数
+_:building\nLevels below ground	地下の階数
+_:building\nSkipped Levels	抜けている階
+_:building\napartments	集合住宅
+_:building\nbakehouse	ベークハウス
+_:building\nbarn	納屋
+_:building\nbasilica	バシリカ聖堂
+_:building\nbungalow	バンガロー
+_:building\nbunker	貯蔵庫
+_:building\ncabin	小屋
+_:building\ncarport	カーポート
+_:building\ncathedral	大聖堂
+_:building\nchapel	礼拝堂
+_:building\nchurch	教会
+_:building\ncollege	短大・専門学校
+_:building\ncommercial	オフィスビル
+_:building\nconstruction	建設中
+_:building\ncowshed	牛小屋
+_:building\ndetached	一戸建て
+_:building\ndormitory	寮
+_:building\nfarm	農業用
+_:building\nfire_station	消防署
+_:building\ngarage	車庫
+_:building\ngarages	車庫(集合)
+_:building\ngasometer	ガスタンク
+_:building\nger	ガー
+_:building\ngreenhouse	温室
+_:building\nhangar	格納庫
+_:building\nhospital	病院
+_:building\nhotel	ホテル
+_:building\nhouse	家屋
+_:building\nhut	小屋
+_:building\nindustrial	工場
+_:building\nkindergarten	幼稚園
+_:building\nmanufacture	工場
+_:building\nmonastery	僧院
+_:building\nmosque	モスク
+_:building\noffice	オフィス
+_:building\nparking	駐車場
+_:building\npublic	公共施設
+_:building\nresidential	住宅
+_:building\nretail	店舗
+_:building\nroof	屋根
+_:building\nruins	廃墟
+_:building\nschool	学校
+_:building\nservice	機械室
+_:building\nshed	小屋
+_:building\nsilo	サイロ
+_:building\nstable	馬小屋
+_:building\nstorage_tank	貯蔵タンク
+_:building\nsupermarket	スーパーマーケット
+_:building\nsynagogue	シナゴーグ
+_:building\ntemple	寺院
+_:building\nterrace	テラスハウス
+_:building\ntoilets	トイレ
+_:building\ntrain_station	鉄道駅
+_:building\ntransformer_tower	変電塔
+_:building\ntransportation	交通センター
+_:building\nuniversity	大学
+_:building\nwarehouse	倉庫
+_:building\nwayside_shrine	地蔵、道祖神
+_:building\nyes	あり
+_:bunker\nobservation	観察
+_:bunker\noverground	地上
+_:bunker\nunderground	地下
+_:camera:mount\nceiling	天井
+_:camera:mount\npole	柱
+_:camera:mount\nwall	壁
+_:camera:type\ndome	ドーム型
+_:camera:type\nfixed	固定
+_:camera:type\npanning	首振り
+_:car\nParking	駐車場・駐輪場
+_:car_wash\nAutomated	自動
+_:cargo\nbicycle	自転車
+_:cargo\nhgv	中大型貨物車
+_:cargo\npassengers	乗客
+_:cargo\npassengers;vehicle	乗客;自動車
+_:cargo\nvehicle	自動車
+_:clock\nDisplay	表示
+_:clock\nFaces	盤面の数
+_:clothes\nbabies	ベビー服
+_:clothes\nchildren	子供服
+_:clothes\ncostumes	コスチューム
+_:clothes\ndenim	ジーンズ
+_:clothes\nfashion	ファッション
+_:clothes\nfur	毛皮
+_:clothes\nhats	帽子
+_:clothes\nleather	皮革
+_:clothes\nmaternity	マタニティ
+_:clothes\nmen	メンズ
+_:clothes\nmotorcycle	バイク用の服
+_:clothes\noversize	大きいサイズ
+_:clothes\nschoolwear	学校制服
+_:clothes\nsports	スポーツ
+_:clothes\nsuits	スーツ
+_:clothes\nswimwear	水着
+_:clothes\ntraditional	伝統衣装
+_:clothes\nunderwear	下着
+_:clothes\nwedding	ウェディング
+_:clothes\nwomen	レディース
+_:clothes\nworkwear	作業着
+_:club\namateur_radio	アマチュア無線
+_:club\nastronomy	天文学
+_:club\nautomobile	自動車
+_:club\nboard_games	ボードゲーム
+_:club\ncard_games	カードゲーム
+_:club\ncharity	チャリティー
+_:club\ncinema	映画
+_:club\ncomputer	コンピューター
+_:club\ncooking	料理
+_:club\nculture	文化
+_:club\ndog	犬
+_:club\ndoityourself	DIY店
+_:club\nenvironment_protection	環境保護
+_:club\nethnic	エスニック
+_:club\nfilmmaking	映画制作
+_:club\nfishing	釣り
+_:club\nfreemasonry	フリーメイソン
+_:club\ngame	ゲーム
+_:club\ngardening	ガーデニング
+_:club\nhistory	歴史
+_:club\nhunting	狩猟
+_:club\nmotorcycle	バイク用の服
+_:club\nmusic	音楽
+_:club\nnature	自然
+_:club\nnudism	ヌーディズム
+_:club\nphotography	写真
+_:club\npolitics	政治
+_:club\nscout	スカウト
+_:club\nsmoke	喫煙
+_:club\nsocial	社交
+_:club\nsport	スポーツ
+_:club\nstudent	学生
+_:club\nsurf_life_saving	サーフライフセービング
+_:club\ntheatre	劇場
+_:club\ntourism	観光
+_:club\nveterans	退役軍人
+_:club\nyachting	ヨット
+_:color\n#CD853F	ペルー
+_:color\nblack	黒
+_:color\nblue	青
+_:color\nbrown	茶色
+_:color\ngray	灰
+_:color\ngreen	緑
+_:color\norange	オレンジ色
+_:color\npurple	紫色
+_:color\nred	赤
+_:color\nsilver	銀
+_:color\nwhite	白
+_:color\nyellow	黄色
+_:content\nfuel	燃料
+_:content\nmanure	糞尿
+_:content\noil	石油
+_:content\nsewage	下水
+_:content\nsilage	サイレージ
+_:content\nslurry	スラリー
+_:content\nwater	水
+_:content\nwine	ワイン
+_:crop\nbarley	大麦
+_:crop\ncereal	穀物
+_:crop\ncorn	トウモロコシ
+_:crop\ngrass	草
+_:crop\nhop	ホップ
+_:crop\nrape	アブラナ
+_:crop\nrice	米
+_:crop\nsoy	大豆
+_:crop\nsugarcane	サトウキビ
+_:crop\ntea	茶
+_:crop\nwheat	小麦
+_:crossing:barrier\ndouble_half	半幅二本
+_:crossing:barrier\nfull	完全
+_:crossing:barrier\nhalf	半分
+_:crossing:barrier\nno	なし
+_:crossing:barrier\nyes	あり
+_:crossing:markings\ndashes	破線
+_:crossing:markings\ndots	点線
+_:crossing:markings\nladder	はしご
+_:crossing:markings\nlines	実線
+_:crossing:markings\nno	なし
+_:crossing:markings\npictograms	ピクトグラム
+_:crossing:markings\nyes	あり
+_:crossing:markings\nzebra	ゼブラ
+_:cutline\nborder	境界
+_:cutline\nfirebreak	防火帯
+_:cutline\nhunting	狩猟
+_:cutline\npipeline	パイプライン
+_:cutline\npiste	雪道
+_:cutline\nsection	セクション
+_:cycleway\nlane	レーン
+_:cycleway\nshare_busway	バス専用車線と共用
+_:cycleway\ntrack	トラック
+_:description=*\nA short text with additional information.	短いテキストによる追加情報です。
+_:description=*\nIt might be viewable to the end user (perhaps using a search system or a map with pop-ups).	エンドユーザーの目に触れる場合もあります (検索システムやポップアップを表示する地図などで)。
+_:electrified\ncontact_line	架線
+_:electrified\nno	非電化
+_:electrified\nrail	第三軌条
+_:electrified\nyes	電化
+_:entrance\nemergency	非常口
+_:entrance\nexit	出口
+_:entrance\nhome	家
+_:entrance\nmain	玄関
+_:entrance\nservice	通用口
+_:entrance\nstaircase	階段
+_:entrance\nyes	あり
+_:fixme=*\nA hint for other mappers (not for the end user), that an object needs an improvement.	対象物を改善する必要があるという他のマッパー向けのヒント（エンドユーザー向けではない）
+_:footway\ncrossing	横断歩道
+_:footway\nsidewalk	歩道
+_:footway\ntraffic_island	交通島
+_:gender\nfemale	女性
+_:gender\nmale	男性
+_:gender\nmixed	混合
+_:gender\nseparated	男女別学
+_:generator method\nanaerobic_digestion	嫌気性消化
+_:generator method\nbarrage	ダム・堰
+_:generator method\ncombustion	火力
+_:generator method\nfission	原子力
+_:generator method\nfusion	核融合
+_:generator method\ngasification	ガス化
+_:generator method\nphotovoltaic	太陽光
+_:generator method\npyrolysis	熱分解
+_:generator method\nrun-of-the-river	小水力
+_:generator method\nstream	潮流
+_:generator method\nthermal	太陽熱
+_:generator method\nwater-pumped-storage	揚水式水力
+_:generator method\nwater-storage	水力
+_:golf\nBunker	バンカー
+_:golf\nDriving range	ゴルフ練習場
+_:golf\nFairway	フェアウェイ
+_:golf\nFrontal Water hazard	前線性水災害
+_:golf\nGreen	グリーン
+_:golf\nHole	ホール
+_:golf\nLateral water hazard	ラテラルウォーターハザード
+_:golf\nNatural	ナチュラル
+_:golf\nPin	ピン
+_:golf\nRough	ラフ
+_:golf\nTee	ティー
+_:grill\nFuel	ガソリンスタンド
+_:handle\nbutton	ボタン
+_:handle\ncrank	クランク
+_:handle\ncross	交差
+_:handle\nlever	レバー
+_:handle\nno	なし
+_:handle\nwheel	ホイール
+_:hazard\ncontamination	汚染
+_:hazard\nminefield	地雷原
+_:hazard\nnuclear	原子力
+_:hazard\nshooting_range	シューティングレンジ
+_:healthcare\nbiology	生物学
+_:healthcare\nblood_check	血液検査
+_:healthcare\nclinical_pathology	臨床病理学
+_:hunting stand\nHide	隠す
+_:hydrant position\ngreen	緑地
+_:hydrant position\nlane	車道
+_:hydrant position\nparking_lot	駐車場
+_:hydrant position\nsidewalk	歩道
+_:industrial\nbakery	ベーカリー
+_:industrial\nbrewery	醸造所
+_:industrial\nbrickyard	煉瓦工場
+_:industrial\ndepot	デポ
+_:industrial\ndistributor	流通業者
+_:industrial\nfactory	工場
+_:industrial\ngrinding_mill	製粉工場
+_:industrial\nheating_station	暖房ステーション
+_:industrial\nmachine_shop	機器販売
+_:industrial\nmine	鉱山
+_:industrial\noil	石油
+_:industrial\nsalt_pond	塩田
+_:industrial\nsawmill	製材所
+_:industrial\nscrap_yard	スクラップ処理場
+_:industrial\nshipyard	造船所
+_:industrial\nslaughterhouse	屠殺場
+_:industrial\nwarehouse	倉庫
+_:jewish\nconservative	保守派
+_:jewish\nnondenominational	無宗派
+_:jewish\northodox	正統派
+_:jewish\nreform	改革派
+_:junction=yes\nNamed Junction	名前付き交差点
+_:kerb\nflush	段差なし
+_:kerb\nlowered	低い段差
+_:kerb\nno	なし
+_:kerb\nraised	せり上がり
+_:kerb\nrolled	丸みのある段差
+_:kerb\nyes	電化
+_:lamp_mount\nbent_mast	ベントマスト
+_:lamp_mount\nstraight_mast	支柱
+_:lamp_mount\nsuspended	吊り下げ式
+_:lamp_mount\nwall	壁
+_:lamp_type\nelectric	電気
+_:lamp_type\nfloodlight	投光器
+_:lamp_type\nsodium	ナトリウム灯
+_:lamp_type\nsolar_lamp	ソーラー照明
+_:lift_gate\ndouble	両側
+_:lift_gate\nsingle	片側
+_:main group\nWater	水域
+_:man_made\nBeacon	ビーコン
+_:manhole\ndrain	放水路
+_:manhole\ngas	ガス
+_:manhole\nheat	熱
+_:manhole\npower	電力
+_:manhole\nrainwater	雨水
+_:manhole\nsewer	下水道
+_:manhole\ntelecom	通信
+_:manhole\nwater	水域(湖沼)
+_:marker\nground	地表
+_:marker\nstone	石
+_:mast/tower\nbell_tower	鐘楼
+_:mast/tower\ncommunication	通信用
+_:mast/tower\ncooling	冷却
+_:mast/tower\ndefensive	防御
+_:mast/tower\nlighting	照明
+_:mast/tower\nminaret	ミナレット
+_:mast/tower\nmonitoring	傍受
+_:mast/tower\nobservation	観察
+_:mast/tower\nradar	レーダー
+_:mast/tower\nsiren	サイレン
+_:mast/tower\nwatchtower	観望用
+_:meadow\nagricultural	農業用
+_:meadow\npasture	放牧用
+_:memorial\nbust	胸像
+_:memorial\nplaque	飾り額
+_:memorial\nstatue	像
+_:memorial\nstele	石碑
+_:memorial\nstone	石
+_:memorial\nwar_memorial	戦争記念碑
+_:motorcycle\nParking	駐車場・駐輪場
+_:mounting/support\nbillboard	音楽時計
+_:mounting/support\nfence	フェンス
+_:mounting/support\nground	地面上
+_:mounting/support\npole	支柱
+_:mounting/support\nwall_mounted	壁掛け
+_:natural\nWater	湖沼
+_:natural\nWood	自然林
+_:network\ninternational	多国籍料理
+_:network\nlocal	ローカル
+_:network\nregional	郷土料理
+_:note=*\nAn important hint for other mappers (not for the end user).	他のマッパー向けの重要なヒント（エンドユーザー向けではない）
+_:office\nAccountant	会計事務所
+_:office\nAdvertising agency	広告代理店
+_:office\nArchitect	建築設計事務所
+_:office\nAssociation	非営利団体
+_:office\nDiplomatic	外交
+_:office\nEducational institution	教育団体
+_:office\nEmployment agency	職業紹介所
+_:office\nEstate agent	不動産屋
+_:office\nFinancial	金融
+_:office\nFoundation	財団
+_:office\nGovernment	政府機関
+_:office\nIT Specialist	IT専門家
+_:office\nInsurance	保険代理店
+_:office\nLawyer	法律事務所
+_:office\nNewspaper	新聞社
+_:office\nNon-governmental organisation (NGO)	非政府組織（NGO）
+_:office\nNotary	公証人
+_:office\nPolitical party	政党事務所
+_:office\nPrivate company	企業
+_:office\nReligion	宗教団体
+_:office\nResearch	研究所
+_:office\nTax advisor	税理士事務所
+_:office\nTelecommunication	通信会社
+_:overtaking\nbackward	後方向
+_:overtaking\nboth	両方向
+_:overtaking\nforward	前方向
+_:overtaking\nno	禁止
+_:overtaking\nyes	可
+_:parking\ncarports	カーポート
+_:parking\nlane	レーン
+_:parking\nmulti-storey	多層
+_:parking\nrooftop	屋上
+_:parking\nsheds	小屋
+_:parking\nstreet_side	路肩
+_:parking\nsurface	平面
+_:parking\nunderground	地下
+_:payment\nNotes	紙幣
+_:pipeline\ncompression	圧縮
+_:pipeline\ndistribution	配電用
+_:pipeline\ninspection_gauge	検査ゲージ
+_:pipeline\nmeasurement	測定
+_:pipeline\noverground	地上
+_:pipeline\npillar	柱
+_:pipeline\npipe	パイプ
+_:pipeline\nunderground	地下
+_:pipeline\nunderwater	水面下
+_:pipeline\nvalve	弁
+_:pipeline\nvalve_group	バルブグループ
+_:pipeline\nwall	壁
+_:piste:difficulty\nadvanced	上級
+_:piste:difficulty\neasy	初級
+_:piste:difficulty\nexpert	達人
+_:piste:difficulty\nfreeride	フリーライド
+_:piste:difficulty\nintermediate	中級
+_:piste:difficulty\nnovice	初心者
+_:piste:grooming\nbackcountry	山スキー
+_:piste:grooming\nclassic	クラシック
+_:piste:grooming\nclassic+skating	クラシック+フリー
+_:piste:grooming\nmogul	モーグル
+_:piste:grooming\nscooter	そり
+_:piste:grooming\nskating	フリー
+_:place\nState	州
+_:playground\nbalancebeam	平均台
+_:playground\nbasketrotator	バスカトロテアトル
+_:playground\nbasketswing	バスケトスウィング
+_:playground\nclimbingframe	ジャングルジム
+_:playground\nclimbingwall	クライミングウォール
+_:playground\ncushion	クッション
+_:playground\nexercise	運動
+_:playground\nhopscotch	石蹴リ
+_:playground\nhorizontal_bar	鉄棒
+_:playground\nmap	地図
+_:playground\nplayhouse	芝居小屋
+_:playground\nroundabout	環状交差点
+_:playground\nsandpit	砂場
+_:playground\nseesaw	シーソー
+_:playground\nsledding	そり滑り
+_:playground\nslide	滑り台
+_:playground\nsplash_pad	水遊び場
+_:playground\nstructure	複合遊具
+_:playground\nswing	旋回橋
+_:playground\nteenshelter	ターンシェルター
+_:playground\ntrampoline	トランポリン
+_:playground\nwater	水域(湖沼)
+_:police\nbarracks	兵舎
+_:police\ncheckpoint	検問所
+_:police\ndetention	貯留型雨水調整池
+_:police\nnaval_base	海軍基地
+_:police\noffices	事務所
+_:police\nrange	射撃場
+_:police\nstorage	貯蔵
+_:police\ntraining_area	トレーニングエリア
+_:police\nyes	電化
+_:post_box\nlamp	角型
+_:post_box\nmeter	メートル便専用
+_:post_box\npillar	丸型
+_:post_box\nwall	壁面
+_:power\nanchor	耐張鉄塔
+_:power\nasymmetric	非対称
+_:power\nback-to-back	バック・トゥ・バック
+_:power\nbarrel	バレル
+_:power\nbipole	柱形
+_:power\ncompensation	調相設備
+_:power\nconverter	変換用
+_:power\ndelta	烏帽子形
+_:power\ndelta_two-level	烏帽子形2層
+_:power\ndistribution	配電用
+_:power\ndonau	ドナウ
+_:power\ndonau;one-level	ドナウ;1層
+_:power\ndouble	2本
+_:power\neightfold	8本
+_:power\nfilter	フィルター
+_:power\nfivefold	5本
+_:power\nflag	旗形
+_:power\nfour-level	4層
+_:power\ngenerator	昇圧用(発電所用)
+_:power\nguyed_h-frame	支え付きH形
+_:power\nguyed_v-frame	支え付きV形
+_:power\nh-frame	H形
+_:power\nhorizontal	平行
+_:power\nindoor	室内
+_:power\nindustrial	工場内
+_:power\nlcc	相整流変換器
+_:power\nmechanical	機械式
+_:power\nminor_distribution	小口配電用
+_:power\nmonopolar	小型
+_:power\nnine-level	9層
+_:power\none-level	1層
+_:power\noutdoor	屋外
+_:power\nphase_angle_regulator	位相変換機
+_:power\npin	PIN
+_:power\nplatform	海上
+_:power\nportal	門形
+_:power\nportal_three-level	門形3層
+_:power\nportal_two-level	門形2層
+_:power\npulley	プーリー
+_:power\nquad	4本
+_:power\nroof	屋根
+_:power\nsemi_horizontal	ほぼ平行
+_:power\nsemi_vertical	ほぼ垂直
+_:power\nseries_capacitor	直列コンデンサ
+_:power\nseries_reactor	直列リアクトル
+_:power\nshunt_capacitor	分路コンデンサ
+_:power\nshunt_reactor	分路リアクトル
+_:power\nsingle	1本
+_:power\nsix-level	6層
+_:power\nsixfold	6本
+_:power\nsquare	四角形
+_:power\nstatcom	自励式無効電力補償装置
+_:power\nstatic_var	静止型無効電力補償装置
+_:power\nsurface	地表
+_:power\nsuspension	懸垂鉄塔
+_:power\nsynchronous_condenser	同期コンデンサ
+_:power\nthree-level	3層
+_:power\ntraction	鉄道用
+_:power\ntransition	中継所
+_:power\ntransmission	送電用
+_:power\ntriangle	非対称三角
+_:power\ntriangular	三角形
+_:power\ntriple	3本
+_:power\ntwo-level	2層
+_:power\nunderground	地下
+_:power\nvertical	垂直
+_:power\nvsc	電圧型変換器
+_:power\nx-frame	X形
+_:power\ny-frame	Y形
+_:power\nyes	変圧・変換器
+_:power cable\noverground	地上
+_:power cable\nunderground	地下
+_:power cable\nunderwater	水面下
+_:power_windings\ndelta	烏帽子形
+_:power_windings\nleblanc	ルブラン
+_:power_windings\nopen	オープン
+_:power_windings\nopen-delta	オープンデルタ
+_:power_windings\nscott	スコット結線
+_:power_windings\nstar	星
+_:power_windings\nzigzag	ジグザグ
+_:preset group\nMilitary	軍用
+_:pump\nindoor	屋内
+_:pump\noutdoor	屋外
+_:pump\nsurface	地表
+_:pump\nunderground	地下
+_:pump\nunderwater	水中
+_:racing\npitch	競技場
+_:racing\nsports_centre	スポーツセンター
+_:racing\nstadium	スタジアム
+_:racing\ntrack	トラック
+_:railway\nStation	駅
+_:restroom\nFemale	女性
+_:restroom\nMale	男性
+_:restroom\nUnisex	両性別
+_:riding\nHorse Riding Arena	馬場
+_:riding\nHorse Riding Centre	乗馬施設
+_:running\nfitness_centre	フィットネスジム
+_:running\npitch	運動場
+_:running\nsports_centre	スポーツセンター
+_:running\nstadium	スタジアム
+_:running\ntrack	トラック
+_:shelter\nbasic_hut	小屋
+_:shelter\nlean_to	差し掛け小屋
+_:shelter\npicnic_shelter	東屋
+_:shelter\npublic_transport	公共交通の待合室
+_:shelter\nweather_shelter	避難小屋
+_:shelter\nwildlife_hide	野生動物観察所
+_:shoes\nOffers repairs	修理を提供
+_:shop\nFishing	釣り
+_:shop\nShoes	靴店
+_:shop=car_repair\nAligns tyres	アライメント
+_:shop=car_repair\nCar repair	自動車の修理
+_:shop=car_repair\nPaints exterior	車体塗装
+_:shop=car_repair\nPerforms diagnostics	診断
+_:shop=car_repair\nPerforms oil changes	オイル交換
+_:shop=car_repair\nRepairs AC	エアコン修理
+_:shop=car_repair\nRepairs body	車体の修理
+_:shop=car_repair\nRepairs electrical	電装系の修理
+_:shop=car_repair\nRepairs glass	ガラスの修理
+_:shop=car_repair\nRepairs motor	モーターの修理
+_:shop=car_repair\nRepairs muffler	マフラーの修理
+_:shop=car_repair\nRepairs transmission	変速機の修理
+_:shop=car_repair\nRepairs/replaces batteries	バッテリーの修理・交換
+_:shop=car_repair\nReplaces tires	タイヤの交換
+_:shop=car_repair\nSells car parts	自動車パーツ販売
+_:shop=car_repair\nSells new cars	新車販売
+_:shop=car_repair\nSells used cars	中古車販売
+_:shop=car_repair\nService	サービス
+_:shop=car_repair\nServices brakes	ブレーキの点検・修理
+_:shop=car_repair\nState mandated inspections	法定点検
+_:shop=car_repair\nTruck repair	トラックの修理
+_:sidewalk\nboth	両側
+_:sidewalk\nleft	左側
+_:sidewalk\nno	なし
+_:sidewalk\nright	右側
+_:sidewalk\nseparate	分離型
+_:sidewalk\nyes	あり
+_:social_facility\nShelter	待合室・避難所
+_:social_network\nTwitter	X
+_:sport\n10pin	ボウリング
+_:sport\n9pin	9ピンボウリング
+_:sport\namerican_football	アメリカンフットボール
+_:sport\narchery	弓道・アーチェリー
+_:sport\nathletics	陸上競技
+_:sport\naustralian_football	オーストラリアンフットボール
+_:sport\nbaseball	野球
+_:sport\nbasketball	バスケットボール
+_:sport\nbeachvolleyball	ビーチバレー
+_:sport\nbilliards	ビリヤード
+_:sport\nboules	ブールズ
+_:sport\nbowls	ローンボウルズ
+_:sport\ncanadian_football	カナディアンフットボール
+_:sport\ncanoe	カヌー
+_:sport\nchess	チェス
+_:sport\nclimbing	クライミング
+_:sport\ncricket	クリケット
+_:sport\ncroquet	ゲートボール
+_:sport\ncurling	カーリング
+_:sport\ncycling	サイクリング
+_:sport\ndog_racing	ドッグレース
+_:sport\nequestrian	馬術
+_:sport\nfield_hockey	フィールドホッケー
+_:sport\nfitness	フィットネス
+_:sport\ngaelic_games	ゲーリックゲーム
+_:sport\ngolf	ゴルフ
+_:sport\ngymnastics	体操競技
+_:sport\nhandball	ハンドボール
+_:sport\nhorse_racing	競馬
+_:sport\nice_hockey	アイスホッケー
+_:sport\nice_skating	アイススケート
+_:sport\nkarting	カート
+_:sport\nmodel_aerodrome	模型飛行機
+_:sport\nmotocross	モトクロス
+_:sport\nmotor	モータースポーツ
+_:sport\nmulti	多種目
+_:sport\npelota	ペロタ
+_:sport\nracquet	ラケット
+_:sport\nrc_car	ラジコンカー
+_:sport\nroller_skating	ローラースケート
+_:sport\nrowing	漕艇
+_:sport\nrugby_league	リーグラグビー
+_:sport\nrugby_union	ラグビー
+_:sport\nrunning	ランニング
+_:sport\nsafety_training	安全トレーニング
+_:sport\nscuba_diving	スキューバダイビング
+_:sport\nshooting	射撃
+_:sport\nskateboard	スケートボード
+_:sport\nsoccer	サッカー
+_:sport\nsurfing	サーフィン
+_:sport\nswimming	水泳
+_:sport\ntable_tennis	卓球
+_:sport\ntennis	テニス
+_:sport\nvolleyball	バレーボール
+_:sub group\nWater	水域
+_:swing_gate\ndouble	両側
+_:swing_gate\nsingle	片側
+_:telescope\ngamma	ガンマ
+_:telescope\noptical	光学
+_:telescope\nradio	ラジオ
+_:the tag note=*\nNote	メモ
+_:toilets\nlimited	制限あり
+_:toilets\nno	いいえ
+_:toilets\nyes	はい
+_:tomb\ncolumbarium	地下要塞
+_:tomb\ncrypt	納骨堂
+_:tomb\nhypogeum	地下埋葬室
+_:tomb\nmausoleum	霊廟
+_:tomb\npyramid	ピラミッド
+_:tomb\nsarcophagus	石棺
+_:tomb\ntumulus	古墳
+_:tomb\nvault	円蓋
+_:tomb\nwar_grave	戦争の墓場
+_:trade\nagricultural_supplies	農業用品
+_:trade\nbuilding_supplies	建築用品
+_:trade\ncatering_supplies	ケータリング用品
+_:trade\nplumbing	配管工業
+_:trade\ntiles	タイル
+_:trade\ntimber	材木
+_:trade\nwindows	窓
+_:traffic_calming\nIsland	島
+_:trail_visibility\nbad	劣悪
+_:trail_visibility\nexcellent	完全
+_:trail_visibility\ngood	良好
+_:trail_visibility\nhorrible	困難
+_:trail_visibility\nintermediate	中間
+_:trail_visibility\nno	不可視
+_:tree denotation\nagricultural	農業用
+_:tree denotation\navenue	街路樹
+_:tree denotation\nlandmark	ランドマーク
+_:tree denotation\nnatural_monument	天然記念物
+_:tree denotation\nurban	市街地にある樹木
+_:usage\nheadrace	導水路
+_:usage\nirrigation	灌漑用水
+_:usage\nspillway	貯水池の放水路
+_:usage\ntailrace	発電用放水路
+_:usage\ntransmission	送電用
+_:usage\ntransportation	交通センター
+_:valve\nbutterfly	蝶類
+_:wholesale\nclothes	衣服
+_:wholesale\nelectro	電化製品
+_:wholesale\nflorist	花屋
+_:wholesale\nfood	食品
+_:wholesale\npharmacy	薬局
+_:wholesale\nsanitary	衛生用品
+_:wholesale\nseafood	シーフード料理
+_:wholesale\nsupermarket	スーパーマーケット
+`access=no`, `foot=yes` and `bicycle=yes`	`access=no`、 `foot=yes`、 `bicycle=yes`
+abandoned	廃線
+abt	ケーブルカー用
+abutment	橋台
+acrylic	アクリル
+actual	確実
+addresses belonging to the street	通りに所属する住所
+administrative	行政境界
+admission_tickets	入場券
+adobe	日干し煉瓦
+aerialway	索道
+african	アフリカ料理
+aggregate	骨材
+agritourism	農家民宿
+air	換気口
+air_raid	空襲警報
+airlift	エアリフトポンプ
+all	全て
+all methods	全ての方法
+alley	路地
+alphabetic	アルファベット順
+alpine	アルペン
+als	進入灯
+alternative segment	代替セグメント
+aluminium	アルミニウム
+american	アメリカ料理
+analog	アナログ
+anchors	アンカー
+andesite	安山岩
+anglican	英国教会系
+animal_feed	動物の餌
+anti_clockwise	反時計回り
+anything related to the street	通りに関連するもの
+apple_trees	りんご
+approach segment	アプローチセグメント
+apricot_trees	杏
+aqueduct	水道橋
+arab	アラブ料理
+arch	アーチ
+architecture	建築物
+area	領域
+area (more than 20m)	エリア(20m以上)
+argentinian	アルゼンチン料理
+artificial_turf	人工芝
+asian	アジア各国料理
+asphalt	アスファルト
+athlete	スポーツ選手
+audio	オーディオ
+automatic	自動
+aviary	飼鳥園
+avocado_trees	アボカド
+axial_flow	軸流
+backward	後方向
+backward halt point	上りの停止位置
+backward segment	上り区間
+bad	悪い
+bagel	ベーグル
+bahai	バハーイ教
+balkan	バルカン料理
+banana_plants	バナナ
+bank	銀行
+baptist	バプチスト
+barbecue	焼肉
+barbed_wire	鉄条網
+barrage	潮力
+bars	バール
+basalt	玄武岩
+bascule	跳開橋
+baseline	基線
+basilica	バシリカ聖堂
+bauxite	ボーキサイト
+bavarian	バイエルン料理
+beam	桁橋
+beef_bowl	牛丼
+beer	ビール
+belt	ベルト
+betting	賭け
+bicycle_tube	自転車のチューブ
+bingo	ビンゴ
+bioreactor	生体触媒
+bipole	2条
+bird	鳥
+birds	鳥類
+blueberry_plants	ブルーベリー
+boardwalk	木道
+bog	泥炭地
+bollard	車止め杭
+booth	ブース
+both	両側
+boy	少年
+branch	枝線
+branch waterways (no riverbank)	支流(川岸なし)
+brand	ブランド (メーカー)
+brass	真鍮
+brazilian	ブラジル料理
+brick	レンガ
+bricks	レンガ
+broadleaved	広葉樹
+bronze	青銅
+bucket	バケツ式
+buddhist	仏教
+building	建物
+burger	バーガー
+bus	バス
+bust	胸像
+butterfly	蝶類
+cable-stayed	斜張橋
+cacao_trees	カカオ
+cairns	ケルン
+cake	ケーキ
+canal	運河
+cantilever	カンチレバー橋
+canton	カートン
+caodaism	カオダイ教
+caribbean	カリブ料理
+castle_wall	城壁
+cat	猫
+cathedral	大聖堂
+catholic	カトリック
+centrifugal	遠心力
+ceramic	セラミックス
+chain_link	金網
+chapel	礼拝堂
+charcoal	石炭
+check	検問
+chemical	薬品処理
+cherimoya_trees	チェリモヤ
+cherry_trees	さくらんぼ
+chestnut_trees	栗
+chicken	チキン
+child	子供
+chinese	中国料理
+christian	キリスト教
+church	教会
+church_of_scotland	スコットランド教会
+cigarettes	たばこ
+circle	円
+city	都市
+civil_defense	民間防衛
+clay	粘土
+clockwise	時計回り
+club_home	クラブホーム
+coal	石炭
+coaxial	同軸
+cobblestone	丸石
+coconut_palms	ココナッツ
+coffea_plants	コーヒー
+coffee	コーヒー
+coffee_shop	喫茶店
+cold-fusion	常温核融合
+combined_cycle	コンバインドサイクル
+combustion	火力
+combustion_engine	内燃エンジン
+commercial	商用
+community_hall	コミュニティホール
+compacted	圧縮
+concrete	コンクリート
+concrete:lanes	コンクリート:車線
+concrete:plates	コンクリート板
+condoms	コンドーム
+confucian	儒教
+connection	接続
+connection segment	接続セグメント
+conservative	保守派
+construction	建設中
+contiguous	接続水域
+convenience	コンビニ
+copper	石炭
+coral	サンゴ
+cosmetics	化粧品
+count	件数
+covered	屋根付き橋
+crepe	クレープ
+crossover	渡り線
+cultural_centre	カルチャーセンター
+culvert	カルバート
+curry	カレー
+customers	来客用
+cylinder	シリンダー
+dairy	乳製品
+danish	デンマーク料理
+date_palms	ナツメヤシ
+dealer	ディーラー
+deciduous	落葉樹
+dedicated	喫煙者用
+dedicated_room	専用部屋
+default	既定値
+defensive	防御
+delivery	配達目的
+designated	標示あり
+destination	利用者のみ
+detention	貯留型雨水調整池
+diagonal	斜め
+diaphragm	ダイアフラムポンプ
+digital	デジタル
+digital_messages	電光掲示板
+digital_prices	電光価格看板
+dimension_stone	切石
+direct	直結
+dirt	土
+disabled	障碍者
+dish	パラボラ
+disused	未使用
+ditch	排水路
+dog	犬
+dog_excrement	犬の排泄物
+dome	ドーム型
+donut	ドーナッツ
+double_slip	両渡り付交差
+down	下
+downhill	滑降
+drag_lift (general type - use only if exact type (see values below) is unknown)	牽引リフト (一般型 - 適切な種別 (以下参照) が不明な場合にのみ使用してください)
+drain	放水路
+drawbridge	跳ね橋
+drinks	飲料
+drive-through	ドライブスルー
+driveway	私道
+dry_barrel	乾式バレル
+dry_stone	石積み
+duck	アヒル
+edge ways parallel to ''across''	''across''に並行する境界のウェイ
+edge ways parallel to ''through''	''through''に並行する境界のウェイ
+eductor_jet	エジェクタージェットポンプ
+eez	排他的経済水域
+electric	電気
+electric_motor	モーター
+electronic	電気
+electronics	電子機器
+elements	エレメント
+elongated_coin	記念メダル作成機
+emergency_access	緊急車両の通行
+enclosure	エンクロージャー
+entrances to the site, on the perimeter	境界上のサイトへの出入口
+entry points	スタート地点
+environment_centre	環境センター
+estimate	大体
+ethiopian	エチオピア料理
+evangelical	福音派
+even	偶数
+events_venue	イベント会場
+evergreen	常緑樹
+excellent	とても良い
+excrement_bags	糞袋
+excursion segment	可動域
+eyebrow	眉
+eyelash	まつげ
+falconry	鷹狩
+family	家族
+family_centre	ファミリーセンター
+female_toilet	女性用トイレ
+ferry	フェリー
+fibre	光ファイバー
+filipino	フィリピン料理
+fine_gravel	砂利
+fire	火事
+first way after junction	分岐点後の最初のウェイ
+fish	魚料理
+fish_and_chips	フィッシュ・アンド・チップス
+fission	原子力
+fitness_centre	フィットネスジム
+fixed	固定
+floating	浮橋
+flood_wall	護岸壁
+flooded	暗渠
+floor-mounted_crane	床取り付けクレーン
+flush	水洗
+folding	折戸
+food	食品
+fork node for alternative routes	別ルートへの分岐点
+fortification	強化
+fortress	要塞
+forward	前方向
+forward halt point	下りの停止位置
+forward segment	下り区間
+fragile	脆い
+francis_turbine	フランシス水車
+freestanding	自立型
+freight	貨物
+french	フレンチ
+friture	揚げ物
+from way	ウェイから
+frozen_yogurt	フローズンヨーグルト
+funicular	ケーブルカー
+furniture	家具
+fusion	核融合
+gantry_crane	ガントリクレーン
+gas	ガス
+gas_turbine	ガスタービン
+gasification	ガス化
+gear	ギア
+gearbox	ギアボックス
+geology	地形
+georgian	ジョージア料理
+german	ドイツ料理
+girl	女子
+glass	ガラス
+glass_cabinet	ガラスキャビネット
+gold	金
+golf_course	ゴルフコース
+good	良い
+grade1	グレード1
+grade2	グレード2
+grade3	グレード3
+grade4	グレード4
+grade5	グレード5
+graffiti	グラフィティ
+granite	花崗岩
+grass	草地
+grass_paver	植生ブロック
+gravel	砂利道
+greek	ギリシャ料理
+greek_catholic	ギリシャカトリック
+greek_orthodox	ギリシャ正教
+ground	地表
+ground_slots	溝形
+groundwater	地下水
+guidepost	道標
+hair_removal	脱毛
+halt point	停止位置
+hazel_plants	ヘーゼル
+heat_pump	ヒートポンプ
+heuriger	ホイリゲ
+hike	ハイキング
+hindu	ヒンズー教
+hinged	開き戸
+history	歴史
+homosexual	同性愛者
+horizontal_axis	水平方向
+horrible	困難
+horse	馬
+hot_dog	ホットドッグ
+hot_water	温水
+house	家屋
+house (up to 5m)	家屋(5m以内)
+houses belonging to the street	通りに所属する家屋
+humpback	太鼓橋
+hydrodynamic_screw	水車
+ibadi	イバード派
+ice_cream	アイスクリーム
+ice_rink	アイスリンク
+ice_skate	アイススケート
+iglesia_ni_cristo	イグレシア・ニ・クリスト
+ilmenite	チタン鉄鉱
+immigrant	移民
+impassable	通行不能
+in a grassy area	草地の中
+in a parking lot	駐車場内
+incorrect	不正
+indian	インド料理
+indonesian	インドネシア料理
+indoor	室内
+industrial	工業用
+infiltration	浸透型雨水調整池
+informal	非公式
+infrastructure	インフラ
+inner segment	内側の区間
+inspection	点検
+installation	イラスト
+intermediate	中間
+international	多国籍料理
+iron	鉄
+iron_ore	鉄鉱石
+isolated	完全分煙
+italian	イタリアン
+j-bar	Jバー
+jain	ジャイナ教
+japanese	和食
+jehovahs_witness	エホバの証人
+jewish	ユダヤ教
+jughandle	右折連絡路
+junction	ジャンクション
+juvenile	若年者
+kaplan_turbine	カプラン水車
+kebab	ケバブ
+kiosk	キオスク
+korean	韓国料理
+ladder	梯子
+lagoon	潟湖
+lake	湖
+language_centre	言語センター
+last way before junction	分岐点前の最後のウェイ
+lattice	格子状
+lead	鉱床、鉱脈
+leafless	葉なし
+leashed	制限された
+lebanese	レバノン料理
+left	左
+left_of:1	第1車線の左
+left_of:2	第2車線の左
+left_of:3	第3車線の左
+lemon_trees	レモン
+lgbtq	LGBT
+lift	昇開橋
+lift_pier	昇開橋用の橋脚
+light_rail	ライトレール
+lime	石灰
+limes	リメス
+limestone	石灰石
+limited	制限
+line	送電線
+linguistic_community	言語共同体
+link segment	接続部
+loadingdock	ローディングドック
+location of enforcement device	取締り機器の位置
+lock	閘門
+lockers	ロッカー
+lottery	宝くじ売り場
+low_water_crossing	沈下橋
+lutheran	ルター派
+macadamia_trees	マカダミア
+machinery	機械
+mahayana	大乗仏教
+main	幹線
+malaysian	マレーシア料理
+male_toilet	男性用トイレ
+mammal	哺乳類
+man	男性
+mango_trees	マンゴー
+mangrove	マングローブ
+manor	荘園
+manual	マニュアル
+marble	大理石
+maritime	海事の
+marsh	沼地、湿地
+masonry	石造り
+massage	マッサージ
+maxheight	最大高
+maxspeed	最高速度
+maxweight	最大重量
+meat	肉
+mechanical	機械式
+mediterranean	地中海料理
+medium	並
+meeting_room	会議室
+megalith	巨石
+member	メンバー
+members of site	サイトのメンバー
+members_only	会員専用
+metal	金属
+metal_cabinet	金属キャビネット
+methodist	メソジスト派
+metro	地下鉄
+mexican	メキシコ料理
+middle_of:1	第1車線の中央
+middle_of:2	第2車線の中央
+middle_of:3	第3車線の中央
+military	軍用
+milk	牛乳
+mindistance	車間距離
+minor_line	配電線
+mixed	雑木林
+monopole	1条
+monorail	モノレール
+mormon	モルモン
+moroccan	モロッコ料理
+mosque	モスク
+movable_cabinet	可動キャビネット
+mud	泥
+multigeneration	多世代
+mural	壁画
+muslim	イスラム教
+mussels	ムール貝
+nails	ネイル
+narrow_gauge	ナローゲージ
+national_park	国立公園
+natural	自然
+nature	自然
+necropolis	埋葬地
+needleleaved	針葉樹
+new_apostolic	新使徒教会
+newspapers	新聞
+nickel	ニッケル
+no	いいえ
+no_left_turn	左折禁止
+no_right_turn	右折禁止
+no_straight_on	直進禁止
+no_u_turn	Uターン禁止
+node of the intersection	交差点のノード
+node on way where enforcement starts	取締り開始位置のウェイ上のノード
+noise_barrier	防音壁
+nondenominational	無宗派
+none	なし
+noodle	麺類
+nordic	ノルディックスキー
+notice	お知らせ
+odd	奇数
+official	公務
+oil	石油
+oil_palms	アブラヤシ
+old_catholic	古代カトリック
+oldtimer	クラシックカー
+olive_trees	オリーブ
+on a sidewalk	歩道上
+on the side of a road lane	車道の側で
+only	限定
+only_left_turn	左折のみ
+only_right_turn	右折のみ
+only_straight_on	直進のみ
+optical	光学
+orange_trees	柑橘類
+orthodox	ギリシャ正教系
+outdoor	屋外
+outer segment	外側の区間
+output	出力
+outside	外部
+overhead	オーバーヘッド
+oxbow	三日月湖
+oyster	カキ
+pachinko	パチンコ
+packaging	包装資材
+painting	絵画
+palace	宮殿
+palm	ヤシ
+pampas	パンパス
+pancake	ホットケーキ
+papaya_trees	パパイヤ
+papi	PAPI
+parallel	平行
+parish_hall	教区
+parking	駐車場
+parking_aisle	駐車場内通路
+parking_tickets	パーキングチケット
+parts	部品
+pasta	パスタ
+paved	舗装
+paving_stones	敷石(定形)
+peach_trees	桃
+pear_trees	洋ナシ
+pebblestone	小石
+pecan_trees	ペカン
+pegasus	馬・歩行者・自転車用
+pelican	押しボタン式
+pelton_turbine	ペルトン水車
+pentecostal	ペンテコステ派
+perimeter of the site	サイトの境界線
+peristaltic	蠕動ポンプ
+permissive	許可制
+permit	許可
+perpendicular	垂直
+persian	ペルシア料理
+persimmon_trees	柿
+peruvian	ペルー料理
+petting_zoo	ふれあい動物園
+phone_box	電話ボックス
+photovoltaic	太陽光
+picnic_table	ピクニックテーブル
+pier	橋脚
+pineapple_plants	パイナップル
+pistachio_trees	ピスタチオ
+piston	ピストン
+pitaya_plants	ドラゴンフルーツ
+pitch	競技場
+pitlatrine	汲み取り式
+pivot_pier	支点の橋脚
+pizza	ピザ
+plants	植物
+plastic	プラスチック
+platform	プラットホーム
+platform (entry only)	プラットホーム(乗車のみ)
+platform (exit only)	プラットホーム(降車のみ)
+platter	プラッター
+playground	児童公園
+plum_trees	梅
+pneumatic	空気式
+poker	ポーカー
+pole	柱
+poles	ポール
+polish	ポーランド料理
+political	選挙区・自治区
+pomegranate_trees	ザクロ
+pond	池
+portal_crane	門形クレーン
+portuguese	ポルトガル料理
+position of sign	案内標示の位置
+postal_code	郵便番号
+postal_service	郵便サービス
+potential	恐らく
+power	電力
+powered	動力付き
+prairie	プレーリー
+presbyterian	長老派
+private	私用
+progressive_cavity	一軸偏心ねじポンプ
+protestant	プロテスタント
+public	公開
+public_transport_tickets	乗車券
+puffin	横断者センサー付き
+pulser	パルサーポンプ
+puszta	プスタ
+pyrolysis	熱分解
+quaker	クエーカー教徒
+rack	ラック
+radio	ラジオ
+rail	第三軌条
+railing	欄干
+ram	水槌ポンプ
+ramen	ラーメン
+reciprocating_engine	エンジン
+recommended	推奨
+reducer	減速機
+reedbed	葦原
+reform	改革派
+reformed	改革派
+region	広域
+regional	郷土料理
+reinforced_concrete	鉄筋コンクリート(RC)
+removable	取り外し可
+repair	修理工場
+reptile	爬虫類
+required	必要
+rescue_service	レスキューサービス
+reservoir	貯水池
+retention	調整池
+reversible	反転可能
+revolving	回転扉
+rice	米
+right	右
+right_of:1	第1車線の右
+right_of:2	第2車線の右
+right_of:3	第3車線の右
+ring_ditch	環濠
+rising	ライジングボラード
+river	河川
+rock	岩
+role	ロール
+roman_catholic	ローマカトリック
+romanian_orthodox	ローマ正教
+room	個室
+rope	ロープ式
+rope_tow	ロープトゥ
+rotary_vane	ロータリーポンプ
+roundabout	環状交差点
+route segment	ルート区間
+route variant/direction (at least 2)	別ルート/方向(2本以上)
+run-of-the-river	小水力
+run-of-the-river / water-storage	小水力/貯水式
+russian	ロシア料理
+russian_orthodox	ロシア正教
+rutile	金紅石
+safari_park	サファリパーク
+sales_area	売場
+salt	塩
+saltern	塩田
+saltmarsh	塩湖
+sand	砂地
+sandstone	砂岩
+sandwich	サンドイッチ
+sausage	ソーセージ
+savanna	サバンナ
+scheme	絵地図
+scoria	鐘状火山
+screen	画面
+screw	スクリュー
+sculpture	オブジェ
+seafood	シーフード料理
+seasonal	季節限定
+seated	洋式
+seated;urinal	洋式＋小便器
+seawall	防潮壁
+semi_deciduous	半落葉樹
+semi_evergreen	半常緑樹
+senior	老人
+separated	分煙
+serbian_orthodox	セルビア正教
+sett	石畳(不定形)
+settlement	居住地
+seventh_day_adventist	安息日再臨派教会
+sewage	下水
+sewerage	下水
+shaivism	シヴァ教
+shaktism	シャクティ派
+share_taxi	乗合タクシー
+shed	車庫
+shelf	棚
+shelter	シェルター
+shia	シーア派
+shield	楯状火山
+shinto	神道
+shop	店舗
+shortcut segment	近道
+shrimp	エビ
+siding	側線
+sikh	シーク教
+silver	銀
+simple-suspension	吊り橋
+single_slip	片渡り付交差
+siphon	サイフォン
+site	施設内
+skin_care	スキンケア
+skitour	スキーツアー
+slate	粘板岩
+sled	実装されている名前空間と言語の例: Page_name ''(できれば英語)'' Cs:Page_name ''(チェコ語)'' DE:Page_name ''(ドイツ語)'' ES:Page_name ''(スペイン語)'' FR:Page_name ''(フランス語)'' IT:Page_name ''(イタリア語)'' JA:Page_name ''(日本語)'' NL:Page_name ''(オランダ語)'' RU:Page_name ''(ロシア語)'' Uk:Page_name ''(ウクライナ語、イギリスではありません!!!)'' === 短い解説 === # テンプレートが正しく動作するように、すべてのページ名は英語にします。 <br>各翻訳ページは、言語コードを接頭辞とし、コロンで接続して英語ページ名をページ名にする必要があります。
+sleigh	そり
+sliding	引き戸
+slot_machines	スロットマシン
+smartism	正統派
+snow_park	スノーパーク
+soba	そば
+solar_photovoltaic_panel	太陽光パネル
+solar_thermal_collector	集光型太陽熱発電
+solid	硬い
+spanish	スペイン料理
+spiritist	スピリティズム
+spiritualist	降霊術士、イタコ
+split_rail	柵
+sports_centre	スポーツセンター
+spring of waterway	源泉
+spur	引き込み線
+squat	和式
+squeezer	隙間
+stadium	スタジアム
+stamps	切手
+stands	スタンド
+statue	像
+steak_house	ステーキハウス
+steam	蒸気
+steam_generator	水蒸気発生方式
+steam_turbine	蒸気タービン
+steel	鉄
+stellarator	ヘリカル型
+stepover	階段
+steppe	ステップ
+stepping_stones	飛び石
+stone	石
+stop position	停車位置
+stop position (entry only)	停車位置(乗車用)
+stop position (exit only)	停車位置(降車用)
+stratovolcano	成層火山
+stream	小川
+street	ストリート
+street (up to 20m)	通り(20m以内)
+street_lighting	街路灯
+student	学生
+submersible	降開橋
+subway	地下鉄
+suction	吸い上げ
+sugar	砂糖
+sundial	日時計
+sunni	スンニ派
+surfing	サーフィン
+sushi	寿司
+suspension	つり橋
+swamp	沼地
+sweets	甘味
+swimming	遊泳
+swimming_pool	遊泳プール
+swing	旋回橋
+synagogue	シナゴーグ
+t-bar	Tバー
+tanning	日焼け
+taoist	道教
+tapas	タパス
+tartan	タータン
+tea_plants	お茶
+telecom	通信
+telephone_vouchers	プリペイド携帯のチャージ
+television	テレビ
+temple	寺院
+tenrikyo	天理教
+terminal	端末
+territorial	領海
+tex-mex	テクス・メクス料理
+thai	タイ料理
+theravada	上座部仏教
+thermal	太陽熱
+three_way	三枝分岐
+tibetan	チベット仏教
+tidalflat	干潟
+tiger	歩行者・自転車用(混合)
+tin	錫
+to way	ウェイへ
+tokamak	トカマク型
+toll	通行料
+topo	地形
+toposcope	頂上標
+tornado	竜巻
+toucan	自転車横断帯付き
+tourism	観光
+town	町
+toys	おもちゃ
+traffic	交通
+traffic light or barrier that stops you	停止させるための信号または障害物
+traffic_control	交通制御
+traffic_monitoring	交通監視
+traffic_signals	信号機
+train	鉄道
+tram	路面電車
+transition	移行部分
+transport_management	交通管理
+transporter	運搬橋
+trapdoor	ハッチ
+trash	ゴミ箱
+travel_lift	移動リフト
+trestle	トレッスル橋
+trivision_blades	三面回転式看板
+trolleybus	トロリーバス
+truss	トラス橋
+tubular	筒状
+tumulus	古墳
+turbine	タービン
+turkish	トルコ料理
+tyres	タイヤ
+uncontrolled	マークのみ
+unhewn_cobblestone	玉石の石畳
+unisex_toilet	両性別用トイレ
+unitarian_universalist	ユニバ―サリスト
+united	合同教会
+united_methodist	合同メソジスト教会
+unleashed	解き放たれた
+unmarked	マークなし
+unorthodox	特殊
+unpaved	未舗装
+up	上
+urinal	小便器
+vaishnavism	ヴィシュヌ教
+vajrayana	密教
+variant segment	別区間
+vasi	VASI
+veld	ベルド
+vertical_axis	垂直方向
+very_bad	とても悪い
+very_horrible	とても困難
+via node or ways	経由するノードまたはウェイ
+viaduct	高架橋
+video	ビデオ
+vietnamese	ベトナム料理
+village_hall	村役場
+walk-in	予約不要
+wall_loops	車輪立て
+walnut_trees	クルミ
+ward	選挙区
+waste	ごみ
+wastewater	下水
+watchtower	観察用
+water	水
+water_park	ウォーターパーク
+water_tank	貯水槽
+waterways (no riverbank)	本流(川岸なし)
+waxing	ワックス
+way forming the outline footprint	外形を表すウェイ
+ways being part of street	通りを構成するウェイ
+ways passing through the tunnel	トンネルを通るウェイ
+ways passing under the bridge	橋の下を通るウェイ
+ways supported by (on top of) the bridge	橋の表面のウェイ
+wet_barrel	湿式バレル
+wheelchair_toilet	車いす対応トイレ
+where enforcement ends	取締り終了位置
+where to place the label	ラベルの位置
+wildlife	野生生物
+wildlife_park	野生生物公園
+winding	運搬口
+winding_posters	ロールアップポスター
+wings	手羽先
+wire	ワイヤー
+wired	有線LAN
+wlan	無線LAN
+woman	女性
+wood	自然林/木材
+woodchips	木片
+wooden_cabinet	木製キャビネット
+wye	両開き
+yard	操車場
+yes	はい
+zebra	歩行者用信号なし
+zinc	亜鉛
+zircon	ジルコン
+zoroastrian	ゾロアスター教

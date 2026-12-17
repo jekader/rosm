@@ -84,6 +84,14 @@ impl SearchQuery {
         match_tag_expr(&self.expr, tags)
     }
 
+    /// Whether the expression matches a primitive described only by its type
+    /// name (`node`, `way`, `relation`, ...), id and tags - no selection,
+    /// metadata or relation membership. Used by preset name templates and
+    /// template context switches.
+    pub fn matches_view(&self, kind: &str, id: i64, tags: &Tags) -> bool {
+        match_view_expr(&self.expr, kind, id, tags)
+    }
+
     /// Every live primitive that matches, in node, way, relation order.
     pub fn select(&self, data: &DataSet, selected: &[Primitive]) -> Vec<Primitive> {
         let mut found = Vec::new();
@@ -234,6 +242,38 @@ fn match_tag_expr(expr: &Expr, tags: &Tags) -> bool {
             // conditions cannot match a bare tag map.
             Term::Type(_) | Term::Id(_) | Term::Selected | Term::Modified | Term::User(_)
             | Term::Uid(_) | Term::Role(_) => false,
+        },
+    }
+}
+
+/// Evaluates an expression against a primitive's type, id and tags. Selection,
+/// metadata and membership terms have no view here and match nothing.
+fn match_view_expr(expr: &Expr, kind: &str, id: i64, tags: &Tags) -> bool {
+    match expr {
+        Expr::Not(inner) => !match_view_expr(inner, kind, id, tags),
+        Expr::And(items) => items
+            .iter()
+            .all(|item| match_view_expr(item, kind, id, tags)),
+        Expr::Or(items) => items
+            .iter()
+            .any(|item| match_view_expr(item, kind, id, tags)),
+        Expr::Term(term) => match term {
+            Term::All => true,
+            Term::Type(kinds) => kinds.contains(&kind),
+            Term::Id(expected) => id == *expected,
+            Term::Tag { key, value } => match value {
+                Some(value) => tags.get(key) == Some(value.as_str()),
+                None => tags.contains_key(key),
+            },
+            Term::TagNot { key, value } => match value {
+                Some(value) => tags.get(key) != Some(value.as_str()),
+                None => !tags.contains_key(key),
+            },
+            Term::TagContains { key, value } => tags
+                .get(key)
+                .is_some_and(|actual| actual.contains(value.as_str())),
+            Term::Untagged => tags.is_empty(),
+            Term::Selected | Term::Modified | Term::User(_) | Term::Uid(_) | Term::Role(_) => false,
         },
     }
 }
@@ -653,6 +693,30 @@ mod tests {
         let not_node_network = SearchQuery::parse("-\"network:type\"=node_network").unwrap();
         assert!(not_node_network.matches_tags(&tag_map(&[("type", "route")])));
         assert!(!not_node_network.matches_tags(&tag_map(&[("network:type", "node_network")])));
+    }
+
+    #[test]
+    fn matches_view_adds_the_primitive_type_and_id() {
+        let tags = tag_map(&[("highway", "residential"), ("name", "Main")]);
+        assert!(SearchQuery::parse("type:way highway")
+            .unwrap()
+            .matches_view("way", 10, &tags));
+        assert!(!SearchQuery::parse("type:node highway")
+            .unwrap()
+            .matches_view("way", 10, &tags));
+        assert!(SearchQuery::parse("id:10 highway=residential")
+            .unwrap()
+            .matches_view("way", 10, &tags));
+        assert!(!SearchQuery::parse("id:11 highway=residential")
+            .unwrap()
+            .matches_view("way", 10, &tags));
+        // Selection and metadata have no view and never match.
+        assert!(!SearchQuery::parse("selected")
+            .unwrap()
+            .matches_view("way", 10, &tags));
+        assert!(!SearchQuery::parse("modified")
+            .unwrap()
+            .matches_view("way", 10, &tags));
     }
 
     #[test]

@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use crate::model::Tags;
+use crate::editor::Primitive;
+use crate::model::{DataSet, Tags};
 use crate::search::SearchQuery;
 
 // ---------------------------------------------------------------------------
@@ -307,8 +308,9 @@ pub fn unescape_xml(text: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// A primitive type a preset can apply to (`TaggingPresetType`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PresetKind {
+    #[default]
     Node,
     Way,
     ClosedWay,
@@ -419,6 +421,8 @@ pub struct PresetListEntry {
     pub regions: Vec<String>,
     /// `exclude_regions="true"`: `regions` lists where the entry is invalid.
     pub exclude_regions: bool,
+    /// Whether the entry declared `regions` (JOSM checks `regions() != null`).
+    pub regions_declared: bool,
 }
 
 impl PresetListEntry {
@@ -435,13 +439,15 @@ impl PresetListEntry {
 /// (`KeyedItem.DIFFERENT`). It is never written to a tag.
 pub const DIFFERENT_VALUE: &str = "<different>";
 
-/// A parsed `value_template="..."` expression (JOSM's template engine): static
-/// text, `{key}` variables and `?{ 'search' 'text' | 'fallback' }` conditions.
+/// A parsed `value_template`/`name_template` expression (JOSM's template
+/// engine): static text, `{key}` variables, `?{ 'search' 'text' | 'fallback' }`
+/// conditions and `!{ 'search' 'text' }` context switches.
 ///
-/// A context switch (`!{...}`) needs a primitive and its parent/child objects,
-/// which a tag map cannot provide; it is parsed and kept as
-/// [`TemplatePart::Unsupported`], renders as nothing, and is reported by
-/// [`Self::unsupported`].
+/// A context switch walks the parent/child primitives of the primitive being
+/// rendered. [`Self::render`] over a bare tag map has no primitive context, so
+/// a context switch renders nothing there (the Stage 2 behaviour);
+/// [`Self::render_context`] evaluates it over a [`TemplatePrimitives`]
+/// snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValueTemplate {
     parts: Vec<TemplatePart>,
@@ -454,7 +460,377 @@ enum TemplatePart {
     /// Alternatives of (search expression, text); an empty expression always
     /// matches and the last alternative is the fallback.
     Condition(Vec<(String, Vec<TemplatePart>)>),
-    Unsupported(String),
+    /// `!{ 'search expression' 'text' }`: render `text` for the first
+    /// primitive the expression selects (JOSM's `ContextSwitchTemplate`).
+    ContextSwitch {
+        expression: ContextExpression,
+        template: Vec<TemplatePart>,
+    },
+}
+
+/// One primitive of a template context snapshot: the primitive's type, id,
+/// tags and name, plus the indices of its parents (referring primitives) and
+/// children (members) in the same snapshot.
+#[derive(Clone, Debug, Default)]
+pub struct TemplatePrimitive {
+    pub id: i64,
+    pub kind: PresetKind,
+    pub tags: Tags,
+    /// JOSM's `getLocalName`: the name in the user's language, else `name`.
+    pub local_name: Option<String>,
+    parents: Vec<usize>,
+    children: Vec<usize>,
+}
+
+/// A bounded snapshot of a primitive and its parent/child primitives, the
+/// data a context switch traverses. JOSM walks live `OsmPrimitive` objects;
+/// ROSM walks this snapshot so the template engine stays independent of the
+/// editor and its data set.
+#[derive(Clone, Debug)]
+pub struct TemplatePrimitives {
+    primitives: Vec<TemplatePrimitive>,
+    root: usize,
+}
+
+impl Default for TemplatePrimitives {
+    fn default() -> Self {
+        Self {
+            primitives: vec![TemplatePrimitive::default()],
+            root: 0,
+        }
+    }
+}
+
+impl TemplatePrimitives {
+    /// A snapshot of just the root primitive, with no parents or children.
+    pub fn single(data: &DataSet, root: Primitive) -> Self {
+        let mut primitives = Vec::new();
+        let mut indices = HashMap::new();
+        let mut queue = std::collections::VecDeque::new();
+        let Some(root) = ensure_template_primitive(
+            data,
+            root,
+            &mut primitives,
+            &mut indices,
+            &mut queue,
+            1,
+        ) else {
+            return Self::default();
+        };
+        Self { primitives, root }
+    }
+
+    /// Builds the snapshot reachable from `root`, visiting at most `budget`
+    /// primitives (the root always counts as one). Parents come before the
+    /// child in referrer order (ways before relations); children keep the
+    /// member order of their parent.
+    pub fn from_dataset(data: &DataSet, root: Primitive, budget: usize) -> Self {
+        let budget = budget.max(1);
+        let mut primitives = Vec::new();
+        let mut indices: HashMap<(u8, i64), usize> = HashMap::new();
+        let mut queue = std::collections::VecDeque::new();
+        let Some(root_index) = ensure_template_primitive(
+            data,
+            root,
+            &mut primitives,
+            &mut indices,
+            &mut queue,
+            budget,
+        ) else {
+            return Self::default();
+        };
+        while let Some(primitive) = queue.pop_front() {
+            let index = indices[&primitive_key(primitive)];
+            let mut parents = Vec::new();
+            for parent in template_referrers(data, primitive) {
+                if let Some(parent_index) = ensure_template_primitive(
+                    data,
+                    parent,
+                    &mut primitives,
+                    &mut indices,
+                    &mut queue,
+                    budget,
+                ) {
+                    parents.push(parent_index);
+                }
+            }
+            let mut children = Vec::new();
+            for child in template_members(data, primitive) {
+                if let Some(child_index) = ensure_template_primitive(
+                    data,
+                    child,
+                    &mut primitives,
+                    &mut indices,
+                    &mut queue,
+                    budget,
+                ) {
+                    children.push(child_index);
+                }
+            }
+            primitives[index].parents = parents;
+            primitives[index].children = children;
+        }
+        Self {
+            primitives,
+            root: root_index,
+        }
+    }
+
+    /// The primitive the template is rendered for.
+    pub fn root(&self) -> &TemplatePrimitive {
+        &self.primitives[self.root]
+    }
+
+    /// A copy whose root primitive carries `tags` (the form's current values
+    /// merged over the selected primitive), for value templates that react to
+    /// edits.
+    pub fn with_root_tags(&self, tags: &Tags) -> Self {
+        let mut copy = self.clone();
+        let root = copy.root;
+        copy.primitives[root].tags = tags.clone();
+        copy.primitives[root].local_name = tags.get("name").map(str::to_owned);
+        copy
+    }
+
+    /// How many primitives the snapshot kept.
+    pub fn len(&self) -> usize {
+        self.primitives.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.primitives.is_empty()
+    }
+}
+
+fn primitive_key(primitive: Primitive) -> (u8, i64) {
+    match primitive {
+        Primitive::Node(id) => (0, id),
+        Primitive::Way(id) => (1, id),
+        Primitive::Relation(id) => (2, id),
+    }
+}
+
+fn ensure_template_primitive(
+    data: &DataSet,
+    primitive: Primitive,
+    primitives: &mut Vec<TemplatePrimitive>,
+    indices: &mut HashMap<(u8, i64), usize>,
+    queue: &mut std::collections::VecDeque<Primitive>,
+    budget: usize,
+) -> Option<usize> {
+    let key = primitive_key(primitive);
+    if let Some(index) = indices.get(&key) {
+        return Some(*index);
+    }
+    if primitives.len() >= budget {
+        return None;
+    }
+    let (kind, id, tags) = match primitive {
+        Primitive::Node(id) => {
+            let node = data.node(id)?;
+            (PresetKind::Node, id, node.tags.clone())
+        }
+        Primitive::Way(id) => {
+            let way = data.way(id)?;
+            let kind = if way.is_closed() {
+                PresetKind::ClosedWay
+            } else {
+                PresetKind::Way
+            };
+            (kind, id, way.tags.clone())
+        }
+        Primitive::Relation(id) => {
+            let relation = data.relation(id)?;
+            let kind = if relation.tags.get("type") == Some("multipolygon") {
+                PresetKind::Multipolygon
+            } else {
+                PresetKind::Relation
+            };
+            (kind, id, relation.tags.clone())
+        }
+    };
+    let index = primitives.len();
+    primitives.push(TemplatePrimitive {
+        id,
+        kind,
+        local_name: tags.get("name").map(str::to_owned),
+        tags,
+        ..TemplatePrimitive::default()
+    });
+    indices.insert(key, index);
+    queue.push_back(primitive);
+    Some(index)
+}
+
+/// Primitives referring to `primitive`: ways containing a node, then relations
+/// containing the node/way/relation (JOSM's `getReferrers(true)`).
+fn template_referrers(data: &DataSet, primitive: Primitive) -> Vec<Primitive> {
+    let mut referrers = Vec::new();
+    if let Primitive::Node(id) = primitive {
+        for way in data.ways.values() {
+            if way.nodes.contains(&id) {
+                referrers.push(Primitive::Way(way.id));
+            }
+        }
+    }
+    let (kind, id) = match primitive {
+        Primitive::Node(id) => ("node", id),
+        Primitive::Way(id) => ("way", id),
+        Primitive::Relation(id) => ("relation", id),
+    };
+    for relation in data.relations.values() {
+        if relation
+            .members
+            .iter()
+            .any(|member| member.kind == kind && member.id == id)
+        {
+            referrers.push(Primitive::Relation(relation.id));
+        }
+    }
+    referrers
+}
+
+/// The members of `primitive`: a way's nodes in order, a relation's members in
+/// order.
+fn template_members(data: &DataSet, primitive: Primitive) -> Vec<Primitive> {
+    match primitive {
+        Primitive::Node(_) => Vec::new(),
+        Primitive::Way(id) => data
+            .way(id)
+            .map(|way| way.nodes.iter().map(|node| Primitive::Node(*node)).collect())
+            .unwrap_or_default(),
+        Primitive::Relation(id) => data
+            .relation(id)
+            .map(|relation| {
+                relation
+                    .members
+                    .iter()
+                    .filter_map(|member| match member.kind.as_str() {
+                        "node" => Some(Primitive::Node(member.id)),
+                        "way" => Some(Primitive::Way(member.id)),
+                        "relation" => Some(Primitive::Relation(member.id)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+/// A `!{...}` search expression with JOSM's `parent()`/`child()` context
+/// operators. Plain search terms are kept as compiled queries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ContextExpression {
+    All,
+    Query(SearchQuery),
+    Parent(Box<ContextExpression>),
+    Child(Box<ContextExpression>),
+    And(Vec<ContextExpression>),
+    Or(Vec<ContextExpression>),
+    Not(Box<ContextExpression>),
+}
+
+/// What a template can read from: a bare tag map, or one primitive of a
+/// snapshot (JOSM's `TemplateEngineDataProvider`).
+trait TemplateProvider {
+    fn template_keys(&self) -> Vec<String>;
+    fn template_value(&self, key: &str, special: bool) -> Option<String>;
+    fn evaluate(&self, expression: &str) -> bool;
+    fn context(&self) -> Option<&TemplatePrimitives> {
+        None
+    }
+}
+
+struct TagsProvider<'a>(&'a Tags);
+
+impl TemplateProvider for TagsProvider<'_> {
+    fn template_keys(&self) -> Vec<String> {
+        self.0.iter().map(|(key, _)| key.to_owned()).collect()
+    }
+
+    fn template_value(&self, key: &str, special: bool) -> Option<String> {
+        if special {
+            None
+        } else {
+            self.0.get(key).map(str::to_owned)
+        }
+    }
+
+    fn evaluate(&self, expression: &str) -> bool {
+        SearchQuery::parse(expression)
+            .map(|query| query.matches_tags(self.0))
+            .unwrap_or(false)
+    }
+}
+
+struct PrimitiveProvider<'a> {
+    context: &'a TemplatePrimitives,
+    index: usize,
+}
+
+impl PrimitiveProvider<'_> {
+    fn primitive(&self) -> &TemplatePrimitive {
+        &self.context.primitives[self.index]
+    }
+}
+
+impl TemplateProvider for PrimitiveProvider<'_> {
+    fn template_keys(&self) -> Vec<String> {
+        let primitive = self.primitive();
+        let mut keys = vec!["id".to_owned(), "localname".to_owned()];
+        keys.extend(primitive.tags.iter().map(|(key, _)| key.to_owned()));
+        keys
+    }
+
+    fn template_value(&self, key: &str, special: bool) -> Option<String> {
+        let primitive = self.primitive();
+        if special {
+            if key.eq_ignore_ascii_case("id") {
+                Some(primitive.id.to_string())
+            } else if key.eq_ignore_ascii_case("localname") {
+                primitive.local_name.clone()
+            } else {
+                None
+            }
+        } else if let Some(value) = primitive.tags.get(key) {
+            Some(value.to_owned())
+        } else {
+            // JOSM's Tagged.getIgnoreCase fallback.
+            primitive
+                .tags
+                .iter()
+                .find(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
+                .map(|(_, value)| value.to_owned())
+        }
+    }
+
+    fn evaluate(&self, expression: &str) -> bool {
+        let primitive = self.primitive();
+        SearchQuery::parse(expression)
+            .map(|query| query.matches_view(primitive.kind.name(), primitive.id, &primitive.tags))
+            .unwrap_or(false)
+    }
+
+    fn context(&self) -> Option<&TemplatePrimitives> {
+        Some(self.context)
+    }
+}
+
+/// JOSM's `EMPTY_PROVIDER`, used for the second append of a context switch.
+struct EmptyProvider;
+
+impl TemplateProvider for EmptyProvider {
+    fn template_keys(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn template_value(&self, _key: &str, _special: bool) -> Option<String> {
+        None
+    }
+
+    fn evaluate(&self, _expression: &str) -> bool {
+        false
+    }
 }
 
 impl ValueTemplate {
@@ -469,69 +845,57 @@ impl ValueTemplate {
         Ok(Self { parts })
     }
 
-    /// Whether nothing in this template can be rendered (an empty pattern, or
-    /// only context switches).
+    /// Whether nothing in this template can be rendered (an empty pattern).
     pub fn is_empty(&self) -> bool {
         self.parts.is_empty()
     }
 
-    /// The first context switch that could not be represented, if any.
-    pub fn unsupported(&self) -> Option<&str> {
-        fn find(parts: &[TemplatePart]) -> Option<&str> {
-            for part in parts {
-                match part {
-                    TemplatePart::Unsupported(text) => return Some(text),
-                    TemplatePart::Condition(alternatives) => {
-                        for (_, text) in alternatives {
-                            if let Some(found) = find(text) {
-                                return Some(found);
-                            }
-                        }
-                    }
-                    _ => {}
+    /// Whether the template contains a `!{...}` context switch.
+    pub fn has_context_switch(&self) -> bool {
+        fn find(parts: &[TemplatePart]) -> bool {
+            parts.iter().any(|part| match part {
+                TemplatePart::ContextSwitch { .. } => true,
+                TemplatePart::Condition(alternatives) => {
+                    alternatives.iter().any(|(_, text)| find(text))
                 }
-            }
-            None
+                _ => false,
+            })
         }
         find(&self.parts)
     }
 
     /// Renders the template against a tag map (JOSM's
-    /// `TemplateEngineDataProvider` over one primitive's tags).
+    /// `TemplateEngineDataProvider` over one primitive's tags). A context
+    /// switch has no primitive to walk here and renders nothing.
     pub fn render(&self, tags: &Tags) -> String {
         let mut out = String::new();
-        render_template_parts(&self.parts, tags, &mut out);
+        render_template_parts(&self.parts, &TagsProvider(tags), &mut out);
+        out
+    }
+
+    /// Renders the template for the root primitive of a snapshot, evaluating
+    /// context switches over its parents/children like JOSM's
+    /// `ContextSwitchTemplate`.
+    pub fn render_context(&self, context: &TemplatePrimitives) -> String {
+        let mut out = String::new();
+        let provider = PrimitiveProvider { context, index: context.root };
+        render_template_parts(&self.parts, &provider, &mut out);
         out
     }
 }
 
-fn render_template_parts(parts: &[TemplatePart], tags: &Tags, out: &mut String) {
+fn render_template_parts(parts: &[TemplatePart], provider: &dyn TemplateProvider, out: &mut String) {
     for part in parts {
         match part {
             TemplatePart::Text(text) => out.push_str(text),
-            TemplatePart::Variable(name) => {
-                if name.eq_ignore_ascii_case("special:everything") {
-                    for (index, (key, value)) in tags.iter().enumerate() {
-                        if index > 0 {
-                            out.push_str(", ");
-                        }
-                        out.push_str(key);
-                        out.push('=');
-                        out.push_str(value);
-                    }
-                } else if let Some(value) = tags.get(name) {
-                    out.push_str(value);
-                }
-            }
+            TemplatePart::Variable(name) => append_variable(name, provider, out),
             TemplatePart::Condition(alternatives) => {
                 let mut chosen = alternatives.len().saturating_sub(1);
                 for (index, (expression, _)) in alternatives.iter().enumerate() {
                     let matches = if expression.trim().is_empty() {
                         true
                     } else {
-                        SearchQuery::parse(expression)
-                            .map(|query| query.matches_tags(tags))
-                            .unwrap_or(false)
+                        provider.evaluate(expression)
                     };
                     if matches {
                         chosen = index;
@@ -539,11 +903,64 @@ fn render_template_parts(parts: &[TemplatePart], tags: &Tags, out: &mut String) 
                     }
                 }
                 if let Some((_, text)) = alternatives.get(chosen) {
-                    render_template_parts(text, tags, out);
+                    render_template_parts(text, provider, out);
                 }
             }
-            TemplatePart::Unsupported(_) => {}
+            TemplatePart::ContextSwitch {
+                expression,
+                template,
+            } => {
+                // JOSM's ContextSwitchTemplate.appendText: when the provider
+                // is a primitive, render the template for the first primitive
+                // of the set, then render it once more with the empty
+                // provider (which yields a condition's fallback). Without a
+                // primitive context the switch renders nothing.
+                let Some(context) = provider.context() else {
+                    continue;
+                };
+                let primitives = context_primitives(expression, context);
+                if let Some(first) = primitives.first() {
+                    let sub = PrimitiveProvider {
+                        context,
+                        index: *first,
+                    };
+                    render_template_parts(template, &sub, out);
+                }
+                render_template_parts(template, &EmptyProvider, out);
+            }
         }
+    }
+}
+
+/// JOSM's `Variable.appendText`: `special:` names form a namespace, and
+/// `special:special:key` addresses a real key called `special:key`.
+fn append_variable(name: &str, provider: &dyn TemplateProvider, out: &mut String) {
+    let lower = name.to_ascii_lowercase();
+    let (variable, special) = match lower.strip_prefix("special:") {
+        Some(_) => {
+            let rest = &name["special:".len()..];
+            if rest.to_ascii_lowercase().starts_with("special:") {
+                (rest, false)
+            } else {
+                (rest, true)
+            }
+        }
+        None => (name, false),
+    };
+    if special && variable == "everything" {
+        let keys = provider.template_keys();
+        for (index, key) in keys.iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(key);
+            out.push('=');
+            if let Some(value) = provider.template_value(key, false) {
+                out.push_str(&value);
+            }
+        }
+    } else if let Some(value) = provider.template_value(variable, special) {
+        out.push_str(&value);
     }
 }
 
@@ -597,25 +1014,36 @@ fn parse_template_parts(
                 if !text.is_empty() {
                     parts.push(TemplatePart::Text(std::mem::take(&mut text)));
                 }
+                *pos += 2;
                 let start = *pos;
-                *pos += 1;
-                let mut depth = 0i32;
-                while *pos < chars.len() {
-                    match chars[*pos] {
-                        '{' => depth += 1,
-                        '}' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                *pos += 1;
-                                break;
-                            }
-                        }
-                        _ => {}
+                while *pos < chars.len() && chars[*pos] != '\'' {
+                    if chars[*pos] == '\\' {
+                        *pos += 1;
                     }
                     *pos += 1;
                 }
-                let raw: String = chars[start..*pos].iter().collect();
-                parts.push(TemplatePart::Unsupported(raw));
+                let expression: String = chars[start..*pos].iter().collect();
+                if expression.trim().is_empty() {
+                    return Err("context switch needs a search expression".to_owned());
+                }
+                if *pos < chars.len() {
+                    *pos += 1;
+                }
+                let template = parse_template_parts(chars, pos, Some('\''))?;
+                if chars.get(*pos) == Some(&'\'') {
+                    *pos += 1;
+                }
+                while *pos < chars.len() && chars[*pos].is_whitespace() {
+                    *pos += 1;
+                }
+                if chars.get(*pos) != Some(&'}') {
+                    return Err(format!("expected }} after context switch at {pos}"));
+                }
+                *pos += 1;
+                parts.push(TemplatePart::ContextSwitch {
+                    expression: parse_context_expression(expression.trim())?,
+                    template,
+                });
             }
             _ => {
                 text.push(ch);
@@ -666,6 +1094,482 @@ fn parse_template_condition(
             }
             _ => return Err(format!("expected | or }} in condition at {pos}")),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Context switch expressions (JOSM's ContextSwitchTemplate)
+// ---------------------------------------------------------------------------
+
+/// Parses the search expression of a `!{...}` switch and checks that it walks
+/// to a different primitive, like JOSM's `ContextSwitchTemplate` constructor.
+fn parse_context_expression(text: &str) -> Result<ContextExpression, String> {
+    let tokens = tokenize_context_expression(text)?;
+    let mut parser = ContextParser { tokens, pos: 0 };
+    let expression = parser.parse_or()?;
+    if parser.pos != parser.tokens.len() {
+        return Err(format!(
+            "unexpected {:?} in context switch",
+            parser.tokens[parser.pos]
+        ));
+    }
+    match transform_context_expression(expression.clone())? {
+        Transformed::Set(_) => Ok(expression),
+        Transformed::Condition(_) => Err(
+            "context switch expression must return a different primitive than the current one"
+                .to_owned(),
+        ),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ContextToken {
+    LParen,
+    RParen,
+    And,
+    Or,
+    Not,
+    Word(String),
+}
+
+/// Splits a context switch expression into words and operators. Words keep
+/// their `=`, `:`, `-` and quoted parts; whitespace only separates them.
+fn tokenize_context_expression(text: &str) -> Result<Vec<ContextToken>, String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut tokens = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        match ch {
+            c if c.is_whitespace() => index += 1,
+            '(' => {
+                tokens.push(ContextToken::LParen);
+                index += 1;
+            }
+            ')' => {
+                tokens.push(ContextToken::RParen);
+                index += 1;
+            }
+            '&' => {
+                tokens.push(ContextToken::And);
+                index += 1;
+            }
+            '|' => {
+                tokens.push(ContextToken::Or);
+                index += 1;
+            }
+            '!' => {
+                tokens.push(ContextToken::Not);
+                index += 1;
+            }
+            '"' => {
+                let start = index;
+                index += 1;
+                while index < chars.len() && chars[index] != '"' {
+                    if chars[index] == '\\' {
+                        index += 1;
+                    }
+                    index += 1;
+                }
+                if index < chars.len() {
+                    index += 1;
+                }
+                tokens.push(ContextToken::Word(chars[start..index].iter().collect()));
+            }
+            _ => {
+                let start = index;
+                while index < chars.len()
+                    && !chars[index].is_whitespace()
+                    && !matches!(chars[index], '(' | ')' | '&' | '|' | '!')
+                {
+                    index += 1;
+                }
+                if start == index {
+                    return Err(format!("unexpected {ch:?} in context switch"));
+                }
+                tokens.push(ContextToken::Word(chars[start..index].iter().collect()));
+            }
+        }
+    }
+    Ok(tokens)
+}
+
+struct ContextParser {
+    tokens: Vec<ContextToken>,
+    pos: usize,
+}
+
+impl ContextParser {
+    fn peek(&self) -> Option<&ContextToken> {
+        self.tokens.get(self.pos)
+    }
+
+    fn eat(&mut self, token: &ContextToken) -> bool {
+        if self.peek() == Some(token) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse_or(&mut self) -> Result<ContextExpression, String> {
+        let mut items = vec![self.parse_and()?];
+        while self.eat(&ContextToken::Or) {
+            items.push(self.parse_and()?);
+        }
+        Ok(if items.len() == 1 {
+            items.pop().expect("one item")
+        } else {
+            ContextExpression::Or(items)
+        })
+    }
+
+    fn parse_and(&mut self) -> Result<ContextExpression, String> {
+        let mut items = vec![self.parse_unary()?];
+        loop {
+            let adjacent = matches!(
+                self.peek(),
+                Some(ContextToken::Word(_) | ContextToken::LParen | ContextToken::Not)
+            );
+            if self.eat(&ContextToken::And) || adjacent {
+                items.push(self.parse_unary()?);
+            } else {
+                break;
+            }
+        }
+        Ok(if items.len() == 1 {
+            items.pop().expect("one item")
+        } else {
+            ContextExpression::And(items)
+        })
+    }
+
+    fn parse_unary(&mut self) -> Result<ContextExpression, String> {
+        if self.eat(&ContextToken::Not) {
+            return Ok(ContextExpression::Not(Box::new(self.parse_unary()?)));
+        }
+        // A leading '-' negates the next operand, like JOSM's search parser.
+        if let Some(ContextToken::Word(word)) = self.peek()
+            && let Some(rest) = word.strip_prefix('-')
+            && !rest.is_empty()
+        {
+            let rest = rest.to_owned();
+            self.tokens[self.pos] = ContextToken::Word(rest);
+            return Ok(ContextExpression::Not(Box::new(self.parse_unary()?)));
+        }
+        self.parse_primary()
+    }
+
+    fn parse_primary(&mut self) -> Result<ContextExpression, String> {
+        match self.tokens.get(self.pos).cloned() {
+            Some(ContextToken::LParen) => {
+                self.pos += 1;
+                let expression = self.parse_or()?;
+                if !self.eat(&ContextToken::RParen) {
+                    return Err("unclosed parenthesis in context switch".to_owned());
+                }
+                Ok(expression)
+            }
+            Some(ContextToken::Word(word)) if matches!(word.as_str(), "parent" | "child") => {
+                self.pos += 1;
+                self.parse_parent_or_child(&word)
+            }
+            Some(ContextToken::Word(_)) => {
+                let mut words = Vec::new();
+                while let Some(ContextToken::Word(word)) = self.peek() {
+                    words.push(word.clone());
+                    self.pos += 1;
+                }
+                let text = words.join(" ");
+                SearchQuery::parse(&text)
+                    .map(ContextExpression::Query)
+                    .map_err(|error| format!("invalid context switch search {text:?}: {error}"))
+            }
+            other => Err(format!("unexpected {other:?} in context switch")),
+        }
+    }
+
+    /// `parent(...)` / `child(...)`, or JOSM's unary form `parent <operand>`:
+    /// the operand is one factor, so `parent type=a type=b` filters the child
+    /// by `type=a` and the parent by `type=b`.
+    fn parse_parent_or_child(&mut self, word: &str) -> Result<ContextExpression, String> {
+        let operand = if self.eat(&ContextToken::LParen) {
+            let inner = if self.tokens.get(self.pos) == Some(&ContextToken::RParen) {
+                ContextExpression::All
+            } else {
+                self.parse_or()?
+            };
+            if !self.eat(&ContextToken::RParen) {
+                return Err(format!("unclosed {word}(...) in context switch"));
+            }
+            inner
+        } else if matches!(
+            self.peek(),
+            Some(ContextToken::Word(_) | ContextToken::LParen | ContextToken::Not)
+        ) {
+            self.parse_operand()?
+        } else {
+            ContextExpression::All
+        };
+        Ok(if word == "parent" {
+            ContextExpression::Parent(Box::new(operand))
+        } else {
+            ContextExpression::Child(Box::new(operand))
+        })
+    }
+
+    /// One unary factor of a `parent`/`child` operand.
+    fn parse_operand(&mut self) -> Result<ContextExpression, String> {
+        if self.eat(&ContextToken::Not) {
+            return Ok(ContextExpression::Not(Box::new(self.parse_operand()?)));
+        }
+        match self.tokens.get(self.pos).cloned() {
+            Some(ContextToken::LParen) => {
+                self.pos += 1;
+                let expression = self.parse_or()?;
+                if !self.eat(&ContextToken::RParen) {
+                    return Err("unclosed parenthesis in context switch".to_owned());
+                }
+                Ok(expression)
+            }
+            Some(ContextToken::Word(word)) if matches!(word.as_str(), "parent" | "child") => {
+                self.pos += 1;
+                self.parse_parent_or_child(&word)
+            }
+            Some(ContextToken::Word(word)) => {
+                self.pos += 1;
+                SearchQuery::parse(&word)
+                    .map(ContextExpression::Query)
+                    .map_err(|error| format!("invalid context switch search {word:?}: {error}"))
+            }
+            other => Err(format!("unexpected {other:?} in context switch")),
+        }
+    }
+}
+
+/// A context switch expression after JOSM's `ContextSwitchTemplate.transform`:
+/// a walk over primitive sets, or a plain search condition.
+#[derive(Clone, Debug)]
+enum Transformed {
+    Set(ContextSet),
+    Condition(ContextExpression),
+}
+
+#[derive(Clone, Debug)]
+struct ContextSet {
+    kind: ContextSetKind,
+    /// A search term conjoined with the set, applied to every result.
+    condition: Option<ContextExpression>,
+}
+
+#[derive(Clone, Debug)]
+enum ContextSetKind {
+    Parent(Box<Transformed>),
+    Child(Box<Transformed>),
+    And(Box<ContextSet>, Box<ContextSet>),
+    Or(Box<ContextSet>, Box<ContextSet>),
+}
+
+/// JOSM's `ContextSwitchTemplate.transform`: `parent()`/`child()` become set
+/// expressions, `&` merges sets or attaches a condition, `|` needs sets on
+/// both sides and `!` may not wrap a set.
+fn transform_context_expression(
+    expression: ContextExpression,
+) -> Result<Transformed, String> {
+    match expression {
+        ContextExpression::Parent(inner) => Ok(Transformed::Set(ContextSet {
+            kind: ContextSetKind::Parent(Box::new(transform_context_expression(*inner)?)),
+            condition: None,
+        })),
+        ContextExpression::Child(inner) => Ok(Transformed::Set(ContextSet {
+            kind: ContextSetKind::Child(Box::new(transform_context_expression(*inner)?)),
+            condition: None,
+        })),
+        ContextExpression::And(items) => {
+            let mut current: Option<Transformed> = None;
+            for item in items {
+                let transformed = transform_context_expression(item)?;
+                current = Some(match (current, transformed) {
+                    (None, transformed) => transformed,
+                    (Some(Transformed::Set(mut set)), Transformed::Condition(condition)) => {
+                        set.condition = Some(match set.condition.take() {
+                            Some(existing) => ContextExpression::And(vec![existing, condition]),
+                            None => condition,
+                        });
+                        Transformed::Set(set)
+                    }
+                    (Some(Transformed::Condition(condition)), Transformed::Set(mut set)) => {
+                        set.condition = Some(match set.condition.take() {
+                            Some(existing) => ContextExpression::And(vec![condition, existing]),
+                            None => condition,
+                        });
+                        Transformed::Set(set)
+                    }
+                    (Some(Transformed::Set(left)), Transformed::Set(right)) => {
+                        Transformed::Set(ContextSet {
+                            kind: ContextSetKind::And(Box::new(left), Box::new(right)),
+                            condition: None,
+                        })
+                    }
+                    (Some(Transformed::Condition(left)), Transformed::Condition(right)) => {
+                        Transformed::Condition(ContextExpression::And(vec![left, right]))
+                    }
+                });
+            }
+            Ok(current.unwrap_or(Transformed::Condition(ContextExpression::All)))
+        }
+        ContextExpression::Or(items) => {
+            let mut sets = Vec::new();
+            let mut conditions = Vec::new();
+            for item in items {
+                match transform_context_expression(item)? {
+                    Transformed::Set(set) => sets.push(set),
+                    Transformed::Condition(condition) => conditions.push(condition),
+                }
+            }
+            if !sets.is_empty() && !conditions.is_empty() {
+                return Err(
+                    "each side of | in a context switch must return a set of primitives".to_owned(),
+                );
+            }
+            if sets.is_empty() {
+                Ok(Transformed::Condition(ContextExpression::Or(conditions)))
+            } else {
+                let mut sets = sets.into_iter();
+                let mut current = sets.next().expect("one set");
+                for set in sets {
+                    current = ContextSet {
+                        kind: ContextSetKind::Or(Box::new(current), Box::new(set)),
+                        condition: None,
+                    };
+                }
+                Ok(Transformed::Set(current))
+            }
+        }
+        ContextExpression::Not(inner) => match transform_context_expression(*inner)? {
+            Transformed::Set(_) => Err(
+                "! cannot be used around a parent()/child() set in a context switch".to_owned(),
+            ),
+            Transformed::Condition(condition) => {
+                Ok(Transformed::Condition(ContextExpression::Not(Box::new(
+                    condition,
+                ))))
+            }
+        },
+        other => Ok(Transformed::Condition(other)),
+    }
+}
+
+/// Evaluates a parsed context switch against the snapshot, returning the
+/// primitives of the set in JOSM's order.
+fn context_primitives(expression: &ContextExpression, context: &TemplatePrimitives) -> Vec<usize> {
+    match transform_context_expression(expression.clone()) {
+        Ok(Transformed::Set(set)) => context_set_primitives(&set, context, context.root),
+        _ => Vec::new(),
+    }
+}
+
+fn context_set_primitives(
+    set: &ContextSet,
+    context: &TemplatePrimitives,
+    root: usize,
+) -> Vec<usize> {
+    let matches_condition = |primitive: usize| match &set.condition {
+        None => true,
+        Some(condition) => context_expression_matches(condition, context, primitive),
+    };
+    match &set.kind {
+        ContextSetKind::Parent(child) => {
+            let children = transformed_primitives(child, context, root);
+            let mut result = Vec::new();
+            for child in children {
+                for parent in &context.primitives[child].parents {
+                    if matches_condition(*parent) {
+                        result.push(*parent);
+                    }
+                }
+            }
+            result
+        }
+        ContextSetKind::Child(parent) => {
+            let parents = transformed_primitives(parent, context, root);
+            let mut result = Vec::new();
+            for parent in parents {
+                // JOSM's ChildSet adds every node of a way regardless of the
+                // condition (the condition only controls a duplicate add), so
+                // the condition is only applied to relation members here.
+                if matches!(context.primitives[parent].kind, PresetKind::Way | PresetKind::ClosedWay)
+                {
+                    result.extend(context.primitives[parent].children.iter().copied());
+                    continue;
+                }
+                for child in &context.primitives[parent].children {
+                    if matches_condition(*child) {
+                        result.push(*child);
+                    }
+                }
+            }
+            result
+        }
+        ContextSetKind::And(left, right) => {
+            let left = context_set_primitives(left, context, root);
+            context_set_primitives(right, context, root)
+                .into_iter()
+                .filter(|primitive| left.contains(primitive))
+                .filter(|primitive| matches_condition(*primitive))
+                .collect()
+        }
+        ContextSetKind::Or(left, right) => {
+            let mut result = context_set_primitives(left, context, root);
+            for primitive in context_set_primitives(right, context, root) {
+                if !result.contains(&primitive) {
+                    result.push(primitive);
+                }
+            }
+            result.retain(|primitive| matches_condition(*primitive));
+            result
+        }
+    }
+}
+
+fn transformed_primitives(
+    transformed: &Transformed,
+    context: &TemplatePrimitives,
+    root: usize,
+) -> Vec<usize> {
+    match transformed {
+        Transformed::Set(set) => context_set_primitives(set, context, root),
+        Transformed::Condition(condition) => {
+            if context_expression_matches(condition, context, root) {
+                vec![root]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// A plain search condition against one primitive of the snapshot.
+fn context_expression_matches(
+    expression: &ContextExpression,
+    context: &TemplatePrimitives,
+    index: usize,
+) -> bool {
+    let primitive = &context.primitives[index];
+    match expression {
+        ContextExpression::All => true,
+        ContextExpression::Query(query) => {
+            query.matches_view(primitive.kind.name(), primitive.id, &primitive.tags)
+        }
+        ContextExpression::And(items) => items
+            .iter()
+            .all(|item| context_expression_matches(item, context, index)),
+        ContextExpression::Or(items) => items
+            .iter()
+            .any(|item| context_expression_matches(item, context, index)),
+        ContextExpression::Not(inner) => !context_expression_matches(inner, context, index),
+        ContextExpression::Parent(_) | ContextExpression::Child(_) => false,
     }
 }
 
@@ -836,6 +1740,8 @@ pub struct PresetField {
     pub regions: Vec<String>,
     /// `exclude_regions="true"`: `regions` lists where the field is invalid.
     pub exclude_regions: bool,
+    /// Whether the field declared `regions` (JOSM checks `regions() != null`).
+    pub regions_declared: bool,
     /// The combo/multiselect choices with their display text, description,
     /// icon and per-entry regions.
     pub list_entries: Vec<PresetListEntry>,
@@ -1013,6 +1919,18 @@ impl PresetField {
     }
 }
 
+/// One `<key>` element that declares regions: JOSM's `Key` is a
+/// `RegionSpecific` `KeyedItem`, so the TagChecker validates it too.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetKeyRegion {
+    pub key: String,
+    /// The fixed value, when the key element writes one.
+    pub value: Option<String>,
+    pub regions: Vec<String>,
+    pub exclude_regions: bool,
+    pub regions_declared: bool,
+}
+
 /// One tagging preset (`<item>`).
 #[derive(Clone, Debug, Default)]
 pub struct PresetItem {
@@ -1034,6 +1952,11 @@ pub struct PresetItem {
     pub regions: Vec<String>,
     /// `exclude_regions="true"`: `regions` lists where the preset is invalid.
     pub exclude_regions: bool,
+    /// Whether the item itself declared `regions` (JOSM inherits a group's
+    /// regions only when the item's own `regions` is null).
+    pub regions_declared: bool,
+    /// `<key>` elements that declare regions, for the region validation.
+    pub key_regions: Vec<PresetKeyRegion>,
     /// `<link wiki="..."/>` help links shown with the preset.
     pub links: Vec<String>,
     /// `<preset_link preset_name="..."/>` jumps to another preset.
@@ -1050,6 +1973,12 @@ pub struct PresetItem {
     /// `name_context="…"`: translation context of the name, for later
     /// localization.
     pub name_context: Option<String>,
+    /// `name_template="…"`: the template JOSM's name formatter uses for this
+    /// preset's primitives instead of the default name.
+    pub name_template: Option<ValueTemplate>,
+    /// `name_template_filter="…"`: a search expression selecting which
+    /// primitives the name template applies to (default: the preset matches).
+    pub name_template_filter: Option<SearchQuery>,
     /// `preset_name_label` (JOSM default false): show the preset name and
     /// icon as a heading in the form. 913 of the 914 catalogue items set it.
     pub preset_name_label: bool,
@@ -1081,6 +2010,9 @@ pub struct PresetRole {
     pub count: Option<u16>,
     /// A search expression the member must match.
     pub member_expression: Option<String>,
+    /// The compiled `member_expression`, evaluated against a member's type,
+    /// id and tags by [`Self::matches_member`].
+    pub member_query: Option<SearchQuery>,
 }
 
 impl PresetRole {
@@ -1092,6 +2024,14 @@ impl PresetRole {
         } else {
             format!("{} ({})", self.text, self.key)
         }
+    }
+
+    /// Whether a relation member matches `member_expression` (JOSM's
+    /// `Role#memberExpression.match(OsmPrimitive)`).
+    pub fn matches_member(&self, kind: PresetKind, id: i64, tags: &Tags) -> bool {
+        self.member_query
+            .as_ref()
+            .is_some_and(|query| query.matches_view(kind.name(), id, tags))
     }
 
     /// Whether `role` names this entry (exact, or by the `regexp` key).
@@ -1165,6 +2105,39 @@ impl PresetCondition {
                 present.is_some_and(|value| values.is_empty() || values.iter().any(|v| v == value)),
             ),
         }
+    }
+}
+
+/// One selected primitive as the preset applicability rule sees it: its type,
+/// id and tags (JOSM's `OsmPrimitive`).
+#[derive(Clone, Copy, Debug)]
+pub struct PresetSelection<'a> {
+    pub kind: PresetKind,
+    pub id: i64,
+    pub tags: &'a Tags,
+}
+
+impl PresetItem {
+    /// JOSM's preset applicability for the "Show only applicable to selection"
+    /// filter: the preset types must cover every selected type, or - for a
+    /// relation preset with roles - a selected member must match one of the
+    /// role member expressions, so a new relation can still be created.
+    pub fn applies_to_selection(&self, selection: &[PresetSelection<'_>]) -> bool {
+        if self.types.is_empty()
+            || selection
+                .iter()
+                .all(|primitive| self.types.contains(&primitive.kind))
+        {
+            return true;
+        }
+        if self.types.contains(&PresetKind::Relation) && !self.roles.is_empty() {
+            return selection.iter().any(|primitive| {
+                self.roles
+                    .iter()
+                    .any(|role| role.matches_member(primitive.kind, primitive.id, primitive.tags))
+            });
+        }
+        false
     }
 }
 
@@ -1488,6 +2461,12 @@ pub struct PresetGroup {
     pub icon: Option<String>,
     /// `name_context="…"`: translation context of the group name.
     pub name_context: Option<String>,
+    /// `regions="…"`: presets inside the group inherit these ISO3166 codes
+    /// when they declare no regions of their own (JOSM's
+    /// `TaggingPreset.regions()` walks up to the group).
+    pub regions: Vec<String>,
+    /// Whether the group declared `regions` itself.
+    pub regions_declared: bool,
 }
 
 /// One menu `<separator>` in a group (the empty group is the presets menu
@@ -1497,6 +2476,25 @@ pub struct PresetGroup {
 pub struct PresetSeparator {
     pub group: String,
     pub before: usize,
+}
+
+/// One entry of a group's preset menu in document order: JOSM builds a `JMenu`
+/// per group and adds presets, child group menus and separators as it reads
+/// them, then sorts each separator-delimited segment as a whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetMenuEntry {
+    /// The group whose menu holds the entry (empty for the root menu).
+    pub group: String,
+    pub entry: PresetMenuEntryKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PresetMenuEntryKind {
+    /// An index into [`PresetCatalog::items`].
+    Item(usize),
+    /// A child group, by full path.
+    Group(String),
+    Separator,
 }
 
 /// One loaded preset document: the built-in catalogue or an XML file.
@@ -1536,6 +2534,12 @@ pub struct PresetCatalog {
     pub groups: Vec<PresetGroup>,
     /// Menu separators, each placed among its group's presets.
     pub separators: Vec<PresetSeparator>,
+    /// Each group's menu entries (presets, child groups, separators) in
+    /// document order, for JOSM's interleaved menu sorting.
+    pub menu: Vec<PresetMenuEntry>,
+    /// Whether any loaded preset declares a `name_template`; when false the
+    /// GUI skips building template contexts for display names.
+    pub has_name_templates: bool,
 }
 
 impl PresetCatalog {
@@ -1658,6 +2662,7 @@ impl PresetCatalog {
                                 .map(|warning| format!("{}: {warning}", file.display())),
                         );
                     }
+                    let mut index_map: Vec<usize> = Vec::with_capacity(parsed.items.len());
                     for mut item in parsed.items {
                         let id = item.id();
                         if let Some(index) = known_ids.get(&id).copied() {
@@ -1665,6 +2670,7 @@ impl PresetCatalog {
                                 self.items[index] = item;
                                 source.notes.push(format!("overrides {id}"));
                                 added += 1;
+                                index_map.push(index);
                                 continue;
                             }
                             let base = item.name.clone();
@@ -1686,6 +2692,7 @@ impl PresetCatalog {
                             ));
                         }
                         known_ids.insert(item.id(), self.items.len());
+                        index_map.push(self.items.len());
                         self.items.push(item);
                         added += 1;
                     }
@@ -1702,10 +2709,25 @@ impl PresetCatalog {
                                 if known.name_context.is_none() {
                                     known.name_context = group.name_context;
                                 }
+                                if !known.regions_declared && group.regions_declared {
+                                    known.regions = group.regions;
+                                    known.regions_declared = true;
+                                }
                             }
                             None => self.groups.push(group),
                         }
                     }
+                    for entry in parsed.menu {
+                        let group = entry.group;
+                        let entry = match entry.entry {
+                            PresetMenuEntryKind::Item(index) => {
+                                PresetMenuEntryKind::Item(index_map[index])
+                            }
+                            other => other,
+                        };
+                        self.menu.push(PresetMenuEntry { group, entry });
+                    }
+                    self.has_name_templates |= parsed.has_name_templates;
                     for mut separator in parsed.separators {
                         separator.before += base_counts.get(&separator.group).copied().unwrap_or(0);
                         self.separators.push(separator);
@@ -1889,6 +2911,107 @@ impl PresetCatalog {
         roles
     }
 
+    /// The regions that apply to `item`: its own `regions`, or the nearest
+    /// enclosing group's (JOSM's `TaggingPreset.regions()` inherits from the
+    /// group chain). `None` means the preset is not region-specific.
+    /// `exclude_regions` is never inherited.
+    pub fn effective_regions<'a>(&'a self, item: &'a PresetItem) -> Option<&'a [String]> {
+        if item.regions_declared {
+            return Some(&item.regions);
+        }
+        let mut path = item.group.as_str();
+        loop {
+            if let Some(group) = self.groups.iter().find(|group| group.path == path)
+                && group.regions_declared
+            {
+                return Some(&group.regions);
+            }
+            match path.rsplit_once(" / ") {
+                Some((parent, _)) => path = parent,
+                None => return None,
+            }
+        }
+    }
+
+    /// The first preset with a `name_template` that applies to the root of
+    /// `context`, like JOSM's `TaggingPresetNameTemplateList.findPresetTemplate`:
+    /// the type must match, then the `name_template_filter` (or the preset's
+    /// own tag matching when there is no filter).
+    pub fn name_template_for(&self, context: &TemplatePrimitives) -> Option<&PresetItem> {
+        let primitive = context.root();
+        self.name_template_for_view(primitive.kind, primitive.id, &primitive.tags)
+    }
+
+    fn name_template_for_view(
+        &self,
+        kind: PresetKind,
+        id: i64,
+        tags: &Tags,
+    ) -> Option<&PresetItem> {
+        self.items.iter().find(|item| {
+            item.name_template.is_some()
+                && item.matches_kind(kind)
+                && match &item.name_template_filter {
+                    Some(filter) => filter.matches_view(kind.name(), id, tags),
+                    None => item.matches_tags(tags),
+                }
+        })
+    }
+
+    /// [`Self::format_name`] for a primitive in a data set: the template
+    /// context is only built (bounded by `budget`) when the template really
+    /// has a context switch, so plain templates stay cheap.
+    pub fn format_name_for(
+        &self,
+        data: &DataSet,
+        root: Primitive,
+        budget: usize,
+    ) -> Option<String> {
+        if !self.has_name_templates {
+            return None;
+        }
+        let (kind, id, tags) = match root {
+            Primitive::Node(id) => {
+                let node = data.node(id)?;
+                (PresetKind::Node, id, &node.tags)
+            }
+            Primitive::Way(id) => {
+                let way = data.way(id)?;
+                let kind = if way.is_closed() {
+                    PresetKind::ClosedWay
+                } else {
+                    PresetKind::Way
+                };
+                (kind, id, &way.tags)
+            }
+            Primitive::Relation(id) => {
+                let relation = data.relation(id)?;
+                let kind = if relation.tags.get("type") == Some("multipolygon") {
+                    PresetKind::Multipolygon
+                } else {
+                    PresetKind::Relation
+                };
+                (kind, id, &relation.tags)
+            }
+        };
+        let item = self.name_template_for_view(kind, id, tags)?;
+        let template = item.name_template.as_ref()?;
+        let context = if template.has_context_switch() {
+            TemplatePrimitives::from_dataset(data, root, budget)
+        } else {
+            TemplatePrimitives::single(data, root)
+        };
+        Some(template.render_context(&context))
+    }
+
+    /// The name JOSM's name formatter would show for the root primitive of
+    /// `context`, when a preset name template applies.
+    pub fn format_name(&self, context: &TemplatePrimitives) -> Option<String> {
+        let item = self.name_template_for(context)?;
+        let template = item.name_template.as_ref()?;
+        Some(template.render_context(context))
+    }
+
     fn walk(
         &mut self,
         node: &XmlNode,
@@ -1905,14 +3028,21 @@ impl PresetCatalog {
             match child.name.as_str() {
                 "group" => {
                     let name = child.attr("name").unwrap_or("").to_owned();
+                    let parent_group = group_path.join(" / ");
                     group_path.push(name);
                     let path = group_path.join(" / ");
+                    self.menu.push(PresetMenuEntry {
+                        group: parent_group,
+                        entry: PresetMenuEntryKind::Group(path.clone()),
+                    });
                     if !self.groups.iter().any(|group| group.path == path) {
                         self.groups.push(PresetGroup {
                             name: group_path.last().cloned().unwrap_or_default(),
                             path: path.clone(),
                             icon: child.attr("icon").map(str::to_owned),
                             name_context: child.attr("name_context").map(str::to_owned),
+                            regions: split_regions(child.attr("regions")),
+                            regions_declared: child.attr("regions").is_some(),
                         });
                     }
                     self.walk(child, chunks, group_path, group_counts, depth + 1);
@@ -1920,8 +3050,16 @@ impl PresetCatalog {
                 }
                 "item" => {
                     if let Some(item) = self.parse_item(child, chunks, group_path, depth) {
+                        if item.name_template.is_some() {
+                            self.has_name_templates = true;
+                        }
+                        let group = group_path.join(" / ");
+                        self.menu.push(PresetMenuEntry {
+                            group: group.clone(),
+                            entry: PresetMenuEntryKind::Item(self.items.len()),
+                        });
                         self.items.push(item);
-                        *group_counts.entry(group_path.join(" / ")).or_insert(0) += 1;
+                        *group_counts.entry(group).or_insert(0) += 1;
                     }
                 }
                 "separator" => {
@@ -1929,6 +3067,10 @@ impl PresetCatalog {
                     // TaggingPresetSeparator to the current group's menu.
                     let group = group_path.join(" / ");
                     let before = group_counts.get(&group).copied().unwrap_or(0);
+                    self.menu.push(PresetMenuEntry {
+                        group: group.clone(),
+                        entry: PresetMenuEntryKind::Separator,
+                    });
                     self.separators.push(PresetSeparator { group, before });
                 }
                 "chunk" => {}
@@ -1962,16 +3104,43 @@ impl PresetCatalog {
             },
             None => None,
         };
+        let name_template = match node.attr("name_template") {
+            Some(pattern) => match ValueTemplate::parse(pattern) {
+                Ok(template) => Some(template),
+                Err(error) => {
+                    self.warnings.push(format!(
+                        "preset {name:?}: invalid name_template {pattern:?}: {error}"
+                    ));
+                    None
+                }
+            },
+            None => None,
+        };
+        let name_template_filter = match node.attr("name_template_filter") {
+            Some(filter) => match SearchQuery::parse(filter) {
+                Ok(query) => Some(query),
+                Err(error) => {
+                    self.warnings.push(format!(
+                        "preset {name:?}: invalid name_template_filter {filter:?}: {error}"
+                    ));
+                    None
+                }
+            },
+            None => None,
+        };
         let mut item = PresetItem {
             name,
             group: group_path.join(" / "),
             icon: node.attr("icon").map(str::to_owned),
             regions: split_regions(node.attr("regions")),
             exclude_regions: node.attr("exclude_regions") == Some("true"),
+            regions_declared: node.attr("regions").is_some(),
             match_expression,
             match_query,
             overrides: node.attr("override") == Some("true"),
             name_context: node.attr("name_context").map(str::to_owned),
+            name_template,
+            name_template_filter,
             preset_name_label: node.attr("preset_name_label") == Some("true"),
             ..PresetItem::default()
         };
@@ -2014,6 +3183,15 @@ impl PresetCatalog {
                         continue;
                     };
                     let value = part.attr("value").map(str::to_owned);
+                    if part.attr("regions").is_some() {
+                        item.key_regions.push(PresetKeyRegion {
+                            key: key.to_owned(),
+                            value: value.clone(),
+                            regions: split_regions(part.attr("regions")),
+                            exclude_regions: part.attr("exclude_regions") == Some("true"),
+                            regions_declared: true,
+                        });
+                    }
                     let mode = MatchMode::parse(
                         part.attr("match").unwrap_or(""),
                         MatchMode::KeyValueRequired,
@@ -2368,6 +3546,10 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
             }
         }
     }
+    let member_expression = node.attr("member_expression").map(str::to_owned);
+    let member_query = member_expression
+        .as_deref()
+        .and_then(|expression| SearchQuery::parse(expression).ok());
     Some(PresetRole {
         key,
         text,
@@ -2375,7 +3557,8 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
         regexp: node.attr("regexp") == Some("true"),
         required: node.attr("requisite") == Some("required"),
         count: node.attr("count").and_then(|count| count.parse().ok()),
-        member_expression: node.attr("member_expression").map(str::to_owned),
+        member_expression,
+        member_query,
     })
 }
 
@@ -2663,6 +3846,7 @@ fn collect_list_entries(
                     icon_size: icon_size(child).unwrap_or(0),
                     regions: split_regions(child.attr("regions")),
                     exclude_regions: child.attr("exclude_regions") == Some("true"),
+                    regions_declared: child.attr("regions").is_some(),
                     value,
                 });
             }
@@ -2798,6 +3982,7 @@ fn parse_field(
         match_mode: MatchMode::parse(node.attr("match").unwrap_or(""), default_mode),
         regions: split_regions(node.attr("regions")),
         exclude_regions: node.attr("exclude_regions") == Some("true"),
+        regions_declared: node.attr("regions").is_some(),
         list_entries: entries,
         text_context: node.attr("text_context").map(str::to_owned),
         icon: node.attr("icon").map(str::to_owned),
@@ -2825,15 +4010,7 @@ fn parse_field(
         normalize: boolean_attr(node, "normalize", true),
         value_template: match node.attr("value_template") {
             Some(pattern) => match ValueTemplate::parse(pattern) {
-                Ok(template) => {
-                    if let Some(unsupported) = template.unsupported() {
-                        warnings.push(format!(
-                            "field {key:?}: value_template context switch {unsupported:?} \
-                             needs a primitive and is not evaluated"
-                        ));
-                    }
-                    Some(template)
-                }
+                Ok(template) => Some(template),
                 Err(error) => {
                     warnings.push(format!(
                         "field {key:?}: invalid value_template {pattern:?}: {error}"
@@ -3984,6 +5161,23 @@ mod tests {
     }
 
     #[test]
+    fn the_full_catalogue_has_no_value_or_name_templates() {
+        // The vendored defaultpresets.xml uses neither, so their tests are
+        // synthetic; a refreshed catalogue that starts using them should make
+        // this fail and point at the new coverage.
+        let catalog = PresetCatalog::embedded();
+        assert!(catalog
+            .items
+            .iter()
+            .all(|item| item.name_template.is_none() && item.name_template_filter.is_none()));
+        let mut fields = Vec::new();
+        for item in &catalog.items {
+            walk_fields(&item.fields, &mut fields);
+        }
+        assert!(fields.iter().all(|field| field.value_template.is_none()));
+    }
+
+    #[test]
     fn the_embedded_catalog_is_the_full_one() {
         let catalog = PresetCatalog::embedded();
         assert!(catalog.len() >= 900);
@@ -4041,6 +5235,15 @@ mod tests {
         assert_eq!(source.preset_count, 1);
         assert!(source.error.is_none(), "{:?}", source.error);
         assert!(source.path.as_ref().unwrap().ends_with("mine.xml"));
+        assert!(catalog.menu.iter().any(|entry| matches!(
+            &entry.entry,
+            PresetMenuEntryKind::Group(path) if path == "My group"
+        )));
+        assert!(catalog.menu.iter().any(|entry| {
+            entry.group == "My group"
+                && matches!(&entry.entry,
+                    PresetMenuEntryKind::Item(index) if catalog.items[*index].name == "My preset")
+        }));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -4245,6 +5448,37 @@ mod tests {
         assert_eq!(catalog.separators.len(), 1);
         assert_eq!(catalog.separators[0].group, "Highways");
         assert_eq!(catalog.separators[0].before, 1);
+        // The menu keeps every entry in document order: the group, then its
+        // preset, the separator and the child group, then the child's preset.
+        assert_eq!(
+            catalog.menu,
+            vec![
+                PresetMenuEntry {
+                    group: String::new(),
+                    entry: PresetMenuEntryKind::Group("Highways".to_owned()),
+                },
+                PresetMenuEntry {
+                    group: "Highways".to_owned(),
+                    entry: PresetMenuEntryKind::Item(0),
+                },
+                PresetMenuEntry {
+                    group: "Highways".to_owned(),
+                    entry: PresetMenuEntryKind::Separator,
+                },
+                PresetMenuEntry {
+                    group: "Highways".to_owned(),
+                    entry: PresetMenuEntryKind::Group("Highways / Streets".to_owned()),
+                },
+                PresetMenuEntry {
+                    group: "Highways / Streets".to_owned(),
+                    entry: PresetMenuEntryKind::Item(1),
+                },
+                PresetMenuEntry {
+                    group: String::new(),
+                    entry: PresetMenuEntryKind::Item(2),
+                },
+            ]
+        );
         assert!(catalog.skipped.is_empty());
     }
 
@@ -4402,16 +5636,21 @@ mod tests {
             "Main road"
         );
         assert_eq!(template.render(&tags(&[("name", "Main")])), "Main other");
-        assert!(template.unsupported().is_none());
     }
 
     #[test]
-    fn value_template_context_switch_is_reported() {
+    fn value_template_context_switch_parses_and_degrades_without_a_primitive() {
         let catalog = PresetCatalog::parse(
             r#"<presets><item name="X"><text key="label" value_template="!{ parent 'name' }" /></item></presets>"#,
         );
-        assert!(catalog.items[0].fields[0].value_template.is_some());
-        assert!(catalog.warnings.iter().any(|warning| warning.contains("context switch")));
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let template = catalog.items[0].fields[0]
+            .value_template
+            .as_ref()
+            .expect("parsed template");
+        assert!(template.has_context_switch());
+        // A bare tag map has no primitive to walk: Stage 2 behaviour.
+        assert_eq!(template.render(&tags(&[("name", "Main")])), "");
     }
 
     #[test]
@@ -4448,5 +5687,349 @@ mod tests {
             "the entity bomb took {elapsed:?}"
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    use crate::model::{Member, Node, Relation, Way};
+
+    fn add_node(data: &mut DataSet, id: i64, tags: &[(&str, &str)]) {
+        let mut node = Node::new(id, 52.5, 13.4);
+        for (key, value) in tags {
+            node.tags.put(*key, *value);
+        }
+        data.nodes.insert(id, node);
+    }
+
+    fn add_way(data: &mut DataSet, id: i64, nodes: &[i64], tags: &[(&str, &str)]) {
+        let mut way = Way::new(id);
+        way.nodes = nodes.to_vec();
+        for (key, value) in tags {
+            way.tags.put(*key, *value);
+        }
+        data.ways.insert(id, way);
+    }
+
+    fn add_relation(
+        data: &mut DataSet,
+        id: i64,
+        tags: &[(&str, &str)],
+        nodes: &[i64],
+        relations: &[i64],
+    ) {
+        let mut relation = Relation::new(id);
+        for (key, value) in tags {
+            relation.tags.put(*key, *value);
+        }
+        for node in nodes {
+            relation.members.push(Member {
+                kind: "node".to_owned(),
+                id: *node,
+                role: String::new(),
+            });
+        }
+        for parent in relations {
+            relation.members.push(Member {
+                kind: "relation".to_owned(),
+                id: *parent,
+                role: String::new(),
+            });
+        }
+        data.relations.insert(id, relation);
+    }
+
+    fn parse_template(text: &str) -> ValueTemplate {
+        ValueTemplate::parse(text).unwrap_or_else(|error| panic!("{text:?}: {error}"))
+    }
+
+    #[test]
+    fn context_switch_walks_parents_like_josm() {
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("type", "type1")]);
+        add_relation(
+            &mut data,
+            1,
+            &[("type", "parent1"), ("name", "name_parent1")],
+            &[1],
+            &[],
+        );
+        add_relation(
+            &mut data,
+            2,
+            &[("type", "parent2"), ("name", "name_parent2")],
+            &[1],
+            &[],
+        );
+        let context = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 100);
+        assert_eq!(
+            parse_template("!{parent() type=parent2 '{name}'}").render_context(&context),
+            "name_parent2"
+        );
+    }
+
+    #[test]
+    fn context_switch_combines_sets_with_and_or_and_nesting() {
+        // JOSM's testSetAnd.
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("type", "child")]);
+        add_relation(
+            &mut data,
+            1,
+            &[
+                ("type", "parent"),
+                ("subtype", "parent"),
+                ("name", "name_parent1"),
+            ],
+            &[1],
+            &[],
+        );
+        let context = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 100);
+        assert_eq!(
+            parse_template(
+                "!{(parent(type=child) type=parent) & (parent type=child subtype=parent) '{name}'}"
+            )
+            .render_context(&context),
+            "name_parent1"
+        );
+
+        // JOSM's testSetOr: both children refer to both parents.
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("type", "type1")]);
+        add_node(&mut data, 2, &[("type", "type2")]);
+        add_relation(
+            &mut data,
+            1,
+            &[("type", "parent1"), ("name", "name_parent1")],
+            &[1, 2],
+            &[],
+        );
+        add_relation(
+            &mut data,
+            2,
+            &[("type", "parent2"), ("name", "name_parent2")],
+            &[1, 2],
+            &[],
+        );
+        let template = parse_template(
+            "!{(parent(type=type1) type=parent1) | (parent type=type2 type=parent2) '{name}'}",
+        );
+        let child1 = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 100);
+        let child2 = TemplatePrimitives::from_dataset(&data, Primitive::Node(2), 100);
+        assert_eq!(template.render_context(&child1), "name_parent1");
+        assert_eq!(template.render_context(&child2), "name_parent2");
+
+        // JOSM's testMultilevel.
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("type", "type1")]);
+        add_node(&mut data, 2, &[("type", "type2")]);
+        add_relation(
+            &mut data,
+            1,
+            &[("type", "parent1"), ("name", "name_parent1")],
+            &[1, 2],
+            &[],
+        );
+        add_relation(
+            &mut data,
+            2,
+            &[("type", "parent2"), ("name", "name_parent2")],
+            &[1, 2],
+            &[],
+        );
+        add_relation(
+            &mut data,
+            3,
+            &[("type", "grandparent"), ("name", "grandparent_name")],
+            &[],
+            &[1],
+        );
+        let template = parse_template(
+            "!{(parent(parent(type=type1)) type=grandparent) | (parent type=type2 type=parent2) '{name}'}",
+        );
+        let child1 = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 100);
+        let child2 = TemplatePrimitives::from_dataset(&data, Primitive::Node(2), 100);
+        let mut out = String::new();
+        out.push_str(&template.render_context(&child1));
+        out.push_str(&template.render_context(&child2));
+        assert_eq!(out, "grandparent_namename_parent2");
+    }
+
+    #[test]
+    fn context_switch_walks_children_like_josm() {
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("type", "child1"), ("name", "child1")]);
+        add_node(&mut data, 2, &[("type", "child2"), ("name", "child2")]);
+        add_relation(&mut data, 1, &[("type", "type1")], &[1, 2], &[]);
+        add_relation(&mut data, 2, &[("type", "type2")], &[1, 2], &[]);
+        let template = parse_template(
+            "!{((child(type=type1) type=child1) | (child type=type2 type=child2)) type=child2 '{name}'}",
+        );
+        let parent2 = TemplatePrimitives::from_dataset(&data, Primitive::Relation(2), 100);
+        assert_eq!(template.render_context(&parent2), "child2");
+    }
+
+    #[test]
+    fn context_switch_errors_are_reported_at_parse_time() {
+        for text in [
+            "!{ 'name' }",
+            "!{-parent() '{name}'}",
+            "!{parent() | type=type1 '{name}'}",
+            "!{parent( '{name}'}",
+        ] {
+            assert!(ValueTemplate::parse(text).is_err(), "{text:?} should not parse");
+        }
+    }
+
+    #[test]
+    fn context_switch_special_variables_read_the_primitive() {
+        let mut data = DataSet::default();
+        add_node(
+            &mut data,
+            7,
+            &[("name", "waypointName"), ("special:key", "specialKey")],
+        );
+        let context = TemplatePrimitives::from_dataset(&data, Primitive::Node(7), 100);
+        let template = parse_template(
+            "{name}u{special:localName}u{special:special:key}u{special:id}u{special:everything}",
+        );
+        assert_eq!(
+            template.render_context(&context),
+            "waypointNameuwaypointNameuspecialKeyu7uid=, localname=, name=waypointName, special:key=specialKey"
+        );
+    }
+
+    #[test]
+    fn a_context_switch_snapshot_is_bounded() {
+        let mut data = DataSet::default();
+        for id in 1..=20 {
+            add_node(&mut data, id, &[]);
+        }
+        let mut way_nodes = Vec::new();
+        for id in 1..=20 {
+            add_way(&mut data, 100 + id, &[1], &[]);
+            way_nodes.push(100 + id);
+        }
+        let context = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 5);
+        assert_eq!(context.len(), 5);
+        assert_eq!(context.root().id, 1);
+        let _ = way_nodes;
+    }
+
+    #[test]
+    fn name_templates_are_parsed_and_selected_like_josm() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Named node" type="node"
+                       name_template_filter="amenity=cafe" name_template="{name} (cafe)" />
+                 <item name="Residential" type="way" name_template="{name} [{ref}]">
+                   <key key="highway" value="residential" />
+                 </item>
+               </presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        assert!(catalog.has_name_templates);
+        let mut data = DataSet::default();
+        add_node(&mut data, 1, &[("amenity", "cafe"), ("name", "Café")]);
+        add_node(&mut data, 2, &[("amenity", "bench"), ("name", "Bench")]);
+        add_way(
+            &mut data,
+            10,
+            &[1, 2],
+            &[("highway", "residential"), ("name", "Main"), ("ref", "B 1")],
+        );
+        let cafe = TemplatePrimitives::from_dataset(&data, Primitive::Node(1), 100);
+        assert_eq!(catalog.format_name(&cafe).as_deref(), Some("Café (cafe)"));
+        assert_eq!(
+            catalog.format_name_for(&data, Primitive::Node(1), 100).as_deref(),
+            Some("Café (cafe)")
+        );
+        // The filter rejects the bench node, and its preset's own matching
+        // (amenity=cafe) still sees no match either.
+        let bench = TemplatePrimitives::from_dataset(&data, Primitive::Node(2), 100);
+        assert_eq!(catalog.format_name(&bench), None);
+        let way = TemplatePrimitives::from_dataset(&data, Primitive::Way(10), 100);
+        assert_eq!(catalog.format_name(&way).as_deref(), Some("Main [B 1]"));
+    }
+
+    #[test]
+    fn regions_inherit_from_the_group_chain_but_exclude_does_not() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <group name="G" regions="DE,AT" exclude_regions="true">
+                   <group name="H">
+                     <item name="Inherited" type="node" />
+                   </group>
+                   <item name="Own" type="node" regions="FR" />
+                   <item name="Empty" type="node" regions="" />
+                   <item name="Excluded" type="node" exclude_regions="true" />
+                 </group>
+               </presets>"#,
+        );
+        let item = |name: &str| catalog.items.iter().find(|item| item.name == name).unwrap();
+        assert_eq!(catalog.effective_regions(item("Inherited")), Some(&["DE".to_owned(), "AT".to_owned()][..]));
+        assert_eq!(catalog.effective_regions(item("Own")), Some(&["FR".to_owned()][..]));
+        // The item's own (empty) declaration wins over the group's.
+        assert_eq!(catalog.effective_regions(item("Empty")), Some(&[][..]));
+        assert_eq!(catalog.effective_regions(item("Excluded")), Some(&["DE".to_owned(), "AT".to_owned()][..]));
+        assert!(item("Excluded").exclude_regions, "exclude_regions is the item's own");
+        let outside = PresetCatalog::parse(r#"<presets><item name="X" type="node" /></presets>"#);
+        assert_eq!(outside.effective_regions(&outside.items[0]), None);
+        // A <key> is a RegionSpecific KeyedItem too.
+        let keyed = PresetCatalog::parse(
+            r#"<presets><item name="X"><key key="a" value="b" regions="DE" exclude_regions="true"/></item></presets>"#,
+        );
+        let key_region = &keyed.items[0].key_regions[0];
+        assert_eq!(key_region.key, "a");
+        assert_eq!(key_region.value.as_deref(), Some("b"));
+        assert_eq!(key_region.regions, vec!["DE"]);
+        assert!(key_region.exclude_regions);
+    }
+
+    #[test]
+    fn relation_role_member_expressions_make_a_preset_applicable() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <item name="Route" type="relation">
+                   <key key="type" value="route" />
+                   <roles>
+                     <role key="stop" member_expression="public_transport=stop_position" />
+                     <role key="street" />
+                   </roles>
+                 </item>
+               </presets>"#,
+        );
+        let item = &catalog.items[0];
+        let stop_tags = tags(&[("public_transport", "stop_position")]);
+        let way_tags = tags(&[("highway", "residential")]);
+        let relation_tags = tags(&[("type", "route")]);
+        let stop = PresetSelection {
+            kind: PresetKind::Node,
+            id: 1,
+            tags: &stop_tags,
+        };
+        let way = PresetSelection {
+            kind: PresetKind::Way,
+            id: 2,
+            tags: &way_tags,
+        };
+        let relation = PresetSelection {
+            kind: PresetKind::Relation,
+            id: 3,
+            tags: &relation_tags,
+        };
+        // The relation type matches the relation itself.
+        assert!(item.applies_to_selection(&[relation]));
+        // A member matching a role expression keeps the preset available even
+        // though the node's type is not accepted, so a new relation can be
+        // created from it.
+        assert!(item.applies_to_selection(&[stop]));
+        // A mixed selection only needs one matching member.
+        assert!(item.applies_to_selection(&[way, stop]));
+        // A role without a member expression does not count.
+        assert!(!item.applies_to_selection(&[way]));
+        // A preset without roles has no exception.
+        let plain = PresetCatalog::parse(
+            r#"<presets><item name="Node" type="node" /></presets>"#,
+        );
+        assert!(plain.items[0].applies_to_selection(&[stop]));
+        assert!(!plain.items[0].applies_to_selection(&[way]));
     }
 }

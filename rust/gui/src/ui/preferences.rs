@@ -1031,6 +1031,46 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.ensure_presets();
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tagging presets")).strong());
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        let mut fill = app.preset_fill_default;
+        if ui
+            .checkbox(&mut fill, tr.t("Fill default values for tagged primitives"))
+            .on_hover_text(
+                "taggingpreset.fill-default-for-tagged-primitives",
+            )
+            .changed()
+        {
+            app.preset_fill_default = fill;
+            app.remember_ui_settings();
+        }
+        let mut sort = app.preset_sort_menu;
+        if ui
+            .checkbox(&mut sort, tr.t("Sort the Presets menu"))
+            .on_hover_text("taggingpreset.sortvalues")
+            .changed()
+        {
+            app.preset_sort_menu = sort;
+            app.remember_ui_settings();
+        }
+        let mut in_tags = app.preset_search_in_tags;
+        if ui
+            .checkbox(&mut in_tags, tr.t("Search in tags"))
+            .on_hover_text("taggingpreset.dialog.search-in-tags")
+            .changed()
+        {
+            app.preset_search_in_tags = in_tags;
+            app.remember_ui_settings();
+        }
+        let mut only = app.preset_only_applicable;
+        if ui
+            .checkbox(&mut only, tr.t("Show only applicable to selection"))
+            .on_hover_text("taggingpreset.dialog.only-applicable-to-selection")
+            .changed()
+        {
+            app.preset_only_applicable = only;
+            app.remember_ui_settings();
+        }
+    });
     ui.label(
         RichText::new(tr.tf(
             "{0} preset(s) from the built-in catalog and the installed XML files.",

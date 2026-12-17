@@ -3426,6 +3426,10 @@ impl RosmApp {
             .cloned()
             .collect();
         self.validator.ignored = saved.ignored_validator_errors.iter().cloned().collect();
+        self.preset_fill_default = saved.preset_fill_default;
+        self.preset_sort_menu = saved.preset_sort_menu;
+        self.preset_search_in_tags = saved.preset_search_in_tags;
+        self.preset_only_applicable = saved.preset_only_applicable;
         self.plugin_trust = rosm_core::plugin::trust::TrustStore::from_pairs(
             saved
                 .plugin_trust
@@ -3777,6 +3781,10 @@ impl RosmApp {
         saved.autosave_enabled = self.backup.enabled;
         saved.autosave_interval_secs = self.backup.interval_secs.max(10);
         saved.session_restore = self.backup.restore_policy.key().to_owned();
+        saved.preset_fill_default = self.preset_fill_default;
+        saved.preset_sort_menu = self.preset_sort_menu;
+        saved.preset_search_in_tags = self.preset_search_in_tags;
+        saved.preset_only_applicable = self.preset_only_applicable;
         saved.save(path)?;
         self.settings_path = Some(path.to_path_buf());
         Ok(())

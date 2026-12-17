@@ -12,43 +12,63 @@ use std::collections::HashMap;
 use egui::{RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
-use rosm_core::preset::xml::{FieldKind, PresetField, PresetItem, PresetListEntry};
+use rosm_core::model::Tags;
+use rosm_core::preset::xml::{
+    DIFFERENT_VALUE, FieldKind, PresetField, PresetFieldValue, PresetItem, PresetListEntry,
+    PresetUsage,
+};
 
 /// The form of one preset with editable fields.
 #[derive(Clone, Debug)]
 pub struct PresetForm {
     pub item: PresetItem,
-    pub values: HashMap<String, String>,
+    /// One entry per keyed field: the shown value, the value an untouched field
+    /// keeps, and the per-primitive usage (mixed values, choices).
+    pub values: HashMap<String, PresetFieldValue>,
+    /// The tags of the accepted selected primitives, for value templates.
+    pub tags: Vec<Tags>,
 }
 
 impl PresetForm {
-    /// Opens the form for `item`, prefilled from the first selected primitive's
-    /// tags (or the preset defaults when nothing is selected), with JOSM's
-    /// session state for `use_last_as_default` and auto-increment.
+    /// Opens the form for `item`, prefilled from the whole selection (or the
+    /// preset defaults when nothing is selected), with JOSM's session state
+    /// for `use_last_as_default` and auto-increment.
     pub fn new(app: &RosmApp, item: PresetItem) -> Self {
-        let tags = app
+        // JOSM's TaggingPreset.createSelection keeps only primitives whose type
+        // the preset accepts.
+        let selected: Vec<crate::osm::PrimitiveRef> = app
             .shell
             .selection
-            .single()
-            .and_then(|primitive| crate::osm::tags_of(&app.editor.data, primitive));
+            .items()
+            .iter()
+            .copied()
+            .filter(|primitive| {
+                item.matches_kind(crate::app::preset_kind_of(&app.editor.data, *primitive))
+            })
+            .collect();
+        let tags: Vec<Tags> = selected
+            .iter()
+            .filter_map(|primitive| crate::osm::tags_of(&app.editor.data, *primitive).cloned())
+            .collect();
         // JOSM's `presetInitiallyMatches`: the selection is not empty and every
         // primitive already matches the preset.
-        let initially_matches = !app.shell.selection.items().is_empty()
-            && app.shell.selection.items().iter().all(|primitive| {
+        let initially_matches = !selected.is_empty()
+            && selected.iter().all(|primitive| {
                 let kind = crate::app::preset_kind_of(&app.editor.data, *primitive);
                 match crate::osm::tags_of(&app.editor.data, *primitive) {
                     Some(tags) => item.matches(tags, kind),
                     None => false,
                 }
             });
-        let values = item.initial_values_with(
-            tags,
+        let tag_refs: Vec<&Tags> = tags.iter().collect();
+        let values = item.form_values(
+            &tag_refs,
             &app.preset_last_values,
             initially_matches,
-            false,
+            app.preset_fill_default,
             app.preset_auto_increment,
         );
-        Self { item, values }
+        Self { item, values, tags }
     }
 }
 
@@ -65,148 +85,222 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let ctx = ui.ctx().clone();
     let mut open = true;
-    // The preset to apply right away, or the one whose form to open.
-    let mut apply: Option<PresetItem> = None;
-    let mut configure: Option<PresetItem> = None;
-    crate::ui::windows::window(
-        app,
-        &ctx,
-        "presets",
-        tr.t("Presets"),
-        egui::vec2(380.0, 420.0),
-    )
-    .open(&mut open)
-    .show(&ctx, |ui| {
-            let response = ui.add(
+    // Set by Select, Enter or a double click; applied after the window.
+    let mut chosen: Option<String> = None;
+    let mut cancel = false;
+    let select_objects = app.shell.preset_select_objects;
+    let title = if select_objects {
+        tr.t("Search for objects by preset")
+    } else {
+        tr.t("Search presets")
+    };
+    crate::ui::windows::window(app, &ctx, "presets", title, egui::vec2(400.0, 520.0))
+        .open(&mut open)
+        .show(&ctx, |ui| {
+            ui.add(
                 TextEdit::singleline(&mut app.shell.preset_query)
-                    .desired_width(350.0)
+                    .desired_width(f32::INFINITY)
                     .hint_text(tr.t("search presets by name, group or tag")),
             );
-            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let has_selection = !app.shell.selection.is_empty();
+            crate::ui::rtl::horizontal(ui, |ui| {
+                // JOSM shows it checked only while a selection exists; the
+                // stored preference is kept for the next selection.
+                let mut only = has_selection && app.preset_only_applicable;
+                if ui
+                    .add_enabled(
+                        has_selection,
+                        egui::Checkbox::new(
+                            &mut only,
+                            tr.t("Show only applicable to selection"),
+                        ),
+                    )
+                    .changed()
+                {
+                    app.preset_only_applicable = only;
+                    app.remember_ui_settings();
+                }
+                let mut in_tags = app.preset_search_in_tags;
+                if ui
+                    .checkbox(&mut in_tags, tr.t("Search in tags"))
+                    .changed()
+                {
+                    app.preset_search_in_tags = in_tags;
+                    app.remember_ui_settings();
+                }
+            });
             ui.separator();
-            let found = app.presets.search(&app.shell.preset_query);
-            if found.is_empty() {
+            // Owned rows so the list can stay drawn while the dialog changes
+            // app state (selection, favorites).
+            let selected_kinds: Vec<rosm_core::preset::PresetKind> = app
+                .shell
+                .selection
+                .items()
+                .iter()
+                .map(|primitive| crate::app::preset_kind_of(&app.editor.data, *primitive))
+                .collect();
+            let only_applicable = has_selection && app.preset_only_applicable;
+            let rows: Vec<SearchRow> = app
+                .presets
+                .ranked_search(
+                    &app.shell.preset_query,
+                    app.preset_search_in_tags,
+                    &app.preset_favorites,
+                )
+                .into_iter()
+                .filter(|result| {
+                    !only_applicable || preset_applies_to_kinds(result.item, &selected_kinds)
+                })
+                .map(|result| SearchRow {
+                    id: result.item.id(),
+                    name: result.item.name.clone(),
+                    group: result.item.group.clone(),
+                    icon: result.item.icon.clone(),
+                    classification: result.classification,
+                    links: result.item.links.clone(),
+                })
+                .collect();
+            if rows.is_empty() {
                 ui.label(RichText::new(tr.t("No matching presets.")).weak());
             }
-            let tree = GroupTree::build(found);
-            let mut first = None;
+            let selected_index = app
+                .shell
+                .preset_selected
+                .as_ref()
+                .and_then(|id| rows.iter().position(|row| &row.id == id))
+                .unwrap_or(0);
+            let row_height = ui.spacing().interact_size.y.max(18.0);
             ScrollArea::vertical()
-                .max_height(320.0)
+                .max_height(330.0)
                 .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    tree.show(ui, &mut apply, &mut configure, &mut first);
-                });
-            if enter {
-                if let Some(preset) = first {
-                    if preset.fields.is_empty() {
-                        apply = Some(preset.clone());
-                    } else {
-                        configure = Some(preset.clone());
+                .show_rows(ui, row_height, rows.len(), |ui, range| {
+                    for index in range {
+                        let row = &rows[index];
+                        ui.horizontal(|ui| {
+                            preset_icon(ui, row.icon.as_deref(), 16);
+                            let response =
+                                ui.selectable_label(index == selected_index, &row.name);
+                            if response.clicked() {
+                                app.shell.preset_selected = Some(row.id.clone());
+                            }
+                            if response.double_clicked() {
+                                app.shell.preset_selected = Some(row.id.clone());
+                                chosen = Some(row.id.clone());
+                            }
+                            let mut details = format!(
+                                "{}\n{}",
+                                row.group,
+                                tr.tf("match score: {0}", &[&row.classification])
+                            );
+                            for link in &row.links {
+                                details.push('\n');
+                                details.push_str(link);
+                            }
+                            response.on_hover_text(details);
+                        });
                     }
-                }
+                });
+            if enter && chosen.is_none() {
+                chosen = rows.get(selected_index).map(|row| row.id.clone());
             }
             ui.separator();
+            crate::ui::rtl::horizontal(ui, |ui| {
+                if ui.button(tr.t("Select")).clicked() && chosen.is_none() {
+                    chosen = rows.get(selected_index).map(|row| row.id.clone());
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
             ui.label(
                 RichText::new(tr.t(
-                    "Click a preset (or press Enter) to apply it to the selection. \
-                     Presets with fields open a form first. Every primitive gets \
-                     the tags as one undoable command.",
+                    "Enter or Select applies the selected preset. Presets with \
+                     fields open a form first; every primitive gets the tags as \
+                     one undoable command.",
                 ))
                 .weak()
                 .size(11.5),
             );
-            if !app.presets.warnings.is_empty() {
-                ui.collapsing("Preset file warnings", |ui| {
-                    for warning in &app.presets.warnings {
-                        ui.label(RichText::new(warning).weak().size(11.0));
-                    }
-                });
-            }
-            if !app.presets.skipped.is_empty() {
-                ui.collapsing("Skipped preset elements", |ui| {
-                    for (name, count) in &app.presets.skipped {
-                        ui.label(
-                            RichText::new(format!("<{name}> × {count}"))
-                                .weak()
-                                .size(11.0),
-                        );
-                    }
-                });
-            }
+            preset_problems(app, ui);
         });
-    if !open {
+    if cancel || !open {
         app.shell.presets_dialog = false;
+        app.shell.preset_selected = None;
+        app.shell.preset_select_objects = false;
+        return;
     }
-    if let Some(item) = apply {
+    let Some(id) = chosen else {
+        return;
+    };
+    // JOSM's getSelectedPresetAndUpdateClassification: the selected preset
+    // becomes the top favorite and every other favorite decays by one.
+    for index in app.preset_favorites.values_mut() {
+        *index = index.saturating_sub(1);
+    }
+    app.preset_favorites.insert(
+        id.clone(),
+        rosm_core::preset::xml::CLASSIFICATION_IN_FAVORITES,
+    );
+    let Some(item) = app
+        .presets
+        .items
+        .iter()
+        .find(|item| item.id() == id)
+        .cloned()
+    else {
+        return;
+    };
+    if select_objects {
+        app.select_objects_matching_preset(&item);
+    } else if item.fields.is_empty() {
         app.apply_preset_item(&item, &HashMap::new());
-    }
-    if let Some(item) = configure {
+    } else {
         app.preset_form = Some(PresetForm::new(app, item));
     }
 }
 
-/// The nested group hierarchy of the search results (JOSM's preset menu).
-#[derive(Debug, Default)]
-struct GroupTree<'a> {
+/// One ranked search hit, owned so the dialog can mutate the app while it is
+/// drawn.
+struct SearchRow {
+    id: String,
     name: String,
-    items: Vec<&'a PresetItem>,
-    children: Vec<GroupTree<'a>>,
+    group: String,
+    icon: Option<String>,
+    classification: i32,
+    links: Vec<String>,
 }
 
-impl<'a> GroupTree<'a> {
-    fn build(found: Vec<&'a PresetItem>) -> Self {
-        let mut root = Self::default();
-        for item in found {
-            let mut node = &mut root;
-            if !item.group.is_empty() {
-                for part in item.group.split(" / ") {
-                    let index = match node.children.iter().position(|child| child.name == part) {
-                        Some(index) => index,
-                        None => {
-                            node.children.push(Self {
-                                name: part.to_owned(),
-                                ..Self::default()
-                            });
-                            node.children.len() - 1
-                        }
-                    };
-                    node = &mut node.children[index];
-                }
-            }
-            node.items.push(item);
-        }
-        root
-    }
+/// JOSM's `typeMatches`: when the preset declares types, every type in the
+/// selection must be one of them. (The relation-role exception for creating a
+/// new relation is left to a later stage.)
+fn preset_applies_to_kinds(
+    item: &PresetItem,
+    kinds: &[rosm_core::preset::PresetKind],
+) -> bool {
+    item.types.is_empty() || kinds.iter().all(|kind| item.types.contains(kind))
+}
 
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        apply: &mut Option<PresetItem>,
-        configure: &mut Option<PresetItem>,
-        first: &mut Option<PresetItem>,
-    ) {
-        for preset in &self.items {
-            let summary = preset.tag_summary();
-            let label = if summary.is_empty() {
-                preset.name.clone()
-            } else {
-                format!("{}  {summary}", preset.name)
-            };
-            let response = ui.add(egui::Button::new(label).min_size(egui::vec2(330.0, 0.0)));
-            if response.clicked() {
-                if preset.fields.is_empty() {
-                    *apply = Some((*preset).clone());
-                } else {
-                    *configure = Some((*preset).clone());
+/// The file warnings and skipped elements, folded away by default.
+fn preset_problems(app: &RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if !app.presets.warnings.is_empty() {
+        egui::CollapsingHeader::new(tr.t("Preset file warnings"))
+            .id_salt("preset-warnings")
+            .show(ui, |ui| {
+                for warning in &app.presets.warnings {
+                    ui.label(RichText::new(warning).weak().size(11.0));
                 }
-            }
-            first.get_or_insert((*preset).clone());
-        }
-        for child in &self.children {
-            egui::CollapsingHeader::new(&child.name)
-                .default_open(true)
-                .show(ui, |ui| child.show(ui, apply, configure, first));
-        }
+            });
+    }
+    if !app.presets.skipped.is_empty() {
+        egui::CollapsingHeader::new(tr.t("Skipped preset elements"))
+            .id_salt("preset-skipped")
+            .show(ui, |ui| {
+                for (name, count) in &app.presets.skipped {
+                    ui.label(RichText::new(format!("<{name}> × {count}")).weak().size(11.0));
+                }
+            });
     }
 }
 
@@ -246,7 +340,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .show(ui, |ui| {
                     if form.item.preset_name_label {
                         ui.horizontal(|ui| {
-                            field_icon(ui, form.item.icon.as_deref(), 24);
+                            preset_icon(ui, form.item.icon.as_deref(), 24);
                             ui.heading(&form.item.name);
                         });
                         if !form.item.group.is_empty() {
@@ -257,11 +351,31 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.label(RichText::new(&heading).strong());
                         ui.separator();
                     }
+                    // A value template needs one primitive: its tags merged
+                    // with the values currently shown in the form.
+                    let template_tags = (form.tags.len() == 1).then(|| {
+                        let mut tags = form.tags[0].clone();
+                        for (key, value) in &form.values {
+                            if !value.value.is_empty()
+                                && value.value != DIFFERENT_VALUE
+                            {
+                                tags.put(key.clone(), value.value.clone());
+                            }
+                        }
+                        tags
+                    });
                     // `item` and `values` are disjoint fields of the form, so
                     // the field list can be borrowed while values are edited.
-                    let PresetForm { item, values } = &mut form;
+                    let PresetForm { item, values, .. } = &mut form;
                     for field in &item.fields {
-                        field_editor(ui, field, values, &mut state, tr);
+                        field_editor(
+                            ui,
+                            field,
+                            values,
+                            &mut state,
+                            tr,
+                            template_tags.as_ref(),
+                        );
                     }
                     if !item.preset_links.is_empty() {
                         ui.separator();
@@ -279,7 +393,12 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.separator();
             crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("Apply")).clicked() {
+                // JOSM disables the form when the selection is empty (there
+                // is no "new relation" button here).
+                if ui
+                    .add_enabled(!form.tags.is_empty(), egui::Button::new(tr.t("Apply")))
+                    .clicked()
+                {
                     apply = true;
                 }
                 if ui.button(tr.t("Cancel")).clicked() {
@@ -290,7 +409,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.preset_auto_increment = state.auto_increment;
     if apply {
         app.preset_form = None;
-        app.apply_preset_item(&form.item, &form.values);
+        app.apply_preset_form(&form);
     } else if cancel || !open {
         app.preset_form = None;
     } else if let Some(name) = jump {
@@ -331,7 +450,7 @@ fn alternative_values(app: &RosmApp) -> HashMap<String, Vec<String>> {
 /// Paints a preset icon when the SVG artwork resolves, and nothing otherwise
 /// (the preset icons come from the JOSM distribution and are only found when
 /// the artwork is installed, e.g. through `ROSM_STYLE_IMAGES`).
-fn field_icon(ui: &mut egui::Ui, icon: Option<&str>, size: u16) {
+pub(crate) fn preset_icon(ui: &mut egui::Ui, icon: Option<&str>, size: u16) {
     let Some(name) = icon.filter(|name| !name.is_empty()) else {
         return;
     };
@@ -353,9 +472,10 @@ fn field_icon(ui: &mut egui::Ui, icon: Option<&str>, size: u16) {
 fn field_editor(
     ui: &mut egui::Ui,
     field: &PresetField,
-    values: &mut HashMap<String, String>,
+    values: &mut HashMap<String, PresetFieldValue>,
     state: &mut FieldEditorState,
     tr: crate::i18n::Language,
+    template_tags: Option<&Tags>,
 ) {
     match &field.kind {
         FieldKind::Space => {
@@ -364,7 +484,7 @@ fn field_editor(
         }
         FieldKind::Label { text } => {
             ui.horizontal(|ui| {
-                field_icon(ui, field.icon.as_deref(), field.icon_size);
+                preset_icon(ui, field.icon.as_deref(), field.icon_size);
                 ui.label(RichText::new(text).italics());
             });
             return;
@@ -372,29 +492,45 @@ fn field_editor(
         FieldKind::Optional { text } => {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                field_icon(ui, field.icon.as_deref(), field.icon_size);
+                preset_icon(ui, field.icon.as_deref(), field.icon_size);
                 ui.label(RichText::new(text).strong());
             });
             ui.add_space(2.0);
             return;
         }
         FieldKind::CheckGroup { columns, checks } => {
-            checkgroup_editor(ui, *columns, checks, values);
+            checkgroup_editor(ui, *columns, checks, values, tr);
             return;
         }
         _ => {}
     }
-    let value = values.entry(field.key.clone()).or_default();
+    let entry = values.entry(field.key.clone()).or_default();
+    let usage = entry.usage.clone();
+    let value = &mut entry.value;
     ui.horizontal(|ui| {
         ui.horizontal(|ui| {
-            field_icon(ui, field.icon.as_deref(), field.icon_size);
+            preset_icon(ui, field.icon.as_deref(), field.icon_size);
             ui.label(&field.label);
         });
         match &field.kind {
-            FieldKind::Combo { .. } => combo_editor(ui, field, value, tr),
-            FieldKind::Check { .. } => check_editor(ui, field, value),
-            FieldKind::Text { .. } => text_editor(ui, field, value, state, tr),
-            FieldKind::MultiSelect { .. } => multiselect_editor(ui, field, value),
+            FieldKind::Combo { .. } => combo_editor(ui, field, value, &usage, tr),
+            FieldKind::Check { .. } => check_editor(ui, field, value, tr),
+            FieldKind::Text { .. } => {
+                if let Some(template) = &field.value_template
+                    && let Some(tags) = template_tags
+                {
+                    // A computed value: shown read-only, recomputed from the
+                    // primitive's tags and the form's current values.
+                    *value = template.render(tags);
+                    ui.add_enabled(
+                        false,
+                        TextEdit::singleline(value).desired_width(180.0),
+                    );
+                } else {
+                    text_editor(ui, field, value, state, tr);
+                }
+            }
+            FieldKind::MultiSelect { .. } => multiselect_editor(ui, field, value, &usage, tr),
             FieldKind::CheckGroup { .. }
             | FieldKind::Space
             | FieldKind::Label { .. }
@@ -408,7 +544,8 @@ fn checkgroup_editor(
     ui: &mut egui::Ui,
     columns: usize,
     checks: &[PresetField],
-    values: &mut HashMap<String, String>,
+    values: &mut HashMap<String, PresetFieldValue>,
+    tr: crate::i18n::Language,
 ) {
     let columns = columns.max(1);
     let rows = checks.len().div_ceil(columns);
@@ -423,8 +560,8 @@ fn checkgroup_editor(
             for index in 0..rows * columns {
                 match checks.get(index) {
                     Some(check) => {
-                        let value = values.entry(check.key.clone()).or_default();
-                        check_editor(ui, check, value);
+                        let entry = values.entry(check.key.clone()).or_default();
+                        check_editor(ui, check, &mut entry.value, tr);
                     }
                     // JOSM fills the remaining grid cells with empty labels.
                     None => {
@@ -438,9 +575,14 @@ fn checkgroup_editor(
         });
 }
 
-/// A JOSM QuadStateCheckBox in three states: on, off and unset. Unchecking a
+/// A JOSM QuadStateCheckBox: on, off, unset and partial (mixed). Unchecking a
 /// `disable_off` check unsets it, like JOSM's state set.
-fn check_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String) {
+fn check_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    tr: crate::i18n::Language,
+) {
     let FieldKind::Check {
         value_on,
         value_off,
@@ -450,22 +592,34 @@ fn check_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String) {
     else {
         return;
     };
-    let was_set = !value.is_empty();
+    let mixed = value == DIFFERENT_VALUE;
+    let was_set = !value.is_empty() && !mixed;
     let was_off = *value == *value_off;
     let mut checked = *value == *value_on;
     let mut changed = false;
     ui.horizontal(|ui| {
-        field_icon(ui, field.icon.as_deref(), field.icon_size);
-        if ui.checkbox(&mut checked, &field.label).changed() {
-            changed = true;
-        }
-        if was_set
-            && ui
-                .small_button("×")
-                .on_hover_text("Leave the tag untouched")
-                .clicked()
-        {
-            value.clear();
+        preset_icon(ui, field.icon.as_deref(), field.icon_size);
+        if mixed {
+            // QuadStateCheckBox's PARTIAL state: the first click sets the
+            // on value, then the ordinary on/off/unset cycle continues.
+            if ui
+                .checkbox(&mut checked, format!("{} ({})", field.label, tr.t("<different>")))
+                .changed()
+            {
+                *value = value_on.clone();
+            }
+        } else {
+            if ui.checkbox(&mut checked, &field.label).changed() {
+                changed = true;
+            }
+            if was_set
+                && ui
+                    .small_button("×")
+                    .on_hover_text(tr.t("Leave the tag untouched"))
+                    .clicked()
+            {
+                value.clear();
+            }
         }
     });
     if changed {
@@ -487,6 +641,7 @@ fn combo_editor(
     ui: &mut egui::Ui,
     field: &PresetField,
     value: &mut String,
+    usage: &PresetUsage,
     tr: crate::i18n::Language,
 ) {
     let FieldKind::Combo {
@@ -495,8 +650,9 @@ fn combo_editor(
     else {
         return;
     };
+    let mixed = value == DIFFERENT_VALUE;
     let mut entries: Vec<PresetListEntry> = field.list_entries.clone();
-    let mut add = |entry: PresetListEntry, entries: &mut Vec<PresetListEntry>| {
+    let add = |entry: PresetListEntry, entries: &mut Vec<PresetListEntry>| {
         if !entries.iter().any(|known| known.value == entry.value) {
             entries.push(entry);
         }
@@ -510,7 +666,7 @@ fn combo_editor(
             &mut entries,
         );
     }
-    if !value.is_empty() {
+    if !value.is_empty() && !mixed {
         add(
             PresetListEntry {
                 value: value.clone(),
@@ -519,9 +675,22 @@ fn combo_editor(
             &mut entries,
         );
     }
+    // The mixed selection's distinct values are choices too, like JOSM's
+    // combo model built from the Usage map.
+    for existing in usage.values.keys() {
+        add(
+            PresetListEntry {
+                value: existing.clone(),
+                ..PresetListEntry::default()
+            },
+            &mut entries,
+        );
+    }
     let mut picked: Option<String> = None;
     egui::ComboBox::from_id_salt(("preset-combo", &field.key))
-        .selected_text(if value.is_empty() {
+        .selected_text(if mixed {
+            tr.t("<different>").to_owned()
+        } else if value.is_empty() {
             "-".to_owned()
         } else {
             field.display_value(value)
@@ -532,7 +701,7 @@ fn combo_editor(
             }
             for entry in &entries {
                 ui.horizontal(|ui| {
-                    field_icon(ui, entry.icon.as_deref(), entry.icon_size);
+                    preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
                     let selected = value == &entry.value;
                     let response = ui.selectable_label(selected, entry.label());
                     let clicked = response.clicked();
@@ -620,7 +789,7 @@ fn text_suggestions(
     state: &FieldEditorState,
 ) {
     let mut candidates: Vec<String> = Vec::new();
-    let mut push = |candidate: &str, candidates: &mut Vec<String>| {
+    let push = |candidate: &str, candidates: &mut Vec<String>| {
         if !candidate.is_empty() && !candidates.iter().any(|known| known == candidate) {
             candidates.push(candidate.to_owned());
         }
@@ -661,19 +830,38 @@ fn text_suggestions(
 }
 
 /// Checkbox editor for a `<multiselect>`: toggles the delimiter-joined value,
-/// with `rows` visible entries and each entry's icon and description.
-fn multiselect_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String) {
+/// with `rows` visible entries and each entry's icon and description. A mixed
+/// selection shows every value with a "(different)" hint for the partially
+/// present ones; the first toggle replaces the mixed state with a concrete
+/// value.
+fn multiselect_editor(
+    ui: &mut egui::Ui,
+    field: &PresetField,
+    value: &mut String,
+    usage: &PresetUsage,
+    tr: crate::i18n::Language,
+) {
     let FieldKind::MultiSelect { delimiter, .. } = &field.kind else {
         return;
     };
-    let mut chosen: Vec<String> = if value.is_empty() {
+    let mixed = value == DIFFERENT_VALUE;
+    let split = usage.split_values(delimiter);
+    let mut chosen: Vec<String> = if mixed {
+        // What every primitive has in common.
+        split
+            .values
+            .iter()
+            .filter(|(_, count)| **count == split.selected_count && **count > 0)
+            .map(|(value, _)| value.clone())
+            .collect()
+    } else if value.is_empty() {
         Vec::new()
     } else {
         value.split(delimiter.as_str()).map(str::to_owned).collect()
     };
     // Keep values from the data that the preset does not list.
     let mut entries = field.list_entries.clone();
-    for known in &chosen {
+    for known in chosen.iter().chain(split.values.keys()) {
         if !entries.iter().any(|entry| &entry.value == known) {
             entries.push(PresetListEntry {
                 value: known.clone(),
@@ -685,9 +873,16 @@ fn multiselect_editor(ui: &mut egui::Ui, field: &PresetField, value: &mut String
     let mut list = |ui: &mut egui::Ui| {
         for entry in &entries {
             let mut on = chosen.iter().any(|known| known == &entry.value);
+            let count = split.values.get(&entry.value).copied().unwrap_or(0);
+            let partial = mixed && count > 0 && count < split.selected_count;
             ui.horizontal(|ui| {
-                field_icon(ui, entry.icon.as_deref(), entry.icon_size);
-                let response = ui.checkbox(&mut on, entry.label());
+                preset_icon(ui, entry.icon.as_deref(), entry.icon_size);
+                let label = if partial {
+                    format!("{} ({})", entry.label(), tr.t("<different>"))
+                } else {
+                    entry.label().to_owned()
+                };
+                let response = ui.checkbox(&mut on, label);
                 let toggled = response.changed();
                 if !entry.short_description.is_empty() {
                     response.on_hover_text(&entry.short_description);
@@ -734,31 +929,29 @@ pub fn field_widget(field: &PresetField) -> &'static str {
 mod tests {
     use super::*;
 
-    fn item(name: &str, group: &str) -> PresetItem {
-        PresetItem {
-            name: name.to_owned(),
-            group: group.to_owned(),
-            ..PresetItem::default()
-        }
-    }
-
     #[test]
-    fn search_results_form_the_nested_group_tree() {
-        let presets = [
-            item("Cafe", ""),
-            item("Residential", "Highways / Streets"),
-            item("Service", "Highways / Minor"),
-            item("Bench", ""),
-        ];
-        let tree = GroupTree::build(presets.iter().collect());
-        assert_eq!(tree.items.len(), 2, "ungrouped presets stay at the root");
-        assert_eq!(tree.children.len(), 1);
-        let highways = &tree.children[0];
-        assert_eq!(highways.name, "Highways");
-        let names: Vec<&str> = highways.children.iter().map(|child| child.name.as_str()).collect();
-        assert_eq!(names, vec!["Streets", "Minor"]);
-        assert_eq!(highways.children[0].items[0].name, "Residential");
-        assert_eq!(highways.children[1].items[0].name, "Service");
+    fn applicability_needs_every_type_in_the_selection() {
+        let mut item = PresetItem {
+            name: "Node only".to_owned(),
+            ..PresetItem::default()
+        };
+        item.types.push(rosm_core::preset::PresetKind::Node);
+        assert!(preset_applies_to_kinds(
+            &item,
+            &[rosm_core::preset::PresetKind::Node]
+        ));
+        assert!(!preset_applies_to_kinds(
+            &item,
+            &[
+                rosm_core::preset::PresetKind::Node,
+                rosm_core::preset::PresetKind::Way
+            ]
+        ));
+        let any = PresetItem::default();
+        assert!(preset_applies_to_kinds(
+            &any,
+            &[rosm_core::preset::PresetKind::Relation]
+        ));
     }
 
     #[test]
@@ -779,15 +972,20 @@ mod tests {
     }
 
     #[test]
-    fn the_full_catalogue_builds_real_groups() {
+    fn the_full_catalogue_ranks_results_in_josm_order() {
         let catalog = rosm_core::preset::PresetCatalog::embedded();
-        let found = catalog.search("restaurant");
-        let tree = GroupTree::build(found);
+        let results = catalog.ranked_search("restaurant", true, &HashMap::new());
         assert!(
-            tree.children.iter().any(|child| child.name == "Facilities"),
+            results
+                .iter()
+                .any(|result| result.item.group.contains("Facilities")),
             "{:?}",
-            tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
+            results
+                .iter()
+                .map(|result| &result.item.group)
+                .collect::<Vec<_>>()
         );
+        assert!(results.windows(2).all(|pair| pair[0].classification >= pair[1].classification));
     }
 
     #[test]
@@ -804,12 +1002,18 @@ mod tests {
         .unwrap();
         let mut catalog = rosm_core::preset::PresetCatalog::embedded().clone();
         assert_eq!(catalog.add_path(&dir), 1);
-        let tree = GroupTree::build(catalog.search("My preset"));
+        let results = catalog.ranked_search("My preset", true, &HashMap::new());
         assert!(
-            tree.children.iter().any(|child| child.name == "My group"),
+            results
+                .iter()
+                .any(|result| result.item.group == "My group"),
             "{:?}",
-            tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
+            results
+                .iter()
+                .map(|result| &result.item.group)
+                .collect::<Vec<_>>()
         );
+        assert!(catalog.groups.iter().any(|group| group.path == "My group"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -842,10 +1046,13 @@ mod tests {
         // context: a field kind the dialog cannot draw would panic here.
         let ctx = egui::Context::default();
         for (widget, field) in representatives {
-            let mut values: HashMap<String, String> = HashMap::new();
+            let mut values: HashMap<String, PresetFieldValue> = HashMap::new();
             values.insert(
                 field.key.clone(),
-                field.values().first().cloned().unwrap_or_default(),
+                PresetFieldValue {
+                    value: field.values().first().cloned().unwrap_or_default(),
+                    ..PresetFieldValue::default()
+                },
             );
             let mut state = FieldEditorState::default();
             let _ = widget;
@@ -857,6 +1064,7 @@ mod tests {
                         &mut values,
                         &mut state,
                         crate::i18n::Language::english(),
+                        None,
                     );
                 });
             });

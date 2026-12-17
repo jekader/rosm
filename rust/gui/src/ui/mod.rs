@@ -431,6 +431,12 @@ pub struct Shell {
     /// Tagging preset search dialog.
     pub presets_dialog: bool,
     pub preset_query: String,
+    /// The ranked result selected in the search dialog, by preset id. Cleared
+    /// when the dialog closes, like JOSM's `clearSelection`.
+    pub preset_selected: Option<String>,
+    /// The dialog opened from "Search for objects by preset…": applying a
+    /// preset selects every matching primitive instead of tagging.
+    pub preset_select_objects: bool,
     /// Command stack (undo/redo history) window.
     pub history_dialog: bool,
     /// The advanced-info window (JOSM's InspectPrimitiveDialog).
@@ -484,6 +490,8 @@ pub struct Shell {
     pub open_imagery_menu: bool,
     /// Screenshot hook: open the File menu on the next frame.
     pub open_file_menu: bool,
+    /// Screenshot hook: open the Presets menu on the next frame.
+    pub open_presets_menu: bool,
     /// Screenshot hook: with the File menu open, also open this submenu.
     pub open_file_submenu: Option<String>,
     /// A scripted run asked for a menu screenshot. A popup needs one sizing
@@ -562,6 +570,8 @@ impl Default for Shell {
             recent_relations: Vec::new(),
             presets_dialog: false,
             preset_query: String::new(),
+            preset_selected: None,
+            preset_select_objects: false,
             history_dialog: false,
             inspect_dialog: false,
             selection_list: false,
@@ -593,6 +603,7 @@ impl Default for Shell {
             open_imagery_menu: false,
             open_file_menu: false,
             open_file_submenu: None,
+            open_presets_menu: false,
             menu_screenshot: false,
             menu_pointer: None,
             plugin_log_open: false,

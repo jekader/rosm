@@ -219,6 +219,14 @@ pub struct SavedSettings {
     pub tag_autocomplete: bool,
     /// Recently used tags as `key=value`, newest first (bounded).
     pub recent_tags: Vec<String>,
+    /// JOSM `taggingpreset.fill-default-for-tagged-primitives` (default false).
+    pub preset_fill_default: bool,
+    /// JOSM `taggingpreset.sortvalues` (default true).
+    pub preset_sort_menu: bool,
+    /// JOSM `taggingpreset.dialog.search-in-tags` (default true).
+    pub preset_search_in_tags: bool,
+    /// JOSM `taggingpreset.dialog.only-applicable-to-selection` (default true).
+    pub preset_only_applicable: bool,
 }
 
 impl Default for SavedSettings {
@@ -315,6 +323,10 @@ impl Default for SavedSettings {
             adaptive_recover_frames: 90,
             tag_autocomplete: true,
             recent_tags: Vec::new(),
+            preset_fill_default: false,
+            preset_sort_menu: true,
+            preset_search_in_tags: true,
+            preset_only_applicable: true,
         }
     }
 }
@@ -349,6 +361,7 @@ enum Section {
     PluginTrust,
     Backup,
     Tagging,
+    Presets,
     Unknown,
 }
 
@@ -849,6 +862,27 @@ impl SavedSettings {
                 ));
             }
         }
+        if self.preset_fill_default
+            || !self.preset_sort_menu
+            || !self.preset_search_in_tags
+            || !self.preset_only_applicable
+        {
+            out.push_str("\n[presets]\n");
+            if self.preset_fill_default {
+                out.push_str("\"taggingpreset.fill-default-for-tagged-primitives\" = true\n");
+            }
+            if !self.preset_sort_menu {
+                out.push_str("\"taggingpreset.sortvalues\" = false\n");
+            }
+            if !self.preset_search_in_tags {
+                out.push_str("\"taggingpreset.dialog.search-in-tags\" = false\n");
+            }
+            if !self.preset_only_applicable {
+                out.push_str(
+                    "\"taggingpreset.dialog.only-applicable-to-selection\" = false\n",
+                );
+            }
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -999,6 +1033,8 @@ impl SavedSettings {
                     Section::Backup
                 } else if header == "tagging" {
                     Section::Tagging
+                } else if header == "presets" {
+                    Section::Presets
                 } else {
                     Section::Unknown
                 };
@@ -1287,6 +1323,31 @@ impl SavedSettings {
                             settings.recent_tags.push(value);
                         }
                     }
+                },
+                Section::Presets => match key.as_str() {
+                    // The exact JOSM preference keys, so the file documents
+                    // where each value comes from.
+                    "taggingpreset.fill-default-for-tagged-primitives" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.preset_fill_default = value;
+                        }
+                    }
+                    "taggingpreset.sortvalues" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.preset_sort_menu = value;
+                        }
+                    }
+                    "taggingpreset.dialog.search-in-tags" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.preset_search_in_tags = value;
+                        }
+                    }
+                    "taggingpreset.dialog.only-applicable-to-selection" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.preset_only_applicable = value;
+                        }
+                    }
+                    _ => {}
                 },
                 Section::Remote => match key.as_str() {
                     "enabled" => {
@@ -2045,6 +2106,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preset_preferences_use_josms_defaults_and_keys() {
+        let defaults = SavedSettings::default();
+        assert!(!defaults.preset_fill_default, "fill defaults is off in JOSM");
+        assert!(defaults.preset_sort_menu);
+        assert!(defaults.preset_search_in_tags);
+        assert!(defaults.preset_only_applicable);
+        let parsed = SavedSettings::parse(
+            "[presets]\n\
+             \"taggingpreset.fill-default-for-tagged-primitives\" = true\n\
+             \"taggingpreset.dialog.search-in-tags\" = false\n",
+        )
+        .unwrap();
+        assert!(parsed.preset_fill_default);
+        assert!(!parsed.preset_search_in_tags);
+        assert!(parsed.preset_sort_menu, "unset keys keep the default");
+        assert!(parsed.preset_only_applicable);
+        // A junk value is ignored instead of failing the whole file.
+        let parsed = SavedSettings::parse("[presets]\n\"taggingpreset.sortvalues\" = maybe\n").unwrap();
+        assert!(parsed.preset_sort_menu);
+    }
+
+    #[test]
     fn the_theme_defaults_to_following_the_system() {
         let settings = SavedSettings::default();
         assert_eq!(settings.theme, "system");
@@ -2175,6 +2258,10 @@ mod tests {
             remote_control_enabled: true,
             remote_control_port: 8112,
             remote_control_allow: vec!["load".to_owned(), "viewport".to_owned()],
+            preset_fill_default: true,
+            preset_sort_menu: false,
+            preset_search_in_tags: false,
+            preset_only_applicable: false,
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
@@ -2245,6 +2332,20 @@ mod tests {
         assert!(text.contains("[tagging]"), "{text}");
         assert!(text.contains("autocomplete = false"), "{text}");
         assert!(text.contains("\"recent_0\" = \"highway=residential\""), "{text}");
+        assert!(text.contains("[presets]"), "{text}");
+        assert!(
+            text.contains("\"taggingpreset.fill-default-for-tagged-primitives\" = true"),
+            "{text}"
+        );
+        assert!(text.contains("\"taggingpreset.sortvalues\" = false"), "{text}");
+        assert!(
+            text.contains("\"taggingpreset.dialog.search-in-tags\" = false"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"taggingpreset.dialog.only-applicable-to-selection\" = false"),
+            "{text}"
+        );
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

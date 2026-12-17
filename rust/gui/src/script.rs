@@ -1160,6 +1160,11 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.shell.menu_screenshot = true;
         }
+        "presets-menu" => {
+            // Screenshot hook: opens the Presets menu on the rendered frame.
+            app.shell.open_presets_menu = true;
+            app.shell.menu_screenshot = true;
+        }
         "dialogs-panel" => {
             // Screenshot hook for Tab / View → Panels → Dialogs panel.
             match rest.trim() {

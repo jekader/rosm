@@ -236,6 +236,18 @@ pub struct RosmApp {
     pub preset_last_values: std::collections::HashMap<String, String>,
     /// JOSM's static `auto_increment_selected`: the chosen increment step.
     pub preset_auto_increment: i32,
+    /// JOSM's `PROP_FILL_DEFAULT` (`taggingpreset.fill-default-for-tagged-primitives`).
+    pub preset_fill_default: bool,
+    /// JOSM's `SORT_MENU` (`taggingpreset.sortvalues`).
+    pub preset_sort_menu: bool,
+    /// JOSM's `SEARCH_IN_TAGS` (`taggingpreset.dialog.search-in-tags`).
+    pub preset_search_in_tags: bool,
+    /// JOSM's `ONLY_APPLICABLE` (`taggingpreset.dialog.only-applicable-to-selection`).
+    pub preset_only_applicable: bool,
+    /// JOSM's `favoriteIndex` per preset id: the selected preset gets 300 and
+    /// every other favorite decays by one on each selection. Session-only,
+    /// like JOSM's (it has a TODO to save them).
+    pub preset_favorites: std::collections::HashMap<String, i32>,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
     /// The dock's layer stack, top row first; it decides the draw order.
@@ -358,6 +370,11 @@ impl RosmApp {
             preset_form: None,
             preset_last_values: std::collections::HashMap::new(),
             preset_auto_increment: 0,
+            preset_fill_default: false,
+            preset_sort_menu: true,
+            preset_search_in_tags: true,
+            preset_only_applicable: true,
+            preset_favorites: std::collections::HashMap::new(),
             data_layers: DataLayers::default(),
             layer_order: crate::layer_dock::LayerOrder::default(),
             layer_dock: crate::layer_dock::LayerDockState::default(),
@@ -1841,6 +1858,7 @@ impl RosmApp {
     pub fn open_presets(&mut self) {
         self.ensure_presets();
         self.shell.presets_dialog = true;
+        self.shell.preset_select_objects = false;
         self.shell.set_status(self.shell.t("Search a preset and click it to tag the selection"));
     }
 
@@ -1927,10 +1945,61 @@ impl RosmApp {
         item: &rosm_core::preset::PresetItem,
         values: &std::collections::HashMap<String, String>,
     ) {
-        let selected: Vec<crate::osm::PrimitiveRef> = self.shell.selection.items().to_vec();
+        let entries: Vec<(String, String)> = values
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        self.apply_preset_changes(item, &entries);
+    }
+
+    /// Applies an open preset form: only the fields the user changed are
+    /// written, so a mixed value left untouched keeps each primitive's own
+    /// value (JOSM's `addCommands` compares with `originalValue`).
+    pub fn apply_preset_form(&mut self, form: &crate::ui::presets::PresetForm) {
+        let mut fields = Vec::new();
+        for field in &form.item.fields {
+            field.keyed_fields(&mut fields);
+        }
+        let mut entries = Vec::new();
+        for field in &fields {
+            if let Some(value) = form.values.get(&field.key)
+                && field.value_changed(value)
+            {
+                entries.push((field.key.clone(), field.normalize_value(&value.value)));
+            }
+        }
+        // JOSM remembers the shown value of every text field, changed or not.
+        for field in &fields {
+            if (field.use_last_as_default.is_use() || !field.auto_increment.is_empty())
+                && let Some(value) = form.values.get(&field.key)
+                && value.value != rosm_core::preset::xml::DIFFERENT_VALUE
+            {
+                self.preset_last_values
+                    .insert(field.key.clone(), value.value.clone());
+            }
+        }
+        self.apply_preset_changes(&form.item, &entries);
+    }
+
+    /// The shared apply path: fixed `<key>` tags plus the explicit field
+    /// entries, filtered per primitive like `ChangePropertyCommand`.
+    fn apply_preset_changes(
+        &mut self,
+        item: &rosm_core::preset::PresetItem,
+        entries: &[(String, String)],
+    ) {
+        let selected: Vec<crate::osm::PrimitiveRef> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .copied()
+            .filter(|primitive| {
+                item.matches_kind(preset_kind_of(&self.editor.data, *primitive))
+            })
+            .collect();
         let items: Vec<rosm_core::Primitive> = selected
             .iter()
-            .filter(|primitive| item.matches_kind(preset_kind_of(&self.editor.data, **primitive)))
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
@@ -1949,8 +2018,8 @@ impl RosmApp {
             field.keyed_fields(&mut fields);
         }
         // JOSM's TaggingPreset.getChangedTags: every fixed <key> and every
-        // field value, where an empty value is a removal (ChangePropertyCommand
-        // with an empty value deletes the key).
+        // changed field value, where an empty value is a removal
+        // (ChangePropertyCommand with an empty value deletes the key).
         let mut tags = rosm_core::model::Tags::new();
         let mut removals: Vec<String> = Vec::new();
         for (key, value) in &item.fixed_tags {
@@ -1960,15 +2029,16 @@ impl RosmApp {
                 tags.put(key.clone(), value.clone());
             }
         }
-        for field in &fields {
-            let Some(value) = values.get(&field.key) else {
-                continue;
-            };
-            let value = field.normalize_value(value);
+        for (key, value) in entries {
+            let value = fields
+                .iter()
+                .find(|field| &field.key == key)
+                .map(|field| field.normalize_value(value))
+                .unwrap_or_else(|| value.clone());
             if value.is_empty() {
-                removals.push(field.key.clone());
+                removals.push(key.clone());
             } else {
-                tags.put(field.key.clone(), value);
+                tags.put(key.clone(), value);
             }
         }
         // Only real changes, like ChangePropertyCommand, which filters the
@@ -1999,22 +2069,19 @@ impl RosmApp {
         };
         // JOSM remembers these values when the item is applied, whether or
         // not the tag itself changed.
-        for field in &fields {
-            if field.use_last_as_default.is_use() || !field.auto_increment.is_empty() {
-                if let Some(value) = values.get(&field.key) {
-                    self.preset_last_values
-                        .insert(field.key.clone(), value.clone());
-                }
+        for (key, value) in entries {
+            if let Some(field) = fields.iter().find(|field| &field.key == key)
+                && (field.use_last_as_default.is_use() || !field.auto_increment.is_empty())
+            {
+                self.preset_last_values.insert(key.clone(), value.clone());
             }
         }
         if applied > 0 && error.is_none() && had_changes {
             self.dirty = true;
             self.reload_tags();
-            for field in &fields {
-                if let Some(value) = values.get(&field.key) {
-                    if !value.is_empty() {
-                        self.tag_suggestions.record(&field.key, value);
-                    }
+            for (key, value) in entries {
+                if !value.is_empty() {
+                    self.tag_suggestions.record(key, value);
                 }
             }
             self.remember_ui_settings();
@@ -2023,6 +2090,45 @@ impl RosmApp {
             Some(error) => self.shell.set_status(error),
             None => self.shell.set_status(self.shell.tf("Applied preset {0} to {1} primitive(s)", &[&item.name, &applied])),
         }
+    }
+
+    /// "Search for objects by preset…": selects every primitive matching the
+    /// preset's type and tags.
+    pub fn select_objects_matching_preset(&mut self, item: &rosm_core::preset::PresetItem) {
+        let mut found = Vec::new();
+        for node in self.editor.data.nodes.values() {
+            if node.deleted {
+                continue;
+            }
+            let primitive = crate::osm::PrimitiveRef::Node(node.id);
+            if item.matches(&node.tags, preset_kind_of(&self.editor.data, primitive)) {
+                found.push(primitive);
+            }
+        }
+        for way in self.editor.data.ways.values() {
+            if way.deleted {
+                continue;
+            }
+            let primitive = crate::osm::PrimitiveRef::Way(way.id);
+            if item.matches(&way.tags, preset_kind_of(&self.editor.data, primitive)) {
+                found.push(primitive);
+            }
+        }
+        for relation in self.editor.data.relations.values() {
+            if relation.deleted {
+                continue;
+            }
+            let primitive = crate::osm::PrimitiveRef::Relation(relation.id);
+            if item.matches(&relation.tags, preset_kind_of(&self.editor.data, primitive)) {
+                found.push(primitive);
+            }
+        }
+        let count = found.len();
+        self.shell.selection.set_many(found);
+        self.shell.set_status(self.shell.tf(
+            "Selected {0} object(s) matching preset {1}",
+            &[&count, &item.name],
+        ));
     }
 
     fn zoom_snapshot(&self) -> ZoomSnapshot {
@@ -6806,6 +6912,10 @@ impl RosmApp {
             Command::FilterHide => self.start_filter_multikey(crate::filter::FilterAction::Hide),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
+            Command::PresetsSearchObjects => {
+                self.open_presets();
+                self.shell.preset_select_objects = true;
+            }
             Command::Preferences => self.open_preferences(),
             Command::ToolbarPreferences => self.open_toolbar_preferences(),
             Command::MenuSearch => self.open_menu_search(),
@@ -11549,6 +11659,53 @@ mod tests {
     }
 
     #[test]
+    fn a_mixed_preset_form_only_applies_edited_fields() {
+        let mut app = app();
+        app.presets = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <text key="name" />
+                 <combo key="surface" values="asphalt,gravel" />
+                 <check key="bridge" value_on="yes" value_off="no" />
+               </item></presets>"#,
+        );
+        for (id, name, surface, bridge) in [
+            (1, "First", "asphalt", "yes"),
+            (2, "Second", "asphalt", "no"),
+        ] {
+            let mut tags = rosm_core::model::Tags::new();
+            tags.put("name", name);
+            tags.put("surface", surface);
+            tags.put("bridge", bridge);
+            app.editor
+                .set_tags(rosm_core::Primitive::Node(id), &tags)
+                .unwrap();
+        }
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let item = app.presets.items[0].clone();
+        let form = crate::ui::presets::PresetForm::new(&app, item.clone());
+        assert_eq!(form.values["name"].value, rosm_core::preset::xml::DIFFERENT_VALUE);
+        assert_eq!(form.values["bridge"].value, rosm_core::preset::xml::DIFFERENT_VALUE);
+        let before = app.editor.undo_len();
+        app.apply_preset_form(&form);
+        assert_eq!(app.editor.undo_len(), before, "nothing changed, no undo step");
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("First"));
+        assert_eq!(app.data().node(2).unwrap().tags.get("name"), Some("Second"));
+        let mut form = crate::ui::presets::PresetForm::new(&app, item);
+        form.values.get_mut("surface").unwrap().value = "gravel".to_owned();
+        app.apply_preset_form(&form);
+        assert_eq!(app.editor.undo_len(), before + 1);
+        for id in [1, 2] {
+            let tags = &app.data().node(id).unwrap().tags;
+            assert_eq!(tags.get("surface"), Some("gravel"));
+            assert_eq!(tags.get("bridge"), Some(if id == 1 { "yes" } else { "no" }));
+        }
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("First"));
+        assert_eq!(app.data().node(2).unwrap().tags.get("name"), Some("Second"));
+    }
+
+    #[test]
     fn applying_a_preset_remembers_last_values() {
         let mut app = app();
         app.select_primitive(PrimitiveRef::Way(10));
@@ -11674,7 +11831,10 @@ mod tests {
             .cloned()
             .unwrap();
         let form = crate::ui::presets::PresetForm::new(&app, item);
-        assert_eq!(form.values.get("surface").map(String::as_str), Some(""));
+        assert_eq!(
+            form.values.get("surface").map(|value| value.value.as_str()),
+            Some("")
+        );
     }
 
     #[test]
@@ -11693,8 +11853,8 @@ mod tests {
             .insert("level".to_owned(), "3".to_owned());
         app.preset_auto_increment = 1;
         let form = crate::ui::presets::PresetForm::new(&app, app.presets.items[0].clone());
-        assert_eq!(form.values["surface"], "b");
-        assert_eq!(form.values["level"], "4");
+        assert_eq!(form.values["surface"].value, "b");
+        assert_eq!(form.values["level"].value, "4");
     }
 
     #[test]

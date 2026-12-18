@@ -6,8 +6,13 @@
 //! steps a separate, user-visible detail level down when the owner's GPU
 //! cannot keep up:
 //!
-//! 1. labels are the first to go,
-//! 2. then minor ways and areas.
+//! 1. minor ways and areas go first,
+//! 2. labels are the very last thing to go.
+//!
+//! Labels used to be dropped first, which meant a heavy but perfectly usable
+//! view silently lost every POI name. They are cheap next to geometry and are
+//! the reason the map is readable, so the ladder now sheds minor geometry
+//! before it touches text.
 //!
 //! Node dots are never part of the ladder. They are the editing primitives,
 //! so a slow GPU must not silently remove them; their size is governed only by
@@ -38,23 +43,23 @@ pub enum Level {
     /// Everything the vertex budget allows.
     #[default]
     Full,
-    /// Node and way labels dropped.
-    NoLabels,
-    /// Minor ways and areas dropped as well.
+    /// Minor ways and areas dropped; labels stay.
     NoMinor,
+    /// Labels dropped as well: the very last resort.
+    NoLabels,
 }
 
 impl Level {
     pub fn label(self) -> &'static str {
         match self {
             Self::Full => "full",
+            Self::NoMinor => "minor hidden",
             Self::NoLabels => "no labels",
-            Self::NoMinor => "major only",
         }
     }
 
     pub fn hides_labels(self) -> bool {
-        self >= Self::NoLabels
+        self == Self::NoLabels
     }
 
     pub fn hides_minor(self) -> bool {
@@ -64,16 +69,18 @@ impl Level {
     /// The next level down, or this one at the bottom.
     pub fn down(self) -> Self {
         match self {
-            Self::Full => Self::NoLabels,
-            Self::NoLabels | Self::NoMinor => Self::NoMinor,
+            Self::Full => Self::NoMinor,
+            Self::NoMinor => Self::NoLabels,
+            Self::NoLabels => Self::NoLabels,
         }
     }
 
     /// The next level up, or this one at the top.
     pub fn up(self) -> Self {
         match self {
-            Self::Full | Self::NoLabels => Self::Full,
-            Self::NoMinor => Self::NoLabels,
+            Self::Full => Self::Full,
+            Self::NoMinor => Self::Full,
+            Self::NoLabels => Self::NoMinor,
         }
     }
 }
@@ -170,7 +177,7 @@ impl Controller {
             self.high_run = 0;
             self.low_run = 0;
         }
-        if self.high_run >= policy.drop_frames && self.level != Level::NoMinor {
+        if self.high_run >= policy.drop_frames && self.level != Level::NoLabels {
             self.level = self.level.down();
             self.high_run = 0;
             self.low_run = 0;
@@ -412,27 +419,28 @@ mod tests {
         // Just under the drop count: no change yet.
         run(&mut controller, &policy, &[40.0; 29]);
         assert_eq!(controller.level(), Level::Full);
-        // The 30th slow frame drops labels.
+        // The 30th slow frame drops minor geometry; labels stay.
         assert!(controller.update(40.0, &policy));
-        assert_eq!(controller.level(), Level::NoLabels);
-        // Another full run drops minor ways and areas, and that is the bottom:
-        // node dots are never removed.
+        assert_eq!(controller.level(), Level::NoMinor);
+        assert!(!controller.level().hides_labels());
+        // Another full run is the bottom: labels go, node dots never do.
         run(&mut controller, &policy, &[40.0; 30]);
-        assert_eq!(controller.level(), Level::NoMinor);
+        assert_eq!(controller.level(), Level::NoLabels);
+        assert!(controller.level().hides_labels());
         run(&mut controller, &policy, &[40.0; 120]);
-        assert_eq!(controller.level(), Level::NoMinor);
+        assert_eq!(controller.level(), Level::NoLabels);
     }
 
     #[test]
     fn sustained_fast_frames_restore_one_level_at_a_time() {
         let policy = Policy::default();
         let mut controller = Controller::default();
-        controller.set_level(Level::NoMinor);
+        controller.set_level(Level::NoLabels);
         // Recovery needs the longer count.
         run(&mut controller, &policy, &[15.0; 89]);
-        assert_eq!(controller.level(), Level::NoMinor);
-        assert!(controller.update(15.0, &policy));
         assert_eq!(controller.level(), Level::NoLabels);
+        assert!(controller.update(15.0, &policy));
+        assert_eq!(controller.level(), Level::NoMinor);
         run(&mut controller, &policy, &[15.0; 90]);
         assert_eq!(controller.level(), Level::Full);
         run(&mut controller, &policy, &[15.0; 300]);
@@ -489,7 +497,7 @@ mod tests {
         assert_eq!(controller.level(), Level::Full);
         // The 30th consecutive slow frame after the band drops.
         assert!(controller.update(40.0, &policy));
-        assert_eq!(controller.level(), Level::NoLabels);
+        assert_eq!(controller.level(), Level::NoMinor);
     }
 
     #[test]
@@ -504,7 +512,7 @@ mod tests {
         for _ in 0..60 {
             state.sample(40.0, &policy);
         }
-        assert_eq!(state.level(), Level::NoMinor);
+        assert_eq!(state.level(), Level::NoLabels);
         state.sample(40.0, &off);
         assert_eq!(state.level(), Level::Full);
     }
@@ -569,7 +577,7 @@ mod tests {
         assert!(frame.chars().all(|c| c.is_ascii() || c == '·'));
         assert!(detail.chars().all(|c| c.is_ascii() || c == '·'));
         state.set_level(Level::NoMinor);
-        assert!(state.hud_lines()[1].ends_with("LOD major only"));
+        assert!(state.hud_lines()[1].ends_with("LOD minor hidden"));
     }
 
     #[test]

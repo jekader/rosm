@@ -108,6 +108,8 @@ pub struct RosmApp {
     pub map: MapView,
     /// Last cursor position over the map, in degrees.
     pub cursor: Option<(f64, f64)>,
+    /// The primitive under the pointer, if any, for the status bar.
+    pub hovered_primitive: Option<PrimitiveRef>,
     /// File the data came from, shown in the layer list.
     pub source: Option<PathBuf>,
     /// Menus, docks, selection and status message.
@@ -305,6 +307,7 @@ impl RosmApp {
             editor: Editor::from_data(data),
             map: MapView::default(),
             cursor: None,
+            hovered_primitive: None,
             source: None,
             shell: Shell::default(),
             tags: TagEditor::default(),
@@ -12750,5 +12753,82 @@ mod tests {
             ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(&mut app, ui.ctx()));
         output.textures_delta.clear();
         assert!(!app.shell.dialogs_hidden, "a modal blocks the Tab toggle");
+    }
+
+    /// Every text run painted in a frame, in paint order.
+    fn painted_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn poi_labels_survive_several_live_frames_and_the_adaptive_ladder() {
+        // The owner's bug: a single scripted frame shows labels, but in live
+        // use a few pan/zoom frames feed the adaptive controller and the
+        // labels never come back. This drives the same multi-frame path.
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.9000' lon='8.4000'><tag k='amenity' v='cafe'/><tag k='name' v='Cafe Central'/></node>
+              <node id='2' lat='52.9002' lon='8.4002'><tag k='shop' v='bakery'/><tag k='name' v='Bakery'/></node>
+              <node id='3' lat='52.9004' lon='8.4004'><tag k='highway' v='street_lamp'/></node>
+            </osm>"#,
+        ));
+        app.set_view(52.9002, 8.4002, 18.0);
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let frame = |app: &mut RosmApp| {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            let mut output = ctx.run_ui(input, |ui| app.show(ui));
+            output.textures_delta.clear();
+            painted_texts(&output.shapes)
+        };
+        let cold = frame(&mut app);
+        assert!(
+            cold.iter().any(|text| text == "Cafe Central"),
+            "the cold frame paints the POI label: {cold:?}"
+        );
+        // Pan and zoom a few times: the live path rebuilds the pan cache.
+        for (dx, dy) in [(40.0, 0.0), (-25.0, 10.0), (0.0, -30.0)] {
+            app.pan_by(dx, dy);
+            let texts = frame(&mut app);
+            assert!(
+                texts.iter().any(|text| text == "Cafe Central"),
+                "the label survives a pan frame: {texts:?}"
+            );
+        }
+        app.set_zoom_level(18.5);
+        let zoomed = frame(&mut app);
+        assert!(
+            zoomed.iter().any(|text| text == "Cafe Central"),
+            "the label survives a zoom frame: {zoomed:?}"
+        );
+        // Heavy frames: the adaptive controller steps down, but the first step
+        // must not take the labels.
+        let policy = app.shell.performance.policy();
+        for _ in 0..30 {
+            app.perf.sample(40.0, &policy);
+        }
+        assert_eq!(app.perf.level(), crate::adaptive::Level::NoMinor);
+        app.map.set_adaptive_level(app.perf.level());
+        let slow = frame(&mut app);
+        assert!(
+            slow.iter().any(|text| text == "Cafe Central"),
+            "a slow frame degrades geometry, not labels: {slow:?}"
+        );
     }
 }

@@ -534,6 +534,8 @@ enum GroupKind {
     Way,
     SelectedWay,
     Node,
+    /// A named node kept only for its text while the node LOD hides its dot.
+    NodeLabel,
     HighlightedNode,
 }
 
@@ -1874,17 +1876,14 @@ fn paint_styled_node_with_style(
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
             painter.circle_filled(pos, radius, NODE_COLOR);
         }
-        return;
-    }
-    if zoom < NODE_DOT_FULL_ZOOM {
+    } else if zoom < NODE_DOT_FULL_ZOOM {
         // Below z17 every node is just a dot, tagged or not: icons and
-        // symbols wait until the full zoom.
+        // symbols wait until the full zoom. Text is cheaper and is what makes
+        // a POI cluster readable, so it is painted from z16 on.
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
             painter.circle_filled(pos, radius, NODE_COLOR);
         }
-        return;
-    }
-    if let Some(icon) = &style.icon {
+    } else if let Some(icon) = &style.icon {
         paint_icon_marker(painter, pos, icon, style.icon_opacity * style.opacity);
     } else if style.symbol_shape != SymbolShape::None
         && style.symbol_size > 0.0
@@ -1914,7 +1913,10 @@ fn paint_styled_node_with_style(
             SymbolShape::None => {}
         }
     }
-    if labels && let Some(label) = style.label(tags) {
+    if labels
+        && zoom >= NODE_DOT_HIDDEN_ZOOM
+        && let Some(label) = style.label(tags)
+    {
         let color = style.text_color.unwrap_or(Color32::WHITE);
         painter.set_layer(Layer::NodeLabel);
         paint_label(
@@ -1929,6 +1931,134 @@ fn paint_styled_node_with_style(
             Vec2::new(6.0 + style.text_offset.0, -style.text_offset.1),
         );
     }
+}
+
+/// Most labelled nodes a frame gathers when the node LOD hides the dots.
+/// Text is cheap next to a full icon, but a country-size view must stay
+/// bounded.
+const MAX_LABEL_NODES: usize = 2_500;
+
+/// Ranks a node's tags for label gathering: `0` for a proper name, `1` for
+/// the secondary tags the default style falls back to, `None` when the node
+/// cannot produce a label. It is a cheap pre-filter so a dense view styles
+/// only the few thousand nodes that can actually carry text.
+fn label_rank(tags: &Tags) -> Option<u8> {
+    if tags.get("name").is_some()
+        || tags.get("int_name").is_some()
+        || tags.get("loc_name").is_some()
+        || tags.get("brand").is_some()
+        || tags.get("operator").is_some()
+    {
+        Some(0)
+    } else if tags.get("ref").is_some() || tags.get("addr:housenumber").is_some() {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// Collects the text labels of nodes the node LOD would otherwise hide.
+///
+/// The node level of detail exists to keep tens of thousands of dots cheap,
+/// but it used to take every POI name with it: at a city-wide zoom the whole
+/// node layer vanished, labels included. Only nodes with a label-worthy tag
+/// are styled here, ranked so names come before bare refs, and the result is
+/// capped; the caller paints just their text.
+#[allow(clippy::too_many_arguments)]
+fn gather_label_nodes(
+    cache: &MapCache,
+    style: &MapStyle,
+    data: &DataSet,
+    rect: Rect,
+    center: (f64, f64),
+    zoom: f64,
+    revision: u64,
+    hidden: &HashSet<PrimitiveRef>,
+    selection: &Selection,
+    relation_members: &HashSet<PrimitiveRef>,
+    preview: Option<&MovePreview>,
+) -> Vec<PaintedNode> {
+    let world = WorldBounds {
+        min_x: center.0 - rect.width() as f64 / 2.0 / zoom,
+        max_x: center.0 + rect.width() as f64 / 2.0 / zoom,
+        // y grows south in the projected plane.
+        min_y: center.1 - rect.height() as f64 / 2.0 / zoom,
+        max_y: center.1 + rect.height() as f64 / 2.0 / zoom,
+    };
+    let mut candidates = Vec::new();
+    cache.query_nodes(&world, &mut candidates);
+    let mut ranked: Vec<(u8, i64, Pos2)> = Vec::new();
+    for index in candidates {
+        let node = cache.node(index);
+        if hidden.contains(&PrimitiveRef::Node(node.id))
+            || selection.contains(PrimitiveRef::Node(node.id))
+            || relation_members.contains(&PrimitiveRef::Node(node.id))
+        {
+            continue;
+        }
+        let Some(rank) = data.node(node.id).and_then(|node| label_rank(&node.tags)) else {
+            continue;
+        };
+        let mut pos = rect.center()
+            + Vec2::new(
+                ((node.x - center.0) * zoom) as f32,
+                (-(node.y - center.1) * zoom) as f32,
+            );
+        if let Some(preview) = preview {
+            pos += preview.offset(node.id);
+        }
+        if rect.contains(pos) {
+            ranked.push((rank, node.id, pos));
+        }
+    }
+    ranked.sort_unstable_by_key(|(rank, id, _)| (*rank, *id));
+    ranked.truncate(MAX_LABEL_NODES);
+    let depth = style.link_depth().clamp(1, 4);
+    let needs_parents = style.needs_parent_links(PrimKind::Node);
+    let needs_children = style.needs_child_links(PrimKind::Node);
+    let mut labelled = Vec::with_capacity(ranked.len());
+    for (_, id, pos) in ranked {
+        let Some(tags) = data.node(id).map(|node| &node.tags) else {
+            continue;
+        };
+        let node_style = if let Some(cached) = style.cached_style(PrimKind::Node, id, zoom, revision)
+        {
+            cached
+        } else {
+            let parents = if needs_parents {
+                parent_links(data, cache, PrimKind::Node, id, depth)
+            } else {
+                Vec::new()
+            };
+            let children = if needs_children {
+                child_links(data, cache, PrimKind::Node, id, depth)
+            } else {
+                Vec::new()
+            };
+            style.style_for(
+                PrimKind::Node,
+                id,
+                tags,
+                Geometry::for_tags(tags, false),
+                zoom,
+                revision,
+                Links {
+                    parents: &parents,
+                    children: &children,
+                },
+            )
+        };
+        if let Some(label) = node_style.label(tags) {
+            labelled.push(PaintedNode {
+                id,
+                pos,
+                style: node_style,
+                label: Some(label),
+                cost: 0,
+            });
+        }
+    }
+    labelled
 }
 
 /// Draws a MapCSS `icon-image`, rasterising the bundled SVG when it can be
@@ -3172,6 +3302,7 @@ impl MapView {
                     scene.node_count += 1;
                     scene.node_labels += group.label_cost;
                 }
+                GroupKind::NodeLabel => scene.node_labels += group.label_cost,
                 GroupKind::SelectedWay | GroupKind::HighlightedNode => {}
             }
         }
@@ -3298,6 +3429,7 @@ impl MapView {
                     nodes_visible += 1;
                     nodes_drawn += 1;
                 }
+                GroupKind::NodeLabel => {}
                 GroupKind::HighlightedNode => nodes_drawn += 1,
             }
         }
@@ -3521,6 +3653,8 @@ impl MapView {
         // ---- gather: nodes ----
         let level = self.adaptive_level();
         let mut nodes: Vec<PaintedNode> = Vec::new();
+        // Labelled nodes kept for their text when the node LOD hides the dots.
+        let mut label_nodes: Vec<PaintedNode> = Vec::new();
         let mut node_lod = false;
         if self.show_nodes {
             stats.nodes = cache.node_count();
@@ -3531,6 +3665,21 @@ impl MapView {
             node_lod = approximate > NODE_DRAW_CAP * 2;
             if node_lod {
                 stats.nodes_visible = approximate;
+                // The dots are gone, but POI names are not dots: gather the
+                // text of labelled nodes so a dense view keeps its names.
+                label_nodes = gather_label_nodes(
+                    &cache,
+                    &self.style,
+                    data,
+                    rect,
+                    center,
+                    zoom,
+                    revision,
+                    &self.hidden,
+                    selection,
+                    &relation_members,
+                    preview,
+                );
             } else {
                 let mut candidates = Vec::new();
                 cache.query_nodes(&world, &mut candidates);
@@ -3555,6 +3704,19 @@ impl MapView {
                 stats.nodes_visible = visible.len();
                 if visible.len() > NODE_DRAW_CAP {
                     node_lod = true;
+                    label_nodes = gather_label_nodes(
+                        &cache,
+                        &self.style,
+                        data,
+                        rect,
+                        center,
+                        zoom,
+                        revision,
+                        &self.hidden,
+                        selection,
+                        &relation_members,
+                        preview,
+                    );
                 } else {
                     let depth = self.style.link_depth().clamp(1, 4);
                     let needs_parents = self.style.needs_parent_links(PrimKind::Node);
@@ -3643,6 +3805,11 @@ impl MapView {
         for node in &nodes {
             scene.nodes += node.cost;
             scene.node_count += 1;
+            if let Some(label) = &node.label {
+                scene.node_labels += label_cost(&node.style, label);
+            }
+        }
+        for node in &label_nodes {
             if let Some(label) = &node.label {
                 scene.node_labels += label_cost(&node.style, label);
             }
@@ -3913,6 +4080,40 @@ impl MapView {
                 stats.nodes_drawn += 1;
             }
             paint.set_overlay(false);
+            // Text of the nodes whose dots the LOD hid. Only the label is
+            // painted; the gather already capped and ranked the list.
+            if plan.detail.draws_labels()
+                && !level.hides_labels()
+                && zoom >= NODE_DOT_HIDDEN_ZOOM
+            {
+                for node in &label_nodes {
+                    let Some(label) = &node.label else {
+                        continue;
+                    };
+                    let colour = node.style.text_color.unwrap_or(Color32::WHITE);
+                    paint.set_layer(Layer::NodeLabel);
+                    paint.begin_group(GroupMeta {
+                        geometry: GroupGeometry::Point(node.pos),
+                        cost: 0,
+                        minor: false,
+                        label_cost: label_cost(&node.style, label),
+                        points: 0,
+                        rings: 0,
+                        kind: GroupKind::NodeLabel,
+                    });
+                    paint_label(
+                        &mut paint,
+                        node.pos,
+                        label,
+                        node.style.font_size,
+                        with_opacity(colour, node.style.opacity),
+                        node.style.halo_color,
+                        node.style.halo_radius,
+                        Align2::LEFT_CENTER,
+                        Vec2::new(6.0 + node.style.text_offset.0, -node.style.text_offset.1),
+                    );
+                }
+            }
         }
         stats.vertices = paint.charge.stats();
         stats.dropped = paint.charge.dropped();
@@ -4852,6 +5053,90 @@ mod tests {
     }
 
     #[test]
+    fn node_lod_keeps_the_labels_of_named_pois() {
+        // More than twice NODE_DRAW_CAP plain nodes: the gather takes the LOD
+        // branch and skips every dot. The named POIs must still get their
+        // text, which is the live-build bug this guards.
+        let mut xml = String::from("<osm version='0.6'>");
+        for index in 0..(NODE_DRAW_CAP * 2 + 100) {
+            let lat = 47.0 + (index % 100) as f64 * 0.00001;
+            let lon = 8.5 + (index / 100) as f64 * 0.00001;
+            xml.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='{lon}'/>",
+                10_000 + index
+            ));
+        }
+        for index in 0..20 {
+            let lat = 47.0 + index as f64 * 0.00002;
+            let lon = 8.5005 + index as f64 * 0.00002;
+            xml.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='{lon}'><tag k='amenity' v='cafe'/><tag k='name' v='POI {index}'/></node>",
+                100_000 + index
+            ));
+        }
+        xml.push_str("</osm>");
+        let data = parse_str(&xml);
+        let r = rect();
+        let mut view = MapView::default();
+        view.center_lat = 47.0;
+        view.center_lon = 8.5;
+        // The default style keeps node text from z18 on.
+        view.zoom = 2f64.powi(18) * 256.0 / 360.0;
+        view.paint(&painter(), r, &data, &Selection::default(), None, None);
+        let stats = view.last_stats();
+        assert!(stats.node_lod, "the test needs the node LOD on");
+        assert_eq!(stats.nodes_drawn, 0, "the LOD hides every node dot");
+        assert!(
+            stats.vertices.get(Layer::NodeLabel).vertices > 0,
+            "named POIs must keep their labels under the node LOD: {:?}",
+            stats.vertices
+        );
+    }
+
+    #[test]
+    fn labels_survive_a_degraded_vertex_plan() {
+        // A scene that cannot fit at full detail is simplified before its
+        // labels are touched: labels have their own pool.
+        let mut xml = String::from("<osm version='0.6'>");
+        for line in 0..200 {
+            xml.push_str(&format!("<way id='{}'>", 1_000 + line));
+            for step in 0..20 {
+                let node = (line * 100 + step) as i64;
+                xml.push_str(&format!("<nd ref='{node}'/>"));
+                let lat = 47.0 + line as f64 * 0.00002 + step as f64 * 0.000001;
+                let lon = 8.5 + step as f64 * 0.00005;
+                xml.push_str(&format!("<node id='{node}' lat='{lat}' lon='{lon}'/>"));
+            }
+            xml.push_str("<tag k='highway' v='residential'/><tag k='name' v='Street'/>");
+            xml.push_str("</way>");
+        }
+        xml.push_str("</osm>");
+        let data = parse_str(&xml);
+        let r = rect();
+        let mut view = MapView::default();
+        view.center_lat = 47.001;
+        view.center_lon = 8.5005;
+        // Street labels start at z18 in the default style.
+        view.zoom = 2f64.powi(18) * 256.0 / 360.0;
+        // Tight enough that full detail cannot fit, loose enough that a
+        // simplified stage can.
+        view.set_vertex_budget(60_000);
+        view.paint(&painter(), r, &data, &Selection::default(), None, None);
+        let stats = view.last_stats();
+        assert!(
+            stats.detail >= Detail::Half,
+            "the test needs a degraded plan, got {}",
+            stats.detail.label()
+        );
+        assert!(
+            stats.vertices.get(Layer::WayLabel).vertices > 0
+                || stats.vertices.get(Layer::NodeLabel).vertices > 0,
+            "labels must survive geometry degradation: {:?}",
+            stats.vertices
+        );
+    }
+
+    #[test]
     fn the_area_fill_opacity_scales_fills_but_not_overlays() {
         let style = crate::mappaint::Style {
             fill_opacity: 0.5,
@@ -5036,7 +5321,7 @@ mod tests {
         for _ in 0..120 {
             state.sample(100.0, &policy);
         }
-        assert_eq!(state.level(), crate::adaptive::Level::NoMinor);
+        assert_eq!(state.level(), crate::adaptive::Level::NoLabels);
 
         let data = parse_str(
             "<osm version='0.6'>
@@ -5058,7 +5343,7 @@ mod tests {
             let stats = view.last_stats();
             assert_eq!(
                 stats.adaptive,
-                crate::adaptive::Level::NoMinor,
+                crate::adaptive::Level::NoLabels,
                 "zoom {zoom}"
             );
             assert!(

@@ -11,9 +11,11 @@
 //!   tessellator emits for the shapes the map paints (unit-tested against a
 //!   real egui tessellation); the map charges them before handing a shape to
 //!   egui.
-//! - [`Plan`] degrades a frame in a fixed priority order (labels first, then
-//!   geometry simplification, then minor primitives, then caps, then whole
-//!   categories) until the estimated cost fits.
+//! - [`Plan`] degrades a frame in a fixed priority order (geometry
+//!   simplification, then minor primitives, then caps, then whole categories)
+//!   until the estimated cost fits. Labels have their own pool and survive
+//!   every stage that still draws their primitive: text is what makes the map
+//!   readable, so it is not the first thing sacrificed.
 //! - [`FrameBudget`] is the hard stop: nothing is drawn past it even when the
 //!   estimate was wrong.
 
@@ -418,9 +420,7 @@ impl SceneCost {
                 areas = areas.saturating_sub(self.minor_areas);
             }
             total += areas;
-            if detail.draws_labels() {
-                total += self.area_labels;
-            }
+            total += self.area_labels;
         }
         if detail.draws_ways() {
             let mut ways = self.ways;
@@ -429,15 +429,11 @@ impl SceneCost {
             }
             ways = ways * detail.way_fraction() / 100;
             total += ways;
-            if detail.draws_labels() {
-                total += self.way_labels;
-            }
+            total += self.way_labels;
         }
         if detail.draws_nodes() {
             total += self.nodes;
-            if detail.draws_labels() {
-                total += self.node_labels;
-            }
+            total += self.node_labels;
         }
         total
     }
@@ -450,8 +446,6 @@ pub enum Detail {
     /// Everything at full detail.
     #[default]
     Full,
-    /// Node and way labels dropped (geometry untouched).
-    NoLabels,
     /// Way geometry simplified with a 2 px tolerance.
     Half,
     /// Way geometry simplified with a 4 px tolerance.
@@ -469,12 +463,12 @@ pub enum Detail {
 }
 
 impl Detail {
-    pub const LADDER: [Self; 6] = [Self::Full, Self::NoLabels, Self::Half, Self::Quarter, Self::Major, Self::Capped];
+    pub const LADDER: [Self; 5] =
+        [Self::Full, Self::Half, Self::Quarter, Self::Major, Self::Capped];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Full => "full",
-            Self::NoLabels => "no-labels",
             Self::Half => "half",
             Self::Quarter => "quarter",
             Self::Major => "major",
@@ -485,8 +479,10 @@ impl Detail {
         }
     }
 
+    /// Labels have their own pool, so every stage that draws a primitive also
+    /// draws its label when the pool allows it. Only `nothing` draws none.
     pub fn draws_labels(self) -> bool {
-        self == Self::Full
+        self != Self::Nothing
     }
 
     pub fn draws_minor(self) -> bool {
@@ -510,7 +506,7 @@ impl Detail {
         match self {
             Self::Half | Self::Capped | Self::AreasOff | Self::NodesOff => 50,
             Self::Quarter | Self::Major => 25,
-            Self::Full | Self::NoLabels => 100,
+            Self::Full => 100,
             Self::Nothing => 0,
         }
     }
@@ -520,13 +516,14 @@ impl Detail {
         match self {
             Self::Half => 2.0,
             Self::Quarter | Self::Major | Self::Capped | Self::AreasOff | Self::NodesOff => 4.0,
-            Self::Full | Self::NoLabels | Self::Nothing => 0.0,
+            Self::Full | Self::Nothing => 0.0,
         }
     }
 }
 
 /// Per-pool shares of the budget at the [`Detail::Capped`] stage.
-const CAPPED_SHARES: [(Pool, usize); 3] = [(Pool::Areas, 28), (Pool::Ways, 60), (Pool::Nodes, 12)];
+const CAPPED_SHARES: [(Pool, usize); 4] =
+    [(Pool::Areas, 26), (Pool::Ways, 56), (Pool::Nodes, 10), (Pool::Labels, 8)];
 
 /// The concrete decisions taken for one painted layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -559,7 +556,6 @@ impl Plan {
     }
 
     fn at(detail: Detail, scene: &SceneCost, budget: usize) -> Self {
-        let labels = detail.draws_labels();
         let mut area = 0;
         let mut way = 0;
         let mut node = 0;
@@ -570,9 +566,7 @@ impl Plan {
             } else {
                 scene.areas.saturating_sub(scene.minor_areas)
             };
-            if labels {
-                label += scene.area_labels;
-            }
+            label += scene.area_labels;
         }
         if detail.draws_ways() {
             let mut ways = scene.ways;
@@ -580,15 +574,11 @@ impl Plan {
                 ways = ways.saturating_sub(scene.minor_ways);
             }
             way = ways * detail.way_fraction() / 100;
-            if labels {
-                label += scene.way_labels;
-            }
+            label += scene.way_labels;
         }
         if detail.draws_nodes() {
             node = scene.nodes;
-            if labels {
-                label += scene.node_labels;
-            }
+            label += scene.node_labels;
         }
         let plan = Self {
             detail,
@@ -633,7 +623,7 @@ impl Plan {
                 Pool::Areas => plan.area_allowance = allowance,
                 Pool::Ways => plan.way_allowance = allowance,
                 Pool::Nodes => plan.node_allowance = allowance,
-                Pool::Labels => {}
+                Pool::Labels => plan.label_allowance = allowance,
             }
         }
         // Caps are how many average primitives fit in each allowance. Ways are
@@ -660,6 +650,7 @@ impl Plan {
         }
         if !plan.draw_ways && !plan.draw_areas && !plan.draw_nodes {
             plan.detail = Detail::Nothing;
+            plan.label_allowance = 0;
         }
         plan
     }
@@ -858,14 +849,19 @@ mod tests {
     fn the_ladder_degrades_in_the_documented_order() {
         let scene = scene();
         assert_eq!(scene.total(), 7_600);
-        // Just over the full cost: only the labels have to go.
-        assert_eq!(Plan::for_scene(&scene, 7_500).detail, Detail::NoLabels);
-        // NoLabels costs 6_000: below that, geometry is simplified first.
-        assert_eq!(Plan::for_scene(&scene, 5_900).detail, Detail::Half);
-        assert_eq!(Plan::for_scene(&scene, 3_900).detail, Detail::Quarter);
-        assert_eq!(Plan::for_scene(&scene, 2_900).detail, Detail::Major);
+        // Just over the full cost: geometry is simplified; the labels stay.
+        let half = Plan::for_scene(&scene, 7_500);
+        assert_eq!(half.detail, Detail::Half);
+        assert_eq!(half.label_allowance, 1_600, "every label survives");
+        assert_eq!(Plan::for_scene(&scene, 5_600).detail, Detail::Half);
+        assert_eq!(Plan::for_scene(&scene, 5_500).detail, Detail::Quarter);
+        assert_eq!(Plan::for_scene(&scene, 4_600).detail, Detail::Quarter);
+        assert_eq!(Plan::for_scene(&scene, 4_500).detail, Detail::Major);
+        assert_eq!(Plan::for_scene(&scene, 4_150).detail, Detail::Major);
         // Nothing left but the caps, then whole categories.
-        assert_eq!(Plan::for_scene(&scene, 2_000).detail, Detail::Capped);
+        let capped = Plan::for_scene(&scene, 4_000);
+        assert_eq!(capped.detail, Detail::Capped);
+        assert!(capped.label_allowance > 0, "capped still reserves labels");
         assert_eq!(Plan::for_scene(&scene, 0).detail, Detail::Nothing);
     }
 
@@ -923,21 +919,20 @@ mod tests {
     }
 
     #[test]
-    fn labels_go_before_geometry_and_minor_before_caps() {
+    fn labels_survive_geometry_degradation_and_minor_goes_before_caps() {
         let scene = scene();
         let plan = Plan::for_scene(&scene, 7_500);
-        assert!(!plan.detail.draws_labels());
+        assert!(plan.detail.draws_labels());
+        assert_eq!(plan.label_allowance, 1_600);
         assert!(plan.detail.draws_ways());
-        assert!(plan.detail.draws_minor(), "geometry is untouched before minor");
-        let plan = Plan::for_scene(&scene, 3_900);
-        assert!(!plan.detail.draws_labels());
+        assert!(plan.detail.draws_minor(), "minor goes after simplification");
+        let plan = Plan::for_scene(&scene, 4_500);
+        assert!(plan.detail.draws_labels());
         assert_eq!(plan.detail.simplify_tolerance(), 4.0);
-        assert!(plan.detail.draws_minor());
-        let plan = Plan::for_scene(&scene, 2_900);
         assert!(!plan.detail.draws_minor());
-        let plan = Plan::for_scene(&scene, 2_000);
+        let plan = Plan::for_scene(&scene, 4_000);
         assert_eq!(plan.detail, Detail::Capped);
-        assert!(plan.allowance_total() <= 2_000);
+        assert!(plan.allowance_total() <= 4_000);
     }
 
     #[test]

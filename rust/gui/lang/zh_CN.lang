@@ -1,9 +1,7 @@
 # ROSM language catalog: zh_CN
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
-# 简体中文. The strings JOSM does not carry were machine translated and
-# then reviewed against the JOSM terminology.
-# 1721 of 1721 English msgids translated (100%); the rest fall back to English.
+# 1748 of 1750 English msgids translated (100%); the rest fall back to English.
   (closed)	  （已关闭）
  (moved onto it)	 （移到它上面）
  (not downloaded yet)	 （还没下载）
@@ -38,6 +36,7 @@
 13.3777	13.3777
 52.5163	52.5163
 ; {0} no longer on the server	; {0} 不再位于服务器上
+<different>	<不同>
 >>	>>
 A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	409 答案会打开冲突窗口；变更集保持开放状态，直到所有冲突都得到解决。
 A closed way cannot be followed	封闭的道路不能被遵循
@@ -174,12 +173,12 @@ Built-in service list (no cached JOSM catalogue)	内置服务列表（无缓存�
 By elevation	按海拔
 By speed	按速度
 By time gap	按时间间隔
-Cancel auto-increment	取消自动递增
 CRS	慢性RS
 Cache directory	缓存目录
 Cache file	缓存文件
 Cached tiles	缓存图块
 Cancel	取消
+Cancel auto-increment	取消自动递增
 Cancel drawing / clear selection	取消绘图/清除选择
 Categories	类别
 Centre the map on a latitude/longitude without moving the zoom.	将地图以纬度/经度为中心，而不移动缩放。
@@ -489,6 +488,7 @@ Engineering grid	工程网格
 Engineering grid (east/north, metres)	工程网格（东/北，米）
 Engineering grid on	工程网格开启
 Enter a GPX file path	输入 GPX 文件路径
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	按 Enter 或“选择”将应用所选预设。带字段的预设会先打开表单；每个对象都会在一次可撤销的命令中获得这些标签。
 Enter runs the highlighted item; up/down move the highlight.	Enter 运行突出显示的项目；向上/向下移动突出显示。
 Enter the coordinates of the first selected node	输入第一个选定节点的坐标
 Enter the maximum error in meters and simplify	输入最大误差（以米为单位）并简化
@@ -525,6 +525,7 @@ File	文件
 File name	文件名
 File or folder:	文件或文件夹：
 Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	在启动和重新加载时，会在 ROSM_PRESETS_DIR （默认 ~/.config/rosm/presets）中发现文件； F3 搜索同一目录。
+Fill default values for tagged primitives	为已标记对象填充默认值
 Fill the box from the visible map	从可见地图中填充方框
 Filter	过滤器
 Filter action cancelled	过滤器操作已取消
@@ -968,11 +969,14 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	港口
 Position	位置
 Preferences	首选项
+Preferences (Ctrl+,)	设置 (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	首选项 -> 备份控制是否询问、始终恢复或从不恢复。
 Preferences…	首选项…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	从当前视图中预选；在框外拖动以绘制一个新框，拖动框以移动它，拖动其边缘以调整其大小，按住 Alt 拖动以平移。
 Preset	预设
+Preset file warnings	预设文件警告
 Preset folder	预设文件夹
+Preset preferences…	预设设置…
 Preset roles:	预设角色：
 Presets	预设
 Presets and tags	预设和标签
@@ -1164,9 +1168,15 @@ Search	搜索
 Search a place, pick it in the list, then set how much area around it to download.	搜索一个地点，在列表中选择它，然后设置要下载的周围区域的大小。
 Search a preset and click it to tag the selection	搜索预设并单击它以标记所选内容
 Search and filter	搜索和过滤
+Search for objects (Ctrl+F)	搜索对象 (Ctrl+F)
+Search for objects by preset	按预设搜索对象
+Search for objects by preset…	按预设搜索对象…
+Search in tags	在标签中搜索
 Search menu items	搜索菜单项
 Search menu items: type to filter, Enter runs the highlighted one	搜索菜单项：键入进行过滤，按 Enter 运行突出显示的一项
 Search menu items…	搜索菜单项...
+Search presets	搜索预设
+Search preset…	搜索预设…
 Search tagging presets	搜索标记预设
 Search the changesets of the configured OSM user	搜索已配置的 OSM 用户的变更集
 Search the data set	搜索数据集
@@ -1179,6 +1189,7 @@ Select a node, way or relation to inspect it.	选择一个节点、路径或关�
 Select a validator problem to zoom to	选择要缩放到的验证器问题
 Select a way or node to download along first	首先选择下载的路径或节点
 Select all	选择全部
+Select all objects matching a preset	选择所有匹配某个预设的对象
 Select an audio recording and load a timed GPX track first	选择录音并首先加载定时 GPX 轨道
 Select and zoom to this object	选择并缩放至该对象
 Select at least one closed way to create a multipolygon	选择至少一种闭合路径来创建多边形
@@ -1234,6 +1245,7 @@ Selected {0}	已选择{0}
 Selected {0} by internal point	按内部点选择了 {0}
 Selected {0} member(s) of relation {1}	已选择关系 {1} 的 {0} 个成员
 Selected {0} node(s) of way {1}	已选择路线 {1} 的 {0} 个节点
+Selected {0} object(s) matching preset {1}	已选择 {0} 个与预设 {1} 匹配的对象
 Selected {0} of {1} at this point - click again to cycle	此时已选择 {0} 个（共 {1} 个） - 再次单击即可循环
 Selected {0} shared child object(s) (from {1} selected)	已选择 {0} 个共享子对象（来自所选的 {1} 个）
 Selection	选择
@@ -1271,6 +1283,7 @@ Show markers on the map	在地图上显示标记
 Show nodes	显示节点
 Show notes on the map	在地图上显示注释
 Show on map	在地图上显示
+Show only applicable to selection	仅显示适用于所选对象的
 Show or hide	显示或隐藏
 Show or hide the whole right dock	显示或隐藏整个右侧停靠栏
 Show or hide this dock section	显示或隐藏此停靠部分
@@ -1292,6 +1305,7 @@ Single colour	单色
 Single request	单一请求
 Skipped WASM plugins	跳过 WASM 插件
 Skipped entries	跳过的条目
+Skipped preset elements	已跳过的预设元素
 Slippy map	快速地图
 Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy 磁贴 URL 模板（{z}、{x} 和 {y}，可选 {s}）：
 Slippy tiles	瓷砖滑
@@ -1300,6 +1314,7 @@ Snapshot the edits and reopen the same layers after the restart	拍摄编辑的�
 Sort by tag	按标签排序
 Sort by value	按值排序
 Sort members	对成员进行排序
+Sort the Presets menu	对预设菜单排序
 Source	来源
 Spacing	间距
 Split	拆分
@@ -1346,10 +1361,12 @@ Tags:	标签：
 Template	模板
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	包含 {bbox} 或 {minx}/{miny}/{maxx}/{maxy}（还有 {width}、{height}、{proj} 和 {srs}）的模板 URL：
 Text direction	文字方向
+The (compass) heading of the line segment being drawn.	绘出线段的(指南针)箭头。
 The Download button below fetches this box.	下面的下载按钮可获取此框。
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Ctrl+F 的 JOSM 搜索语法在这里起作用，包括 type:、key=value、key~text、selected、modified 和括号。 Ctrl+Alt+E 然后行号切换过滤器，Ctrl+Alt+H 其隐藏模式。
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	来自 JOSM 验证器规则的 MapCSS 标记检查器样式表。取消勾选一项即可将其规则排除在每次运行之外。
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	活动样式表、其设置::* 切换和加载的 .mapcss 文件与视图 -> 样式 -> 地图样式...相同的目录...
+The angle between the previous and the current way segment.	前一个路径区段与目前区段之间的角度。
 The clipboard has no tags to paste	剪贴板没有可粘贴的标签
 The data set has unsaved changes.	数据集有未保存的更改。
 The draft must end on the first or last node of the way to follow	草稿必须在后续路径的第一个或最后一个节点处结束
@@ -1357,17 +1374,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	端点仅�
 The existing changeset stays open and keeps its tags; the diff carries its id.	现有变更集保持打开状态并保留其标签； diff 带有它的 id。
 The file name cannot be empty	文件名不能为空
 The font size must be between 9 and 24 pt	字体大小必须介于 9 到 24 pt 之间
+The geographic latitude at the mouse pointer.	鼠标指针所在的地理纬度。
+The geographic longitude at the mouse pointer.	鼠标指针所在的地理经度。
 The ignore list is empty.	忽略列表为空。
 The imagery list is already updating	图像列表已经更新
 The imagery list is not fetched in headless runs	在无头运行中不会获取图像列表
 The interface scale must be between 0.7 and 2.0	界面比例必须在 0.7 到 2.0 之间
 The lasso needs at least three points	套索至少需要三个点
 The layer has no data to zoom to	该图层没有可缩放的数据
+The length of the new way segment being drawn.	绘出的新路径区段的长度。
 The map is not visible yet	地图尚不可见
 The map view is not known yet; open a file first	地图视图尚不清楚；首先打开一个文件
 The maximum error must be a positive number	最大误差必须是正数
 The members are already in that order	成员已按该顺序排列
 The multipolygon is already up to date	多边形已经是最新的
+The name of the object at the mouse pointer.	鼠标指针所在的对象名称。
 The nodes are in no way or in more than one: select the way	节点不存在或存在多个：选择路径
 The notes API returns at most 10,000	笔记 API 最多返回 10,000
 The notes window: download and create notes	笔记窗口：下载并创建笔记
@@ -1612,6 +1633,7 @@ last edited	最后编辑
 last edited by	最后编辑者
 layer	图层
 localhost, 127.0.0.1	本地主机，127.0.0.1
+match score: {0}	匹配得分：{0}
 members	会员
 metres	米
 mine	我的
@@ -1660,6 +1682,7 @@ role	角色
 running	跑步
 search comment text or author	搜索评论文本或作者
 search presets by name, group or tag	按名称、组或标签搜索预设
+selected	已选定
 selected change(s)	选定的更改
 selected object(s); filtered objects are not listed.	选定的对象；未列出过滤的对象。
 server	服务器
@@ -1729,19 +1752,3 @@ way	路径
 {0}: no earlier filter action	{0}：没有更早的过滤器操作
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}：{2} 个选定图元中有 {1} 个具有此键
-Selected {0} object(s) matching preset {1}	已选择 {0} 个与预设 {1} 匹配的对象
-Search presets	搜索预设
-Search for objects by preset	按预设搜索对象
-Show only applicable to selection	仅显示适用于所选对象的
-Search in tags	在标签中搜索
-match score: {0}	匹配得分：{0}
-Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	按 Enter 或“选择”将应用所选预设。带字段的预设会先打开表单；每个对象都会在一次可撤销的命令中获得这些标签。
-<different>	<不同>
-Search preset…	搜索预设…
-Search for objects by preset…	按预设搜索对象…
-Select all objects matching a preset	选择所有匹配某个预设的对象
-Preset preferences…	预设设置…
-Fill default values for tagged primitives	为已标记对象填充默认值
-Sort the Presets menu	对预设菜单排序
-Preset file warnings	预设文件警告
-Skipped preset elements	已跳过的预设元素

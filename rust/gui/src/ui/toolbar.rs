@@ -23,6 +23,8 @@ pub enum ToolbarItem {
     Upload,
     Undo,
     Redo,
+    Search,
+    Preferences,
     Split,
     Combine,
     Close,
@@ -31,13 +33,15 @@ pub enum ToolbarItem {
 }
 
 impl ToolbarItem {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Open,
         Self::Save,
         Self::Download,
         Self::Upload,
         Self::Undo,
         Self::Redo,
+        Self::Search,
+        Self::Preferences,
         Self::Split,
         Self::Combine,
         Self::Close,
@@ -53,6 +57,8 @@ impl ToolbarItem {
             Self::Upload => "upload",
             Self::Undo => "undo",
             Self::Redo => "redo",
+            Self::Search => "search",
+            Self::Preferences => "preferences",
             Self::Split => "split",
             Self::Combine => "combine",
             Self::Close => "close",
@@ -73,6 +79,8 @@ impl ToolbarItem {
             Self::Upload => "Upload",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
+            Self::Search => "Search",
+            Self::Preferences => "Preferences",
             Self::Split => "Split",
             Self::Combine => "Combine",
             Self::Close => "Close",
@@ -89,6 +97,8 @@ impl ToolbarItem {
             Self::Upload => "Upload the pending changes",
             Self::Undo => "Undo the last edit",
             Self::Redo => "Redo the last undone edit",
+            Self::Search => "Search for objects",
+            Self::Preferences => "Open the preferences",
             Self::Split => "Split the selected way",
             Self::Combine => "Combine the selected ways",
             Self::Close => "Close the selected open way",
@@ -106,6 +116,10 @@ impl ToolbarItem {
             Self::Upload => "upload",
             Self::Undo => "undo",
             Self::Redo => "redo",
+            // JOSM's default toolbar puts the search dialog and the
+            // preferences right after undo/redo.
+            Self::Search => "dialogs/search",
+            Self::Preferences => "preference",
             Self::Split => "mapmode/splitway",
             Self::Combine => "combineway",
             Self::Close => "closedway",
@@ -117,7 +131,10 @@ impl ToolbarItem {
     /// Whether moving from this item to the previous one should insert a
     /// separator in the default order.
     fn starts_group(self) -> bool {
-        matches!(self, Self::Download | Self::Undo | Self::Split)
+        matches!(
+            self,
+            Self::Download | Self::Undo | Self::Search | Self::Split
+        )
     }
 }
 
@@ -276,7 +293,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         | ToolbarItem::Save
         | ToolbarItem::Download
         | ToolbarItem::Undo
-        | ToolbarItem::Redo => true,
+        | ToolbarItem::Redo
+        | ToolbarItem::Search
+        | ToolbarItem::Preferences => true,
         ToolbarItem::Upload => app.can_upload(),
         ToolbarItem::Split => app.can_split_way(),
         ToolbarItem::Combine => app.can_combine_ways(),
@@ -311,6 +330,8 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Close => tr.t("Close the selected open way (Shift+C)").to_owned(),
         ToolbarItem::Reverse => tr.t("Reverse the selected ways (R)").to_owned(),
         ToolbarItem::Mirror => tr.t("Mirror the selection east-west (Shift+M)").to_owned(),
+        ToolbarItem::Search => tr.t("Search for objects (Ctrl+F)").to_owned(),
+        ToolbarItem::Preferences => tr.t("Preferences (Ctrl+,)").to_owned(),
     };
     let clicked = if item == ToolbarItem::Save && app.dirty {
         icons::icon_button_with_badge(ui, item.icon(), false, enabled, icon_size, &label)
@@ -332,6 +353,8 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Close => app.run_command(Command::CloseWay, ui.ctx()),
         ToolbarItem::Reverse => app.run_command(Command::ReverseWay, ui.ctx()),
         ToolbarItem::Mirror => app.run_command(Command::Mirror, ui.ctx()),
+        ToolbarItem::Search => app.run_command(Command::Search, ui.ctx()),
+        ToolbarItem::Preferences => app.run_command(Command::Preferences, ui.ctx()),
     }
 }
 
@@ -440,6 +463,33 @@ mod tests {
         let prefs = ToolbarPrefs::default();
         assert_eq!(prefs.visible().collect::<Vec<_>>(), ToolbarItem::ALL);
         assert_eq!(prefs.order_keys().len(), ToolbarItem::ALL.len());
+    }
+
+    #[test]
+    fn search_and_preferences_sit_where_josms_toolbar_has_them() {
+        // JOSM's default toolbar: open save download upload | undo redo |
+        // search preference | split …
+        let prefs = ToolbarPrefs::default();
+        let position = |item: ToolbarItem| {
+            prefs
+                .order
+                .iter()
+                .position(|candidate| *candidate == item)
+                .unwrap()
+        };
+        assert_eq!(position(ToolbarItem::Search), position(ToolbarItem::Redo) + 1);
+        assert_eq!(
+            position(ToolbarItem::Preferences),
+            position(ToolbarItem::Search) + 1
+        );
+        assert_eq!(position(ToolbarItem::Split), position(ToolbarItem::Preferences) + 1);
+        assert!(ToolbarItem::Search.starts_group());
+        assert!(ToolbarItem::Split.starts_group());
+        assert_eq!(ToolbarItem::Search.key(), "search");
+        assert_eq!(ToolbarItem::Preferences.key(), "preferences");
+        // The actions behind them are the search dialog and the preferences.
+        assert_eq!(ToolbarItem::Search.icon(), "dialogs/search");
+        assert_eq!(ToolbarItem::Preferences.icon(), "preference");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # ROSM language catalog: ru
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
-# 1715 of 1715 English msgids translated (100%); the rest fall back to English.
+# 1748 of 1750 English msgids translated (100%); the rest fall back to English.
   (closed)	  (закрыто)
  (moved onto it)	 (перемещено на него)
  (not downloaded yet)	 (ещё не загружено)
@@ -36,6 +36,7 @@
 13.3777	13.3777
 52.5163	52.5163
 ; {0} no longer on the server	; {0} больше нет на сервере
+<different>	<различается>
 >>	>>
 A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	Ответ 409 открывает окно конфликтов; пакет правок остаётся открытым, пока не разрешены все конфликты.
 A closed way cannot be followed	Замкнутую линию нельзя продолжить
@@ -146,6 +147,7 @@ Authorize in the browser, paste the code back and exchange it; the access token 
 Auto	Авто
 Autocomplete tag keys and values	Автодополнение ключей и значений тегов
 Automatic (first installed)	Автоматически (первый установленный)
+Automatic (follow the language)	Автоматически (по языку)
 Autosave	Автосохранение
 Autosave directory	Каталог автосохранения
 Autosave failed: {0}	Автосохранение не удалось: {0}
@@ -171,12 +173,12 @@ Built-in service list (no cached JOSM catalogue)	Встроенный списо
 By elevation	По высоте
 By speed	По скорости
 By time gap	По разрыву во времени
-Cancel auto-increment	Отменить автоувеличение
 CRS	CRS
 Cache directory	Каталог кэша
 Cache file	Файл кэша
 Cached tiles	Кэшированные тайлы
 Cancel	Отмена
+Cancel auto-increment	Отменить автоувеличение
 Cancel drawing / clear selection	Отменить рисование / снять выделение
 Categories	Категории
 Centre the map on a latitude/longitude without moving the zoom.	Центрировать карту по широте/долготе, не меняя масштаб.
@@ -486,6 +488,7 @@ Engineering grid	Инженерная сетка
 Engineering grid (east/north, metres)	Инженерная сетка (восток/север, метры)
 Engineering grid on	Инженерная сетка включена
 Enter a GPX file path	Введите путь к файлу GPX
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter или «Выбрать» применяет выбранную заготовку. Заготовки с полями сначала открывают форму; каждый объект получает теги одной отменяемой командой.
 Enter runs the highlighted item; up/down move the highlight.	Enter запускает подсвеченный пункт; вверх/вниз перемещают подсветку.
 Enter the coordinates of the first selected node	Введите координаты первой выбранной точки
 Enter the maximum error in meters and simplify	Введите максимальную ошибку в метрах и упростите
@@ -522,6 +525,7 @@ File	Файл
 File name	Имя файла
 File or folder:	Файл или папка:
 Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	Файлы находятся в ROSM_PRESETS_DIR (по умолчанию ~/.config/rosm/presets) при запуске и перезагрузке; F3 ищет в том же каталоге.
+Fill default values for tagged primitives	Заполнять значения по умолчанию для уже отмеченных объектов
 Fill the box from the visible map	Заполнить рамку из видимой карты
 Filter	Фильтр
 Filter action cancelled	Действие фильтра отменено
@@ -666,6 +670,7 @@ Layer name	Название слоя
 Layer transparency: 0% hides the painting without hiding the layer	Прозрачность слоя: 0% скрывает отрисовку, не скрывая слой
 Layers	Слои
 Leave the tag untouched	Не трогать тег
+Left to right	Слева направо
 Light	Светлая
 Limit	Ограничение
 List every primitive; hidden by default for large data sets	Перечислить все примитивы; по умолчанию скрыто для больших наборов данных
@@ -964,11 +969,14 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	Порт
 Position	Расположение
 Preferences	Настройки
+Preferences (Ctrl+,)	Настройки (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	Настройки -> Резервное копирование управляют тем, спрашивать ли это, всегда восстанавливать или никогда не восстанавливать.
 Preferences…	Настройки
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Предвыбрано из текущего вида; перетащите за пределами рамки, чтобы нарисовать новую, перетащите рамку для перемещения, её край для изменения размера, Alt+перетаскивание для сдвига.
 Preset	Заготовка
+Preset file warnings	Предупреждения о файлах заготовок
 Preset folder	Каталог заготовок
+Preset preferences…	Параметры заготовок…
 Preset roles:	Роли заготовок:
 Presets	Заготовки
 Presets and tags	Заготовки и теги
@@ -1118,6 +1126,7 @@ Reversed {0} way(s)	Развёрнуто линий: {0}
 Revert to this version	Вернуться к этой версии
 Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	Возврат восстанавливает старые теги и геометрию одной отменяемой командой; примитив остаётся на текущей серверной версии, поэтому изменение отправится как обычная правка.
 Right dock	Правый док
+Right to left	Справа налево
 Right-click for the layer menu	Правая кнопка открывает меню слоя
 Role	Роль
 Rotate the grid so its lines are parallel to a selected way or two nodes	Повернуть сетку так, чтобы её линии были параллельны выбранной линии или двум точкам
@@ -1159,9 +1168,15 @@ Search	Поиск
 Search a place, pick it in the list, then set how much area around it to download.	Найдите место, выберите его в списке, затем задайте, какую область вокруг него скачать.
 Search a preset and click it to tag the selection	Найдите заготовку и нажмите её, чтобы назначить теги выделению
 Search and filter	Поиск и фильтр
+Search for objects (Ctrl+F)	Поиск объектов (Ctrl+F)
+Search for objects by preset	Поиск объектов по заготовке
+Search for objects by preset…	Поиск объектов по заготовке…
+Search in tags	Искать в тегах
 Search menu items	Поиск пунктов меню
 Search menu items: type to filter, Enter runs the highlighted one	Пункты меню поиска: введите текст для фильтра, Enter запускает подсвеченный
 Search menu items…	Поиск пунктов меню
+Search presets	Поиск заготовок
+Search preset…	Поиск заготовки…
 Search tagging presets	Поиск заготовок тегов
 Search the changesets of the configured OSM user	Искать пакеты правок настроенного пользователя OSM
 Search the data set	Искать в наборе данных
@@ -1174,6 +1189,7 @@ Select a node, way or relation to inspect it.	Выберите точку, ли�
 Select a validator problem to zoom to	Выберите проблему валидатора, чтобы приблизиться к ней
 Select a way or node to download along first	Сначала выберите линию или точку для скачивания вдоль неё
 Select all	Выделить всё
+Select all objects matching a preset	Выбрать все объекты, подходящие под заготовку
 Select an audio recording and load a timed GPX track first	Выберите аудиозапись и сначала загрузите трек GPX со временем
 Select and zoom to this object	Выбрать и приблизиться к этому объекту
 Select at least one closed way to create a multipolygon	Выберите хотя бы одну замкнутую линию для создания мультиполигона
@@ -1229,6 +1245,7 @@ Selected {0}	Выбрано {0}
 Selected {0} by internal point	Выбрано {0} по внутренней точке
 Selected {0} member(s) of relation {1}	Выбрано участников связи {1}: {0}
 Selected {0} node(s) of way {1}	Выбрано точек линии {1}: {0}
+Selected {0} object(s) matching preset {1}	Выбрано объектов: {0} по заготовке {1}
 Selected {0} of {1} at this point - click again to cycle	Выбрано {0} из {1} в этой точке - нажмите ещё раз для перебора
 Selected {0} shared child object(s) (from {1} selected)	Выбрано общих дочерних объектов: {0} (из выбранных {1})
 Selection	Выделение
@@ -1266,6 +1283,7 @@ Show markers on the map	Показать маркеры на карте
 Show nodes	Показать точки
 Show notes on the map	Показать заметки на карте
 Show on map	Показать на карте
+Show only applicable to selection	Показывать только подходящие к выделению
 Show or hide	Показать или скрыть
 Show or hide the whole right dock	Показать или скрыть весь правый док
 Show or hide this dock section	Показать или скрыть этот раздел дока
@@ -1287,6 +1305,7 @@ Single colour	Один цвет
 Single request	Один запрос
 Skipped WASM plugins	Пропущенные плагины WASM
 Skipped entries	Пропущенные записи
+Skipped preset elements	Пропущенные элементы заготовок
 Slippy map	Скользящая карта
 Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Шаблон URL скользящих тайлов ({z}, {x} и {y}, необязательный {s}):
 Slippy tiles	Скользящие тайлы
@@ -1295,6 +1314,7 @@ Snapshot the edits and reopen the same layers after the restart	Сохранит
 Sort by tag	Сортировать по тегу
 Sort by value	Сортировать по значению
 Sort members	Упорядочить участников
+Sort the Presets menu	Сортировать меню заготовок
 Source	Источник
 Spacing	Шаг
 Split	Разрезать
@@ -1340,10 +1360,13 @@ Tags updated	Теги обновлены
 Tags:	Теги: 
 Template	Шаблон
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Шаблон URL с {bbox} или {minx}/{miny}/{maxx}/{maxy} (также {width}, {height}, {proj} и {srs}):
+Text direction	Направление текста
+The (compass) heading of the line segment being drawn.	Путевой угол создаваемого сегмента
 The Download button below fetches this box.	Кнопка «Скачать» ниже загружает эту рамку.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Здесь работает синтаксис поиска JOSM из Ctrl+F, включая type:, key=value, key~text, selected, modified и скобки. Ctrl+Alt+E и номер строки переключают фильтр, Ctrl+Alt+H - режим скрытия.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	Таблицы стилей проверки тегов MapCSS из правил валидатора JOSM. Снимите отметку, чтобы исключить её правила из всех запусков.
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	Активная таблица стилей, её переключатели setting::* и загруженные файлы .mapcss - тот же каталог, что и Вид -> Стиль -> Стиль карты…
+The angle between the previous and the current way segment.	Угол между предыдущим и текущим сегментом линии
 The clipboard has no tags to paste	В буфере обмена нет тегов для вставки
 The data set has unsaved changes.	В наборе данных есть несохранённые изменения.
 The draft must end on the first or last node of the way to follow	Черновик должен заканчиваться на первой или последней точке линии, которую нужно продолжить
@@ -1351,17 +1374,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	Эндпо
 The existing changeset stays open and keeps its tags; the diff carries its id.	Существующий пакет правок остаётся открытым и сохраняет свои теги; diff несёт его id.
 The file name cannot be empty	Имя файла не может быть пустым
 The font size must be between 9 and 24 pt	Размер шрифта должен быть от 9 до 24 пт
+The geographic latitude at the mouse pointer.	Географическая широта положения курсора
+The geographic longitude at the mouse pointer.	Географическая долгота положения курсора
 The ignore list is empty.	Список игнорируемых пуст.
 The imagery list is already updating	Список подложек уже обновляется
 The imagery list is not fetched in headless runs	В безоконном режиме список подложек не загружается
 The interface scale must be between 0.7 and 2.0	Масштаб интерфейса должен быть от 0.7 до 2.0
 The lasso needs at least three points	Для лассо нужно как минимум три точки
 The layer has no data to zoom to	В слое нет данных для приближения
+The length of the new way segment being drawn.	Длина создаваемого сегмента линии
 The map is not visible yet	Карта ещё не видна
 The map view is not known yet; open a file first	Вид карты ещё неизвестен; сначала откройте файл
 The maximum error must be a positive number	Максимальная ошибка должна быть положительным числом
 The members are already in that order	Участники уже в этом порядке
 The multipolygon is already up to date	Мультиполигон уже актуален
+The name of the object at the mouse pointer.	Название объекта, на который наведён курсор
 The nodes are in no way or in more than one: select the way	Точки не входят ни в одну линию или входят в несколько: выберите линию
 The notes API returns at most 10,000	API заметок возвращает не более 10 000
 The notes window: download and create notes	Окно заметок: скачивание и создание заметок
@@ -1606,6 +1633,7 @@ last edited	последняя правка
 last edited by	последний редактор
 layer	слой
 localhost, 127.0.0.1	localhost, 127.0.0.1
+match score: {0}	Оценка совпадения: {0}
 members	Участники
 metres	метры
 mine	моя
@@ -1654,6 +1682,7 @@ role	роль
 running	выполняется
 search comment text or author	искать текст комментария или автора
 search presets by name, group or tag	искать заготовки по имени, группе или тегу
+selected	выделено
 selected change(s)	выбранных изменений
 selected object(s); filtered objects are not listed.	выбранные объекты; отфильтрованные объекты не перечислены.
 server	сервер
@@ -1723,23 +1752,3 @@ way	линия
 {0}: no earlier filter action	{0}: нет более раннего действия фильтра
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} из {2} выбранных примитивов имеют этот ключ
-Text direction	Направление текста
-Automatic (follow the language)	Автоматически (по языку)
-Left to right	Слева направо
-Right to left	Справа налево
-Selected {0} object(s) matching preset {1}	Выбрано объектов: {0} по заготовке {1}
-Search presets	Поиск заготовок
-Search for objects by preset	Поиск объектов по заготовке
-Show only applicable to selection	Показывать только подходящие к выделению
-Search in tags	Искать в тегах
-match score: {0}	Оценка совпадения: {0}
-Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter или «Выбрать» применяет выбранную заготовку. Заготовки с полями сначала открывают форму; каждый объект получает теги одной отменяемой командой.
-<different>	<различается>
-Search preset…	Поиск заготовки…
-Search for objects by preset…	Поиск объектов по заготовке…
-Select all objects matching a preset	Выбрать все объекты, подходящие под заготовку
-Preset preferences…	Параметры заготовок…
-Fill default values for tagged primitives	Заполнять значения по умолчанию для уже отмеченных объектов
-Sort the Presets menu	Сортировать меню заготовок
-Preset file warnings	Предупреждения о файлах заготовок
-Skipped preset elements	Пропущенные элементы заготовок

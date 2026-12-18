@@ -15,7 +15,7 @@ possible:
 ┌──────────────────────────────────────────────────────────────────┐
 │ File  Edit  View  Presets  Imagery  Plugins  Help                 │  menu bar
 ├──────────────────────────────────────────────────────────────────┤
-│ Open Save │ ⬇ ⬆ │ Undo Redo │ Split Combine … Mirror │ Dock Dark │  toolbar
+│ Open Save │ ⬇ ⬆ │ Undo Redo │ 🔍 ⚙ │ Split Combine … Mirror │ Dock Dark │  toolbar
 ├────┬─────────────────────────────────────────────┬───────────────┤
 │ ▶  │                                             │ ▾ Layers      │
 │ ✥  │                                             │  [x] file.osm │
@@ -28,7 +28,7 @@ possible:
 │    │                                             │ ▸ Data browser│
 │    │                                             │ ▸ Changesets  │
 ├────┴─────────────────────────────────────────────┴───────────────┤
-│ 38 nodes · 12 ways · 0 relations │ cursor lat, lon │ zoom 12.3 │ … │  status
+│ lat 52.9002 │ lon 8.4001 │ hdg 227° │ ang 164° │ 75 m │ Way -3 · Main St │ help … │  status
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -330,13 +330,18 @@ bound a design property rather than luck:
   | Stage | What it drops |
   | --- | --- |
   | `full` | nothing |
-  | `no-labels` | node, way and area labels |
-  | `half` | labels + Douglas-Peucker way simplification at 2 px |
-  | `quarter` | labels + simplification at 4 px |
+  | `half` | Douglas-Peucker way simplification at 2 px |
+  | `quarter` | simplification at 4 px |
   | `major` | the above + minor ways/areas |
-  | `capped` | the above + per-pool caps (28% areas, 60% ways, 12% nodes) |
+  | `capped` | the above + per-pool caps (26% areas, 56% ways, 10% nodes, 8% labels) |
   | `areas-off` / `nodes-off` | whole categories |
   | `nothing` | everything |
+
+  Labels have their own pool and are not the first thing sacrificed: every
+  stage that still draws a primitive keeps its text, and the capped stage
+  reserves 8% of the budget for labels. Node text is also kept when the node
+  LOD hides the dots: only named nodes are styled (ranked, capped at 2,500),
+  so a city-wide view keeps its POI names without paying for 20,000 dots.
 
   A way is minor when it is a thin, unfilled, short line; an area when it is
   small and unfilled. At the capped stage a category whose share cannot hold
@@ -379,6 +384,23 @@ shape, so the tessellator's per-shape bookkeeping is paid once per run instead
 of once per way. `ROSM_NO_PAN_CACHE=1` disables the cache for a
 before/after measurement; `--bench-pan` pans 100 px per frame at two zoom
 levels and prints the average frame, cache builds and hits.
+
+### Status bar
+
+The bottom bar follows JOSM's `MapStatus` (`gui/MapStatus.java`): compact
+icon boxes for the latitude and longitude under the pointer, the compass
+heading, the turn angle and the length of the segment being drawn, then the
+object under the pointer (or the selection) and a single-line help text. The
+fields come from the live canvas state - the cursor position, the draft way
+and the hit test - and show `–` when there is no data. The help text takes
+the remaining width, truncates with an ellipsis and keeps the full string as
+its tooltip, so a long German, Russian, Hebrew, Arabic or CJK message can
+never wrap the bar into a second row; the row goes through `ui/rtl.rs` and
+mirrors as a whole in RTL while each number stays an LTR island. The icons
+are JOSM's `resources/images/statusline` artwork (GPL-2.0+). The old
+"LOD major only" text is gone: the adaptive level is a frame-HUD detail (the
+HUD is off by default), not a status field, and the adaptive ladder now sheds
+minor geometry before it ever touches labels.
 
 ## Map paint styles (MapCSS)
 

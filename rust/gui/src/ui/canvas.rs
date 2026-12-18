@@ -312,6 +312,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
             if let Some(pos) = hover_pos {
                 app.cursor = Some(app.map.lat_lon_at(rect, pos));
+                // What the status bar names: the object under the pointer.
+                app.hovered_primitive = app.map.hit_test(rect, pos, app.data());
                 let scroll = ui.input(|input| input.smooth_scroll_delta.y);
                 if scroll != 0.0 {
                     let now = ui.input(|input| input.time);
@@ -319,6 +321,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             } else {
                 app.cursor = None;
+                app.hovered_primitive = None;
             }
 
             if response.secondary_clicked()

@@ -965,6 +965,7 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	נָמָל
 Position	מַצָב
 Preferences	העדפות
+Preferences (Ctrl+,)	העדפות (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	העדפות -> גיבוי שולט אם זה נשאל, תמיד שוחזר או לעולם לא שוחזר.
 Preferences…	העדפות...
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	נבחר מראש מהתצוגה הנוכחית; גרור מחוץ לתיבה כדי לצייר תיבה חדשה, גרור את התיבה כדי להזיז אותה, הקצה שלה כדי לשנות את גודלה, הקש Alt כדי להזיז.
@@ -1160,6 +1161,7 @@ Search	לְחַפֵּשׂ
 Search a place, pick it in the list, then set how much area around it to download.	חפש מקום, בחר אותו ברשימה ולאחר מכן הגדר כמה אזור סביבו להוריד.
 Search a preset and click it to tag the selection	חפש הגדרה מראש ולחץ עליה כדי לתייג את הבחירה
 Search and filter	חפש וסנן
+Search for objects (Ctrl+F)	חיפוש אובייקטים (Ctrl+F)
 Search menu items	חפש פריטי תפריט
 Search menu items: type to filter, Enter runs the highlighted one	חפש פריטי תפריט: הקלד לסנן, Enter מפעיל את המודגש
 Search menu items…	חפש פריטי תפריט...
@@ -1341,10 +1343,12 @@ Tags updated	התגים עודכנו
 Tags:	תגיות:
 Template	תבנית
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	כתובת האתר של התבנית עם {bbox} או {minx}/{miny}/{maxx}/{maxy} (גם {width}, {height}, {proj} ו-{srs}):
+The (compass) heading of the line segment being drawn.	כיוון המצפן של קטע הקו הנמשך.
 The Download button below fetches this box.	כפתור ההורדה למטה מביא את התיבה הזו.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	תחביר החיפוש של JOSM מ-Ctrl+F פועל כאן, כולל סוג:, key=value, key~text, Selected, Changed וסוגריים. Ctrl+Alt+E ואז מספר שורה מחליף מסנן, Ctrl+Alt+H מצב ההסתרה שלו.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	גיליונות הסגנונות של בודק התגים של MapCSS מתוך כללי האימות של JOSM. בטל סימון אחד כדי להשאיר את הכללים שלו מחוץ לכל ריצה.
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	גיליון הסגנונות הפעיל, ההגדרה שלו::* מחליפה וקבצי .mapcss שנטענים הם אותו קטלוג כמו תצוגה -> סגנון -> סגנון מפה...
+The angle between the previous and the current way segment.	הזווית בין קטע הדרך הקודם לנוכחי.
 The clipboard has no tags to paste	ללוח אין תגים להדבקה
 The data set has unsaved changes.	בערכת הנתונים יש שינויים שלא נשמרו.
 The draft must end on the first or last node of the way to follow	הטיוטה חייבת להסתיים בצומת הראשון או האחרון של הדרך הבאה
@@ -1352,17 +1356,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	נקודת
 The existing changeset stays open and keeps its tags; the diff carries its id.	ערכת השינויים הקיימת נשארת פתוחה ושומרת על התגים שלה; ה-Diff נושא את המזהה שלו.
 The file name cannot be empty	שם הקובץ לא יכול להיות ריק
 The font size must be between 9 and 24 pt	גודל הגופן חייב להיות בין 9 ל-24 נק'
+The geographic latitude at the mouse pointer.	קו הרוחב הגיאוגרפי במיקום סמן העכבר.
+The geographic longitude at the mouse pointer.	קו האורך הגיאוגרפי במיקום סמן העכבר.
 The ignore list is empty.	רשימת ההתעלמות ריקה.
 The imagery list is already updating	רשימת התמונות כבר מתעדכנת
 The imagery list is not fetched in headless runs	רשימת התמונות אינה נשלפת בריצות ללא ראש
 The interface scale must be between 0.7 and 2.0	סולם הממשק חייב להיות בין 0.7 ל-2.0
 The lasso needs at least three points	לאסו צריך לפחות שלוש נקודות
 The layer has no data to zoom to	לשכבה אין נתונים להגדלה
+The length of the new way segment being drawn.	אורך קטע הדרך החדש הנמשך.
 The map is not visible yet	המפה עדיין לא נראית
 The map view is not known yet; open a file first	תצוגת המפה אינה ידועה עדיין; פתח קובץ קודם
 The maximum error must be a positive number	השגיאה המקסימלית חייבת להיות מספר חיובי
 The members are already in that order	החברים כבר בסדר הזה
 The multipolygon is already up to date	המולטי-פוליגון כבר מעודכן
+The name of the object at the mouse pointer.	שם האובייקט במיקום סמן העכבר.
 The nodes are in no way or in more than one: select the way	הצמתים אינם בשום אופן או ביותר מאחד: בחר את הדרך
 The notes API returns at most 10,000	ה-API של הערות מחזיר לכל היותר 10,000
 The notes window: download and create notes	חלון ההערות: הורד וצור הערות
@@ -1655,6 +1663,7 @@ role	תַפְקִיד
 running	רִיצָה
 search comment text or author	חפש טקסט או מחבר
 search presets by name, group or tag	חפש הגדרות מוגדרות מראש לפי שם, קבוצה או תג
+selected	נבחר
 selected change(s)	שינויים שנבחרו
 selected object(s); filtered objects are not listed.	אובייקטים נבחרים; אובייקטים מסוננים אינם מופיעים ברשימה.
 server	שרת

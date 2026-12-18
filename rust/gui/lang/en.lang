@@ -968,6 +968,7 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	Port
 Position	Position
 Preferences	Preferences
+Preferences (Ctrl+,)	Preferences (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	Preferences -> Backup controls whether this is asked, always restored or never restored.
 Preferences…	Preferences…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.
@@ -1164,6 +1165,7 @@ Search	Search
 Search a place, pick it in the list, then set how much area around it to download.	Search a place, pick it in the list, then set how much area around it to download.
 Search a preset and click it to tag the selection	Search a preset and click it to tag the selection
 Search and filter	Search and filter
+Search for objects (Ctrl+F)	Search for objects (Ctrl+F)
 Search menu items	Search menu items
 Search menu items: type to filter, Enter runs the highlighted one	Search menu items: type to filter, Enter runs the highlighted one
 Search menu items…	Search menu items…
@@ -1347,10 +1349,12 @@ Tags updated	Tags updated
 Tags:	Tags:
 Template	Template
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):
+The (compass) heading of the line segment being drawn.	The (compass) heading of the line segment being drawn.
 The Download button below fetches this box.	The Download button below fetches this box.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…
+The angle between the previous and the current way segment.	The angle between the previous and the current way segment.
 The clipboard has no tags to paste	The clipboard has no tags to paste
 The data set has unsaved changes.	The data set has unsaved changes.
 The draft must end on the first or last node of the way to follow	The draft must end on the first or last node of the way to follow
@@ -1358,17 +1362,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	The endpoi
 The existing changeset stays open and keeps its tags; the diff carries its id.	The existing changeset stays open and keeps its tags; the diff carries its id.
 The file name cannot be empty	The file name cannot be empty
 The font size must be between 9 and 24 pt	The font size must be between 9 and 24 pt
+The geographic latitude at the mouse pointer.	The geographic latitude at the mouse pointer.
+The geographic longitude at the mouse pointer.	The geographic longitude at the mouse pointer.
 The ignore list is empty.	The ignore list is empty.
 The imagery list is already updating	The imagery list is already updating
 The imagery list is not fetched in headless runs	The imagery list is not fetched in headless runs
 The interface scale must be between 0.7 and 2.0	The interface scale must be between 0.7 and 2.0
 The lasso needs at least three points	The lasso needs at least three points
 The layer has no data to zoom to	The layer has no data to zoom to
+The length of the new way segment being drawn.	The length of the new way segment being drawn.
 The map is not visible yet	The map is not visible yet
 The map view is not known yet; open a file first	The map view is not known yet; open a file first
 The maximum error must be a positive number	The maximum error must be a positive number
 The members are already in that order	The members are already in that order
 The multipolygon is already up to date	The multipolygon is already up to date
+The name of the object at the mouse pointer.	The name of the object at the mouse pointer.
 The nodes are in no way or in more than one: select the way	The nodes are in no way or in more than one: select the way
 The notes API returns at most 10,000	The notes API returns at most 10,000
 The notes window: download and create notes	The notes window: download and create notes
@@ -1662,6 +1670,7 @@ role	role
 running	running
 search comment text or author	search comment text or author
 search presets by name, group or tag	search presets by name, group or tag
+selected	selected
 selected change(s)	selected change(s)
 selected object(s); filtered objects are not listed.	selected object(s); filtered objects are not listed.
 server	server

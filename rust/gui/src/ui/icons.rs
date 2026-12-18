@@ -28,6 +28,17 @@ fn source(name: &str) -> Option<&'static str> {
         "upload" => include_str!("../../resources/images/upload.svg"),
         "undo" => include_str!("../../resources/images/undo.svg"),
         "redo" => include_str!("../../resources/images/redo.svg"),
+        // JOSM's default toolbar buttons for the search dialog and the
+        // preferences.
+        "dialogs/search" => include_str!("../../resources/images/dialogs/search.svg"),
+        "preference" => include_str!("../../resources/images/preference.svg"),
+        // JOSM's MapStatus field icons.
+        "statusline/lat" => include_str!("../../resources/images/statusline/lat.svg"),
+        "statusline/lon" => include_str!("../../resources/images/statusline/lon.svg"),
+        "statusline/heading" => include_str!("../../resources/images/statusline/heading.svg"),
+        "statusline/angle" => include_str!("../../resources/images/statusline/angle.svg"),
+        "statusline/dist" => include_str!("../../resources/images/statusline/dist.svg"),
+        "statusline/name" => include_str!("../../resources/images/statusline/name.svg"),
         "cursor/normal" => include_str!("../../resources/images/cursor/normal.svg"),
         "addnode" => include_str!("../../resources/images/addnode.svg"),
         "way-select" => include_str!("../../resources/images/way-select.svg"),

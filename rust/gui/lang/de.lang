@@ -1,7 +1,7 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
-# 1715 of 1715 English msgids translated (100%); the rest fall back to English.
+# 1748 of 1750 English msgids translated (100%); the rest fall back to English.
   (closed)	  (geschlossen)
  (moved onto it)	 (darauf verschoben)
  (not downloaded yet)	 (noch nicht heruntergeladen)
@@ -36,6 +36,7 @@
 13.3777	13.3777
 52.5163	52.5163
 ; {0} no longer on the server	; {0} nicht mehr auf dem Server
+<different>	<unterschiedlich>
 >>	>>
 A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	Eine 409-Antwort öffnet das Konfliktfenster; der Änderungssatz bleibt offen, bis alle Konflikte gelöst sind.
 A closed way cannot be followed	Einer geschlossenen Linie kann nicht gefolgt werden
@@ -146,6 +147,7 @@ Authorize in the browser, paste the code back and exchange it; the access token 
 Auto	Automatisch
 Autocomplete tag keys and values	Merkmalschlüssel und -werte vervollständigen
 Automatic (first installed)	Automatisch (erster installierter)
+Automatic (follow the language)	Automatisch (folgt der Sprache)
 Autosave	Automatisches Speichern
 Autosave directory	Verzeichnis für automatisches Speichern
 Autosave failed: {0}	Automatisches Speichern fehlgeschlagen: {0}
@@ -171,12 +173,12 @@ Built-in service list (no cached JOSM catalogue)	Eingebaute Dienstliste (kein zw
 By elevation	Nach Höhe
 By speed	Nach Geschwindigkeit
 By time gap	Nach Zeitlücke
-Cancel auto-increment	Auto-Inkrement abbrechen
 CRS	CRS
 Cache directory	Cache-Verzeichnis
 Cache file	Cache-Datei
 Cached tiles	Zwischengespeicherte Kacheln
 Cancel	Abbrechen
+Cancel auto-increment	Auto-Inkrement abbrechen
 Cancel drawing / clear selection	Zeichnen abbrechen / Auswahl aufheben
 Categories	Kategorien
 Centre the map on a latitude/longitude without moving the zoom.	Die Karte auf einen Längen-/Breitengrad zentrieren, ohne den Zoom zu ändern.
@@ -486,6 +488,7 @@ Engineering grid	Technisches Gitter
 Engineering grid (east/north, metres)	Technisches Gitter (Ost/Nord, Meter)
 Engineering grid on	Technisches Gitter an
 Enter a GPX file path	Einen GPX-Dateipfad eingeben
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Eingabe oder Auswählen wendet die gewählte Voreinstellung an. Voreinstellungen mit Feldern öffnen zuerst ein Formular; jedes Objekt erhält die Merkmale in einem rückgängig machbaren Befehl.
 Enter runs the highlighted item; up/down move the highlight.	Enter führt den hervorgehobenen Eintrag aus; Hoch/Runter bewegen die Hervorhebung.
 Enter the coordinates of the first selected node	Die Koordinaten des ersten ausgewählten Punktes eingeben
 Enter the maximum error in meters and simplify	Den maximalen Fehler in Metern eingeben und vereinfachen
@@ -522,6 +525,7 @@ File	Datei
 File name	Dateiname
 File or folder:	Datei oder Ordner:
 Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	Dateien werden beim Start und beim Neuladen in ROSM_PRESETS_DIR (Standard ~/.config/rosm/presets) gefunden; F3 durchsucht denselben Katalog.
+Fill default values for tagged primitives	Standardwerte auch für bereits markierte Objekte setzen
 Fill the box from the visible map	Den Rahmen aus der sichtbaren Karte füllen
 Filter	Filter
 Filter action cancelled	Filteraktion abgebrochen
@@ -666,6 +670,7 @@ Layer name	Ebenenname
 Layer transparency: 0% hides the painting without hiding the layer	Ebenentransparenz: 0 % verbirgt die Darstellung, ohne die Ebene auszublenden
 Layers	Ebenen
 Leave the tag untouched	Das Merkmal unverändert lassen
+Left to right	Links nach rechts
 Light	Hell
 Limit	Begrenzung
 List every primitive; hidden by default for large data sets	Jedes Primitiv auflisten; bei großen Datensätzen standardmäßig ausgeblendet
@@ -964,11 +969,14 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	Port
 Position	Position
 Preferences	Einstellungen
+Preferences (Ctrl+,)	Einstellungen (Strg+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	Einstellungen -> Sicherung steuert, ob gefragt, immer oder nie wiederhergestellt wird.
 Preferences…	Einstellungen…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Aus der aktuellen Ansicht vorbelegt; außerhalb des Rahmens ziehen, um einen neuen zu zeichnen, den Rahmen ziehen, um ihn zu verschieben, an seinem Rand, um seine Größe zu ändern, Alt-Ziehen, um die Karte zu verschieben.
 Preset	Voreinstellung
+Preset file warnings	Warnungen zu Voreinstellungsdateien
 Preset folder	Voreinstellungsordner
+Preset preferences…	Voreinstellungs-Einstellungen…
 Preset roles:	Voreingestellte Rollen:
 Presets	Voreinstellungen
 Presets and tags	Voreinstellungen und Merkmale
@@ -1118,6 +1126,7 @@ Reversed {0} way(s)	{0} Linie(n) umgekehrt
 Revert to this version	Auf diese Version zurücksetzen
 Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	Zurücksetzen stellt die alten Merkmale und die Geometrie als einen rückgängig machbaren Befehl wieder her; das Primitiv bleibt auf seiner aktuellen Serverversion, damit die Änderung als normale Modifikation hochgeladen wird.
 Right dock	Rechtes Dock
+Right to left	Rechts nach links
 Right-click for the layer menu	Rechtsklick für das Ebenenmenü
 Role	Rolle
 Rotate the grid so its lines are parallel to a selected way or two nodes	Das Gitter so drehen, dass seine Linien parallel zu einer ausgewählten Linie oder zwei Punkten sind
@@ -1159,9 +1168,15 @@ Search	Suche
 Search a place, pick it in the list, then set how much area around it to download.	Einen Ort suchen, ihn in der Liste wählen und dann festlegen, wie viel Fläche darum heruntergeladen wird.
 Search a preset and click it to tag the selection	Eine Voreinstellung suchen und anklicken, um die Auswahl zu verschlagworten
 Search and filter	Suchen und Filtern
+Search for objects (Ctrl+F)	Objekte suchen (Strg+F)
+Search for objects by preset	Objekte nach Voreinstellung suchen
+Search for objects by preset…	Objekte nach Voreinstellung suchen…
+Search in tags	In Merkmalen suchen
 Search menu items	Menüeinträge suchen
 Search menu items: type to filter, Enter runs the highlighted one	Menüeinträge suchen: tippen zum Filtern, Enter führt den hervorgehobenen aus
 Search menu items…	Menüeinträge suchen…
+Search presets	Voreinstellungen durchsuchen
+Search preset…	Voreinstellung suchen…
 Search tagging presets	Merkmals-Voreinstellungen durchsuchen
 Search the changesets of the configured OSM user	Die Änderungssätze des konfigurierten OSM-Benutzers durchsuchen
 Search the data set	Den Datensatz durchsuchen
@@ -1174,6 +1189,7 @@ Select a node, way or relation to inspect it.	Einen Punkt, eine Linie oder eine 
 Select a validator problem to zoom to	Ein Prüferproblem auswählen, um dorthin zu zoomen
 Select a way or node to download along first	Zuerst eine Linie oder einen Punkt auswählen, entlang derer heruntergeladen wird
 Select all	Alles auswählen
+Select all objects matching a preset	Alle Objekte passend zu einer Voreinstellung auswählen
 Select an audio recording and load a timed GPX track first	Zuerst eine Audioaufnahme auswählen und eine zeitgestempelte GPX-Spur laden
 Select and zoom to this object	Dieses Objekt auswählen und einrahmen
 Select at least one closed way to create a multipolygon	Mindestens eine geschlossene Linie auswählen, um ein Multipolygon zu erstellen
@@ -1229,6 +1245,7 @@ Selected {0}	{0} ausgewählt
 Selected {0} by internal point	{0} über den internen Punkt ausgewählt
 Selected {0} member(s) of relation {1}	{0} Mitglied(er) der Relation {1} ausgewählt
 Selected {0} node(s) of way {1}	{0} Punkt(e) der Linie {1} ausgewählt
+Selected {0} object(s) matching preset {1}	{0} Objekt(e) passend zur Voreinstellung {1} ausgewählt
 Selected {0} of {1} at this point - click again to cycle	{0} von {1} an dieser Stelle ausgewählt - erneut klicken zum Durchlaufen
 Selected {0} shared child object(s) (from {1} selected)	{0} gemeinsam genutzte(s) Kind-Objekt(e) ausgewählt (von {1} ausgewählten)
 Selection	Auswahl
@@ -1266,6 +1283,7 @@ Show markers on the map	Marker auf der Karte anzeigen
 Show nodes	Punkte anzeigen
 Show notes on the map	Hinweise auf der Karte anzeigen
 Show on map	Auf der Karte anzeigen
+Show only applicable to selection	Nur auf Auswahl anwendbare anzeigen
 Show or hide	Anzeigen oder ausblenden
 Show or hide the whole right dock	Das ganze rechte Dock anzeigen oder ausblenden
 Show or hide this dock section	Diesen Dock-Bereich anzeigen oder ausblenden
@@ -1287,6 +1305,7 @@ Single colour	Einfarbig
 Single request	Einzelne Anfrage
 Skipped WASM plugins	Übersprungene WASM-Plugins
 Skipped entries	Übersprungene Einträge
+Skipped preset elements	Übersprungene Voreinstellungselemente
 Slippy map	Interaktive Karte
 Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy-Kachel-URL-Vorlage ({z}, {x} und {y}, optional {s}):
 Slippy tiles	Slippy-Kacheln
@@ -1295,6 +1314,7 @@ Snapshot the edits and reopen the same layers after the restart	Die Bearbeitunge
 Sort by tag	Nach Merkmal sortieren
 Sort by value	Nach Wert sortieren
 Sort members	Mitglieder sortieren
+Sort the Presets menu	Voreinstellungsmenü sortieren
 Source	Quelle
 Spacing	Abstand
 Split	Teilen
@@ -1340,10 +1360,13 @@ Tags updated	Merkmale aktualisiert
 Tags:	Merkmale:
 Template	Vorlage
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Vorlagen-URL mit {bbox} oder {minx}/{miny}/{maxx}/{maxy} (auch {width}, {height}, {proj} und {srs}):
+Text direction	Textrichtung
+The (compass) heading of the line segment being drawn.	Die (Kompass-)Richtung des zu zeichnenden Linienabschnittes.
 The Download button below fetches this box.	Die Schaltfläche Herunterladen unten lädt diesen Rahmen.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Die JOSM-Suchsyntax aus Ctrl+F funktioniert hier, einschließlich type:, key=value, key~text, selected, modified und Klammern. Ctrl+Alt+E und dann eine Zeilennummer schaltet einen Filter um, Ctrl+Alt+H seinen Ausblendmodus.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	Die MapCSS-Merkmalprüfer-Stylesheets aus JOSMs Prüferregeln. Eines abwählen, um seine Regeln aus jedem Lauf herauszunehmen.
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	Das aktive Stylesheet, seine setting::*-Schalter und geladene .mapcss-Dateien sind derselbe Katalog wie in Ansicht -> Stil -> Kartenstil…
+The angle between the previous and the current way segment.	Der Winkel zwischen vorherigem und aktuellem Linienabschnitt.
 The clipboard has no tags to paste	Die Zwischenablage enthält keine einzufügenden Merkmale
 The data set has unsaved changes.	Der Datensatz hat ungespeicherte Änderungen.
 The draft must end on the first or last node of the way to follow	Der Entwurf muss auf dem ersten oder letzten Punkt der zu folgenden Linie enden
@@ -1351,17 +1374,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	Der Endpun
 The existing changeset stays open and keeps its tags; the diff carries its id.	Der vorhandene Änderungssatz bleibt offen und behält seine Merkmale; der Diff trägt seine ID.
 The file name cannot be empty	Der Dateiname darf nicht leer sein
 The font size must be between 9 and 24 pt	Die Schriftgröße muss zwischen 9 und 24 pt liegen
+The geographic latitude at the mouse pointer.	Die geographische Breite am Mauszeiger.
+The geographic longitude at the mouse pointer.	Die geographische Länge am Mauszeiger.
 The ignore list is empty.	Die Ignorierliste ist leer.
 The imagery list is already updating	Die Hintergrundbildliste wird bereits aktualisiert
 The imagery list is not fetched in headless runs	Die Hintergrundbildliste wird in Headless-Läufen nicht abgerufen
 The interface scale must be between 0.7 and 2.0	Die Oberflächenskalierung muss zwischen 0,7 und 2,0 liegen
 The lasso needs at least three points	Das Lasso braucht mindestens drei Punkte
 The layer has no data to zoom to	Die Ebene hat keine Daten zum Einrahmen
+The length of the new way segment being drawn.	Die Länge des zu zeichnenden Linienabschnittes.
 The map is not visible yet	Die Karte ist noch nicht sichtbar
 The map view is not known yet; open a file first	Die Kartenansicht ist noch nicht bekannt; zuerst eine Datei öffnen
 The maximum error must be a positive number	Der maximale Fehler muss eine positive Zahl sein
 The members are already in that order	Die Mitglieder sind bereits in dieser Reihenfolge
 The multipolygon is already up to date	Das Multipolygon ist bereits aktuell
+The name of the object at the mouse pointer.	Der Name des hervorgehobenen Objekts unter dem Mauszeiger
 The nodes are in no way or in more than one: select the way	Die Punkte sind in keiner oder in mehr als einer Linie: die Linie auswählen
 The notes API returns at most 10,000	Die Hinweis-API liefert höchstens 10.000
 The notes window: download and create notes	Das Hinweisfenster: Hinweise herunterladen und erstellen
@@ -1606,6 +1633,7 @@ last edited	zuletzt bearbeitet
 last edited by	zuletzt bearbeitet von
 layer	Ebene
 localhost, 127.0.0.1	localhost, 127.0.0.1
+match score: {0}	Übereinstimmungswert: {0}
 members	Mitglieder
 metres	Meter
 mine	meine
@@ -1654,6 +1682,7 @@ role	Rolle
 running	laufend
 search comment text or author	Kommentartext oder Autor durchsuchen
 search presets by name, group or tag	Voreinstellungen nach Name, Gruppe oder Merkmal durchsuchen
+selected	Ausgewählt
 selected change(s)	ausgewählte Änderung(en)
 selected object(s); filtered objects are not listed.	ausgewählte(s) Objekt(e); gefilterte Objekte werden nicht aufgelistet.
 server	Server
@@ -1723,23 +1752,3 @@ way	Linie
 {0}: no earlier filter action	{0}: keine frühere Filteraktion
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} von {2} ausgewählten Primitiven haben diesen Schlüssel
-Text direction	Textrichtung
-Automatic (follow the language)	Automatisch (folgt der Sprache)
-Left to right	Links nach rechts
-Right to left	Rechts nach links
-Selected {0} object(s) matching preset {1}	{0} Objekt(e) passend zur Voreinstellung {1} ausgewählt
-Search presets	Voreinstellungen durchsuchen
-Search for objects by preset	Objekte nach Voreinstellung suchen
-Show only applicable to selection	Nur auf Auswahl anwendbare anzeigen
-Search in tags	In Merkmalen suchen
-match score: {0}	Übereinstimmungswert: {0}
-Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Eingabe oder Auswählen wendet die gewählte Voreinstellung an. Voreinstellungen mit Feldern öffnen zuerst ein Formular; jedes Objekt erhält die Merkmale in einem rückgängig machbaren Befehl.
-<different>	<unterschiedlich>
-Search preset…	Voreinstellung suchen…
-Search for objects by preset…	Objekte nach Voreinstellung suchen…
-Select all objects matching a preset	Alle Objekte passend zu einer Voreinstellung auswählen
-Preset preferences…	Voreinstellungs-Einstellungen…
-Fill default values for tagged primitives	Standardwerte auch für bereits markierte Objekte setzen
-Sort the Presets menu	Voreinstellungsmenü sortieren
-Preset file warnings	Warnungen zu Voreinstellungsdateien
-Skipped preset elements	Übersprungene Voreinstellungselemente

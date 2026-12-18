@@ -1,8 +1,7 @@
 # ROSM language catalog: ar
-# Arabic. Imported from JOSM where a matching English string exists;
-# the remaining strings were filled in with machine translation and then
-# reviewed. Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# 1715 of 1715 English msgids translated (100%).
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
+# 1748 of 1750 English msgids translated (100%); the rest fall back to English.
   (closed)	(مغلق)
  (moved onto it)	(انتقل إليه)
  (not downloaded yet)	(لم يتم تنزيله بعد)
@@ -37,6 +36,7 @@
 13.3777	13.3777
 52.5163	52.5163
 ; {0} no longer on the server	; {0} لم يعد موجودًا على الخادم
+<different>	<مختلف>
 >>	>>
 A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	إجابة 409 تفتح نافذة الصراع؛ تظل مجموعة التغييرات مفتوحة حتى يتم حل كل تعارض.
 A closed way cannot be followed	لا يمكن اتباع طريق مغلق
@@ -147,6 +147,7 @@ Authorize in the browser, paste the code back and exchange it; the access token 
 Auto	آلي
 Autocomplete tag keys and values	الإكمال التلقائي لمفاتيح وقيم العلامة
 Automatic (first installed)	تلقائي (تم التثبيت لأول مرة)
+Automatic (follow the language)	تلقائي (حسب اللغة)
 Autosave	الحفظ التلقائي
 Autosave directory	دليل الحفظ التلقائي
 Autosave failed: {0}	فشل الحفظ التلقائي: {0}
@@ -172,12 +173,12 @@ Built-in service list (no cached JOSM catalogue)	قائمة الخدمات ال�
 By elevation	بالارتفاع
 By speed	بالسرعة
 By time gap	بالفجوة الزمنية
-Cancel auto-increment	إلغاء الزيادة التلقائية
 CRS	سي آر إس
 Cache directory	دليل ذاكرة التخزين المؤقت
 Cache file	ملف ذاكرة التخزين المؤقت
 Cached tiles	البلاط المخزن مؤقتا
 Cancel	إلغاء
+Cancel auto-increment	إلغاء الزيادة التلقائية
 Cancel drawing / clear selection	إلغاء الرسم / مسح التحديد
 Categories	فئات
 Centre the map on a latitude/longitude without moving the zoom.	قم بتوسيط الخريطة على خط العرض/خط الطول دون تحريك التكبير/التصغير.
@@ -487,6 +488,7 @@ Engineering grid	الشبكة الهندسية
 Engineering grid (east/north, metres)	الشبكة الهندسية (شرق/شمال، متر)
 Engineering grid on	الشبكة الهندسية على
 Enter a GPX file path	أدخل مسار ملف GPX
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter أو تحديد يطبق المحدد مسبقًا المختار. المحددات مسبقًا ذات الحقول تفتح نموذجًا أولاً؛ يحصل كل عنصر على الوسوم بأمر واحد قابل للتراجع.
 Enter runs the highlighted item; up/down move the highlight.	أدخل يقوم بتشغيل العنصر المميز؛ أعلى/أسفل تحريك التمييز.
 Enter the coordinates of the first selected node	أدخل إحداثيات العقدة الأولى المحددة
 Enter the maximum error in meters and simplify	أدخل الحد الأقصى للخطأ بالمتر وقم بتبسيطه
@@ -523,6 +525,7 @@ File	ملف
 File name	اسم الملف
 File or folder:	الملف أو المجلد:
 Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	يتم اكتشاف الملفات في ROSM_PRESETS_DIR (الافتراضي ~/.config/rosm/presets) عند بدء التشغيل وعند إعادة التحميل؛ يبحث F3 في نفس الكتالوج.
+Fill default values for tagged primitives	تعبئة القيم الافتراضية للعناصر الموسومة
 Fill the box from the visible map	املأ المربع من الخريطة المرئية
 Filter	تصفية/فلترة
 Filter action cancelled	تم إلغاء إجراء التصفية
@@ -667,6 +670,7 @@ Layer name	اسم الطبقة
 Layer transparency: 0% hides the painting without hiding the layer	شفافية الطبقة: 0% يخفي اللوحة دون إخفاء الطبقة
 Layers	الطبقات
 Leave the tag untouched	اترك العلامة دون تغيير
+Left to right	من اليسار إلى اليمين
 Light	ضوء
 Limit	حد
 List every primitive; hidden by default for large data sets	قائمة كل بدائية. مخفية بشكل افتراضي لمجموعات البيانات الكبيرة
@@ -965,11 +969,14 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	ميناء
 Position	الموضع
 Preferences	التفضيلات
+Preferences (Ctrl+,)	التفضيلات (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	التفضيلات -> التحكم في النسخ الاحتياطي سواء تم طلب ذلك أو استعادته دائمًا أو عدم استعادته مطلقًا.
 Preferences…	التفضيلات…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	تم تحديده مسبقًا من العرض الحالي؛ اسحب خارج الصندوق لرسم مربع جديد، واسحب الصندوق لتحريكه، واسحب حافته لتغيير حجمه، ثم اضغط على Alt واسحب للتحريك.
 Preset	محددة مسبقا
+Preset file warnings	تحذيرات ملفات المحددات مسبقًا
 Preset folder	المجلد المحدد مسبقا
+Preset preferences…	تفضيلات المحددات مسبقًا…
 Preset roles:	الأدوار المحددة مسبقًا:
 Presets	الإعدادات المسبقة
 Presets and tags	الإعدادات المسبقة والعلامات
@@ -1119,6 +1126,7 @@ Reversed {0} way(s)	عكس {0} طريقة (طرق)
 Revert to this version	العودة إلى هذا الإصدار
 Reverting restores the old tags and geometry as one undoable command; the primitive stays at its current server version so the change uploads as a normal modification.	يؤدي التراجع إلى استعادة العلامات القديمة والهندسة كأمر واحد غير قابل للتراجع؛ يبقى الإصدار الأولي في إصدار الخادم الحالي الخاص به بحيث يتم تحميل التغيير كتعديل عادي.
 Right dock	الرصيف الأيمن
+Right to left	من اليمين إلى اليسار
 Right-click for the layer menu	انقر بزر الماوس الأيمن للوصول إلى قائمة الطبقة
 Role	الدور
 Rotate the grid so its lines are parallel to a selected way or two nodes	قم بتدوير الشبكة بحيث تكون خطوطها موازية للطريق المحدد أو العقدتين
@@ -1160,9 +1168,15 @@ Search	بحث
 Search a place, pick it in the list, then set how much area around it to download.	ابحث عن مكان ما، واختره من القائمة، ثم قم بتعيين المساحة المحيطة به المراد تنزيلها.
 Search a preset and click it to tag the selection	ابحث عن إعداد مسبق وانقر فوقه لوضع علامة على التحديد
 Search and filter	البحث والتصفية
+Search for objects (Ctrl+F)	البحث عن الكائنات (Ctrl+F)
+Search for objects by preset	البحث عن العناصر بواسطة المحدد مسبقًا
+Search for objects by preset…	البحث عن العناصر بواسطة المحدد مسبقًا…
+Search in tags	البحث في الوسوم
 Search menu items	بحث في عناصر القائمة
 Search menu items: type to filter, Enter runs the highlighted one	عناصر قائمة البحث: اكتب للتصفية، وسيقوم Enter بتشغيل العنصر المميز
 Search menu items…	عناصر قائمة البحث...
+Search presets	البحث في المحددات مسبقًا
+Search preset…	بحث عن محدد مسبقًا…
 Search tagging presets	البحث في الإعدادات المسبقة لوضع العلامات
 Search the changesets of the configured OSM user	ابحث في مجموعات التغييرات الخاصة بمستخدم OSM الذي تم تكوينه
 Search the data set	ابحث في مجموعة البيانات
@@ -1175,6 +1189,7 @@ Select a node, way or relation to inspect it.	حدد عقدة أو طريقة أ
 Select a validator problem to zoom to	حدد مشكلة أداة التحقق من الصحة لتكبيرها
 Select a way or node to download along first	حدد طريقة أو عقدة للتنزيل أولاً
 Select all	حدد الكل
+Select all objects matching a preset	تحديد كل العناصر المطابقة لمحدد مسبقًا
 Select an audio recording and load a timed GPX track first	حدد تسجيلًا صوتيًا وقم بتحميل مسار GPX محدد التوقيت أولاً
 Select and zoom to this object	حدد هذا الكائن وقم بتكبيره/تصغيره
 Select at least one closed way to create a multipolygon	حدد طريقة مغلقة واحدة على الأقل لإنشاء مضلع متعدد
@@ -1230,6 +1245,7 @@ Selected {0}	تم التحديد {0}
 Selected {0} by internal point	تم تحديد {0} حسب النقطة الداخلية
 Selected {0} member(s) of relation {1}	تم تحديد {0} عضو (أعضاء) العلاقة {1}
 Selected {0} node(s) of way {1}	تم تحديد {0} عقدة (عقد) من الطريق {1}
+Selected {0} object(s) matching preset {1}	تم تحديد {0} عنصر (عناصر) مطابقة للمحدد مسبقًا {1}
 Selected {0} of {1} at this point - click again to cycle	تم تحديد {0} من {1} في هذه المرحلة - انقر مرة أخرى للتنقل
 Selected {0} shared child object(s) (from {1} selected)	تم تحديد {0} من الكائنات الفرعية المشتركة (من {1} المحددة)
 Selection	التحديد
@@ -1267,17 +1283,18 @@ Show markers on the map	إظهار العلامات على الخريطة
 Show nodes	إظهار العقد
 Show notes on the map	إظهار الملاحظات على الخريطة
 Show on map	عرض على الخريطة
+Show only applicable to selection	إظهار ما ينطبق على التحديد فقط
 Show or hide	إظهار أو إخفاء
 Show or hide the whole right dock	إظهار أو إخفاء الرصيف الأيمن بالكامل
 Show or hide this dock section	إظهار أو إخفاء قسم الإرساء هذا
 Show or hide this layer on the map	إظهار أو إخفاء هذه الطبقة على الخريطة
 Show system files	إظهار ملفات النظام
 Show tags	إظهار العلامات
-Show tile bounds	إظهار حدود البلاط
-Show tile info	عرض معلومات الخريطة
 Show the frame HUD	إظهار الإطار HUD
 Show the grid	إظهار الشبكة
 Show the right dock	إظهار الرصيف الصحيح
+Show tile bounds	إظهار حدود البلاط
+Show tile info	عرض معلومات الخريطة
 Show ways	أظهر الطرق
 Showing all providers, including ones with no downloaded area	عرض جميع مقدمي الخدمة، بما في ذلك المزودين الذين ليس لديهم منطقة تم تنزيلها
 Simplified {0} way(s), removed {1} node(s)	تم تبسيط {0} طريقة (طرق)، وإزالة {1} عقدة (عقدة)
@@ -1288,6 +1305,7 @@ Single colour	لون واحد
 Single request	طلب واحد
 Skipped WASM plugins	تم تخطي ملحقات WASM
 Skipped entries	تم تخطي الإدخالات
+Skipped preset elements	عناصر المحددات مسبقًا المتخطاة
 Slippy map	خريطة زلقة
 Slippy tile URL template ({z}, {x} and {y}, optional {s}):	قالب عنوان URL المتجانب الزلق ({z} و{x} و{y}، اختياري {s}):
 Slippy tiles	البلاط الزلق
@@ -1296,6 +1314,7 @@ Snapshot the edits and reopen the same layers after the restart	قم بتصوي�
 Sort by tag	الترتيب حسب العلامة
 Sort by value	الترتيب حسب القيمة
 Sort members	فرز الأعضاء
+Sort the Presets menu	فرز قائمة المحددات مسبقًا
 Source	المَصدر
 Spacing	تباعد
 Split	ينقسم
@@ -1341,10 +1360,13 @@ Tags updated	تم تحديث العلامات
 Tags:	العلامات:
 Template	نموذج
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	عنوان URL للنموذج الذي يحتوي على {bbox} أو {minx}/{miny}/{maxx}/{maxy} (أيضًا {width} و{height} و{proj} و{srs}):
+Text direction	اتجاه النص
+The (compass) heading of the line segment being drawn.	الـ (بوصلة) لجزء الخط الجاري رسمه.
 The Download button below fetches this box.	يقوم زر التنزيل أدناه بجلب هذا المربع.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	تعمل صيغة بحث JOSM من Ctrl+F هنا، بما في ذلك النوع: والمفتاح=القيمة والمفتاح~النص والمحدد والمعدل والأقواس. Ctrl+Alt+E ثم يقوم رقم الصف بتبديل عامل التصفية، Ctrl+Alt+H وضع الإخفاء الخاص به.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	أوراق أنماط مدقق العلامات MapCSS من قواعد التحقق من صحة JOSM. قم بإلغاء تحديد واحدة لترك قواعدها خارج كل جولة.
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	ورقة الأنماط النشطة وإعداداتها::* التبديل وملفات .mapcss المحملة هي نفس الكتالوج مثل عرض -> النمط -> نمط الخريطة...
+The angle between the previous and the current way segment.	الزاوية بين جزء الطريق السابق والحالي.
 The clipboard has no tags to paste	لا تحتوي الحافظة على علامات للصقها
 The data set has unsaved changes.	تحتوي مجموعة البيانات على تغييرات غير محفوظة.
 The draft must end on the first or last node of the way to follow	يجب أن تنتهي المسودة عند العقدة الأولى أو الأخيرة من الطريق الذي يجب اتباعه
@@ -1352,17 +1374,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	تستمع
 The existing changeset stays open and keeps its tags; the diff carries its id.	تظل مجموعة التغييرات الحالية مفتوحة وتحتفظ بعلاماتها؛ الفرق يحمل هويته.
 The file name cannot be empty	لا يمكن أن يكون اسم الملف فارغًا
 The font size must be between 9 and 24 pt	يجب أن يكون حجم الخط بين 9 و 24 نقطة
+The geographic latitude at the mouse pointer.	خطّ العرض عند مؤشر الفأرة.
+The geographic longitude at the mouse pointer.	خطّ الطول عند مؤشر الفأرة.
 The ignore list is empty.	قائمة التجاهل فارغة.
 The imagery list is already updating	يتم تحديث قائمة الصور بالفعل
 The imagery list is not fetched in headless runs	لا يتم جلب قائمة الصور في عمليات التشغيل مقطوعة الرأس
 The interface scale must be between 0.7 and 2.0	يجب أن يتراوح مقياس الواجهة بين 0.7 و2.0
 The lasso needs at least three points	يحتاج اللاسو إلى ثلاث نقاط على الأقل
 The layer has no data to zoom to	لا تحتوي الطبقة على بيانات لتكبيرها
+The length of the new way segment being drawn.	طول جزء الطريق الجديد الذي يتم رسمه.
 The map is not visible yet	الخريطة ليست مرئية بعد
 The map view is not known yet; open a file first	عرض الخريطة غير معروف بعد؛ افتح ملفًا أولاً
 The maximum error must be a positive number	يجب أن يكون الحد الأقصى للخطأ رقمًا موجبًا
 The members are already in that order	الأعضاء موجودون بالفعل بهذا الترتيب
 The multipolygon is already up to date	المضلع المتعدد محدث بالفعل
+The name of the object at the mouse pointer.	إسم العنصر الذي عند مؤشر الفأرة.
 The nodes are in no way or in more than one: select the way	العقد ليست بأي حال من الأحوال أو في أكثر من واحدة: حدد الطريقة
 The notes API returns at most 10,000	تقوم واجهة برمجة تطبيقات الملاحظات بإرجاع 10000 على الأكثر
 The notes window: download and create notes	نافذة الملاحظات: قم بتنزيل الملاحظات وإنشائها
@@ -1411,11 +1437,11 @@ Tick the buttons the toolbar shows and move them up or down. The left-to-right o
 Tick the member rows to remove	حدد صفوف الأعضاء المراد إزالتها
 Tick to restore this tag from the selected version	حدد لاستعادة هذه العلامة من الإصدار المحدد
 Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	قالب عنوان URL المتجانب ({z} و{x} و{y}) أو قالب WMS GetMap ({bbox} و{width} و{height} و{proj} اختياري):
+Tile bounds off	حدود البلاط قبالة
+Tile bounds on	حدود البلاط على
 Tile cache per layer	ذاكرة التخزين المؤقت للبلاط لكل طبقة
 Tile cache:	ذاكرة التخزين المؤقت للبلاط:
 Tile failed	فشل البلاط
-Tile bounds off	حدود البلاط قبالة
-Tile bounds on	حدود البلاط على
 Tile info off	معلومات البلاط معطلة
 Tile info on	معلومات البلاط على
 Tiles are fetched on demand and cached; 4 requests per frame at most.	يتم جلب البلاط عند الطلب وتخزينه مؤقتًا؛ 4 طلبات لكل إطار على الأكثر.
@@ -1525,8 +1551,8 @@ Ways	طرق
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	طرق الاحتفاظ باسم المسار/المسار وعلامة gpx:type؛ نقاط الطريق تحتفظ بأسمائها. تتم إزالة طبقة GPX بعد إجراء تحويل ناجح.
 What did you change?	ماذا تغيرت؟
 Wheel over the profile to zoom; the marker follows the hovered point on the map	قم بالتمرير فوق الملف الشخصي للتكبير/التصغير؛ تتبع العلامة النقطة التي تم تحريك الماوس فوقها على الخريطة
-While the pointer is over the map, show the imagery tile under it	عندما يكون المؤشر فوق الخريطة، قم بإظهار مربع الصور الموجود أسفله
 When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	عندما تظل الإطارات بطيئة، قم بإسقاط التسميات أولاً، ثم نقاط العقدة، ثم الطرق والمساحات الثانوية؛ استعادتها عندما تظل الإطارات سريعة. تظل ميزانية قمة الرأس هي الحد الأقصى الصعب.
+While the pointer is over the map, show the imagery tile under it	عندما يكون المؤشر فوق الخريطة، قم بإظهار مربع الصور الموجود أسفله
 Write the active data layer or a GPX layer as GPX	اكتب طبقة البيانات النشطة أو طبقة GPX كـ GPX
 Write the relation's member ways as GPX tracks	اكتب طرق أعضاء العلاقة كمسارات GPX
 XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: مؤشر النظام هو المؤشر الافتراضي حتى يتم التحقق من الكائن الملون هناك.
@@ -1607,6 +1633,7 @@ last edited	تم التعديل الأخير
 last edited by	التعديل الأخير تم بواسطة
 layer	الطبقة
 localhost, 127.0.0.1	المضيف المحلي، 127.0.0.1
+match score: {0}	درجة المطابقة: {0}
 members	أعضاء
 metres	متر
 mine	مِلكِي
@@ -1655,6 +1682,7 @@ role	قاعدة
 running	جري
 search comment text or author	البحث عن نص التعليق أو المؤلف
 search presets by name, group or tag	البحث في الإعدادات المسبقة حسب الاسم أو المجموعة أو العلامة
+selected	محدد
 selected change(s)	التغيير (التغييرات) المحدد
 selected object(s); filtered objects are not listed.	الكائن (الكائنات) المحددة؛ لم يتم سرد الكائنات التي تمت تصفيتها.
 server	الخادم
@@ -1691,8 +1719,8 @@ visible: no	مرئية: لا
 warning(s)	تحذير (تحذيرات)
 way	طريق
 {0} ({1} provider(s) outside their zoom range)	{0} ({1} موفر (مزودون) خارج نطاق التكبير/التصغير الخاص بهم)
-{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
 {0} ({1}):\n	{0} ({1}):\n
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
 {0} has unsaved changes. Delete it anyway?	يحتوي {0} على تغييرات غير محفوظة. حذفه على أي حال؟
 {0} hidden at this zoom	{0} مخفي عند هذا التكبير/التصغير
 {0} is already used by {1}; press another combination	{0} is already used by {1}; press another combination
@@ -1724,23 +1752,3 @@ way	طريق
 {0}: no earlier filter action	{0}: لا يوجد إجراء تصفية سابق
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} من {2} العناصر الأولية المحددة تحتوي على هذا المفتاح
-Text direction	اتجاه النص
-Automatic (follow the language)	تلقائي (حسب اللغة)
-Left to right	من اليسار إلى اليمين
-Right to left	من اليمين إلى اليسار
-Selected {0} object(s) matching preset {1}	تم تحديد {0} عنصر (عناصر) مطابقة للمحدد مسبقًا {1}
-Search presets	البحث في المحددات مسبقًا
-Search for objects by preset	البحث عن العناصر بواسطة المحدد مسبقًا
-Show only applicable to selection	إظهار ما ينطبق على التحديد فقط
-Search in tags	البحث في الوسوم
-match score: {0}	درجة المطابقة: {0}
-Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter أو تحديد يطبق المحدد مسبقًا المختار. المحددات مسبقًا ذات الحقول تفتح نموذجًا أولاً؛ يحصل كل عنصر على الوسوم بأمر واحد قابل للتراجع.
-<different>	<مختلف>
-Search preset…	بحث عن محدد مسبقًا…
-Search for objects by preset…	البحث عن العناصر بواسطة المحدد مسبقًا…
-Select all objects matching a preset	تحديد كل العناصر المطابقة لمحدد مسبقًا
-Preset preferences…	تفضيلات المحددات مسبقًا…
-Fill default values for tagged primitives	تعبئة القيم الافتراضية للعناصر الموسومة
-Sort the Presets menu	فرز قائمة المحددات مسبقًا
-Preset file warnings	تحذيرات ملفات المحددات مسبقًا
-Skipped preset elements	عناصر المحددات مسبقًا المتخطاة

@@ -1,9 +1,7 @@
 # ROSM language catalog: ja
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Imported from JOSM's .lang files by tools/josm-translations; hand edits are kept.
-# 日本語. The strings JOSM does not carry were machine translated and
-# then reviewed against the JOSM terminology.
-# 1721 of 1721 English msgids translated (100%); the rest fall back to English.
+# 1748 of 1750 English msgids translated (100%); the rest fall back to English.
   (closed)	  （閉じた）
  (moved onto it)	 （上に移動）
  (not downloaded yet)	 （未ダウンロード）
@@ -38,6 +36,7 @@
 13.3777	13.3777
 52.5163	52.5163
 ; {0} no longer on the server	{0} もうサーバーにはない
+<different>	<異なる>
 >>	>>
 A 409 answer opens the conflict window; the changeset stays open until every conflict is resolved.	409 の 答え は 紛争 の 窓 を 開く.すべての 紛争 が 解決 さ れる まで, 変更 セット は 開放 し て いる.
 A closed way cannot be followed	閉ざされた道では行けない
@@ -174,12 +173,12 @@ Built-in service list (no cached JOSM catalogue)	組み込みサービスリス�
 By elevation	標高順
 By speed	速度順
 By time gap	時間間隔順
-Cancel auto-increment	自動インクリメントをキャンセル
 CRS	CRS
 Cache directory	キャッシュディレクトリ
 Cache file	キャッシュファイル
 Cached tiles	キャッシュ済みタイル
 Cancel	キャンセル
+Cancel auto-increment	自動インクリメントをキャンセル
 Cancel drawing / clear selection	図解をキャンセル / 選択をクリアする
 Categories	カテゴリー
 Centre the map on a latitude/longitude without moving the zoom.	拡大図を移動せずに,緯度/長度に地図を中心にします.
@@ -489,6 +488,7 @@ Engineering grid	工学グリッド
 Engineering grid (east/north, metres)	機械網 (東/北,メートル)
 Engineering grid on	機械のグリッド
 Enter a GPX file path	GPXファイルパス入力
+Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter または「選択」で選択したプリセットを適用します。フィールドのあるプリセットは先にフォームを開きます。各オブジェクトには取り消し可能な 1 つのコマンドでタグが設定されます。
 Enter runs the highlighted item; up/down move the highlight.	強調された項目を入力し,ハイライトを上下移動する.
 Enter the coordinates of the first selected node	最初の選択されたノードの座標を入力する
 Enter the maximum error in meters and simplify	メーターで最大エラーを入力し,簡略化します
@@ -525,6 +525,7 @@ File	ファイル
 File name	ファイル名
 File or folder:	ファイルまたはフォルダ:
 Files are discovered in ROSM_PRESETS_DIR (default ~/.config/rosm/presets) at startup and on reload; F3 searches the same catalog.	ファイルは起動時にROSM_PRESETS_DIR (デフォルト ~/.config/rosm/presets) で発見され,再充電時に F3 は同じカタログで検索されます.
+Fill default values for tagged primitives	タグ付きオブジェクトにも既定値を入力
 Fill the box from the visible map	図から表示される箱を記入する
 Filter	フィルター
 Filter action cancelled	フィルタアクションがキャンセル
@@ -968,11 +969,14 @@ Polygon fills fade so imagery shows through; lines, labels, nodes and selection 
 Port	港口
 Position	位置
 Preferences	設定
+Preferences (Ctrl+,)	設定 (Ctrl+,)
 Preferences -> Backup controls whether this is asked, always restored or never restored.	選択 -> バックアップ制御が求められているかどうか,常に復元するか,復元されないかどうか.
 Preferences…	設定…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	元の表示からプリセレクトして,新しい表示を表示するボックスの外に引っ張って,移動するボックスを引っ張って,その辺を表示するサイズに変更する, Alt-drag to pan.
 Preset	プリセット
+Preset file warnings	プリセットファイルの警告
 Preset folder	プリセットフォルダ
+Preset preferences…	プリセット設定...
 Preset roles:	プリセットの役割:
 Presets	プリセット
 Presets and tags	プレセットとタグ
@@ -1164,9 +1168,15 @@ Search	検索
 Search a place, pick it in the list, then set how much area around it to download.	場所を探してリストから選んで ダウンロードする面積を設定します
 Search a preset and click it to tag the selection	設定を検索して選択をタグにクリックします
 Search and filter	検索とフィルタ
+Search for objects (Ctrl+F)	オブジェクトを検索 (Ctrl+F)
+Search for objects by preset	プリセットでオブジェクトを検索
+Search for objects by preset…	プリセットでオブジェクトを検索...
+Search in tags	タグ内を検索
 Search menu items	メニュー項目を検索
 Search menu items: type to filter, Enter runs the highlighted one	検索メニューアイテム: フィルタを入力する,入力するが強調されたものを実行する
 Search menu items…	メニューのアイテムを探して...
+Search presets	プリセットを検索
+Search preset…	プリセットを検索...
 Search tagging presets	検索タグ付けのプリセット
 Search the changesets of the configured OSM user	設定された OSM ユーザの変更セットを検索
 Search the data set	データセットを検索する
@@ -1179,6 +1189,7 @@ Select a node, way or relation to inspect it.	結,道,リレーションを選�
 Select a validator problem to zoom to	拡大する検証器の問題を選択します
 Select a way or node to download along first	ダウンロードするウェイまたはノードを選択します
 Select all	すべて選択
+Select all objects matching a preset	プリセットに一致するすべてのオブジェクトを選択
 Select an audio recording and load a timed GPX track first	オーディオ録音を選択して,最初にタイムタイムド GPX トラックをアップロードします
 Select and zoom to this object	このオブジェクトに拡大を選択する
 Select at least one closed way to create a multipolygon	複数角形を作成するには少なくとも1つの閉じたウェイを選択します
@@ -1234,6 +1245,7 @@ Selected {0}	選択した {0}
 Selected {0} by internal point	内部点によって選択した {0}
 Selected {0} member(s) of relation {1}	関連 {1} の選択された {0} メンバー
 Selected {0} node(s) of way {1}	選択された {0}ノード (s) のウェイ {1}
+Selected {0} object(s) matching preset {1}	プリセット {1} に一致する {0} 個のオブジェクトを選択しました
 Selected {0} of {1} at this point - click again to cycle	この時点で {1} の {0} を選択した - サイクルを再びクリックする
 Selected {0} shared child object(s) (from {1} selected)	選択した {0}共有子オブジェクト (選択した {1}から)
 Selection	選択
@@ -1271,6 +1283,7 @@ Show markers on the map	地図上のマーカーを表示する
 Show nodes	ノードを表示
 Show notes on the map	地図上のメモを表示する
 Show on map	地図で表示
+Show only applicable to selection	選択に適用可能なものだけ表示
 Show or hide	隠れても
 Show or hide the whole right dock	横のドックを全部示し,隠す
 Show or hide this dock section	このドックセクションを表示または隠す
@@ -1292,6 +1305,7 @@ Single colour	単色
 Single request	単一の要請
 Skipped WASM plugins	WASMプラグインを飛ばした
 Skipped entries	省略されたエントリー
+Skipped preset elements	スキップされたプリセット要素
 Slippy map	スリッピーマップ
 Slippy tile URL template ({z}, {x} and {y}, optional {s}):	滑らかなタイル URL テンプレート ({z}, {x}, {y},オプション {s}):
 Slippy tiles	滑りやすいタイル
@@ -1300,6 +1314,7 @@ Snapshot the edits and reopen the same layers after the restart	編集をスナ�
 Sort by tag	タグによって分類
 Sort by value	値によって分類
 Sort members	メンバーを分類する
+Sort the Presets menu	プリセットメニューを並べ替え
 Source	ソース
 Spacing	距離を切り離す
 Split	分割
@@ -1346,10 +1361,12 @@ Tags:	タグ:
 Template	テンプレート
 Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	{bbox}または {minx}/{miny}/{maxx}/{maxy} (また {width}, {height}, {proj}, {srs}) のテンプレートURL:
 Text direction	文字方向
+The (compass) heading of the line segment being drawn.	描かれている線分の(コンパスの)向き
 The Download button below fetches this box.	下のダウンロードボタンは この箱を 持ってきます
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	Ctrl+Fから JOSM検索構文は,type:,key=value,key~text,selected,modified, parenthesesを含む.Ctrl+Alt+Eは,行番号でフィルターを切り替える.Ctrl+Alt+Hは隠しモードである.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	JOSMの検証規則からタグチェックスタイルの表を 解き放す
 The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	アクティブスタイルシート,その設定::* トーグルとロードされた .mapcss ファイルは View -> Style -> Map style...
+The angle between the previous and the current way segment.	直前のウェイ区間とこのウェイ区間の角度。
 The clipboard has no tags to paste	クリップボードには貼るタグがない
 The data set has unsaved changes.	データセットには保存されていない変更があります.
 The draft must end on the first or last node of the way to follow	草案は,次の道の最初のノードまたは最後のノードで終わらなければならない.
@@ -1357,17 +1374,21 @@ The endpoint listens on 127.0.0.1 only and asks before every request.	端点は 
 The existing changeset stays open and keeps its tags; the diff carries its id.	既存の変数セットは開いてタグを保持し,diffはIDを保持する.
 The file name cannot be empty	ファイル名を空にすることはできません
 The font size must be between 9 and 24 pt	フォントサイズは 9 ptから 24 ptの間である
+The geographic latitude at the mouse pointer.	マウスポインターの位置の緯度です。
+The geographic longitude at the mouse pointer.	マウスポインターの位置の経度です。
 The ignore list is empty.	無視リストは空いている.
 The imagery list is already updating	画像リストは既に更新されています
 The imagery list is not fetched in headless runs	画像リストは頭のないランで取れない
 The interface scale must be between 0.7 and 2.0	インターフェーススケールは 0.7 から 2.0 の間である必要があります.
 The lasso needs at least three points	ラソは少なくとも3点が必要です
 The layer has no data to zoom to	レイヤーには拡大するデータがありません
+The length of the new way segment being drawn.	描画中の新規ウェイ区間の長さ
 The map is not visible yet	地図はまだ見えていない
 The map view is not known yet; open a file first	地図表示はまだ知られていない. まずファイルを開く
 The maximum error must be a positive number	最大のエラーは正数である必要があります
 The members are already in that order	メンバーは既にその順に
 The multipolygon is already up to date	複数角は既に更新されています
+The name of the object at the mouse pointer.	マウスポインターの位置にあるオブジェクトの名前です。
 The nodes are in no way or in more than one: select the way	結節は,いずれもまたは1つ以上でありません:ウェイを選択します
 The notes API returns at most 10,000	メモ APIは最大で1万回返します
 The notes window: download and create notes	メモのウィンドウ: ダウンロードしてメモを作成する
@@ -1612,6 +1633,7 @@ last edited	編集された
 last edited by	編集者:
 layer	レイヤー
 localhost, 127.0.0.1	ローカルホスト, 127.0.0.1
+match score: {0}	一致スコア: {0}
 members	メンバー
 metres	メーター
 mine	ぼくの
@@ -1660,6 +1682,7 @@ role	ロール
 running	走る
 search comment text or author	検索コメントテキストまたは作者
 search presets by name, group or tag	名前,グループ,タグによる検索プリセット
+selected	選択済み
 selected change(s)	選択された変更 (s)
 selected object(s); filtered objects are not listed.	選択されたオブジェクト (s);フィルタ化されたオブジェクトはリストされていない.
 server	サーバー
@@ -1729,19 +1752,3 @@ way	ウェイ
 {0}: no earlier filter action	{0}: フィルター動作がない
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} の {2} の選択したプリミティブは,この鍵を持っている
-Selected {0} object(s) matching preset {1}	プリセット {1} に一致する {0} 個のオブジェクトを選択しました
-Search presets	プリセットを検索
-Search for objects by preset	プリセットでオブジェクトを検索
-Show only applicable to selection	選択に適用可能なものだけ表示
-Search in tags	タグ内を検索
-match score: {0}	一致スコア: {0}
-Enter or Select applies the selected preset. Presets with fields open a form first; every primitive gets the tags as one undoable command.	Enter または「選択」で選択したプリセットを適用します。フィールドのあるプリセットは先にフォームを開きます。各オブジェクトには取り消し可能な 1 つのコマンドでタグが設定されます。
-<different>	<異なる>
-Search preset…	プリセットを検索...
-Search for objects by preset…	プリセットでオブジェクトを検索...
-Select all objects matching a preset	プリセットに一致するすべてのオブジェクトを選択
-Preset preferences…	プリセット設定...
-Fill default values for tagged primitives	タグ付きオブジェクトにも既定値を入力
-Sort the Presets menu	プリセットメニューを並べ替え
-Preset file warnings	プリセットファイルの警告
-Skipped preset elements	スキップされたプリセット要素

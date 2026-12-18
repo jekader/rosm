@@ -320,9 +320,10 @@ bound a design property rather than luck:
   the rest of the frame (docks, text, menus) and the index buffer.
 - **Conservative cost model.** Each shape the map emits is charged an
   over-estimate: 4 vertices per polyline point plus caps, 6 per circle segment
-  (8/16/32/64/128 segments by radius), 4 per non-space glyph, and the exact
-  vertex count of every mesh (area fills are built as a mesh first). The
-  estimates are unit-tested against a real egui tessellation.
+  (8/16/32/64/128 segments by radius), 4 per non-space glyph, one quad for a
+  baked icon and the exact vertex count of every mesh (area fills are built as
+  a mesh first). The estimates are unit-tested against a real egui
+  tessellation.
 - **Fixed degradation order.** After gathering the frame, a `Plan` picks the
   mildest stage whose estimate fits:
 
@@ -430,13 +431,16 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   selection/draft overlays keep full strength, so imagery shows through areas.
 - **Areas.** `src/area.rs` turns closed rings into a triangle mesh with the
   even-odd rule (or non-zero for SVG), so multipolygon inner rings punch holes
-  in the outer fill. Relation rings are assembled end to end from the member
-  ways by node id; member way fills are suppressed for painted multipolygons so
-  a tagged outer way cannot cover the hole. A relation style wins, with unset
-  fill/line/casing properties taken from the largest outer member way. When
-  `fill-extent` is set and the edge band stays under `fill-extent-threshold`,
-  only quads along the material side of each edge are filled, giving the JOSM
-  partial-fill look.
+  in the outer fill. Bands between consecutive scanlines share their seam
+  exactly (a span overlapped by several spans on the other side is split
+  between them), so a hole opening or closing cannot leave a horizontal slit
+  or a doubly-blended seam across the fill. Relation rings are assembled end
+  to end from the member ways by node id; member way fills are suppressed for
+  painted multipolygons so a tagged outer way cannot cover the hole. A
+  relation style wins, with unset fill/line/casing properties taken from the
+  largest outer member way. When `fill-extent` is set and the edge band stays
+  under `fill-extent-threshold`, only quads along the material side of each
+  edge are filled, giving the JOSM partial-fill look.
 - **SVG icons.** `src/svg.rs` parses the bundled icons itself instead of pulling
   in a full SVG engine: XML elements become a small tree, inherited paint,
   `transform` lists, `path` data (lines, curves, quadratic curves and arcs),
@@ -456,6 +460,16 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   or unparseable icons fall back to the category marker. Masks,
   embedded images, pattern fills and markers stay out of scope (see
   FEATURES.md); none of the bundled icons needs them visibly.
+- **Baked icon textures.** An icon instance in the map is not its vector
+  geometry: `svg::rasterize` tessellates the icon once through egui, rasterises
+  the triangles at the on-screen texel size (2x supersampled, HiDPI aware) and
+  `MapView` caches the result as one egui texture per icon and size. Drawing an
+  instance is then a single textured quad (4 vertices) instead of hundreds or
+  thousands. This is what keeps dense real-data views - hundreds of trees,
+  lamps and shops - inside the frame budget, and it is why thin icons such as
+  the 7x16 street lamp render as JOSM's bitmap does instead of as a long
+  vector stroke. Icons with text runs are not baked and keep the vector path,
+  because their text needs the font atlas.
 - **Cache.** `MapStyle::style_for` caches an `Rc<Style>` per primitive for one
   editor revision and one integer zoom bucket, so panning does not re-run the
   cascade. An edit or a zoom-level change clears it; the link summaries are

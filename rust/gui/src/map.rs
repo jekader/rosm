@@ -5,7 +5,7 @@
 //! paint methods need an egui painter, and egui itself needs no window.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use egui::{pos2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
@@ -497,6 +497,13 @@ enum PaintOp {
         height: f32,
         opacity: f32,
     },
+    /// A baked icon drawn as one textured quad.
+    IconQuad {
+        texture: egui::TextureId,
+        rect: Rect,
+        uv: Rect,
+        color: Color32,
+    },
 }
 
 /// A recorded op with its budget charge and the group (primitive) it belongs to.
@@ -605,6 +612,74 @@ impl ShapeCache {
     }
 }
 
+/// One baked icon texture: the icon name and the texel size it was baked at.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct IconTextureKey {
+    name: String,
+    width: u32,
+    height: u32,
+}
+
+/// Baked icon textures for the map, keyed by icon and texel size.
+///
+/// Painting the SVG vector geometry per instance costs thousands of vertices
+/// for detailed icons (the street lamp alone is over 7,000), which used to
+/// exhaust the frame budget and starve whole POI and label layers. JOSM
+/// rasterises its icons once and blits them; baking each icon into a texture
+/// and drawing one textured quad brings an instance down to four vertices.
+#[derive(Clone, Default)]
+struct IconTextures {
+    /// `None` caches a bake that produced nothing, so it is not retried every
+    /// instance.
+    entries: RefCell<HashMap<IconTextureKey, Option<egui::TextureHandle>>>,
+}
+
+impl std::fmt::Debug for IconTextures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IconTextures")
+            .field("entries", &self.entries.borrow().len())
+            .finish()
+    }
+}
+
+impl IconTextures {
+    /// The texture and UV rectangle for `shape` drawn at `width` x `height`
+    /// points, baking it on first use.
+    fn quad(
+        &self,
+        ctx: &egui::Context,
+        name: &str,
+        shape: &crate::svg::IconShape,
+        width: f32,
+        height: f32,
+    ) -> Option<(egui::TextureId, Rect)> {
+        let [width_px, height_px] = crate::svg::raster_size(width, height, ctx.pixels_per_point());
+        let key = IconTextureKey {
+            name: name.to_owned(),
+            width: width_px,
+            height: height_px,
+        };
+        let mut entries = self.entries.borrow_mut();
+        if let Some(entry) = entries.get(&key) {
+            return entry
+                .as_ref()
+                .map(|handle| (handle.id(), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0))));
+        }
+        let handle = crate::svg::rasterize(shape, width_px, height_px).map(|image| {
+            ctx.load_texture(
+                format!("rosm-icon:{name}:{width_px}x{height_px}"),
+                image,
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        let result = handle
+            .as_ref()
+            .map(|handle| (handle.id(), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0))));
+        entries.insert(key, handle);
+        result
+    }
+}
+
 /// Where the budgeted paint path sends its shapes.
 enum PaintTarget<'p> {
     /// Draw into the live egui painter.
@@ -619,6 +694,10 @@ enum PaintTarget<'p> {
 struct BudgetedPainter<'p, 'a> {
     target: PaintTarget<'p>,
     charge: &'p mut Charge<'a>,
+    /// The egui context, for loading baked icon textures.
+    ctx: &'p egui::Context,
+    /// Baked icon textures of this map view.
+    icons: &'p IconTextures,
     layer: Layer,
     /// Selection and hover overlays bypass the category pools.
     overlay: bool,
@@ -629,10 +708,18 @@ struct BudgetedPainter<'p, 'a> {
 }
 
 impl<'p, 'a> BudgetedPainter<'p, 'a> {
-    fn new(target: PaintTarget<'p>, charge: &'p mut Charge<'a>, layer: Layer) -> Self {
+    fn new(
+        target: PaintTarget<'p>,
+        charge: &'p mut Charge<'a>,
+        ctx: &'p egui::Context,
+        icons: &'p IconTextures,
+        layer: Layer,
+    ) -> Self {
         Self {
             target,
             charge,
+            ctx,
+            icons,
             layer,
             overlay: false,
             area_fill_opacity: 1.0,
@@ -768,14 +855,37 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
 
     /// Draws (or records) one cached SVG icon. The caller does not charge it:
     /// the icon cost is charged here as one unit.
+    ///
+    /// Icons without text are baked into textures and drawn as one quad;
+    /// text-bearing icons and failed bakes keep the vector path.
     fn svg(
         &mut self,
+        name: &str,
         shape: std::rc::Rc<crate::svg::IconShape>,
         center: Pos2,
         width: f32,
         height: f32,
         opacity: f32,
     ) -> bool {
+        if let Some((texture, uv)) = self.icons.quad(self.ctx, name, &shape, width, height) {
+            let cost = 4;
+            if !self.charge(cost) {
+                return false;
+            }
+            let rect = Rect::from_center_size(center, egui::vec2(width, height));
+            let color = Color32::from_white_alpha((opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
+            match &mut self.target {
+                PaintTarget::Live(painter) => {
+                    let mut mesh = egui::Mesh::with_texture(texture);
+                    mesh.add_rect_with_uv(rect, uv, color);
+                    painter.add(egui::Shape::mesh(mesh));
+                }
+                PaintTarget::Record(_) => {
+                    self.record(cost, PaintOp::IconQuad { texture, rect, uv, color });
+                }
+            }
+            return true;
+        }
         let cost = budget::icon_cost(&shape);
         if !self.charge(cost) {
             return false;
@@ -971,7 +1081,7 @@ fn way_cost(
             style.repeat_image_offset,
         )
         .len();
-        cost += tiles * budget::icon_cost(&shape);
+        cost += tiles * icon_instance_cost(&shape);
     }
     if oneway != 0 {
         cost += oneway_arrows(points, 64.0, oneway < 0).len() * budget::polygon_cost(3);
@@ -979,12 +1089,22 @@ fn way_cost(
     cost
 }
 
+/// Estimated vertices of one painted icon instance: a baked icon is one
+/// textured quad, a text-bearing icon keeps its vector geometry.
+fn icon_instance_cost(shape: &crate::svg::IconShape) -> usize {
+    if crate::svg::is_rasterizable(shape) {
+        4
+    } else {
+        budget::icon_cost(shape)
+    }
+}
+
 /// Estimated vertices of one node's symbol.
 fn node_symbol_cost(style: &crate::mappaint::Style, zoom: f64) -> usize {
     let mut cost = 0;
     if let Some(icon) = &style.icon {
         cost += crate::svg::load(icon)
-            .map(|shape| budget::icon_cost(&shape))
+            .map(|shape| icon_instance_cost(&shape))
             .unwrap_or(32);
     } else if style.symbol_shape != SymbolShape::None
         && style.symbol_size > 0.0
@@ -1265,6 +1385,7 @@ fn paint_repeat_image(
     for (pos, direction) in repeat_positions(points, width, style.repeat_image_offset) {
         let normal = Vec2::new(-direction.y, direction.x);
         if !painter.svg(
+            name,
             shape.clone(),
             pos + normal * shift,
             width,
@@ -1795,6 +1916,7 @@ fn paint_styled_node_with_style(
     }
     if labels && let Some(label) = style.label(tags) {
         let color = style.text_color.unwrap_or(Color32::WHITE);
+        painter.set_layer(Layer::NodeLabel);
         paint_label(
             painter,
             pos,
@@ -1818,7 +1940,7 @@ fn paint_icon_marker(
     opacity: f32,
 ) {
     if let Some(shape) = crate::svg::load(icon) {
-        painter.svg(shape, pos, 16.0, 16.0, opacity);
+        painter.svg(icon, shape, pos, 16.0, 16.0, opacity);
         return;
     }
     let color = icon_color(icon);
@@ -1893,6 +2015,9 @@ pub struct MapView {
     /// The adaptive level the frame paints at. It can only remove work; the
     /// vertex budget stays the hard cap.
     adaptive_level: Cell<crate::adaptive::Level>,
+    /// Baked textures for the map's SVG icons, so an icon instance costs one
+    /// quad instead of its full vector geometry.
+    icon_textures: IconTextures,
 }
 
 impl Default for MapView {
@@ -1918,6 +2043,7 @@ impl Default for MapView {
             vertex_budget: Cell::new(FRAME_VERTEX_BUDGET),
             hover_highlight: Cell::new(None),
             adaptive_level: Cell::new(crate::adaptive::Level::Full),
+            icon_textures: IconTextures::default(),
         }
     }
 }
@@ -2898,6 +3024,7 @@ impl MapView {
             let mut scratch = FrameBudget::new(budget.remaining());
             let cacheable = self.paint_scene(
                 PaintTarget::Record(&mut recorder),
+                painter.ctx(),
                 margin,
                 data,
                 selection,
@@ -2927,6 +3054,7 @@ impl MapView {
         }
         self.paint_scene(
             PaintTarget::Live(painter),
+            painter.ctx(),
             rect,
             data,
             selection,
@@ -3114,6 +3242,17 @@ impl MapView {
                         *opacity,
                     );
                 }
+                PaintOp::IconQuad {
+                    texture,
+                    rect,
+                    uv,
+                    color,
+                } => {
+                    flush(&mut batch, painter);
+                    let mut mesh = egui::Mesh::with_texture(*texture);
+                    mesh.add_rect_with_uv(rect.translate(delta), *uv, *color);
+                    painter.add(egui::Shape::mesh(mesh));
+                }
             }
         }
         flush(&mut batch, painter);
@@ -3195,6 +3334,7 @@ impl MapView {
     fn paint_scene(
         &self,
         target: PaintTarget<'_>,
+        ctx: &egui::Context,
         rect: Rect,
         data: &DataSet,
         selection: &Selection,
@@ -3510,7 +3650,8 @@ impl MapView {
         let mut plan = Plan::for_scene(&scene, budget.remaining());
         plan.apply_adaptive(level);
         let mut charge = Charge::new(&plan, budget);
-        let mut paint = BudgetedPainter::new(target, &mut charge, Layer::WayFill);
+        let mut paint =
+            BudgetedPainter::new(target, &mut charge, ctx, &self.icon_textures, Layer::WayFill);
         paint.area_fill_opacity = self.area_fill_opacity;
         stats.scene_vertices = scene.total();
         stats.plan_vertices = plan.allowance_total();
@@ -4564,6 +4705,28 @@ mod tests {
         vertices
     }
 
+    /// The furthest a painted vertex near `lat, lon` reaches from the node,
+    /// separately in x and y.
+    fn icon_box(
+        vertices: &[(Pos2, egui::Color32)],
+        view: &MapView,
+        rect: Rect,
+        lat: f64,
+        lon: f64,
+    ) -> (f32, f32) {
+        let center = view.screen_pos(rect, lat, lon);
+        let near: Vec<Pos2> = vertices
+            .iter()
+            .filter(|(_, color)| color.a() > 0)
+            .map(|(pos, _)| *pos)
+            .filter(|pos| pos.distance(center) <= 40.0)
+            .collect();
+        assert!(!near.is_empty(), "no icon geometry painted at {center:?}");
+        near.iter().fold((0.0_f32, 0.0_f32), |(dx, dy), pos| {
+            (dx.max((pos.x - center.x).abs()), dy.max((pos.y - center.y).abs()))
+        })
+    }
+
     #[test]
     fn poi_icons_keep_their_fixed_sixteen_pixel_size_at_high_zoom() {
         // kiosk.svg is sized in millimetres without a viewBox. Parsed as bare
@@ -4581,36 +4744,20 @@ mod tests {
         view.zoom = 2f64.powi(19) * 256.0 / 360.0;
         assert!(view.zoom_level() >= NODE_DOT_FULL_ZOOM);
         let vertices = painted_vertices(&view, &data, &Selection::default(), r);
-        let extent = |lat: f64, lon: f64| {
-            let center = view.screen_pos(r, lat, lon);
-            let near: Vec<Pos2> = vertices
-                .iter()
-                .filter(|(_, color)| color.a() > 0)
-                .map(|(pos, _)| *pos)
-                .filter(|pos| pos.distance(center) <= 40.0)
-                .collect();
-            assert!(!near.is_empty(), "no icon geometry painted at {center:?}");
-            near.iter()
-                .map(|pos| pos.distance(center))
-                .fold(0.0_f32, f32::max)
-        };
-        let kiosk = extent(47.0, 8.5);
-        let normal = extent(47.0, 8.5002);
-        // The icon box is 16x16 points: 8 points from the node, plus a little
-        // slack for stroke and anti-aliasing overhang.
-        const BOX: f32 = 9.5;
+        let kiosk = icon_box(&vertices, &view, r, 47.0, 8.5);
+        let normal = icon_box(&vertices, &view, r, 47.0, 8.5002);
+        // The baked icon is one 16x16 quad: 8 points from the node on each
+        // axis, plus half a point for rounding.
+        const BOX: f32 = 8.5;
+        for (name, (dx, dy)) in [("kiosk", kiosk), ("convenience", normal)] {
+            assert!(dx <= BOX && dy <= BOX, "the {name} icon escaped its 16x16 box: {dx} x {dy}");
+        }
         assert!(
-            kiosk <= BOX,
-            "the kiosk icon escaped its 16x16 box: extent {kiosk}"
+            kiosk.0 <= normal.0 * 1.15 && kiosk.1 <= normal.1 * 1.15,
+            "the kiosk icon ({kiosk:?}) is much larger than a normal icon ({normal:?})"
         );
-        assert!(
-            normal <= BOX,
-            "the convenience icon escaped its 16x16 box: extent {normal}"
-        );
-        assert!(
-            kiosk <= normal * 1.15,
-            "the kiosk icon ({kiosk}) is much larger than a normal icon ({normal})"
-        );
+        // The quad really is a full-size icon, not a collapsed dot.
+        assert!(normal.0 >= 7.5 && normal.1 >= 7.5, "icon too small: {normal:?}");
     }
 
     #[test]
@@ -4631,29 +4778,76 @@ mod tests {
         view.zoom = 2f64.powi(19) * 256.0 / 360.0;
         assert!(view.zoom_level() >= NODE_DOT_FULL_ZOOM);
         let vertices = painted_vertices(&view, &data, &Selection::default(), r);
-        let extent = |lat: f64, lon: f64| {
-            let center = view.screen_pos(r, lat, lon);
-            let near: Vec<Pos2> = vertices
-                .iter()
-                .filter(|(_, color)| color.a() > 0)
-                .map(|(pos, _)| *pos)
-                .filter(|pos| pos.distance(center) <= 40.0)
-                .collect();
-            assert!(!near.is_empty(), "no icon geometry painted at {center:?}");
-            near.iter()
-                .map(|pos| pos.distance(center))
-                .fold(0.0_f32, f32::max)
-        };
-        let milestone = extent(47.0, 8.5);
-        let normal = extent(47.0, 8.5002);
-        const BOX: f32 = 9.5;
+        let milestone = icon_box(&vertices, &view, r, 47.0, 8.5);
+        let normal = icon_box(&vertices, &view, r, 47.0, 8.5002);
+        const BOX: f32 = 8.5;
+        for (name, (dx, dy)) in [("milestone", milestone), ("bench", normal)] {
+            assert!(dx <= BOX && dy <= BOX, "the {name} icon escaped its 16x16 box: {dx} x {dy}");
+        }
+    }
+
+    #[test]
+    fn dense_high_zoom_scenes_keep_their_poi_icons_and_labels() {
+        // The real-data bug: at high zoom the ways filled the frame budget
+        // first, borrowing the node allowance, so every POI icon vanished.
+        let mut xml = String::from("<osm version='0.6'>");
+        // A grid of dense, long ways around the centre.
+        let mut id = 1;
+        for line in 0..24 {
+            let lat = 47.0 + line as f64 * 0.0001;
+            xml.push_str(&format!("<way id='{id}'>"));
+            for step in 0..40 {
+                let node = id * 1000 + step;
+                let lon = 8.5 + step as f64 * 0.00005;
+                xml.push_str(&format!(
+                    "<nd ref='{node}'/>"
+                ));
+                xml.push_str(&format!(
+                    "<node id='{node}' lat='{lat}' lon='{lon}'/>"
+                ));
+            }
+            xml.push_str("<tag k='highway' v='residential'/></way>");
+            id += 1;
+        }
+        // Street lamps and named shops on top of them. The vector lamp used
+        // to cost over 7,000 vertices, so this many nodes alone exceeded the
+        // frame budget and starved the whole node layer.
+        let mut lamp_ids = Vec::new();
+        let mut shop_ids = Vec::new();
+        for index in 0..1400 {
+            let node = 900_000 + index;
+            let lat = 47.0 + (index % 30) as f64 * 0.00002;
+            let lon = 8.5 + (index / 30 % 30) as f64 * 0.00002;
+            if index < 1300 {
+                xml.push_str(&format!(
+                    "<node id='{node}' lat='{lat}' lon='{lon}'><tag k='highway' v='street_lamp'/></node>"
+                ));
+                lamp_ids.push(node);
+            } else {
+                xml.push_str(&format!(
+                    "<node id='{node}' lat='{lat}' lon='{lon}'><tag k='shop' v='convenience'/><tag k='name' v='Shop {index}'/></node>"
+                ));
+                shop_ids.push(node);
+            }
+        }
+        xml.push_str("</osm>");
+        let data = parse_str(&xml);
+        let r = rect();
+        let mut view = MapView::default();
+        view.center_lat = 47.0003;
+        view.center_lon = 8.5003;
+        view.zoom = 2f64.powi(19) * 256.0 / 360.0;
+        view.paint(&painter(), r, &data, &Selection::default(), None, None);
+        let stats = view.last_stats();
+        assert_eq!(stats.detail, Detail::Full);
         assert!(
-            milestone <= BOX,
-            "the milestone icon escaped its 16x16 box: extent {milestone}"
+            stats.vertices.get(Layer::NodeSymbol).shapes >= lamp_ids.len() + shop_ids.len(),
+            "every POI icon must be painted, got {:?}",
+            stats.vertices.get(Layer::NodeSymbol)
         );
         assert!(
-            normal <= BOX,
-            "the bench icon escaped its 16x16 box: extent {normal}"
+            stats.vertices.get(Layer::NodeLabel).vertices > 0,
+            "named POIs must keep their text labels"
         );
     }
 

@@ -503,6 +503,202 @@ fn paint_impl(
     }
 }
 
+/// Whether an icon can be baked into a texture: icons carrying text runs are
+/// painted as vectors instead, because the text needs the font atlas.
+pub fn is_rasterizable(shape: &IconShape) -> bool {
+    shape.texts.is_empty() && !shape.is_empty()
+}
+
+/// How many texture pixels an icon painted at `width` x `height` points needs
+/// at `pixels_per_point`, clamped so a hostile style cannot allocate a huge
+/// texture.
+pub fn raster_size(width: f32, height: f32, pixels_per_point: f32) -> [u32; 2] {
+    let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    let clamp = |value: f32| -> u32 {
+        (value * ppp).round().clamp(1.0, 256.0) as u32
+    };
+    [clamp(width.max(1.0)), clamp(height.max(1.0))]
+}
+
+/// Bakes an icon into an RGBA image of `width` x `height` texels.
+///
+/// The icon is tessellated by the same egui code that paints it live, then
+/// every triangle is rasterised into a 2x supersampled buffer and box-filtered
+/// down, which keeps thin strokes and anti-aliased edges readable at 16 px.
+/// Returns `None` for icons that cannot be baked (text runs) or that carry no
+/// geometry.
+pub fn rasterize(shape: &IconShape, width: u32, height: u32) -> Option<egui::ColorImage> {
+    if !is_rasterizable(shape) {
+        return None;
+    }
+    let width = width.clamp(1, 256);
+    let height = height.clamp(1, 256);
+    // Two samples per texel along each axis: enough for smooth edges at icon
+    // sizes without multiplying the raster work.
+    const SAMPLES: u32 = 2;
+    let (super_w, super_h) = (width * SAMPLES, height * SAMPLES);
+
+    thread_local! {
+        /// A context reused for every bake: creating one builds a font atlas,
+        /// which is far more expensive than the tessellation itself.
+        static BAKE_CONTEXT: egui::Context = egui::Context::default();
+    }
+
+    let primitives = BAKE_CONTEXT.with(|ctx| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let painter = ui.painter().with_clip_rect(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(super_w as f32, super_h as f32),
+            ));
+            paint_sized(
+                &painter,
+                shape,
+                Pos2::new(super_w as f32 * 0.5, super_h as f32 * 0.5),
+                super_w as f32,
+                super_h as f32,
+                1.0,
+            );
+        });
+        output.textures_delta.clear();
+        ctx.tessellate(output.shapes, 1.0)
+    });
+
+    let mut samples = vec![[0.0_f32; 4]; (super_w * super_h) as usize];
+    let mut painted = false;
+    for primitive in &primitives {
+        let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive else {
+            continue;
+        };
+        for triangle in mesh.indices.chunks_exact(3) {
+            let vertex = |index: u32| mesh.vertices[index as usize];
+            raster_triangle(
+                &mut samples,
+                super_w,
+                super_h,
+                vertex(triangle[0]),
+                vertex(triangle[1]),
+                vertex(triangle[2]),
+            );
+            painted = true;
+        }
+    }
+    if !painted {
+        return None;
+    }
+
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = [0.0_f32; 4];
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = x * SAMPLES + sx;
+                    let py = y * SAMPLES + sy;
+                    let sample = samples[(py * super_w + px) as usize];
+                    for channel in 0..4 {
+                        sum[channel] += sample[channel];
+                    }
+                }
+            }
+            let count = (SAMPLES * SAMPLES) as f32;
+            let mut average = sum.map(|channel| channel / count);
+            // The buffer is premultiplied; egui textures carry straight alpha.
+            let alpha = average[3];
+            if alpha > 0.0 {
+                for channel in &mut average[..3] {
+                    *channel /= alpha;
+                }
+            }
+            let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+            pixels.push(Color32::from_rgba_unmultiplied(
+                byte(average[0]),
+                byte(average[1]),
+                byte(average[2]),
+                byte(average[3]),
+            ));
+        }
+    }
+    Some(egui::ColorImage::new(
+        [width as usize, height as usize],
+        pixels,
+    ))
+}
+
+/// Composites one triangle into the premultiplied sample buffer.
+fn raster_triangle(
+    samples: &mut [[f32; 4]],
+    width: u32,
+    height: u32,
+    a: egui::epaint::Vertex,
+    b: egui::epaint::Vertex,
+    c: egui::epaint::Vertex,
+) {
+    let edge = |from: Pos2, to: Pos2, point: Pos2| {
+        (point.x - from.x) * (to.y - from.y) - (point.y - from.y) * (to.x - from.x)
+    };
+    let signed = edge(a.pos, b.pos, c.pos);
+    if !signed.is_finite() || signed.abs() < 1e-6 {
+        return;
+    }
+    // Normalise the winding so the interior is on the positive side of every
+    // edge; the fill rule below then only depends on edge directions.
+    let (a, b, c) = if signed < 0.0 { (a, c, b) } else { (a, b, c) };
+    let area = signed.abs();
+    // Top-left rule: a sample exactly on a shared edge belongs to exactly one
+    // of the two triangles, so the bake does not composite it twice.
+    let top_left = |from: Pos2, to: Pos2| {
+        let delta = to - from;
+        delta.y > 0.0 || (delta.y == 0.0 && delta.x > 0.0)
+    };
+    let inside = |value: f32, from: Pos2, to: Pos2| {
+        const EPSILON: f32 = 1e-4;
+        if value.abs() <= EPSILON {
+            top_left(from, to)
+        } else {
+            value > 0.0
+        }
+    };
+    let min_x = a.pos.x.min(b.pos.x).min(c.pos.x).floor().max(0.0) as u32;
+    let max_x = (a.pos.x.max(b.pos.x).max(c.pos.x).ceil() as u32).min(width);
+    let min_y = a.pos.y.min(b.pos.y).min(c.pos.y).floor().max(0.0) as u32;
+    let max_y = (a.pos.y.max(b.pos.y).max(c.pos.y).ceil() as u32).min(height);
+    let color = |vertex: egui::epaint::Vertex| {
+        let [r, g, b, a] = vertex.color.to_array().map(|channel| channel as f32 / 255.0);
+        [r, g, b, a]
+    };
+    let (ca, cb, cc) = (color(a), color(b), color(c));
+    for y in min_y..max_y {
+        for x in min_x..max_x {
+            let point = Pos2::new(x as f32 + 0.5, y as f32 + 0.5);
+            let e0 = edge(b.pos, c.pos, point);
+            let e1 = edge(c.pos, a.pos, point);
+            let e2 = edge(a.pos, b.pos, point);
+            if !inside(e0, b.pos, c.pos)
+                || !inside(e1, c.pos, a.pos)
+                || !inside(e2, a.pos, b.pos)
+            {
+                continue;
+            }
+            let (wa, wb, wc) = (e0 / area, e1 / area, e2 / area);
+            let mut source = [0.0_f32; 4];
+            for channel in 0..4 {
+                source[channel] = wa * ca[channel] + wb * cb[channel] + wc * cc[channel];
+            }
+            let alpha = source[3].clamp(0.0, 1.0);
+            let target = &mut samples[(y * width + x) as usize];
+            let keep = 1.0 - alpha;
+            for channel in 0..3 {
+                target[channel] = source[channel] * alpha + target[channel] * keep;
+            }
+            target[3] = alpha + target[3] * keep;
+        }
+    }
+}
+
 /// One element of the document tree. Keeping children (instead of streaming
 /// tags) is what makes `<use>` and `clipPath` references resolvable.
 #[derive(Clone, Debug)]
@@ -3418,5 +3614,53 @@ mod tests {
         );
     }
 
-}
+    #[test]
+    fn baked_icons_keep_the_requested_texel_size() {
+        assert_eq!(raster_size(16.0, 16.0, 1.0), [16, 16]);
+        assert_eq!(raster_size(16.0, 16.0, 2.0), [32, 32]);
+        assert_eq!(raster_size(0.0, -3.0, 1.0), [1, 1]);
+        // A hostile style cannot ask for a huge texture.
+        assert_eq!(raster_size(10_000.0, 10_000.0, 4.0), [256, 256]);
+        // A broken pixels-per-point falls back to 1.
+        assert_eq!(raster_size(16.0, 16.0, f32::NAN), [16, 16]);
+    }
 
+    #[test]
+    fn the_street_lamp_bakes_into_a_small_upright_texture() {
+        let shape = load("presets/misc/streetlamp.svg").expect("lamp resolves");
+        let image = rasterize(&shape, 16, 16).expect("the lamp bakes");
+        assert_eq!(image.resolution(), [16, 16]);
+        let painted: Vec<(usize, usize)> = image
+            .pixels()
+            .iter()
+            .enumerate()
+            .filter(|(_, pixel)| pixel.a() > 0)
+            .map(|(index, _)| (index % 16, index / 16))
+            .collect();
+        assert!(!painted.is_empty(), "the lamp has visible pixels");
+        let min_x = painted.iter().map(|(x, _)| *x).min().unwrap();
+        let max_x = painted.iter().map(|(x, _)| *x).max().unwrap();
+        let min_y = painted.iter().map(|(_, y)| *y).min().unwrap();
+        let max_y = painted.iter().map(|(_, y)| *y).max().unwrap();
+        // The source viewBox is 7x16, so the lamp is upright and narrow.
+        assert!(max_y - min_y + 1 >= 10, "lamp is tall: y {min_y}..{max_y}");
+        assert!(max_x - min_x + 1 <= 10, "lamp is narrow: x {min_x}..{max_x}");
+    }
+
+    #[test]
+    fn text_icons_are_not_baked() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <rect x="0" y="0" width="16" height="16" fill="#ff0000"/>
+                 <text x="2" y="8">A</text>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!is_rasterizable(&shape));
+        assert!(rasterize(&shape, 16, 16).is_none());
+        // An icon with no drawable geometry bakes to nothing as well.
+        let empty = parse(r#"<svg width="16" height="16"></svg>"#).expect("parses");
+        assert!(rasterize(&empty, 16, 16).is_none());
+    }
+
+}

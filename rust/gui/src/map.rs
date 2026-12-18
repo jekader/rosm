@@ -28,8 +28,6 @@ pub const MAP_BACKGROUND: Color32 = Color32::BLACK;
 /// Untagged ways that no MapCSS rule matches: draw them explicitly so they do
 /// not disappear against the black background.
 pub const UNTAGGED_WAY_COLOR: Color32 = Color32::from_gray(170);
-/// Way polylines.
-pub const WAY_COLOR: Color32 = Color32::from_rgb(120, 190, 255);
 /// Node dots.
 pub const NODE_COLOR: Color32 = Color32::from_rgb(255, 190, 80);
 /// Radius of an unstyled node dot at full zoom.
@@ -759,10 +757,6 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         self.add(egui::Shape::circle_stroke(center, radius, stroke))
     }
 
-    fn line_segment(&mut self, points: [Pos2; 2], stroke: Stroke) -> bool {
-        self.add(egui::Shape::line_segment(points, stroke))
-    }
-
     fn rect_filled(
         &mut self,
         rect: Rect,
@@ -770,16 +764,6 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         color: Color32,
     ) -> bool {
         self.add(egui::Shape::rect_filled(rect, rounding, color))
-    }
-
-    fn image(
-        &mut self,
-        texture_id: egui::TextureId,
-        rect: Rect,
-        uv: Rect,
-        tint: Color32,
-    ) -> bool {
-        self.add(egui::Shape::image(texture_id, rect, uv, tint))
     }
 
     /// Draws (or records) one cached SVG icon. The caller does not charge it:
@@ -1387,6 +1371,7 @@ pub fn node_dot_radius(zoom_level: f64, normal: f32) -> Option<f32> {
 /// The parts of `rect` outside `extent`, as top, bottom, left and right bands
 /// (empty bands are zero-sized). Used to hatch the area outside a layer's
 /// downloaded extent without covering the data inside it.
+#[cfg(test)]
 pub fn outside_bands(rect: Rect, extent: Rect) -> [Rect; 4] {
     let inner = rect.intersect(extent);
     if !(inner.width() > 0.0 && inner.height() > 0.0) {
@@ -1754,30 +1739,6 @@ fn nested_neighbor<'a>(
     neighbor
 }
 
-/// Draws a node's MapCSS symbol, icon and label.
-fn paint_styled_node(
-    painter: &mut BudgetedPainter<'_, '_>,
-    id: i64,
-    pos: Pos2,
-    tags: Option<&rosm_core::model::Tags>,
-    map_style: &MapStyle,
-    zoom: f64,
-    revision: u64,
-    links: Links<'_>,
-    disabled: bool,
-) {
-    let empty = rosm_core::model::Tags::new();
-    let tags = tags.unwrap_or(&empty);
-    let geometry = Geometry::for_tags(tags, false);
-    let style = map_style.style_for(PrimKind::Node, id, tags, geometry, zoom, revision, links);
-    let dimmed = disabled.then(|| style.dimmed());
-    let style: &crate::mappaint::Style = match &dimmed {
-        Some(dimmed) => dimmed,
-        None => &style,
-    };
-    paint_styled_node_with_style(painter, pos, tags, style, zoom, true);
-}
-
 /// Draws one node from an already resolved style. `labels` is the budget
 /// plan's label switch.
 fn paint_styled_node_with_style(
@@ -1965,13 +1926,8 @@ impl MapView {
     pub const MIN_ZOOM: f64 = 1e-3;
     pub const MAX_ZOOM: f64 = 1e9;
 
-    /// The vertex allowance one painted frame may use.
-    pub fn vertex_budget(&self) -> usize {
-        self.vertex_budget.get()
-    }
-
-    /// Replaces the frame's vertex allowance (tests and diagnostics; the
-    /// default is [`FRAME_VERTEX_BUDGET`]).
+    /// Replaces the frame's vertex allowance (the `--bench-vertices` budget;
+    /// the default is [`FRAME_VERTEX_BUDGET`]).
     pub fn set_vertex_budget(&self, limit: usize) {
         self.vertex_budget.set(limit);
     }
@@ -2010,6 +1966,7 @@ impl MapView {
     }
 
     /// The primitive currently highlighted on hover.
+    #[cfg(test)]
     pub fn hover_highlight(&self) -> Option<PrimitiveRef> {
         self.hover_highlight.get()
     }
@@ -2230,11 +2187,13 @@ impl MapView {
     }
 
     /// Zoom in around the viewport centre, the View → Zoom in action.
+    #[cfg(test)]
     pub fn zoom_in(&mut self, rect: Rect, factor: f64) {
         self.zoom_at(rect, rect.center(), factor);
     }
 
     /// Zoom out around the viewport centre, the View → Zoom out action.
+    #[cfg(test)]
     pub fn zoom_out(&mut self, rect: Rect, factor: f64) {
         self.zoom_at(rect, rect.center(), 1.0 / factor);
     }
@@ -2983,7 +2942,7 @@ impl MapView {
         rect: Rect,
         data: &DataSet,
         selection: &Selection,
-        hovered: Option<i64>,
+        _hovered: Option<i64>,
         budget: &FrameBudget,
     ) -> u64 {
         use std::hash::{Hash, Hasher};

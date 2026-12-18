@@ -53,6 +53,7 @@ pub enum LayerRef {
 
 impl LayerRef {
     /// `data:0`, `extra:1` or `notes`, for the scripted dock commands.
+    #[cfg(test)]
     pub fn key(self) -> String {
         match self {
             Self::Data(index) => format!("data:{index}"),

@@ -411,6 +411,7 @@ pub fn member_order(members: &[Member], order: MemberOrder) -> Vec<usize> {
 }
 
 /// Member indices sorted by type, id and role.
+#[cfg(test)]
 pub fn sorted_member_order(members: &[Member]) -> Vec<usize> {
     member_order(members, MemberOrder::TypeIdRole)
 }

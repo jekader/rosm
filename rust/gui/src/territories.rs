@@ -127,6 +127,7 @@ pub fn is_iso3166_code(code: &str, lat: f64, lon: f64) -> bool {
 }
 
 /// Every ISO 3166-1 and ISO 3166-2 code the boundary data knows, sorted.
+#[cfg(test)]
 pub fn known_iso3166_codes() -> Vec<String> {
     TERRITORIES
         .get_or_init(Territories::from_embedded)
@@ -370,6 +371,7 @@ impl Territories {
 
     /// Every ISO 3166-1 and ISO 3166-2 code in the boundary data, sorted and
     /// unique (JOSM's `Territories.getKnownIso3166Codes`).
+    #[cfg(test)]
     pub fn known_iso3166_codes(&self) -> Vec<String> {
         let mut codes: Vec<String> = self
             .territories
@@ -382,10 +384,12 @@ impl Territories {
     }
 
     /// How many country outlines were parsed.
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.territories.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.territories.is_empty()
     }

@@ -259,11 +259,6 @@ impl Catalog {
         self.entries.len()
     }
 
-    #[cfg(test)]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     /// The msgids in a stable order, for tests.
     #[cfg(test)]
     pub fn msgids(&self) -> Vec<&str> {
@@ -356,6 +351,7 @@ impl Language {
     }
 
     /// Whether the language is written right to left.
+    #[cfg(test)]
     pub fn is_rtl(self) -> bool {
         self.direction().is_rtl()
     }
@@ -666,6 +662,7 @@ pub fn fill(template: &str, values: &[&dyn std::fmt::Display]) -> String {
 }
 
 /// The `{n}` placeholder indexes a template uses, in a stable order.
+#[cfg(test)]
 fn placeholder_indexes(template: &str) -> std::collections::BTreeSet<usize> {
     let mut out = std::collections::BTreeSet::new();
     let mut chars = template.chars().peekable();

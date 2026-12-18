@@ -36,6 +36,7 @@ pub const STYLESHEETS: &[(&str, &str)] = &[
 ];
 
 /// Runs every MapCSS tag-checker stylesheet over the data set.
+#[cfg(test)]
 pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
     run_with(data, &BTreeSet::new())
 }
@@ -456,7 +457,7 @@ pub fn run_with(
         let sheet_start = std::time::Instant::now();
         let mut rule_nanos = vec![0u128; rules.len()];
         let mut rule_calls = vec![0u64; rules.len()];
-        let mut errors_before = errors.len();
+        let errors_before = errors.len();
         let index = index_rules(rules);
         // Parent-keyed rules: each parent's matching keys are turned into a bit
         // mask once, not once per child. A way with eight nodes would

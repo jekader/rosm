@@ -246,7 +246,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let tr = app.shell.language;
     let mut close = false;
-    let id = egui::Id::new("preferences_dialog");
+    let id = egui::Id::unique("preferences_dialog");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(560.0);
@@ -2038,8 +2038,8 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
         tags.remove(&key);
         tags_changed = true;
     }
-    let key_id = ui.id().with("buildings-tools-new-tag-key");
-    let value_id = ui.id().with("buildings-tools-new-tag-value");
+    let key_id = ui.scope_id().with("buildings-tools-new-tag-key");
+    let value_id = ui.scope_id().with("buildings-tools-new-tag-value");
     let mut new_key: String = ui.data(|data| data.get_temp(key_id).unwrap_or_default());
     let mut new_value: String = ui.data(|data| data.get_temp(value_id).unwrap_or_default());
     crate::ui::rtl::horizontal(ui, |ui| {

@@ -25,7 +25,6 @@ pub fn parse_position(lat: &str, lon: &str) -> Result<(f64, f64), String> {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     jump_window(app, ui);
 }
 

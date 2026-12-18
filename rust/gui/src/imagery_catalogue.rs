@@ -744,17 +744,6 @@ impl Catalogue {
             .count()
     }
 
-    /// One entry as the older preset type, so both provider lists share the
-    /// Add imagery dialog.
-    pub fn preset(&self, index: usize) -> Option<ImageryPreset> {
-        let entry = self.entries.get(index)?;
-        Some(ImageryPreset {
-            name: entry.name.clone(),
-            url: entry.rosm_url(),
-            attribution: entry.attribution.clone(),
-            kind: Some(entry.kind.clone()),
-        })
-    }
 }
 
 fn entry_from_preset(preset: &ImageryPreset) -> Entry {

@@ -598,7 +598,6 @@ mod tests {
     use super::*;
     use crate::agent::{EditReply, StateReply};
     use crate::model::{DataSet, Node};
-    use std::io::Write as _;
     use std::path::PathBuf;
 
     const TOKEN: &str = "test-token";

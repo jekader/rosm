@@ -10,7 +10,6 @@ use crate::services::{
 use rosm_core::api::gui::PrimitiveKind;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     download_window(app, ui);
     download_along_window(app, ui);
     upload_window(app, ui);
@@ -1368,7 +1367,7 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .map(|layer| layer.extent.areas().to_vec())
         .unwrap_or_default();
     let mut actions = DownloadActions::default();
-    let id = egui::Id::new("download_from_osm");
+    let id = egui::Id::unique("download_from_osm");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(560.0);

@@ -215,7 +215,6 @@ impl ToolbarPrefs {
 }
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     let scale = app.shell.chrome_scale();
     egui::Panel::top("toolbar")
         .frame(

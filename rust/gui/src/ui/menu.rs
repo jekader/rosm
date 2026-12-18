@@ -9,7 +9,6 @@ use crate::osm::PrimitiveRef;
 
 /// Draws File / Edit / View / Imagery / Plugins / Help.
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     egui::Panel::top("menu_bar")
         .frame(
             egui::Frame::new()
@@ -85,6 +84,8 @@ fn plugins_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// One `<group>` of the Presets menu, with its menu entries in document order.
 #[derive(Default)]
 struct PresetGroupNode {
+    /// The group's own name; tests read it, the menu label uses `path`.
+    #[cfg(test)]
     name: String,
     /// Full group path, for the localized menu label.
     path: String,
@@ -130,6 +131,7 @@ fn preset_group_nodes(catalog: &rosm_core::preset::xml::PresetCatalog) -> Vec<Pr
         let parent_index = by_path.get(parent).copied().unwrap_or(0);
         let index = nodes.len();
         nodes.push(PresetGroupNode {
+            #[cfg(test)]
             name: group.name.clone(),
             path: group.path.clone(),
             icon: group.icon.clone(),
@@ -814,7 +816,6 @@ fn edit_clipboard_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 /// Edit → Geometry: the direction, shape and merge actions.
 fn edit_geometry_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     for (label, command) in [
         ("Follow line", Command::FollowLine),
         ("Align nodes in line", Command::AlignInLine),
@@ -957,7 +958,6 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 /// View → Zoom.
 fn view_zoom_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     for (label, command) in [
         ("Zoom in", Command::ZoomIn),
         ("Zoom out", Command::ZoomOut),

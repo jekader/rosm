@@ -24,10 +24,6 @@ impl TileId {
         Self { z, x, y }
     }
 
-    /// `z/x/y`, the usual short form.
-    pub fn key(self) -> String {
-        format!("{}/{}/{}", self.z, self.x, self.y)
-    }
 }
 
 /// The tile containing a position at zoom `z`, clamped to the tile grid so a
@@ -82,6 +78,7 @@ impl TileRange {
     }
 
     /// Whether one tile is inside the range.
+    #[cfg(test)]
     pub fn contains(&self, tile: TileId) -> bool {
         tile.z == self.z
             && (self.x0..=self.x1).contains(&tile.x)

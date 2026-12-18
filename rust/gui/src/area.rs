@@ -6,7 +6,7 @@
 //! that lie inside another ring punch holes, so a multipolygon's outer and
 //! inner rings can simply be fed in together.
 
-use egui::{Color32, Mesh, Painter, Pos2, Shape};
+use egui::{Color32, Mesh, Pos2};
 
 /// Vertical distance between two scanlines, in screen points. Half a point
 /// keeps diagonal edges smooth without producing a triangle per pixel row.
@@ -175,7 +175,8 @@ pub fn contains_point(rings: &[Vec<Pos2>], point: Pos2) -> bool {
 }
 
 /// Adds the even-odd fill of `rings` to `mesh`, tinting every triangle with
-/// `color`. The caller can paint the mesh with [`Painter::add`].
+/// `color`. The caller can paint the mesh with [`egui::Painter::add`].
+#[cfg(test)]
 pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
     fill_mesh_step(mesh, rings, color, SCAN_STEP, true);
 }
@@ -342,34 +343,8 @@ pub fn fill_mesh_step_clipped(
     }
 }
 
-/// Draws the even-odd fill of `rings` with an explicit scanline step. Large
-/// polygons on screen use a coarser step so a country view stays interactive;
-/// small ones keep the default half-point step.
-pub fn paint_filled_rings_step(
-    painter: &Painter,
-    rings: &[Vec<Pos2>],
-    color: Color32,
-    step: f32,
-) {
-    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
-    paint_filled_rings_step_slices(painter, &rings, color, step);
-}
-
-/// [`paint_filled_rings_step`] over borrowed rings.
-pub fn paint_filled_rings_step_slices(
-    painter: &Painter,
-    rings: &[&[Pos2]],
-    color: Color32,
-    step: f32,
-) {
-    let mesh = filled_rings_mesh_step_slices(rings, color, step);
-    if !mesh.is_empty() {
-        painter.add(Shape::mesh(mesh));
-    }
-}
-
-/// The mesh [`paint_filled_rings_step_slices`] would draw, so the caller can
-/// measure it against a vertex budget before handing it to egui.
+/// The mesh the scanline fill would draw, so the caller can measure it
+/// against a vertex budget before handing it to egui.
 pub fn filled_rings_mesh_step_slices(
     rings: &[&[Pos2]],
     color: Color32,
@@ -378,15 +353,6 @@ pub fn filled_rings_mesh_step_slices(
     let mut mesh = Mesh::default();
     fill_mesh_step_slices(&mut mesh, rings, color, step, true);
     mesh
-}
-
-/// Draws the even-odd fill of `rings`.
-pub fn paint_filled_rings(painter: &Painter, rings: &[Vec<Pos2>], color: Color32) {
-    let mut mesh = Mesh::default();
-    fill_mesh(&mut mesh, rings, color);
-    if !mesh.is_empty() {
-        painter.add(Shape::mesh(mesh));
-    }
 }
 
 /// Reusable scanline state for one-ring fills. A country view paints thousands
@@ -444,16 +410,8 @@ thread_local! {
     static RING_FILL: std::cell::RefCell<RingFill> = std::cell::RefCell::new(RingFill::default());
 }
 
-/// [`paint_filled_rings_step`] for a single ring, with reusable scratch state.
-pub fn paint_ring_step(painter: &Painter, ring: &[Pos2], color: Color32, step: f32) {
-    let mesh = ring_mesh_step(ring, color, step);
-    if !mesh.is_empty() {
-        painter.add(Shape::mesh(mesh));
-    }
-}
-
-/// The mesh [`paint_ring_step`] would draw, so the caller can measure it
-/// against a vertex budget before handing it to egui.
+/// The mesh for a single ring, so the caller can measure it against a vertex
+/// budget before handing it to egui.
 pub fn ring_mesh_step(ring: &[Pos2], color: Color32, step: f32) -> Mesh {
     RING_FILL.with(|fill| fill.borrow_mut().mesh(ring, color, step))
 }
@@ -461,6 +419,7 @@ pub fn ring_mesh_step(ring: &[Pos2], color: Color32, step: f32) -> Mesh {
 /// Total area enclosed by the rings under the even-odd rule, approximated
 /// from horizontal spans. Used to decide whether a partial fill would cover
 /// the whole area.
+#[cfg(test)]
 pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
     let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
     ring_area_slices(&rings)
@@ -497,6 +456,7 @@ pub fn ring_area_slices(rings: &[&[Pos2]]) -> f32 {
 }
 
 /// Perimeter of all rings, used by the partial-fill estimate.
+#[cfg(test)]
 pub fn ring_perimeter(rings: &[Vec<Pos2>]) -> f32 {
     let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
     ring_perimeter_slices(&rings)

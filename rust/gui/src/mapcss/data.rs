@@ -8,8 +8,6 @@
 use rosm_core::hash::IdMap;
 use rosm_core::model;
 
-use crate::mapcss::spatial;
-
 pub use rosm_core::model::Tags;
 pub use rosm_core::validation::{
     is_tagged, is_uninteresting_key, Primitive as Prim, Severity,

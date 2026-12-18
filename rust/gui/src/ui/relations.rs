@@ -461,7 +461,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     crate::osm::is_live(&app.editor.data, reference);
                                 crate::ui::rtl::horizontal(ui, |ui| {
                                     ui.dnd_drag_source(
-                                        egui::Id::new(("relation_member_drag", id, index)),
+                                        egui::Id::unique(("relation_member_drag", id, index)),
                                         index,
                                         |ui| {
                                             ui.label(RichText::new("::").weak())
@@ -1025,7 +1025,7 @@ fn flatten_tree<'a>(
 }
 
 fn tree_node_id(node: &MemberNode) -> egui::Id {
-    egui::Id::new(("relation_tree_node", node.kind.as_str(), node.id))
+    egui::Id::unique(("relation_tree_node", node.kind.as_str(), node.id))
 }
 
 fn tree_row(

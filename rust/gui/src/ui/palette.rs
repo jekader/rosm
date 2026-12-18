@@ -266,7 +266,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut run = false;
     let mut close = false;
-    let id = egui::Id::new("menu_item_search");
+    let id = egui::Id::unique("menu_item_search");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(520.0);

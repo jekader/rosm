@@ -9,7 +9,9 @@
 //! a test can assert the keys without timestamps. The map-cursor fields are
 //! documented in [`crate::cursor::MapCursorSettings`].
 
-use crate::cursor::{self, MapCursorMode, MapCursorSettings, UnixBackend};
+use crate::cursor::{self, MapCursorMode, MapCursorSettings};
+#[cfg(test)]
+use crate::cursor::UnixBackend;
 use crate::svg;
 
 /// Icons the banner resolves to prove the artwork is reachable: both cursor

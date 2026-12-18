@@ -315,6 +315,7 @@ impl ElevationProfile {
 
     /// The point nearest to `distance`, by binary search on the sorted
     /// distances (the first point wins a tie).
+    #[cfg(test)]
     pub fn lookup(&self, distance: f64) -> Option<&ProfilePoint> {
         if self.points.is_empty() {
             return None;
@@ -360,6 +361,7 @@ impl ElevationProfile {
     }
 
     /// The distance at a fraction `0..=1` of the visible window.
+    #[cfg(test)]
     pub fn distance_at_fraction(&self, fraction: f32) -> f64 {
         let (start, end) = self.visible_range();
         start + (end - start) * f64::from(fraction.clamp(0.0, 1.0))

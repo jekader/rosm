@@ -458,6 +458,7 @@ impl SavedSettings {
     }
 
     /// Whether the stored configuration asks for basic authentication.
+    #[cfg(test)]
     pub fn uses_basic_auth(&self) -> bool {
         self.auth_method.eq_ignore_ascii_case("basic")
     }
@@ -1978,6 +1979,8 @@ pub fn parse_redirect_uri(uri: &str) -> Result<(String, u16, String), String> {
 
 /// A one-shot local HTTP listener for the OAuth redirect.
 pub struct RedirectListener {
+    /// The bound port, read by the tests that connect to the redirect URI.
+    #[cfg_attr(not(test), allow(dead_code))]
     port: u16,
     receiver: Receiver<Result<RedirectResult, String>>,
     stop: Arc<AtomicBool>,
@@ -2029,6 +2032,7 @@ impl RedirectListener {
     }
 
     /// The bound port (the redirect URI may have asked for 0).
+    #[cfg(test)]
     pub fn port(&self) -> u16 {
         self.port
     }

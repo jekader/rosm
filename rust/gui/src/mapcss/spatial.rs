@@ -17,12 +17,6 @@ pub fn is_area(ds: &DataSet, prim: Prim) -> bool {
     ds.area_flag(prim)
 }
 
-/// Every ring of an area (outer and inner), closed.
-pub fn rings(ds: &DataSet, prim: Prim) -> Vec<Vec<Point>> {
-    let (outer, inner) = &*rings_split(ds, prim);
-    outer.iter().chain(inner).cloned().collect()
-}
-
 /// Outer and inner rings of an area separately (JOSM's `Multipolygon` splits
 /// them; inner rings are holes for containment tests). Shared with the ring
 /// cache, so a cache hit is an `Arc` bump instead of a deep copy.
@@ -215,11 +209,6 @@ fn point_inside_or_boundary(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
         }
     }
     false
-}
-
-pub fn point_in_area(ds: &DataSet, area: Prim, lon: f64, lat: f64) -> bool {
-    let rings = rings_split(ds, area);
-    point_inside_or_boundary(&rings.0, lon, lat) && !point_inside_or_boundary(&rings.1, lon, lat)
 }
 
 /// `Geometry.filterInsideAnyPolygon`: every coordinate of `primitive` lies in

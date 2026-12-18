@@ -1136,6 +1136,7 @@ fn multiselect_editor(
 }
 
 /// The widget the dialog uses for a field; every [`FieldKind`] maps to one.
+#[cfg(test)]
 pub fn field_widget(field: &PresetField) -> &'static str {
     match field.kind {
         FieldKind::Combo { .. } => "combo",

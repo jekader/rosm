@@ -269,6 +269,7 @@ pub struct CommandSpawner {
 
 impl CommandSpawner {
     /// A spawner that asks `paplay` for the quietest non-zero volume.
+    #[cfg(test)]
     pub fn quiet() -> Self {
         Self { volume: Some(1) }
     }
@@ -332,16 +333,8 @@ impl Playback {
         self.state == PlaybackState::Playing
     }
 
-    pub fn duration(&self) -> Option<f64> {
-        self.duration
-    }
-
     pub fn set_duration(&mut self, duration: Option<f64>) {
         self.duration = duration.filter(|value| value.is_finite() && *value > 0.0);
-    }
-
-    pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
     }
 
     pub fn player(&self) -> Option<&PlayerBin> {

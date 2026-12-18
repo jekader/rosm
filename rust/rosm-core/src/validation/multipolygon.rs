@@ -563,7 +563,7 @@ fn check_incomplete_intersections(
     let mut unlocated: Vec<Segment> = Vec::new();
     let mut crossings: Vec<(i64, i64)> = Vec::new();
     let mut shared: Vec<(i64, i64)> = Vec::new();
-    let mut add = |list: &mut Vec<(i64, i64)>, a: i64, b: i64| {
+    let add = |list: &mut Vec<(i64, i64)>, a: i64, b: i64| {
         let pair = (a.min(b), a.max(b));
         if !list.contains(&pair) {
             list.push(pair);

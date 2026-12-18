@@ -370,14 +370,6 @@ impl Media {
         Some(index)
     }
 
-    /// The audio format of one entry, by extension.
-    pub fn audio_format(&self, index: usize) -> Option<AudioFormat> {
-        let entry = self.entries.get(index)?;
-        (entry.kind == MediaKind::Audio)
-            .then(|| AudioFormat::from_path(&entry.path))
-            .flatten()
-    }
-
     /// Plays one audio entry with the players installed on this machine.
     pub fn play_audio(&mut self, index: usize, now: Instant) -> Result<(), String> {
         let players = audio::available_players();
@@ -594,6 +586,7 @@ pub struct PlayHeadDrag {
 }
 
 impl PlayHeadDrag {
+    #[cfg(test)]
     pub fn is_active(&self) -> bool {
         self.active
     }
@@ -1234,10 +1227,6 @@ impl Tiff<'_> {
         Some(entries)
     }
 
-    fn find<'e>(&self, entries: &'e [Entry], tag: u16) -> Option<&'e Entry> {
-        entries.iter().find(|entry| entry.tag == tag)
-    }
-
     fn type_size(&self, entry_type: u16) -> Option<usize> {
         match entry_type {
             1 | 2 | 7 => Some(1),
@@ -1685,7 +1674,7 @@ mod tests {
         let ifd0_count = usize::from(gps) + usize::from(exif_datetime.is_some());
         let gps_offset = ifd0_offset + 2 + ifd0_count * 12 + 4;
         let exif_offset = gps_offset + 2 + gps_ifd.entries.len() * 12 + 4;
-        let mut pool_offset = exif_offset + 2 + exif_ifd.entries.len() * 12 + 4;
+        let pool_offset = exif_offset + 2 + exif_ifd.entries.len() * 12 + 4;
         if gps {
             ifd0
                 .entries
@@ -1784,12 +1773,12 @@ mod tests {
         );
 
         let thumbnail = thumbnail_color_image(&path).expect("thumbnail decodes");
-        assert!(thumbnail.size()[0] <= THUMBNAIL_MAX as usize);
-        assert!(thumbnail.size()[1] <= THUMBNAIL_MAX as usize);
-        assert!(thumbnail.size()[0] > 0 && thumbnail.size()[1] > 0);
+        assert!(thumbnail.resolution()[0] <= THUMBNAIL_MAX as usize);
+        assert!(thumbnail.resolution()[1] <= THUMBNAIL_MAX as usize);
+        assert!(thumbnail.resolution()[0] > 0 && thumbnail.resolution()[1] > 0);
         let viewer = viewer_color_image(&path).expect("viewer image decodes");
-        assert!(viewer.size()[0] > thumbnail.size()[0]);
-        assert!(viewer.size()[0] <= VIEWER_MAX as usize);
+        assert!(viewer.resolution()[0] > thumbnail.resolution()[0]);
+        assert!(viewer.resolution()[0] <= VIEWER_MAX as usize);
     }
 
     #[test]

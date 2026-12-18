@@ -1284,7 +1284,7 @@ mod tests {
             let (ctx, texts) = run_picker(width, height, every_provider, extent);
             let window = ctx
                 .memory(|memory| {
-                    memory.area_rect(egui::Id::new(("floating-window", "imagery_picker")))
+                    memory.area_rect(egui::Id::unique(("floating-window", "imagery_picker")))
                 })
                 .unwrap_or_else(|| panic!("the picker window is shown at {width}x{height}"));
             assert!(

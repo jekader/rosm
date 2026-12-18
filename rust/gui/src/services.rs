@@ -1480,6 +1480,7 @@ impl RosmApp {
     /// from the OSM API. The buttons open [`open_download_dialog`] instead; this
     /// stays as the programmatic equivalent of "download this view". A
     /// successful download frames the downloaded area.
+    #[cfg(test)]
     pub fn download_in_view(&mut self) {
         let Some(bounds) = self.view_bounds() else {
             self.shell.set_status(self.shell.t("The map view is not known yet; open a file first"));
@@ -2694,6 +2695,7 @@ impl RosmApp {
     }
 
     /// The open note that is selected, for the action buttons.
+    #[cfg(test)]
     pub fn selected_note(&self) -> Option<&Note> {
         self.services
             .notes
@@ -3193,13 +3195,6 @@ impl RosmApp {
     // ------------------------------------------------------------------
     // Settings and OAuth
     // ------------------------------------------------------------------
-
-    /// Opens the settings window.
-    pub fn open_settings(&mut self) {
-        self.services.settings.open = true;
-        self.services.settings.error = None;
-        self.services.settings.message = None;
-    }
 
     /// Builds the OAuth2 authorization URL from the dialog and keeps it for
     /// display. A fresh `state` is generated and remembered for the redirect.
@@ -3942,6 +3937,7 @@ impl RosmApp {
 
     /// The tag rows of one conflict: key, local value, server value. A row
     /// where both values differ can be resolved per key.
+    #[cfg(test)]
     pub fn conflict_tag_rows(
         &self,
         index: usize,

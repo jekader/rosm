@@ -76,6 +76,7 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// The collapsed right dock: a small folder tab on the right edge, only as
 /// tall as its title text. Clicking it reopens the dock; there is no separate
 /// toolbar toggle any more.
+#[cfg(test)]
 fn dock_tab_size(text: egui::Vec2) -> egui::Vec2 {
     dock_tab_size_scaled(text, 1.0)
 }
@@ -101,7 +102,7 @@ fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .painter()
         .layout_no_wrap(text.clone(), font.clone(), color);
     let size = dock_tab_size_scaled(galley.size(), scale);
-    egui::Area::new(egui::Id::new("right_dock_tab"))
+    egui::Area::new(egui::Id::unique("right_dock_tab"))
         .anchor(
             if app.shell.is_rtl() {
                 egui::Align2::LEFT_TOP
@@ -723,7 +724,7 @@ fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     };
     let entries = layer_dock::menu_entries(&row);
     let mut chosen = None;
-    let area = egui::Area::new(egui::Id::new("layer_dock_menu"))
+    let area = egui::Area::new(egui::Id::unique("layer_dock_menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos)
         .show(ui.ctx(), |ui| {
@@ -1576,7 +1577,7 @@ fn tag_text_cell(
                 .margin(Margin::symmetric(4, 2))
                 .desired_width(rect.width());
             if crate::ui::rtl::is_rtl() {
-                edit = edit.horizontal_align(egui::Align::Max);
+                edit = edit.align(egui::Align2::RIGHT_CENTER);
             }
             if mono {
                 edit = edit.font(egui::TextStyle::Monospace);
@@ -1641,7 +1642,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             let (key_rect, value_rect) =
                 tag_column_rects(row_rect, key_width, crate::ui::rtl::is_rtl(), false);
             let row = &mut editor.rows[index];
-            let key_response = tag_text_cell(
+            tag_text_cell(
                 ui,
                 key_rect,
                 &mut row.key,
@@ -1703,7 +1704,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
         let enter_in_key =
             key_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         if enter_in_key && !editor.new_key.trim().is_empty() {
-            ui.memory_mut(|memory| memory.request_focus(egui::Id::new((salt, "tag-new-value"))));
+            ui.memory_mut(|memory| memory.request_focus(egui::Id::unique((salt, "tag-new-value"))));
         }
         ui.add_space(3.0);
         if ui
@@ -1715,7 +1716,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             if let Some(added) = editor.take_new() {
                 edit = Some(added);
                 // Leave a fresh row ready for the next tag.
-                ui.memory_mut(|memory| memory.request_focus(egui::Id::new((salt, "tag-new-key"))));
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::unique((salt, "tag-new-key"))));
             }
         }
         if editor.rows.is_empty() {
@@ -1754,18 +1755,18 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
 fn tag_cell_id(salt: &str, row: usize, rows: usize, field: TagField) -> egui::Id {
     let key = matches!(field, TagField::Key);
     if row == rows {
-        egui::Id::new((salt, if key { "tag-new-key" } else { "tag-new-value" }))
+        egui::Id::unique((salt, if key { "tag-new-key" } else { "tag-new-value" }))
     } else {
-        egui::Id::new((salt, if key { "tag-key" } else { "tag-value" }, row))
+        egui::Id::unique((salt, if key { "tag-key" } else { "tag-value" }, row))
     }
 }
 
 fn multi_cell_id(row: usize, rows: usize, field: TagField) -> egui::Id {
     match (row < rows, field) {
-        (true, TagField::Key) => egui::Id::new(("multi-tag-key", row)),
-        (true, TagField::Value) => egui::Id::new(("multi-tag-value", row)),
-        (false, TagField::Key) => egui::Id::new("multi-tag-new-key"),
-        (false, TagField::Value) => egui::Id::new("multi-tag-new-value"),
+        (true, TagField::Key) => egui::Id::unique(("multi-tag-key", row)),
+        (true, TagField::Value) => egui::Id::unique(("multi-tag-value", row)),
+        (false, TagField::Key) => egui::Id::unique("multi-tag-new-key"),
+        (false, TagField::Value) => egui::Id::unique("multi-tag-new-value"),
     }
 }
 
@@ -1854,7 +1855,7 @@ fn refresh_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui, salt: &str, multi: bo
     }
     let mut accept = false;
     let mut tab = false;
-    let mut escape = false;
+    let escape;
     {
         let popup = app
             .tag_suggestions
@@ -2047,7 +2048,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui,
                 value_rect,
                 &mut row.value,
-                egui::Id::new(("multi-tag-value", index)),
+                egui::Id::unique(("multi-tag-value", index)),
                 hint,
                 false,
             );
@@ -2071,7 +2072,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui,
             key_rect,
             &mut editor.new_key,
-            egui::Id::new("multi-tag-new-key"),
+            egui::Id::unique("multi-tag-new-key"),
             "key",
             true,
         );
@@ -2079,7 +2080,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui,
             value_rect,
             &mut editor.new_value,
-            egui::Id::new("multi-tag-new-value"),
+            egui::Id::unique("multi-tag-new-value"),
             "value",
             false,
         );
@@ -2095,7 +2096,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
         let enter_in_key =
             key_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         if enter_in_key && !editor.new_key.trim().is_empty() {
-            ui.memory_mut(|memory| memory.request_focus(egui::Id::new("multi-tag-new-value")));
+            ui.memory_mut(|memory| memory.request_focus(egui::Id::unique("multi-tag-new-value")));
         }
         ui.add_space(3.0);
         if ui
@@ -2106,7 +2107,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
         {
             if let Some(added) = editor.take_new() {
                 edit = Some(added);
-                ui.memory_mut(|memory| memory.request_focus(egui::Id::new("multi-tag-new-key")));
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::unique("multi-tag-new-key")));
             }
         }
         if editor.rows.is_empty() {

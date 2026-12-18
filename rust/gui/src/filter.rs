@@ -94,6 +94,7 @@ pub struct FilterEntry {
 }
 
 impl FilterEntry {
+    #[cfg(test)]
     pub fn new(expression: impl Into<String>, mode: FilterMode) -> Self {
         Self {
             enabled: true,
@@ -148,9 +149,6 @@ impl FilterMarks {
         self.disabled.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.hidden.is_empty() && self.disabled.is_empty()
-    }
 }
 
 /// The dialog state and the cached filter result.

@@ -10,7 +10,7 @@
 //! preset string on the next frame.
 
 use rosm_core::preset::xml::{
-    PresetCatalog, PresetField, PresetGroup, PresetItem, PresetLink, PresetRole, PresetTranslator,
+    PresetCatalog, PresetField, PresetGroup, PresetItem, PresetLink, PresetTranslator,
     fix_preset_string,
 };
 
@@ -77,19 +77,9 @@ impl PresetTr {
         field.display_value_with(value, self)
     }
 
-    /// The localized short description of a combo/multiselect entry.
-    pub fn short_description(&self, field: &PresetField, value: &str) -> String {
-        field.short_description_with(value, self)
-    }
-
     /// The entries in JOSM's display order for the current language.
     pub fn entries(&self, field: &PresetField, sort_menu: bool) -> Vec<rosm_core::preset::xml::PresetListEntry> {
         field.entries_for_display(self, sort_menu)
-    }
-
-    /// The localized role label of the relation editor.
-    pub fn role_label(&self, role: &PresetRole) -> String {
-        role.localized_label(self)
     }
 
     /// The localized text of a `<preset_link>`.

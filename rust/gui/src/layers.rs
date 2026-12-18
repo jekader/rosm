@@ -114,6 +114,7 @@ pub struct ImageryOffset {
 }
 
 impl ImageryOffset {
+    #[cfg(test)]
     pub fn is_zero(self) -> bool {
         self.east == 0.0 && self.north == 0.0
     }
@@ -244,6 +245,7 @@ impl ImageryLayer {
     }
 
     /// A short source-kind label for the layer list.
+    #[cfg(test)]
     pub fn kind_label(&self) -> &'static str {
         self.source.kind_label()
     }
@@ -624,6 +626,7 @@ impl Layer {
         }
     }
 
+    #[cfg(test)]
     pub fn kind_label(&self) -> &'static str {
         match self {
             Self::Imagery(imagery) => imagery.kind_label(),

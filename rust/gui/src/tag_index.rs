@@ -68,33 +68,19 @@ impl TagIndex {
     }
 
     /// How often a key occurs in the layer, 0 when it is not indexed.
+    #[cfg(test)]
     pub fn key_count(&self, key: &str) -> u64 {
         self.keys.get(key).map(|stats| stats.count).unwrap_or(0)
     }
 
     /// How often `value` occurs under `key`, 0 when it is not indexed.
+    #[cfg(test)]
     pub fn value_count(&self, key: &str, value: &str) -> u64 {
         self.keys
             .get(key)
             .and_then(|stats| stats.values.get(value))
             .copied()
             .unwrap_or(0)
-    }
-
-    /// The distinct keys with their counts, unordered.
-    pub fn keys(&self) -> impl Iterator<Item = (&str, u64)> {
-        self.keys
-            .iter()
-            .map(|(key, stats)| (key.as_str(), stats.count))
-    }
-
-    /// The distinct values of `key` with their counts, unordered.
-    pub fn values(&self, key: &str) -> impl Iterator<Item = (&str, u64)> {
-        self.keys
-            .get(key)
-            .into_iter()
-            .flat_map(|stats| stats.values.iter())
-            .map(|(value, count)| (value.as_str(), *count))
     }
 
     /// Key completion: prefix matches first, then substring matches, each

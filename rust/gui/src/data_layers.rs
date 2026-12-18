@@ -101,6 +101,7 @@ impl DownloadExtent {
     }
 
     /// Whether a point lies in one of the downloaded rectangles.
+    #[cfg(test)]
     pub fn contains(&self, lat: f64, lon: f64) -> bool {
         self.areas.iter().any(|area| {
             lat >= area.min_lat
@@ -324,6 +325,7 @@ impl RosmApp {
     }
 
     /// How many OSM data layers the window has.
+    #[cfg(test)]
     pub fn data_layer_count(&self) -> usize {
         self.data_layers.len()
     }
@@ -337,6 +339,7 @@ impl RosmApp {
     }
 
     /// Whether the active layer is shown on the map.
+    #[cfg(test)]
     pub fn active_layer_visible(&self) -> bool {
         self.data_layers
             .active_layer()

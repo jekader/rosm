@@ -24,6 +24,7 @@ pub const VERTEX_BYTES: usize = std::mem::size_of::<egui::epaint::Vertex>();
 pub const MAX_BUFFER_BYTES: usize = 256 * 1024 * 1024;
 
 /// Vertices the 256 MiB vertex buffer can hold at [`VERTEX_BYTES`] each.
+#[cfg(test)]
 pub const MAX_BUFFER_VERTICES: usize = MAX_BUFFER_BYTES / VERTEX_BYTES;
 
 /// The map's share of one frame: 8 M vertices = 160 MB, leaving ~96 MiB of
@@ -205,9 +206,6 @@ impl VertexStats {
         self.layers.iter().map(|cost| cost.vertices).sum()
     }
 
-    pub fn shapes(&self) -> usize {
-        self.layers.iter().map(|cost| cost.shapes).sum()
-    }
 }
 
 /// What the budget refused to draw.
@@ -321,11 +319,6 @@ impl<'a> Charge<'a> {
         true
     }
 
-    /// Charges a shape with a known vertex count and records it.
-    pub fn record(&mut self, layer: Layer, vertices: usize) -> bool {
-        self.charge(layer, vertices)
-    }
-
     pub fn stats(&self) -> VertexStats {
         self.stats
     }
@@ -342,9 +335,6 @@ impl<'a> Charge<'a> {
         })
     }
 
-    pub fn pool_dropped(&self, pool: Pool) -> Dropped {
-        self.pools[pool as usize].dropped
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -509,24 +499,6 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// A plan with no caps: used by the measurement pass (`--bench-vertices`)
-    /// and by the cost estimate before a real plan is chosen.
-    pub fn unlimited() -> Self {
-        Self {
-            detail: Detail::Full,
-            area_allowance: usize::MAX / 8,
-            way_allowance: usize::MAX / 8,
-            node_allowance: usize::MAX / 8,
-            label_allowance: usize::MAX / 8,
-            area_cap: usize::MAX,
-            way_cap: usize::MAX,
-            node_cap: usize::MAX,
-            draw_areas: true,
-            draw_ways: true,
-            draw_nodes: true,
-        }
-    }
-
     /// Chooses the mildest [`Detail`] whose estimate fits `budget`.
     pub fn for_scene(scene: &SceneCost, budget: usize) -> Self {
         for detail in Detail::LADDER {
@@ -644,24 +616,6 @@ impl Plan {
             plan.detail = Detail::Nothing;
         }
         plan
-    }
-
-    pub fn allowance(&self, pool: Pool) -> usize {
-        match pool {
-            Pool::Areas => self.area_allowance,
-            Pool::Ways => self.way_allowance,
-            Pool::Nodes => self.node_allowance,
-            Pool::Labels => self.label_allowance,
-        }
-    }
-
-    pub fn cap(&self, pool: Pool) -> usize {
-        match pool {
-            Pool::Areas => self.area_cap,
-            Pool::Ways => self.way_cap,
-            Pool::Nodes => self.node_cap,
-            Pool::Labels => usize::MAX,
-        }
     }
 
     pub fn allowance_total(&self) -> usize {

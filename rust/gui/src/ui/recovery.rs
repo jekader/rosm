@@ -23,7 +23,6 @@ enum SessionAction {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     session_window(app, ui);
     recovery_window(app, ui);
 }

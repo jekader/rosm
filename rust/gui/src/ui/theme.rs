@@ -31,11 +31,6 @@ pub fn ui_scale(body_size: f32) -> f32 {
     body_size.clamp(MIN_BODY_SIZE, MAX_BODY_SIZE) / DESIGN_BODY_SIZE
 }
 
-/// Scales a length by the UI scale.
-pub fn scaled(body_size: f32, value: f32) -> f32 {
-    ui_scale(body_size) * value
-}
-
 /// Scales a margin, rounding to whole points.
 pub fn scaled_margin(body_size: f32, margin: Margin) -> Margin {
     let scale = ui_scale(body_size);
@@ -50,7 +45,7 @@ pub fn scaled_margin(body_size: f32, margin: Margin) -> Margin {
 /// The current frame's UI scale, stored by [`apply`]. Falls back to 1.0 when a
 /// context has not had a style applied yet (headless tests, for example).
 pub fn scale(ctx: &egui::Context) -> f32 {
-    ctx.data(|data| data.get_temp::<f32>(egui::Id::new("rosm_ui_scale")))
+    ctx.data(|data| data.get_temp::<f32>(egui::Id::unique("rosm_ui_scale")))
         .unwrap_or(1.0)
 }
 
@@ -112,7 +107,7 @@ pub fn pixels_per_point(interface_scale: f32, native_scale: Option<f32>) -> f32 
 pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
     install_script_fonts(ctx);
     ctx.set_theme(mode.preference());
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new("rosm_ui_scale"), ui_scale(font_size)));
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique("rosm_ui_scale"), ui_scale(font_size)));
     ctx.set_style_of(egui::Theme::Dark, style_scaled(dark_visuals(), font_size));
     ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
 }
@@ -127,7 +122,7 @@ pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
 /// Installed once per context: `set_fonts` rebuilds the whole atlas, so calling
 /// it every frame would be wasteful.
 pub fn install_script_fonts(ctx: &egui::Context) {
-    let installed = egui::Id::new("rosm_script_fonts_installed");
+    let installed = egui::Id::unique("rosm_script_fonts_installed");
     if ctx.data(|data| data.get_temp::<bool>(installed).unwrap_or(false)) {
         return;
     }
@@ -163,6 +158,7 @@ pub fn install_script_fonts(ctx: &egui::Context) {
 
 /// Shared spacing and typography around a given [`Visuals`], at the current
 /// design baseline.
+#[cfg(test)]
 pub fn style(visuals: Visuals) -> Style {
     style_scaled(visuals, DESIGN_BODY_SIZE)
 }

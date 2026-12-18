@@ -1080,6 +1080,7 @@ fn overlay_positions(rect: Rect, scale_width: f32, scale: f32) -> (egui::Pos2, e
 
 /// The bottom-right corner the zoom controls and the scale ruler occupy. A
 /// floating window placed at the bottom of the map stays clear of it.
+#[cfg(test)]
 pub fn overlay_reserved_rect(rect: Rect) -> Rect {
     overlay_reserved_rect_scaled(rect, 1.0)
 }

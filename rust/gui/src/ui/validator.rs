@@ -5,7 +5,6 @@ use egui::{Button, RichText, ScrollArea};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     validator_window(app, ui);
     management_window(app, ui);
 }

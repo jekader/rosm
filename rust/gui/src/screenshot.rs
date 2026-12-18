@@ -463,6 +463,7 @@ impl HeadlessRenderer {
 }
 
 /// Renders one frame of `app` at `width`x`height` and saves it as a PNG.
+#[cfg(test)]
 pub fn render_frame(
     app: &mut RosmApp,
     width: u32,

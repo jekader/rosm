@@ -1108,6 +1108,7 @@ pub struct Match {
 impl Rule {
     /// All matches of this rule for `osm`, evaluating selectors in order. Classes set by
     /// matching declarations are added to `classes` (they are visible to later rules).
+    #[cfg(test)]
     pub fn evaluate_all(
         &self,
         ds: &DataSet,
@@ -2438,7 +2439,7 @@ mod tests {
         let rules = parse_stylesheet(
             r#"way[highway] > node!.not_set { throwWarning: "child class"; }"#,
         );
-        let mut ds = dataset();
+        let ds = dataset();
         let mut classes = HashSet::new();
         let matches = rules[0].evaluate_all(&ds, Prim::Node(1), &mut classes);
         assert_eq!(matches.len(), 1);

@@ -42,7 +42,7 @@ fn permission_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let description = pending.description.clone();
     let sender = pending.sender.clone();
     let mut choice = None;
-    let id = egui::Id::new("remote_control_permission");
+    let id = egui::Id::unique("remote_control_permission");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(420.0);

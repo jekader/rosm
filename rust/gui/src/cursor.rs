@@ -204,6 +204,7 @@ impl MapCursor {
     /// Without rotation the hot spot offset is the plain layout offset. With
     /// rotation the image centre moves around the pointer so the hot spot
     /// stays exactly under it after the sprite is turned.
+    #[cfg(test)]
     pub fn sprite_center(self, pointer: Pos2) -> Pos2 {
         self.sprite_center_scaled(pointer, 1.0)
     }
@@ -225,6 +226,7 @@ impl MapCursor {
 
     /// Where the base image and the overlay are painted for a pointer at
     /// `pointer`. The hot spot of the base lands exactly on the pointer.
+    #[cfg(test)]
     pub fn layout(self, pointer: Pos2) -> CursorLayout {
         self.layout_scaled(pointer, 1.0)
     }
@@ -261,6 +263,7 @@ pub struct CursorLayout {
 }
 
 impl CursorLayout {
+    #[cfg(test)]
     pub fn hotspot_pos(&self) -> Pos2 {
         self.base.min + self.hotspot
     }
@@ -764,6 +767,7 @@ pub fn draw_cursor(target: Option<SelectCandidate>) -> MapCursor {
 /// Returns whether the base sprite was actually painted. The canvas hides the
 /// system cursor only on `true`: when the artwork cannot be loaded the ordinary
 /// tool cursor stays visible instead of leaving no cursor at all.
+#[cfg(test)]
 pub fn paint(painter: &Painter, cursor: MapCursor, pointer: Pos2) -> bool {
     paint_scaled(painter, cursor, pointer, 1.0)
 }
@@ -776,6 +780,7 @@ pub fn paint_scaled(painter: &Painter, cursor: MapCursor, pointer: Pos2, scale: 
 
 /// [`paint`] with the sprite lookup injectable, so a test can force a failed
 /// paint. The overlay is best effort: the base sprite decides the result.
+#[cfg(test)]
 pub(crate) fn paint_with_loader(
     painter: &Painter,
     cursor: MapCursor,

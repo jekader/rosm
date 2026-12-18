@@ -152,7 +152,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .collect();
     let mut select: Option<UserRow> = None;
     let mut close = false;
-    let id = egui::Id::new("user_list");
+    let id = egui::Id::unique("user_list");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(620.0);

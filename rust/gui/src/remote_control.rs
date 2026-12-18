@@ -137,7 +137,9 @@ pub enum PermissionSetting {
     Ask,
     /// Always allow that feature.
     Allow,
-    /// Always deny that feature (only used by configuration and tests).
+    /// Always deny that feature. The current UI only writes allows, but the
+    /// decision path and the permission tests keep the denial case alive.
+    #[allow(dead_code)] // no UI writes a denial yet
     Deny,
 }
 
@@ -194,6 +196,7 @@ impl PermissionStore {
     }
 
     /// Remembers a denial (used by tests and a config-file entry).
+    #[cfg(test)]
     pub fn deny(&mut self, feature: Feature) {
         self.set(feature, PermissionSetting::Deny);
     }

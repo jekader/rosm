@@ -23,7 +23,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let hidden = marks.hidden_count();
     let disabled = marks.disabled_count();
 
-    let id = egui::Id::new("filter_dialog");
+    let id = egui::Id::unique("filter_dialog");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(620.0);

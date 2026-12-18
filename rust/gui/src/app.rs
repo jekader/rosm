@@ -1587,6 +1587,7 @@ impl RosmApp {
     /// Removes every membership of the selected primitives from relation
     /// `id`, as one undo step. Only the relation members change; the selected
     /// primitives stay in the data set. Returns the removed count.
+    #[cfg(test)]
     pub fn remove_selection_from_relation(&mut self, id: i64) -> usize {
         self.remove_selection_memberships(id, None)
     }
@@ -1863,6 +1864,7 @@ impl RosmApp {
     }
 
     /// Applies a preset to every selected primitive, one command each.
+    #[cfg(test)]
     pub fn apply_preset(&mut self, preset: rosm_core::Preset) {
         let tags = preset.tag_map();
         let items: Vec<rosm_core::Primitive> = self
@@ -2827,24 +2829,6 @@ impl RosmApp {
             rosm_core::plugin::Modifiers::default(),
         );
         self.deactivate_plugin_map_mode();
-    }
-
-    /// The plugin map mode shortcut matching a key, if one is bound.
-    pub fn plugin_map_mode_shortcut(
-        &self,
-        key: egui::Key,
-        modifiers: egui::Modifiers,
-    ) -> Option<(String, String)> {
-        let binding = KeyBinding::new(modifiers.ctrl, modifiers.alt, modifiers.shift, key);
-        self.plugin_map_modes
-            .iter()
-            .find(|(_, mode)| {
-                mode.shortcut
-                    .as_deref()
-                    .and_then(KeyBinding::parse)
-                    .is_some_and(|mode_binding| mode_binding == binding)
-            })
-            .map(|(plugin_id, mode)| (plugin_id.clone(), mode.id.clone()))
     }
 
     /// The host's own hit test under the pointer, carried by a map-mode event
@@ -8090,7 +8074,7 @@ mod tests {
 
         let wall_end = node_pos + egui::vec2(120.0, 0.0);
         let depth = wall_end + egui::vec2(0.0, -140.0);
-        let mut dispatch = |app: &mut RosmApp, kind, pos: egui::Pos2| {
+        let dispatch = |app: &mut RosmApp, kind, pos: egui::Pos2| {
             let buttons = if kind == MapModeEventKind::Press { 1 } else { 0 };
             app.dispatch_plugin_map_mode_event(
                 kind,
@@ -10171,7 +10155,7 @@ mod tests {
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         let ctx = egui::Context::default();
-        let field = egui::Id::new("inline-tag-editor");
+        let field = egui::Id::unique("inline-tag-editor");
         ctx.memory_mut(|memory| memory.request_focus(field));
         // The first Esc only leaves the focused field.
         press_escape(&ctx);
@@ -11303,7 +11287,7 @@ mod tests {
 
     #[test]
     fn memberships_group_the_selection_by_parent_relation_and_role() {
-        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+        let app = RosmApp::new(rosm_core::xml::parse_str(
             "<osm version='0.6'>\
                <node id='1' lat='1' lon='1'/>\
                <node id='2' lat='2' lon='2'/>\
@@ -12708,7 +12692,7 @@ mod tests {
         let mut app = app();
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
-        let mut frame = |app: &mut RosmApp, events: Vec<egui::Event>| {
+        let frame = |app: &mut RosmApp, events: Vec<egui::Event>| {
             let mut input = egui::RawInput::default();
             input.screen_rect = Some(screen);
             input.events = events;

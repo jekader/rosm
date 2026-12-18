@@ -65,6 +65,7 @@ pub enum ThemeMode {
 }
 
 impl ThemeMode {
+    #[cfg(test)]
     pub fn egui(self) -> egui::Theme {
         match self {
             Self::System | Self::Dark => egui::Theme::Dark,
@@ -106,6 +107,7 @@ impl ThemeMode {
         }
     }
 
+    #[cfg(test)]
     pub fn toggled(self) -> Self {
         match self {
             Self::Dark => Self::Light,
@@ -656,6 +658,7 @@ impl Shell {
         self.recent_files.clear();
     }
 
+    #[cfg(test)]
     pub fn toggle_right_dock(&mut self) {
         self.right_dock_open = !self.right_dock_open;
     }

@@ -173,6 +173,7 @@ impl Command {
         Self::Escape,
     ];
 
+    #[cfg(test)]
     pub fn shortcut(self) -> KeyboardShortcut {
         self.default_shortcut()
     }

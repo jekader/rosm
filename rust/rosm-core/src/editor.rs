@@ -8751,7 +8751,6 @@ mod tests {
     fn membership_and_delete_refusals_leave_no_partial_edit() {
         let mut editor = three_node_way();
         let way = editor.data.way_ids().next().unwrap();
-        let node = editor.data.way(way).unwrap().nodes[0];
         let relation = editor
             .add_relation(
                 &[Member {

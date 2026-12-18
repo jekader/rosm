@@ -5,7 +5,6 @@ use egui::{RichText, TextEdit};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     imagery_window(app, ui);
     gpx_window(app, ui);
     gpx_merge_window(app, ui);

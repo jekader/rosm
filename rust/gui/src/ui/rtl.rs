@@ -34,12 +34,14 @@ pub fn row_layout(direction: crate::i18n::Direction) -> Layout {
 }
 
 /// The layout a wrapping horizontal row uses in `direction`.
+#[cfg(test)]
 pub fn wrapped_row_layout(direction: crate::i18n::Direction) -> Layout {
     row_layout(direction).with_main_wrap(true)
 }
 
 /// The layout a vertical container uses in `direction`: right-aligned children
 /// for RTL, the usual left alignment otherwise.
+#[cfg(test)]
 pub fn column_layout(direction: crate::i18n::Direction) -> Layout {
     if direction.is_rtl() {
         Layout::top_down(Align::Max)
@@ -141,6 +143,7 @@ pub fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
 }
 
 /// Mirrors purely layout columns (headers, not numeric data columns) in RTL.
+#[cfg(test)]
 pub fn mirror_columns<T>(columns: &mut [T]) {
     if is_rtl() {
         columns.reverse();

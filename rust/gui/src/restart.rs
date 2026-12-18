@@ -50,6 +50,7 @@ impl RestartCommand {
     }
 
     /// The command line as one line, for the status bar and tests.
+    #[cfg(test)]
     pub fn display(&self) -> String {
         let mut out = self.exe.display().to_string();
         for arg in &self.args {

@@ -113,7 +113,7 @@ impl WindowMemory {
 
 /// The id of a window kind, shared by the window itself and [`collect`].
 fn window_id(kind: &str) -> Id {
-    Id::new(("floating-window", kind))
+    Id::unique(("floating-window", kind))
 }
 
 /// The rectangle windows may use: the map area of the last frame, shrunk a

@@ -577,6 +577,7 @@ impl SearchQuery {
     }
 
     /// Whether one primitive matches. Deleted primitives never match.
+    #[cfg(test)]
     pub fn matches(
         &self,
         data: &DataSet,

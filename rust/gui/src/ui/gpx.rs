@@ -155,9 +155,9 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     if let Some(track) = selected_track {
         let segment_count = track.segments.len();
         let mut segment: usize = ui
-            .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-split-seg", index)), 0));
+            .data_mut(|data| *data.get_temp_mut_or(egui::Id::unique(("gpx-split-seg", index)), 0));
         let mut point: usize = ui
-            .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-split-pt", index)), 0));
+            .data_mut(|data| *data.get_temp_mut_or(egui::Id::unique(("gpx-split-pt", index)), 0));
         crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Split at"));
             ui.add(egui::DragValue::new(&mut segment).range(0..=segment_count.saturating_sub(1)));
@@ -167,14 +167,14 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             }
         });
         ui.data_mut(|data| {
-            data.insert_temp(egui::Id::new(("gpx-split-seg", index)), segment);
-            data.insert_temp(egui::Id::new(("gpx-split-pt", index)), point);
+            data.insert_temp(egui::Id::unique(("gpx-split-seg", index)), segment);
+            data.insert_temp(egui::Id::unique(("gpx-split-pt", index)), point);
         });
 
         let mut start: usize = ui
-            .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-range-a", index)), 0));
+            .data_mut(|data| *data.get_temp_mut_or(egui::Id::unique(("gpx-range-a", index)), 0));
         let mut end: usize = ui
-            .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-range-b", index)), 0));
+            .data_mut(|data| *data.get_temp_mut_or(egui::Id::unique(("gpx-range-b", index)), 0));
         crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Delete points"));
             ui.add(egui::DragValue::new(&mut segment).range(0..=segment_count.saturating_sub(1)));
@@ -189,12 +189,12 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
             }
         });
         ui.data_mut(|data| {
-            data.insert_temp(egui::Id::new(("gpx-range-a", index)), start);
-            data.insert_temp(egui::Id::new(("gpx-range-b", index)), end);
+            data.insert_temp(egui::Id::unique(("gpx-range-a", index)), start);
+            data.insert_temp(egui::Id::unique(("gpx-range-b", index)), end);
         });
 
         let mut thin: f64 = ui
-            .data_mut(|data| *data.get_temp_mut_or(egui::Id::new(("gpx-thin", index)), 10.0));
+            .data_mut(|data| *data.get_temp_mut_or(egui::Id::unique(("gpx-thin", index)), 10.0));
         crate::ui::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(tr.t("Thin"));
             ui.add(egui::DragValue::new(&mut thin).range(0.1..=10_000.0).suffix(" m"));
@@ -202,7 +202,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
                 action = Some(Action::Thin(thin));
             }
         });
-        ui.data_mut(|data| data.insert_temp(egui::Id::new(("gpx-thin", index)), thin));
+        ui.data_mut(|data| data.insert_temp(egui::Id::unique(("gpx-thin", index)), thin));
     }
 
     crate::ui::rtl::horizontal_wrapped(ui, |ui| {

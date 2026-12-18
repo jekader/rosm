@@ -27,8 +27,8 @@ struct PathPoint {
     color: Color32,
 }
 
-/// Whether the line path is forced for a before/after comparison. Only a test
-/// toggles it; the app caches thick recorded strokes as meshes.
+// Whether the line path is forced for a before/after comparison. Only a test
+// toggles it; the app caches thick recorded strokes as meshes.
 #[cfg(test)]
 thread_local! {
     static FORCE_LINES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

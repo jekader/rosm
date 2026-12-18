@@ -201,6 +201,7 @@ impl ImagerySource {
     }
 
     /// A short label for the layer list.
+    #[cfg(test)]
     pub fn kind_label(&self) -> &'static str {
         match self {
             Self::Slippy { .. } => "Slippy",

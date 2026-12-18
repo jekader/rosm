@@ -326,12 +326,14 @@ impl StyleSheet {
 
     /// Evaluates the cascade for one primitive. Rules apply in source order;
     /// `set` classes and earlier properties are visible to later rules.
+    #[cfg(test)]
     pub fn evaluate(&self, prim: PrimKind, tags: &Tags, geometry: Geometry, zoom: f64) -> Style {
         self.evaluate_with_links(prim, tags, geometry, zoom, Links::default())
     }
 
     /// Evaluates the cascade with parent/child summaries for `>` and `<`
     /// paint selectors.
+    #[cfg(test)]
     pub fn evaluate_with_links(
         &self,
         prim: PrimKind,
@@ -2341,7 +2343,7 @@ mod tests {
 
     #[test]
     fn a_style_cache_filled_at_one_zoom_is_not_reused_at_another() {
-        let mut style = MapStyle::default();
+        let style = MapStyle::default();
         let tags = tags(&[("highway", "residential"), ("name", "Main Street")]);
         let geometry = Geometry::default();
         let _ = style.style_for(

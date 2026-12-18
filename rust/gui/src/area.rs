@@ -181,21 +181,6 @@ pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
     fill_mesh_step(mesh, rings, color, SCAN_STEP, true);
 }
 
-/// The part of a mid-scanline span that is still covered at the band's top or
-/// bottom edge. The span that overlaps the most wins, so a hole next to the
-/// fill cannot steal the boundary. A span that widens above keeps the mid-span
-/// x (a vertical edge), which is exactly the polygon boundary clipped to the
-/// band.
-fn match_span(spans: &[(f32, f32)], left: f32, right: f32) -> Option<(f32, f32)> {
-    spans
-        .iter()
-        .filter_map(|&(span_left, span_right)| {
-            let (span_left, span_right) = (span_left.max(left), span_right.min(right));
-            (span_right - span_left > 0.01).then_some((span_left, span_right))
-        })
-        .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
-}
-
 /// Appends one trapezoid band: the top edge runs from `top.0` to `top.1` at
 /// `top_y`, the bottom edge from `bottom.0` to `bottom.1` at `bottom_y`.
 /// Four vertices per band, like the old axis-aligned quad, so the vertex
@@ -258,30 +243,103 @@ pub fn fill_mesh_step_slices(
     let mut scan = EdgeScan::default();
     scan.reset(rings.iter().copied());
     let mut crossings = Vec::new();
-    let mut spans = Vec::new();
-    let mut bottom_crossings = Vec::new();
-    // The top edge of one band is the bottom edge of the previous one, so a
-    // band only evaluates its mid and bottom scanlines.
-    let mut top_spans = Vec::new();
+    let mut top = Vec::new();
+    let mut bottom = Vec::new();
     scan.crossings_into(min_y, &mut crossings);
-    spans_from_crossings_into(&mut crossings, even_odd, &mut top_spans);
-    let mut bottom_spans = Vec::new();
-    let mut y = min_y + step * 0.5;
+    spans_from_crossings_into(&mut crossings, even_odd, &mut top);
+    let mut y = min_y;
     while y < max_y {
-        let top = y - step * 0.5;
-        let bottom = (y + step * 0.5).min(max_y);
-        scan.crossings_into(y, &mut crossings);
-        spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
-        scan.crossings_into(bottom, &mut bottom_crossings);
-        spans_from_crossings_into(&mut bottom_crossings, even_odd, &mut bottom_spans);
-        for &(left, right) in &spans {
-            let top_edge = match_span(&top_spans, left, right).unwrap_or((left, right));
-            let bottom_edge = match_span(&bottom_spans, left, right).unwrap_or((left, right));
-            push_band(mesh, top_edge, bottom_edge, top, bottom, color);
-        }
-        std::mem::swap(&mut top_spans, &mut bottom_spans);
-        y += step;
+        let next = (y + step).min(max_y);
+        scan.crossings_into(next, &mut crossings);
+        spans_from_crossings_into(&mut crossings, even_odd, &mut bottom);
+        connect_spans(mesh, &top, &bottom, y, next, color);
+        std::mem::swap(&mut top, &mut bottom);
+        y = next;
     }
+}
+
+/// Joins the spans of two consecutive scanlines into trapezoids.
+///
+/// A top span shared by several bottom spans is split between them at their
+/// midpoints, and a bottom span shared by several top spans is split the same
+/// way, so the trapezoids of one band never overlap and never leave a slit.
+/// The bands above and below a seam both partition the same seam line, so
+/// their edges meet exactly even when the partitions differ.
+fn connect_spans(
+    mesh: &mut Mesh,
+    top: &[(f32, f32)],
+    bottom: &[(f32, f32)],
+    top_y: f32,
+    bottom_y: f32,
+    color: Color32,
+) {
+    if top.is_empty() || bottom.is_empty() {
+        return;
+    }
+    let overlaps = |a: (f32, f32), b: (f32, f32)| b.0 < a.1 && b.1 > a.0;
+    for (index, a) in top.iter().copied().enumerate() {
+        let matching: Vec<usize> = bottom
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| overlaps(a, **b))
+            .map(|(index, _)| index)
+            .collect();
+        for (position, &other) in matching.iter().enumerate() {
+            let b = bottom[other];
+            let left = if position == 0 {
+                f32::NEG_INFINITY
+            } else {
+                let previous = bottom[matching[position - 1]];
+                (previous.1 + b.0) * 0.5
+            };
+            let right = if position + 1 == matching.len() {
+                f32::INFINITY
+            } else {
+                let next = bottom[matching[position + 1]];
+                (b.1 + next.0) * 0.5
+            };
+            let top_edge = (a.0.max(left), a.1.min(right));
+            let bottom_edge = cell_of(bottom, other, top, index);
+            if top_edge.1 - top_edge.0 > 0.01 && bottom_edge.1 - bottom_edge.0 > 0.01 {
+                push_band(mesh, top_edge, bottom_edge, top_y, bottom_y, color);
+            }
+        }
+    }
+}
+
+/// The part of `spans[position]` that belongs to its cell among the spans of
+/// `others` that overlap it: adjacent spans split at their midpoint.
+fn cell_of(
+    spans: &[(f32, f32)],
+    position: usize,
+    others: &[(f32, f32)],
+    other: usize,
+) -> (f32, f32) {
+    let span = spans[position];
+    let matching: Vec<usize> = others
+        .iter()
+        .enumerate()
+        .filter(|(_, candidate)| candidate.0 < span.1 && candidate.1 > span.0)
+        .map(|(index, _)| index)
+        .collect();
+    let at = matching
+        .iter()
+        .position(|&index| index == other)
+        .unwrap_or(0);
+    let anchor = others[other];
+    let left = if at == 0 {
+        f32::NEG_INFINITY
+    } else {
+        let previous = others[matching[at - 1]];
+        (previous.1 + anchor.0) * 0.5
+    };
+    let right = if at + 1 == matching.len() {
+        f32::INFINITY
+    } else {
+        let next = others[matching[at + 1]];
+        (anchor.1 + next.0) * 0.5
+    };
+    (span.0.max(left), span.1.min(right))
 }
 
 /// [`fill_mesh_step`] restricted to a clip region. The fill and clip spans at
@@ -313,33 +371,46 @@ pub fn fill_mesh_step_clipped(
     let mut clip_scan = EdgeScan::new(clip_rings);
     let mut crossings = Vec::new();
     let mut clip_crossings = Vec::new();
-    let mut spans = Vec::new();
-    let mut clip_spans = Vec::new();
-    let mut y = min_y + step * 0.5;
+    let mut top = Vec::new();
+    let mut bottom = Vec::new();
+    let mut clip_top = Vec::new();
+    let mut clip_bottom = Vec::new();
+    let mut top_clipped = Vec::new();
+    let mut bottom_clipped = Vec::new();
+    scan.crossings_into(min_y, &mut crossings);
+    clip_scan.crossings_into(min_y, &mut clip_crossings);
+    spans_from_crossings_into(&mut crossings, even_odd, &mut top);
+    spans_from_crossings_into(&mut clip_crossings, clip_even_odd, &mut clip_top);
+    intersect_spans(&top, &clip_top, &mut top_clipped);
+    let mut y = min_y;
     while y < max_y {
-        scan.crossings_into(y, &mut crossings);
-        spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
-        clip_scan.crossings_into(y, &mut clip_crossings);
-        spans_from_crossings_into(&mut clip_crossings, clip_even_odd, &mut clip_spans);
-        for &(left, right) in &spans {
-            for &(clip_left, clip_right) in &clip_spans {
-                let left = left.max(clip_left);
-                let right = right.min(clip_right);
-                if right - left <= 0.01 {
-                    continue;
-                }
-                let top = y - step * 0.5;
-                let bottom = y + step * 0.5;
-                let index = mesh.vertices.len() as u32;
-                mesh.colored_vertex(Pos2::new(left, top), color);
-                mesh.colored_vertex(Pos2::new(right, top), color);
-                mesh.colored_vertex(Pos2::new(right, bottom), color);
-                mesh.colored_vertex(Pos2::new(left, bottom), color);
-                mesh.add_triangle(index, index + 1, index + 2);
-                mesh.add_triangle(index, index + 2, index + 3);
-            }
+        let next = (y + step).min(max_y);
+        scan.crossings_into(next, &mut crossings);
+        spans_from_crossings_into(&mut crossings, even_odd, &mut bottom);
+        clip_scan.crossings_into(next, &mut clip_crossings);
+        spans_from_crossings_into(&mut clip_crossings, clip_even_odd, &mut clip_bottom);
+        intersect_spans(&bottom, &clip_bottom, &mut bottom_clipped);
+        connect_spans(mesh, &top_clipped, &bottom_clipped, y, next, color);
+        std::mem::swap(&mut top_clipped, &mut bottom_clipped);
+        y = next;
+    }
+}
+
+/// Intersection of two sorted span lists, appended to `out`.
+fn intersect_spans(a: &[(f32, f32)], b: &[(f32, f32)], out: &mut Vec<(f32, f32)>) {
+    out.clear();
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        let left = a[i].0.max(b[j].0);
+        let right = a[i].1.min(b[j].1);
+        if right - left > 0.01 {
+            out.push((left, right));
         }
-        y += step;
+        if a[i].1 < b[j].1 {
+            i += 1;
+        } else {
+            j += 1;
+        }
     }
 }
 
@@ -362,10 +433,8 @@ pub fn filled_rings_mesh_step_slices(
 struct RingFill {
     scan: EdgeScan,
     crossings: Vec<(f32, i32)>,
-    spans: Vec<(f32, f32)>,
-    bottom_crossings: Vec<(f32, i32)>,
-    top_spans: Vec<(f32, f32)>,
-    bottom_spans: Vec<(f32, f32)>,
+    top: Vec<(f32, f32)>,
+    bottom: Vec<(f32, f32)>,
 }
 
 impl RingFill {
@@ -383,24 +452,15 @@ impl RingFill {
         }
         self.scan.reset(std::iter::once(ring));
         self.scan.crossings_into(min_y, &mut self.crossings);
-        spans_from_crossings_into(&mut self.crossings, true, &mut self.top_spans);
-        let mut y = min_y + step * 0.5;
+        spans_from_crossings_into(&mut self.crossings, true, &mut self.top);
+        let mut y = min_y;
         while y < max_y {
-            let top = y - step * 0.5;
-            let bottom = (y + step * 0.5).min(max_y);
-            self.scan.crossings_into(y, &mut self.crossings);
-            spans_from_crossings_into(&mut self.crossings, true, &mut self.spans);
-            self.scan
-                .crossings_into(bottom, &mut self.bottom_crossings);
-            spans_from_crossings_into(&mut self.bottom_crossings, true, &mut self.bottom_spans);
-            for &(left, right) in &self.spans {
-                let top_edge = match_span(&self.top_spans, left, right).unwrap_or((left, right));
-                let bottom_edge =
-                    match_span(&self.bottom_spans, left, right).unwrap_or((left, right));
-                push_band(&mut mesh, top_edge, bottom_edge, top, bottom, color);
-            }
-            std::mem::swap(&mut self.top_spans, &mut self.bottom_spans);
-            y += step;
+            let next = (y + step).min(max_y);
+            self.scan.crossings_into(next, &mut self.crossings);
+            spans_from_crossings_into(&mut self.crossings, true, &mut self.bottom);
+            connect_spans(&mut mesh, &self.top, &self.bottom, y, next, color);
+            std::mem::swap(&mut self.top, &mut self.bottom);
+            y = next;
         }
         mesh
     }
@@ -680,5 +740,108 @@ mod tests {
         assert!((ring_area(&rings) - 100.0).abs() < 1.0);
         assert!((ring_perimeter(&rings) - 40.0).abs() < 0.01);
         assert!(signed_area(&square(0.0, 10.0)) > 0.0);
+    }
+
+    /// Coverage count of every triangle of `mesh` at `point` (0 outside,
+    /// 1 inside a well-formed fill, 2 where two bands overlap).
+    fn coverage(mesh: &Mesh, point: Pos2) -> usize {
+        let edge = |a: Pos2, b: Pos2| {
+            (point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x)
+        };
+        mesh.indices
+            .chunks_exact(3)
+            .filter(|triangle| {
+                let (a, b, c) = (
+                    mesh.vertices[triangle[0] as usize].pos,
+                    mesh.vertices[triangle[1] as usize].pos,
+                    mesh.vertices[triangle[2] as usize].pos,
+                );
+                let area = edge(a, b);
+                let w0 = edge(b, c) / area;
+                let w1 = edge(c, a) / area;
+                let w2 = edge(a, b) / area;
+                w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0
+            })
+            .count()
+    }
+
+    #[test]
+    fn fills_leave_no_horizontal_gaps_or_overlaps() {
+        // A concave outer ring around an inner diamond, the shape that made a
+        // building fill show a black horizontal slit where the hole closes.
+        let outer = vec![
+            Pos2::new(-100.0, 0.0),
+            Pos2::new(50.0, -20.0),
+            Pos2::new(100.0, 50.0),
+            Pos2::new(80.0, 200.0),
+            Pos2::new(30.0, 180.0),
+            Pos2::new(-50.0, 220.0),
+            Pos2::new(-120.0, 100.0),
+        ];
+        let inner = vec![
+            Pos2::new(0.0, 60.0),
+            Pos2::new(40.0, 100.0),
+            Pos2::new(0.0, 140.0),
+            Pos2::new(-40.0, 100.0),
+        ];
+        let rings = vec![outer.clone(), inner.clone()];
+        let refs: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+        let step = 3.0;
+        let mesh = filled_rings_mesh_step_slices(&refs, Color32::RED, step);
+        // Every interior sample is covered exactly once, except at the tips
+        // where a span appears or disappears inside one band (the band closes
+        // with a triangle short of the exact vertex).
+        let tips: Vec<f32> = outer
+            .iter()
+            .chain(&inner)
+            .map(|point| point.y)
+            .collect();
+        let mut y = 0.5;
+        while y < 220.0 {
+            for (left, right) in spans_at(&rings, y) {
+                let mut x = left + 0.25;
+                while x < right - 0.25 {
+                    let count = coverage(&mesh, Pos2::new(x, y));
+                    assert!(count <= 1, "double coverage at ({x}, {y})");
+                    if count == 0 {
+                        assert!(
+                            tips.iter().any(|tip| (tip - y).abs() <= step),
+                            "gap at ({x}, {y}) is not at a polygon tip"
+                        );
+                    }
+                    x += 2.0;
+                }
+            }
+            y += 1.0;
+        }
+        // Nothing is painted outside the polygon.
+        for y in (0..220).step_by(5) {
+            for x in (-120..100).step_by(5) {
+                let point = Pos2::new(x as f32 + 0.5, y as f32 + 0.5);
+                let inside = spans_at(&rings, point.y)
+                    .iter()
+                    .any(|(left, right)| point.x >= *left && point.x <= *right);
+                if !inside {
+                    assert_eq!(coverage(&mesh, point), 0, "painted outside at {point:?}");
+                }
+            }
+        }
+        // The single-ring fast path fills its own concave outline the same way.
+        let mut single = Mesh::default();
+        fill_mesh_step(&mut single, &[outer.clone()], Color32::RED, step, true);
+        let mut y = 2.0;
+        while y < 218.0 {
+            for (left, right) in spans_at(&[outer.clone()], y) {
+                let mut x = left + 0.25;
+                while x < right - 0.25 {
+                    assert!(
+                        coverage(&single, Pos2::new(x, y)) <= 1,
+                        "double coverage in the single ring at ({x}, {y})"
+                    );
+                    x += 2.0;
+                }
+            }
+            y += 1.0;
+        }
     }
 }

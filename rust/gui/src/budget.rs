@@ -250,10 +250,25 @@ impl Default for FrameBudget {
     }
 }
 
+/// Pools a pool may borrow unused allowance from, in preference order.
+///
+/// Areas are painted first and get no donors. Ways may use the area slack and,
+/// when that is gone, the node reserve (a road is worth more than a decoration).
+/// Nodes may use whatever areas and ways left. Labels stay hard.
+fn donor_pools(pool: Pool) -> &'static [Pool] {
+    match pool {
+        Pool::Ways => &[Pool::Areas, Pool::Nodes],
+        Pool::Nodes => &[Pool::Areas, Pool::Ways],
+        Pool::Areas | Pool::Labels => &[],
+    }
+}
+
 /// Per-pool bookkeeping inside one painted layer.
 struct PoolUse {
     limit: usize,
     used: usize,
+    /// Allowance handed to a later pool that ran short.
+    lent: usize,
     dropped: Dropped,
 }
 
@@ -276,6 +291,7 @@ impl<'a> Charge<'a> {
         let pool = |limit: usize| PoolUse {
             limit,
             used: 0,
+            lent: 0,
             dropped: Dropped::default(),
         };
         Self {
@@ -292,14 +308,44 @@ impl<'a> Charge<'a> {
     }
 
     /// Charges `vertices` for a shape of `layer`; returns whether it fits.
+    ///
+    /// The pools are a priority split, not a fence: a dense node layer must
+    /// not starve the ways while the area or node allowance sits idle, so a
+    /// way may borrow slack from the area and node pools. Borrowed slack is
+    /// marked as lent and cannot be spent twice. Labels keep their hard
+    /// allowance because they are painted per category and a zero label
+    /// allowance means the plan turned labels off.
     pub fn charge(&mut self, layer: Layer, vertices: usize) -> bool {
-        let pool = &mut self.pools[layer.pool() as usize];
-        let over_pool = pool.used + vertices > pool.limit;
+        let index = layer.pool() as usize;
+        let own_slack = self.pools[index]
+            .limit
+            .saturating_sub(self.pools[index].used + self.pools[index].lent);
+        let donor_slack: usize = donor_pools(layer.pool())
+            .iter()
+            .map(|&donor| {
+                let pool = &self.pools[donor as usize];
+                pool.limit.saturating_sub(pool.used + pool.lent)
+            })
+            .sum();
+        let over_pool = vertices > own_slack + donor_slack;
         if (over_pool && !self.soft_pools) || self.shared.remaining() < vertices {
-            pool.dropped.add(1, vertices);
+            self.pools[index].dropped.add(1, vertices);
             return false;
         }
-        pool.used += vertices;
+        if vertices > own_slack {
+            let mut needed = vertices - own_slack;
+            for &donor in donor_pools(layer.pool()) {
+                let pool = &mut self.pools[donor as usize];
+                let slack = pool.limit.saturating_sub(pool.used + pool.lent);
+                let take = needed.min(slack);
+                pool.lent += take;
+                needed -= take;
+                if needed == 0 {
+                    break;
+                }
+            }
+        }
+        self.pools[index].used += vertices;
         self.shared.used += vertices;
         self.stats.record(layer, 1, vertices);
         true
@@ -942,15 +988,17 @@ mod tests {
         };
         let mut frame = FrameBudget::new(400);
         let mut charge = Charge::new(&plan, &mut frame);
-        assert!(charge.charge(Layer::WayLine, 120));
-        assert!(charge.charge(Layer::WayLine, 80));
-        assert!(!charge.charge(Layer::WayLine, 1), "way pool is full");
         assert!(charge.charge(Layer::AreaFill, 100));
         assert!(!charge.charge(Layer::AreaFill, 1), "area pool is full");
+        assert!(charge.charge(Layer::WayLine, 120));
+        assert!(charge.charge(Layer::WayLine, 80));
+        // The node reserve is the last thing a way may borrow.
+        assert!(charge.charge(Layer::WayLine, 50), "ways borrow node slack");
+        assert!(!charge.charge(Layer::WayLine, 1), "way pool is full");
         assert!(!charge.charge(Layer::NodeLabel, 10), "no label allowance");
-        assert!(charge.charge(Layer::NodeSymbol, 50));
+        assert!(!charge.charge(Layer::NodeSymbol, 1), "node reserve was lent");
         assert_eq!(charge.stats().vertices(), 350);
-        assert_eq!(charge.dropped().shapes, 3);
+        assert_eq!(charge.dropped().shapes, 4);
         // The frame is the final cut even when a pool would allow more.
         assert!(!charge.charge(Layer::AreaLine, 51));
         drop(charge);
@@ -973,12 +1021,44 @@ mod tests {
         assert!(!charge.charge(Layer::WayLine, 100_000));
         drop(charge);
 
-        // A degraded plan keeps its pools hard.
+        // A degraded plan still lets a way use slack the area pool did not
+        // need, but the frame budget remains the final stop.
         let mut frame = FrameBudget::new(2_900);
         let plan = Plan::for_scene(&scene, 2_900);
         assert_ne!(plan.detail, Detail::Full);
         let mut charge = Charge::new(&plan, &mut frame);
-        assert!(!charge.charge(Layer::WayLine, plan.way_allowance + 1));
+        assert!(charge.charge(Layer::AreaFill, plan.area_allowance));
+        assert!(charge.charge(Layer::WayLine, plan.way_allowance));
+        assert!(!charge.charge(Layer::WayLine, usize::MAX / 2));
+    }
+
+    #[test]
+    fn ways_borrow_area_then_node_slack() {
+        let plan = Plan {
+            detail: Detail::Capped,
+            area_allowance: 100,
+            way_allowance: 10,
+            node_allowance: 10,
+            label_allowance: 0,
+            area_cap: 1,
+            way_cap: 2,
+            node_cap: 1,
+            draw_areas: true,
+            draw_ways: true,
+            draw_nodes: true,
+        };
+        let mut frame = FrameBudget::new(1_000);
+        let mut charge = Charge::new(&plan, &mut frame);
+        // The area pool is painted first but uses nothing.
+        assert!(charge.charge(Layer::WayLine, 50), "ways borrow area slack");
+        assert!(charge.charge(Layer::WayLine, 60), "the rest of the slack");
+        // Area slack is spent; the way may still use the node reserve.
+        assert!(charge.charge(Layer::WayLine, 5), "then the node reserve");
+        // The node pool keeps what was not lent.
+        assert!(charge.charge(Layer::NodeSymbol, 5));
+        assert!(!charge.charge(Layer::NodeSymbol, 1));
+        assert_eq!(charge.stats().vertices(), 120);
+        assert_eq!(charge.dropped().shapes, 1);
     }
 
     #[test]

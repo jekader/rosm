@@ -207,6 +207,16 @@ fn cases() -> Vec<Case> {
             style: None,
             tolerance: strict,
         },
+        // The right dock with Tags and Relations side by side: each section's
+        // title sits on its own background above its body.
+        Case {
+            name: "dock-sections",
+            fixture: "fixtures/relation-memberships.osm",
+            script: "dock-sections",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
         // Node marker polish: 5x5 unfilled/tagged/selected squares, a fixed
         // 16x16 POI icon, 7x7 multi-way squares and a red selected+multi-way.
         Case {

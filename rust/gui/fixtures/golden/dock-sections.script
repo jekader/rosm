@@ -1,0 +1,13 @@
+# The right dock with two populated sections: a tagged node that is a member
+# of two relations, so Tags and Relations are both long enough to tell where
+# one ends and the next begins.
+dock on
+dock-section layers off
+dock-section tags on
+dock-section relations on
+dock-section data-browser off
+dock-section changesets off
+dock-section notes off
+dock-section validator off
+select node:1
+tag name Example node

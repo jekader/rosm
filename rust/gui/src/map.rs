@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use egui::{pos2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+use egui::emath::GuiRounding as _;
 
 use crate::budget::{
     self, Charge, Detail, Dropped, FrameBudget, Layer, Plan, SceneCost, VertexStats, FRAME_VERTEX_BUDGET,
@@ -1903,9 +1904,29 @@ fn nested_neighbor<'a>(
     neighbor
 }
 
+/// Snaps an outline square to the physical pixel grid and returns the bar
+/// width that is exactly one logical pixel (rounded to whole physical pixels
+/// at fractional scales, so at 2x it is two crisp physical pixels).
+fn crisp_outline(rect: Rect, stroke_width: f32, pixels_per_point: f32) -> (Rect, f32) {
+    let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    if !rect.is_finite() || rect.width().min(rect.height()) <= 0.0 {
+        return (rect, 0.0);
+    }
+    let rect = rect.round_to_pixels(ppp);
+    let max_width = rect.width().min(rect.height()) / 2.0;
+    let physical = (stroke_width.max(0.5) * ppp).round().max(1.0);
+    (rect, (physical / ppp).min(max_width))
+}
+
 /// Draws a one-pixel-style rectangular outline inside `rect` as four filled
 /// bars. Keeping the strokes inside the square gives the node markers exact
-/// 5x5 / 7x7 logical pixel outer sizes independent of anti-aliasing.
+/// 5x5 / 7x7 logical pixel outer sizes independent of anti-aliasing, and
+/// snapping the edges to the physical pixel grid keeps the 1 px bars crisp
+/// instead of smearing them over two pixels.
 fn paint_rect_outline(
     painter: &mut BudgetedPainter<'_, '_>,
     rect: Rect,
@@ -1914,11 +1935,10 @@ fn paint_rect_outline(
     stroke_width: f32,
 ) {
     let color = with_opacity(stroke, opacity);
-    let max_width = rect.width().min(rect.height()) / 2.0;
-    if max_width <= 0.0 {
+    let (rect, width) = crisp_outline(rect, stroke_width, painter.ctx.pixels_per_point());
+    if width <= 0.0 {
         return;
     }
-    let width = stroke_width.max(0.5).min(max_width);
     let top = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + width));
     let bottom = Rect::from_min_max(pos2(rect.min.x, rect.max.y - width), rect.max);
     let left = Rect::from_min_max(
@@ -1971,13 +1991,10 @@ fn paint_node_square(
         painter.rect_filled(rect, 0.0, with_opacity(fill, style.opacity));
     }
     if let Some(stroke) = stroke {
-        paint_rect_outline(
-            painter,
-            rect,
-            stroke,
-            style.opacity,
-            style.symbol_stroke_width.max(0.5),
-        );
+        // The square marker is fixed-size chrome around one node: its border
+        // is always exactly one logical pixel, whatever the style's generic
+        // symbol stroke width says, so dense node clusters stay readable.
+        paint_rect_outline(painter, rect, stroke, style.opacity, 1.0);
     }
 }
 
@@ -6483,6 +6500,31 @@ mod tests {
             );
         }
         assert_eq!(node_marker_size(f64::NAN, false), None);
+    }
+
+    #[test]
+    fn node_outlines_snap_to_pixels_and_stay_one_logical_pixel_wide() {
+        // A marker centred on a fractional position gets snapped so its 1 px
+        // bars land on whole physical pixels.
+        let rect = Rect::from_center_size(pos2(100.4, 50.7), Vec2::splat(5.0));
+        let (snapped, width) = crisp_outline(rect, 1.0, 1.0);
+        assert_eq!(snapped.width(), 5.0);
+        assert_eq!(snapped.height(), 5.0);
+        assert_eq!(snapped.min.x, snapped.min.x.round());
+        assert_eq!(snapped.min.y, snapped.min.y.round());
+        assert_eq!(width, 1.0);
+        // At 2x one logical pixel is two physical pixels, still on the grid.
+        let (snapped, width) = crisp_outline(rect, 1.0, 2.0);
+        assert_eq!(width, 1.0);
+        assert_eq!((snapped.min.x * 2.0).fract(), 0.0);
+        assert_eq!((snapped.min.y * 2.0).fract(), 0.0);
+        // A fractional display scale rounds the bar to whole physical pixels
+        // instead of leaving a half-covered edge.
+        let (_, width) = crisp_outline(rect, 1.0, 1.5);
+        assert!((width * 1.5 - 2.0).abs() < 1e-6, "{width}");
+        // Degenerate rects and scales fall back safely.
+        let (_, width) = crisp_outline(Rect::NOTHING, 1.0, 0.0);
+        assert_eq!(width, 0.0);
     }
 
     /// Bounding box of the vertices of `color` within `radius` of `center`.

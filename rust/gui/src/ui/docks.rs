@@ -59,15 +59,7 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for section in sections {
-                        let label = match section {
-                            DockSection::Relations => tr.t("Relations").to_owned(),
-                            _ => tr.t(section.label()).to_owned(),
-                        };
-                        CollapsingHeader::new(RichText::new(label).strong())
-                            .id_salt(("dock-section", section.label()))
-                            .default_open(true)
-                            .show(ui, |ui| section_contents(app, ui, section));
-                        ui.add_space(2.0);
+                        dock_section(app, ui, section);
                     }
                 });
         });
@@ -147,6 +139,47 @@ fn section_contents(app: &mut RosmApp, ui: &mut egui::Ui, section: DockSection) 
         DockSection::Notes => notes_section(app, ui),
         DockSection::Validator => validator_section(app, ui),
     }
+}
+
+/// One dock section: the title sits on its own background (a step away from
+/// both the dock and the section body) and a separator closes the body, so
+/// two adjacent items (Tags then Relations, say) never run into each other.
+fn dock_section(app: &mut RosmApp, ui: &mut egui::Ui, section: DockSection) {
+    let tr = app.shell.language;
+    let dark = ui.visuals().dark_mode;
+    let scale = app.shell.chrome_scale();
+    let label = match section {
+        DockSection::Relations => tr.t("Relations").to_owned(),
+        _ => tr.t(section.label()).to_owned(),
+    };
+    let header_bg = theme::dock_header_bg(dark);
+    let border = egui::Stroke::new(1.0, theme::dock_section_border(dark));
+    // The header draws itself with the inactive widget visuals; give it the
+    // dock title colours for this one collapsing header and restore them as
+    // soon as the body starts, so section widgets keep the normal theme.
+    let previous = ui.visuals().clone();
+    ui.visuals_mut().collapsing_header_frame = true;
+    ui.visuals_mut().widgets.inactive.weak_bg_fill = header_bg;
+    ui.visuals_mut().widgets.inactive.bg_fill = header_bg;
+    ui.visuals_mut().widgets.inactive.bg_stroke = border;
+    ui.visuals_mut().widgets.hovered.weak_bg_fill = header_bg.gamma_multiply(1.15);
+    ui.visuals_mut().widgets.hovered.bg_fill = header_bg.gamma_multiply(1.15);
+    ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme::ACCENT);
+    ui.visuals_mut().widgets.open.weak_bg_fill = header_bg;
+    ui.visuals_mut().widgets.open.bg_fill = header_bg;
+    ui.visuals_mut().widgets.open.bg_stroke = border;
+    CollapsingHeader::new(RichText::new(label).strong())
+        .id_salt(("dock-section", section.label()))
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.visuals_mut().widgets = previous.widgets.clone();
+            ui.visuals_mut().collapsing_header_frame = previous.collapsing_header_frame;
+            section_contents(app, ui, section);
+        });
+    ui.visuals_mut().widgets = previous.widgets;
+    ui.visuals_mut().collapsing_header_frame = previous.collapsing_header_frame;
+    ui.separator();
+    ui.add_space(2.0 * scale);
 }
 
 fn changesets_section(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -2558,6 +2591,68 @@ mod tests {
                 "the {action} row action is missing: {texts:?}"
             );
         }
+    }
+
+    /// One painted thing the dock-separation test cares about, in paint order.
+    #[derive(Debug, PartialEq)]
+    enum Mark {
+        Fill(egui::Color32),
+        Line(egui::Color32),
+    }
+
+    fn collect_marks(shape: &egui::Shape, out: &mut Vec<Mark>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(Mark::Fill(rect.fill)),
+            egui::Shape::LineSegment { stroke, .. } => out.push(Mark::Line(stroke.color)),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_marks(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn each_dock_section_paints_its_title_on_its_own_background() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='0' lon='0'/></osm>",
+        ));
+        app.shell.theme = crate::ui::ThemeMode::Dark;
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(320.0, 600.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            crate::ui::theme::apply(ui.ctx(), app.shell.theme, app.shell.font_size);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                dock_section(&mut app, ui, DockSection::Tags);
+                dock_section(&mut app, ui, DockSection::Relations);
+            });
+        });
+        output.textures_delta.clear();
+        let mut marks = Vec::new();
+        for clipped in &output.shapes {
+            collect_marks(&clipped.shape, &mut marks);
+        }
+        let header = Mark::Fill(crate::ui::theme::dock_header_bg(true));
+        let headers: Vec<usize> = marks
+            .iter()
+            .enumerate()
+            .filter(|(_, mark)| **mark == header)
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(headers.len(), 2, "one title background per section: {marks:?}");
+        // The Tags body and its closing separator sit between the two title
+        // backgrounds, so the next section cannot be read as part of Tags.
+        assert!(
+            marks[headers[0]..headers[1]]
+                .iter()
+                .any(|mark| matches!(mark, Mark::Line(_))),
+            "no separator between the Tags and Relations sections: {marks:?}"
+        );
     }
 
     #[test]

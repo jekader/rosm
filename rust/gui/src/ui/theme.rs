@@ -65,6 +65,14 @@ const LIGHT_TOOLBAR_BG: Color32 = Color32::from_rgb(247, 249, 252);
 const LIGHT_STATUS_BG: Color32 = Color32::from_rgb(255, 255, 255);
 const LIGHT_DOCK_BG: Color32 = Color32::from_rgb(243, 245, 249);
 
+/// Section title background inside the dock (dark theme): clearly lighter
+/// than the dock, so the eye can tell where one item ends and the next starts.
+const DOCK_HEADER_BG: Color32 = Color32::from_rgb(52, 60, 73);
+/// Border around a dock section (dark theme).
+const DOCK_SECTION_BORDER: Color32 = Color32::from_rgb(64, 73, 88);
+const LIGHT_DOCK_HEADER_BG: Color32 = Color32::from_rgb(224, 230, 240);
+const LIGHT_DOCK_SECTION_BORDER: Color32 = Color32::from_rgb(190, 198, 211);
+
 /// Chrome colours, picked by the active theme. The map itself stays dark, so
 /// the canvas controls always use the dark section colour.
 pub fn menu_bg(dark: bool) -> Color32 {
@@ -81,6 +89,23 @@ pub fn dock_bg(dark: bool) -> Color32 {
 }
 pub fn section_bg(dark: bool) -> Color32 {
     if dark { SECTION_BG } else { Color32::WHITE }
+}
+/// The dock section title's background: a step away from both the dock and
+/// the section body so a title never blends into the item below it.
+pub fn dock_header_bg(dark: bool) -> Color32 {
+    if dark {
+        DOCK_HEADER_BG
+    } else {
+        LIGHT_DOCK_HEADER_BG
+    }
+}
+/// The outline around one dock section (header plus body).
+pub fn dock_section_border(dark: bool) -> Color32 {
+    if dark {
+        DOCK_SECTION_BORDER
+    } else {
+        LIGHT_DOCK_SECTION_BORDER
+    }
 }
 
 const PANEL_BG: Color32 = Color32::from_rgb(27, 31, 38);
@@ -172,6 +197,12 @@ pub fn style_scaled(visuals: Visuals, body_size: f32) -> Style {
     let scale = ui_scale(body_size);
     let mut style = Style::default();
     style.visuals = visuals;
+    // egui defaults this debug option to `cfg!(debug_assertions)`, so every
+    // debug build painted orange "Unaligned" lines along dock and window
+    // edges that landed on fractional coordinates. Those are a diagnostic
+    // for egui's own development, not something ROSM users should ever see:
+    // keep the option off in every build profile.
+    style.debug.show_unaligned = false;
     style.spacing.item_spacing = egui::vec2(8.0, 6.0) * scale;
     style.spacing.button_padding = egui::vec2(8.0, 3.0) * scale;
     style.spacing.menu_margin = scaled_margin(body_size, Margin::symmetric(8, 5));
@@ -432,6 +463,16 @@ mod tests {
     }
 
     #[test]
+    fn the_unaligned_debug_overlay_is_never_enabled() {
+        // egui turns this on in debug builds; ROSM must not paint the orange
+        // "Unaligned" diagnostic lines in any profile.
+        for visuals in [dark_visuals(), light_visuals()] {
+            let style = style_scaled(visuals, 14.5);
+            assert!(!style.debug.show_unaligned);
+        }
+    }
+
+    #[test]
     fn chrome_colours_follow_the_theme() {
         for (dark, light) in [
             (menu_bg(true), menu_bg(false)),
@@ -439,10 +480,17 @@ mod tests {
             (status_bg(true), status_bg(false)),
             (dock_bg(true), dock_bg(false)),
             (section_bg(true), section_bg(false)),
+            (dock_header_bg(true), dock_header_bg(false)),
+            (dock_section_border(true), dock_section_border(false)),
         ] {
             assert_ne!(dark, light);
         }
         assert!(menu_bg(false).r() > 200, "light chrome should be light");
         assert!(menu_bg(true).r() < 60, "dark chrome should be dark");
+        // A dock title must stand apart from the dock and from its own body.
+        for dark in [true, false] {
+            assert_ne!(dock_header_bg(dark), dock_bg(dark));
+            assert_ne!(dock_header_bg(dark), section_bg(dark));
+        }
     }
 }

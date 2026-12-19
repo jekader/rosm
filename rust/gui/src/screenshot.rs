@@ -706,6 +706,36 @@ mod tests {
         }
     }
 
+    /// Lengths of the contiguous matching runs on the horizontal line through
+    /// `pos`: a node square's middle row is one run per side, each exactly as
+    /// wide as the outline stroke.
+    fn marker_row_runs(
+        image: &image::RgbaImage,
+        pos: egui::Pos2,
+        scale: f32,
+        predicate: impl Fn([u8; 4]) -> bool,
+    ) -> Vec<u32> {
+        let y = (pos.y * scale).round().clamp(0.0, (image.height() - 1) as f32) as u32;
+        let center = (pos.x * scale).round() as i64;
+        let radius = (10.0 * scale).round() as i64;
+        let from = (center - radius).max(0) as u32;
+        let to = ((center + radius) as u32).min(image.width() - 1);
+        let mut runs = Vec::new();
+        let mut current = 0;
+        for x in from..=to {
+            if predicate(image.get_pixel(x, y).0) {
+                current += 1;
+            } else if current > 0 {
+                runs.push(current);
+                current = 0;
+            }
+        }
+        if current > 0 {
+            runs.push(current);
+        }
+        runs
+    }
+
     fn marker_pixel(image: &image::RgbaImage, pos: egui::Pos2, scale: f32) -> [u8; 4] {
         let x = (pos.x * scale).round().clamp(0.0, (image.width() - 1) as f32) as u32;
         let y = (pos.y * scale).round().clamp(0.0, (image.height() - 1) as f32) as u32;
@@ -759,6 +789,18 @@ mod tests {
             assert!(predicate(center), "{label}: center {center:?} is not filled");
         };
         expect_size("untagged", positions[0], is_yellow, 5);
+        // The outline is exactly one pixel wide on each side: the middle row
+        // is two single-pixel runs, never a smeared two-pixel bar.
+        assert_eq!(
+            marker_row_runs(&image, positions[0], 1.0, is_yellow),
+            vec![1, 1],
+            "the untagged 5x5 outline must be 1 px per side"
+        );
+        assert_eq!(
+            marker_row_runs(&image, positions[4], 1.0, is_yellow),
+            vec![1, 1],
+            "the multiway 7x7 outline must be 1 px per side"
+        );
         // The untagged square is an outline only; the centre stays background.
         let center = marker_pixel(&image, positions[0], 1.0);
         assert!(
@@ -809,8 +851,16 @@ mod tests {
         render_frame_report_at(&mut app, 1600, 1200, ppp, &path).expect("headless render");
         let image = image::open(&path).expect("png decodes").to_rgba8();
         let rect = app.last_map_rect.expect("the map was laid out");
+        let untagged = app.map.screen_pos(rect, 47.00046, 8.50085);
         let tagged = app.map.screen_pos(rect, 47.00046, 8.50115);
         let selected = app.map.screen_pos(rect, 47.00046, 8.50175);
+        // One logical pixel of outline is two crisp physical pixels at 2x,
+        // snapped to the grid instead of spread over three.
+        assert_eq!(
+            marker_row_runs(&image, untagged, ppp, is_yellow),
+            vec![2, 2],
+            "the 2x outline must be 2 physical px per side"
+        );
         // 5 logical points at 2x HiDPI is 10 physical pixels.
         let (w, h, _, _) = marker_box(&image, tagged, ppp, is_cyan);
         assert!(

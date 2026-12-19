@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	Поместить выбранн�
 Quit	Выйти
 Quit ROSM	Выйти из ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM закрылся нештатно. Эти изменённые слои были сохранены автоматически; восстановление загрузит их как обычные слои данных.
+ROSM is based on JOSM.	ROSM основан на JOSM.
 ROSM overview	Обзор ROSM
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM запомнил эти слои данных и их область просмотра из прошлой сессии. Открыть их снова?
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR или --map-cursor переопределяет это для текущего запуска.

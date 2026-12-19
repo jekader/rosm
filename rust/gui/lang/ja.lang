@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	選択した原始を新しいリ�
 Quit	終了
 Quit ROSM	ROSM を終了
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSMは通常閉ざされず,これらの修正されたレイヤーは自動的にスナップショットされ,復元すると通常のデータレイヤーとして読み込まれます.
+ROSM is based on JOSM.	ROSM は JOSM を基にしています。
 ROSM overview	ROSMの概要
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSMは最後のセッションからデータレイヤーと ビューポートを思い出しました
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR または --map-cursor は,現在の実行のためにこれを覆す.

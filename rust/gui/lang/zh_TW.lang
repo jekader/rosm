@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	選擇的原始程式將其放入�
 Quit	結束
 Quit ROSM	結束 ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	該系統並沒有正常關閉. 這些修改的層次被自動拍攝,
+ROSM is based on JOSM.	ROSM 以 JOSM 為基礎。
 ROSM overview	羅斯姆總體觀察
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	羅斯姆記得這些數據層和他們的視角,
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	該選項是:

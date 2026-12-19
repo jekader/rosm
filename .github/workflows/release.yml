@@ -47,9 +47,15 @@ jobs:
             libxinerama-dev
 
       - name: Build the rosm CLI
+        env:
+          # The About window and --version show the pushed tag, not the
+          # Cargo.toml version.
+          ROSM_VERSION: ${{ github.ref_name }}
         run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
 
       - name: Build the rosm-gui desktop editor
+        env:
+          ROSM_VERSION: ${{ github.ref_name }}
         run: cargo build --release --locked --manifest-path rust/gui/Cargo.toml
 
       # nFPM turns the two binaries into a .deb and a .rpm from one config.

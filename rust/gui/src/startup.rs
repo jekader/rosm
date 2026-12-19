@@ -45,7 +45,7 @@ pub fn banner(settings: MapCursorSettings, cursor_debug: bool) -> String {
         .collect();
     format!(
         "rosm-gui {} · debug: cursor={} map-cursor={} (source={}) session={} backend={} xwayland={} fallback={} cursor-debug={} · assets: embedded={} external={} · self-test: {}",
-        env!("CARGO_PKG_VERSION"),
+        crate::build_info::VERSION,
         if mode == MapCursorMode::Custom {
             "on"
         } else {
@@ -88,7 +88,13 @@ mod tests {
             true,
         );
         assert!(!line.contains('\n'), "{line}");
-        assert!(line.starts_with("rosm-gui 0.1.0 · debug: cursor=on map-cursor=custom (source=env:ROSM_MAP_CURSOR)"), "{line}");
+        assert!(
+            line.starts_with(&format!(
+                "rosm-gui {} · debug: cursor=on map-cursor=custom (source=env:ROSM_MAP_CURSOR)",
+                crate::build_info::VERSION
+            )),
+            "{line}"
+        );
         assert!(line.contains("session="), "{line}");
         assert!(line.contains("backend=- xwayland=no fallback=custom"), "{line}");
         assert!(line.contains("cursor-debug=on"), "{line}");
@@ -162,6 +168,12 @@ mod tests {
         let line = log.last().expect("the banner was logged");
         assert_eq!(line.plugin_id, "rosm-gui");
         assert_eq!(line.level, "info");
-        assert!(line.message.starts_with("rosm-gui 0.1.0 · debug:"), "{line:?}");
+        assert!(
+            line.message.starts_with(&format!(
+                "rosm-gui {} · debug:",
+                crate::build_info::VERSION
+            )),
+            "{line:?}"
+        );
     }
 }

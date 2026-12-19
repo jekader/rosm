@@ -968,7 +968,7 @@ fn object_list(objects: &[RemoteObject]) -> String {
 fn version_json() -> String {
     format!(
         "{{\"protocolversion\":{{\"major\":1,\"minor\":13}},\"application\":\"ROSM RemoteControl\",\"version\":\"{}\",\"osm_server\":\"default\"}}",
-        env!("CARGO_PKG_VERSION")
+        crate::build_info::VERSION
     )
 }
 

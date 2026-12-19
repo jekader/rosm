@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	Die ausgewählten Primitive in ein
 Quit	Beenden
 Quit ROSM	ROSM beenden
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM wurde nicht normal beendet. Diese geänderten Ebenen wurden automatisch gesichert; Wiederherstellen lädt sie als normale Datenebenen.
+ROSM is based on JOSM.	ROSM basiert auf JOSM.
 ROSM overview	ROSM-Übersicht
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM hat sich diese Datenebenen und ihren Ausschnitt aus der letzten Sitzung gemerkt. Erneut öffnen?
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR oder --map-cursor übersteuert dies für den aktuellen Lauf.

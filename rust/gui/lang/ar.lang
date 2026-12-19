@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	ضع البدائيات المحد
 Quit	يترك
 Quit ROSM	قم بإنهاء ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM لم يغلق بشكل طبيعي. تم التقاط هذه الطبقات المعدلة تلقائيًا؛ يؤدي استعادتها إلى تحميلها كطبقات بيانات عادية.
+ROSM is based on JOSM.	ROSM مبني على JOSM.
 ROSM overview	نظرة عامة على ROSM
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	تذكرت ROSM طبقات البيانات هذه وإطار العرض الخاص بها من الجلسة الأخيرة. إعادة فتحها؟
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR أو --map-cursor يتجاوز هذا للتشغيل الحالي.

@@ -110,7 +110,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             RichText::new(app.shell.tf(
                                 "Offline help bundled with ROSM {0} · \
                                  the JOSM wiki has the complete manual",
-                                &[&env!("CARGO_PKG_VERSION")],
+                                &[&crate::build_info::VERSION],
                             ))
                             .weak()
                             .size(10.5),

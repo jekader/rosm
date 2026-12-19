@@ -1643,6 +1643,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_about_window_names_the_build_versions_and_josm() {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let ctx = egui::Context::default();
+        let mut app = menu_app();
+        app.shell.about_dialog = true;
+        // The window is laid out on the first pass and painted on the next.
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            texts = painted_texts(&ctx, &mut app, screen);
+        }
+        let texts: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            texts.contains(&&*format!("ROSM {}", crate::build_info::VERSION)),
+            "{texts:?}"
+        );
+        assert!(
+            texts.contains(&&*format!(
+                "egui {} · wgpu {}",
+                crate::build_info::EGUI_VERSION,
+                crate::build_info::WGPU_VERSION
+            )),
+            "{texts:?}"
+        );
+        assert!(texts.contains(&"ROSM is based on JOSM."), "{texts:?}");
+    }
 }
 
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -2095,9 +2121,21 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(&ctx, |ui| {
             ui.label(tr.t("A pure-Rust OpenStreetMap editor and validator."));
-            ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
+            ui.label(
+                RichText::new(format!("ROSM {}", crate::build_info::VERSION)).strong(),
+            );
+            ui.label(format!(
+                "egui {} · wgpu {}",
+                crate::build_info::EGUI_VERSION,
+                crate::build_info::WGPU_VERSION
+            ));
             ui.add_space(6.0);
             ui.label(RichText::new(tr.t("Built with egui and wgpu.")).weak());
+            ui.add_space(6.0);
+            ui.label(tr.t("ROSM is based on JOSM."));
+            if ui.link("josm.openstreetmap.de").clicked() {
+                app.open_external_url(crate::build_info::JOSM_URL);
+            }
         });
         if !open {
             app.shell.about_dialog = false;
@@ -2216,3 +2254,4 @@ fn search_input_layout(
     job.wrap.max_width = wrap_width;
     ui.ctx().fonts_mut(|fonts| fonts.layout_job(job))
 }
+

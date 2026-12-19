@@ -996,6 +996,7 @@ Put the selected primitives in a new relation	שים את הפרימיטיבים
 Quit	לְהַפְסִיק
 Quit ROSM	צא מ-ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM לא נסגר כרגיל. שכבות ששונו אלה צולמו אוטומטית; שחזורם טוען אותם כשכבות נתונים רגילות.
+ROSM is based on JOSM.	ROSM מבוסס על JOSM.
 ROSM overview	סקירת ROSM
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM זכר את שכבות הנתונים הללו ואת נקודת התצוגה שלהן מההפעלה האחרונה. לפתוח אותם מחדש?
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR או --map-cursor עוקפים זאת עבור הריצה הנוכחית.

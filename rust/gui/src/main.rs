@@ -11,12 +11,14 @@ mod app;
 mod area;
 mod audio;
 mod autosave;
+mod build_info;
 mod bench;
 mod bidi;
 mod budget;
 mod bundled_plugins;
 mod cursor;
 mod data_layers;
+mod file_picker;
 mod filter;
 mod grid;
 mod help;
@@ -408,7 +410,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(());
             }
             "-V" | "--version" => {
-                println!("rosm-gui {}", env!("CARGO_PKG_VERSION"));
+                println!("rosm-gui {}", crate::build_info::VERSION);
                 return Ok(());
             }
             other if other.starts_with('-') => {

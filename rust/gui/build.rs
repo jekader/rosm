@@ -63,6 +63,68 @@ fn main() {
 
     std::fs::write(out_dir.join("image_assets.rs"), code)
         .expect("writing the generated image table");
+
+    emit_build_info(&manifest);
+}
+
+/// The version and the pinned GUI stack versions, for the About window.
+///
+/// The release workflow passes the pushed tag in `ROSM_VERSION`; a local build
+/// falls back to `git describe` and then to the Cargo version. egui and wgpu
+/// are read from the lock file so the About text follows the actual pins
+/// instead of a hand-maintained number.
+fn emit_build_info(manifest: &Path) {
+    println!("cargo:rerun-if-env-changed=ROSM_VERSION");
+    println!("cargo:rerun-if-changed=Cargo.lock");
+    let version = std::env::var("ROSM_VERSION")
+        .ok()
+        .map(|tag| tag.trim().trim_start_matches('v').to_owned())
+        .filter(|tag| !tag.is_empty())
+        .or_else(git_describe)
+        .unwrap_or_else(|| {
+            std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "unknown".to_owned())
+        });
+    // The tag convention is `v<version>`; the UI shows the version itself.
+    let version = version.strip_prefix('v').unwrap_or(&version);
+    println!("cargo:rustc-env=ROSM_VERSION={version}");
+    let lock = std::fs::read_to_string(manifest.join("Cargo.lock")).unwrap_or_default();
+    for (name, variable) in [
+        ("egui", "ROSM_EGUI_VERSION"),
+        ("wgpu", "ROSM_WGPU_VERSION"),
+    ] {
+        let version = lock_version(&lock, name).unwrap_or_else(|| "unknown".to_owned());
+        println!("cargo:rustc-env={variable}={version}");
+    }
+}
+
+/// `git describe --tags --always --dirty` when the build has a git checkout;
+/// a plain commit hash is still a useful build id.
+fn git_describe() -> Option<String> {
+    let output = std::process::Command::new("git")
+        .args(["describe", "--tags", "--always", "--dirty"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The `version = "…"` of one `[[package]]` entry in a Cargo.lock.
+fn lock_version(lock: &str, package: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in lock.lines() {
+        let line = line.trim();
+        if line == "[[package]]" {
+            in_package = false;
+        } else if let Some(name) = line.strip_prefix("name = \"") {
+            in_package = name.trim_end_matches('"') == package;
+        } else if in_package && let Some(version) = line.strip_prefix("version = \"") {
+            return Some(version.trim_end_matches('"').to_owned());
+        }
+    }
+    None
 }
 
 /// Collects every file under `dir` as a `/`-separated path relative to `root`.

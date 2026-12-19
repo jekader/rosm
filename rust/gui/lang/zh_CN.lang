@@ -1002,6 +1002,7 @@ Put the selected primitives in a new relation	将选定的基元放入新关系�
 Quit	退出
 Quit ROSM	退出 ROSM
 ROSM did not close normally. These modified layers were snapshotted automatically; recovering them loads them as normal data layers.	ROSM 没有正常关闭。这些修改后的图层会自动拍摄快照；恢复它们将它们作为普通数据层加载。
+ROSM is based on JOSM.	ROSM 基于 JOSM。
 ROSM overview	ROSM概述
 ROSM remembered these data layers and their viewport from the last session. Reopen them?	ROSM 记住了上次会话中的这些数据层及其视口。重新打开它们？
 ROSM_MAP_CURSOR or --map-cursor overrides this for the current run.	ROSM_MAP_CURSOR 或 --map-cursor 在当前运行中覆盖此设置。

@@ -1799,3 +1799,4 @@ Client ID of an OAuth 2 application you registered on this server.	您在此服�
 Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	仅在您自己的应用注册为机密应用时需要；内置的 OSM 应用不需要密钥。
 Server and OAuth	服务器与 OAuth
 # Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# 服务器与 OAuth\n\n在偏好设置 -> 服务器中选择 OSM 服务器：默认为 OpenStreetMap\n或 OSM 开发服务器。OAuth 端点与内置应用\n由 API URL 推导而来，因此正常使用只需\n授权按钮。\n\n自定义服务器和您自己的 OAuth 2 应用位于高级 OAuth\n设置中。本地文件永远不需要令牌或网络连接。\n
+URL copied to the clipboard	URL 已复制到剪贴板

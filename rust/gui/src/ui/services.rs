@@ -2074,6 +2074,29 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// The whole Preferences → Server tab: the OSM API server (the single
 /// normal setting), authentication, Overpass, proxy and the advanced OAuth
 /// application fields.
+/// Shows one authorization URL as read-only selectable text next to a Copy
+/// button. A text edit (not a label) owns the text: clicking it focuses the
+/// widget, which both enables egui's native Ctrl+C copy and keeps the app's
+/// global Ctrl+C shortcut (copy map selection) from swallowing the key while
+/// it is focused. Returns whether the Copy button was clicked.
+fn auth_url_row(ui: &mut egui::Ui, tr: crate::i18n::Language, link: &str) -> bool {
+    let mut copied = false;
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        ui.label(RichText::new(tr.t("URL:")).weak());
+        let mut text: &str = link;
+        ui.add(
+            TextEdit::singleline(&mut text)
+                .id(egui::Id::unique("oauth_authorize_url"))
+                .font(egui::TextStyle::Monospace)
+                .desired_width(360.0),
+        );
+        if ui.button(tr.t("Copy")).clicked() {
+            copied = true;
+        }
+    });
+    copied
+}
+
 pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Authentication")).strong());
@@ -2332,12 +2355,11 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
     }
     if let Some(link) = app.services.settings.authorize_link.clone() {
-        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-            ui.label(RichText::new(tr.t("URL:")).weak());
-            ui.add(
-                egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
-            );
-        });
+        if auth_url_row(ui, tr, &link) {
+            ui.ctx().copy_text(link);
+            app.services.settings.message =
+                Some(tr.t("URL copied to the clipboard").to_owned());
+        }
     }
     if app.services.settings.authorize_link.is_some()
         || !app.services.settings.code.is_empty()
@@ -2490,6 +2512,41 @@ mod tests {
         assert!(shaded(egui::pos2(150.0, 250.0)));
         // A single area covering the canvas shades nothing.
         assert!(super::extent_mask_bands(canvas, &[canvas]).is_empty());
+    }
+
+    #[test]
+    fn the_authorization_url_is_selectable_and_copies_with_ctrl_c() {
+        let link = "https://www.openstreetmap.org/oauth2/authorize?client_id=test&state=abc";
+        let ctx = egui::Context::default();
+        let render = |ctx: &egui::Context, input: egui::RawInput| {
+            let mut output = ctx.run_ui(input, |ui| {
+                super::auth_url_row(ui, crate::i18n::Language::english(), link);
+            });
+            output.textures_delta.clear();
+            output.platform_output.commands
+        };
+        // Lay the row out once, then focus the URL field like a click would.
+        assert!(render(&ctx, egui::RawInput::default()).is_empty());
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("oauth_authorize_url")));
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            // The OS fills `command` in as ctrl on Linux/Windows, cmd on Mac.
+            modifiers: egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+        });
+        input.events.push(egui::Event::Copy);
+        let mut output = ctx.run_ui(input, |ui| {
+            super::auth_url_row(ui, crate::i18n::Language::english(), link);
+        });
+        output.textures_delta.clear();
+        let commands = output.platform_output.commands;
+        assert!(
+            commands.contains(&egui::OutputCommand::CopyText(link.to_owned())),
+            "Ctrl+C copies the whole URL: {commands:?}"
+        );
     }
 
     #[test]

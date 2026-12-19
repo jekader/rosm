@@ -380,9 +380,10 @@ fn portal_options(
         ]
         .iter()
         .map(|(name, patterns)| {
+            // a(sa(us)): each pattern is (0, glob) or (1, MIME type).
             let patterns: Vec<String> = patterns
                 .iter()
-                .map(|pattern| format!("({}, 'glob')", variant_string(pattern)))
+                .map(|pattern| format!("(0, {})", variant_string(pattern)))
                 .collect();
             format!(
                 "({}, [{}])",
@@ -648,8 +649,8 @@ mod tests {
         assert!(options.starts_with("{'handle_token': <'token_1'>"), "{options}");
         assert!(options.contains("'modal': <true>"), "{options}");
         assert!(options.contains("'current_folder': <b'/home/user/'>"), "{options}");
-        assert!(options.contains("('OSM files', [('*.osm', 'glob'), ('*.pbf', 'glob')"), "{options}");
-        assert!(options.contains("('All files', [('*', 'glob')])"), "{options}");
+        assert!(options.contains("('OSM files', [(0, '*.osm'), (0, '*.pbf')"), "{options}");
+        assert!(options.contains("('All files', [(0, '*')])"), "{options}");
         // A save dialog asks for a name, so it gets no open filters.
         let save = portal_options(PickerKind::Save, None, "token_2");
         assert!(!save.contains("'filters'"), "{save}");

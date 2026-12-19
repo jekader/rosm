@@ -1103,15 +1103,18 @@ impl OsmApi {
     }
 
     /// Fetches one primitive by type and id, with its references for ways and
-    /// relations (`/way/1/full`).
+    /// relations (`/way/1/full`). Read access is public, so the token is only
+    /// attached when one is configured.
     pub fn primitive(&self, kind: PrimitiveKind, id: i64) -> Result<DataSet, ApiError> {
         let suffix = match kind {
             PrimitiveKind::Node => "",
             _ => "/full",
         };
-        let request = self.authorized(HttpRequest::get(
-            self.config.url(&format!("{}/{id}{suffix}", kind.as_str())),
-        ))?;
+        let mut request =
+            HttpRequest::get(self.config.url(&format!("{}/{id}{suffix}", kind.as_str())));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
         match self.send(request)? {
             HttpResponse { status: 200, body } => Ok(xml::parse_str(&body)),
             // Gone: the primitive was deleted on the server.
@@ -1126,12 +1129,14 @@ impl OsmApi {
     }
 
     /// Fetches the ways and relations that refer to one primitive
-    /// (`GET /node/1/referrers`, JOSM's `DownloadReferrersAction`).
+    /// (`GET /node/1/referrers`, JOSM's `DownloadReferrersAction`). Read
+    /// access is public, so the token is only attached when configured.
     pub fn referrers(&self, kind: PrimitiveKind, id: i64) -> Result<DataSet, ApiError> {
-        let request = self.authorized(HttpRequest::get(
-            self.config
-                .url(&format!("{}/{id}/referrers", kind.as_str())),
-        ))?;
+        let mut request =
+            HttpRequest::get(self.config.url(&format!("{}/{id}/referrers", kind.as_str())));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
         match self.send(request)? {
             HttpResponse { status: 200, body } => Ok(xml::parse_str(&body)),
             HttpResponse {
@@ -2967,6 +2972,30 @@ mod tests {
         let data = api.primitive(PrimitiveKind::Way, 5).unwrap();
         assert_eq!(data.way(5).unwrap().nodes, vec![1]);
         assert!(requests(&transport)[0].url.ends_with("/way/5/full"));
+    }
+
+    #[test]
+    fn primitive_and_referrer_reads_work_without_a_token() {
+        // Reads are public: a missing token must not stop a member download.
+        let (api, transport) = api_with(
+            None,
+            vec![
+                HttpResponse::ok("<osm><relation id='5'/></osm>"),
+                HttpResponse::ok("<osm><relation id='9'/></osm>"),
+            ],
+        );
+        api.primitive(PrimitiveKind::Relation, 5).unwrap();
+        api.referrers(PrimitiveKind::Node, 7).unwrap();
+        for request in requests(&transport) {
+            assert!(
+                request
+                    .headers
+                    .iter()
+                    .all(|(name, _)| name != "Authorization"),
+                "public reads must not require a token: {}",
+                request.url
+            );
+        }
     }
 
     #[test]

@@ -1552,7 +1552,7 @@ Ways	路徑
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	路徑保留軌跡/路徑名稱和gpx:type標籤;路徑保持名稱.成功轉換後,GPX層被移除.
 What did you change?	你改變了什麼?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	輪子在圖表上, 顯示標記在地圖上的浮點上
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	子的子是一個子,它是一個子,它是一個子,它是一個子.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.	當影格渲染緩慢時，簡化道路幾何；標籤、節點符號和所有道路都會保留。影格變快時恢復細節。頂點預算仍是硬性上限。
 While the pointer is over the map, show the imagery tile under it	在地圖上, 顯示圖片的圖片
 Write the active data layer or a GPX layer as GPX	寫活的數據層或GPX層為GPX
 Write the relation's member ways as GPX tracks	寫成 GPX 線路

@@ -1552,7 +1552,7 @@ Ways	ウェイ
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	経路はトラック/ルート名と gpx:type タグを保持する.経路点は名前を維持する. GPX レイヤーは成功した変換後に削除されます.
 What did you change?	何を変えたの?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	ローリングをプロフィール上に移動して拡大する.マーカーは地図上の浮遊点に従います.
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	フレームが遅いとき,最初にラベルを落とす,それからノードドット,その後小道やエリアを.フレームが速く保持するときにそれらを復元します.ピークス予算はハードキャップのままです.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.	フレームが遅いときは道路の形状を簡略化します。ラベル、ノード記号、すべての道路は表示されたままです。フレームが速くなったら詳細を復元します。頂点予算はハード上限のままです。
 While the pointer is over the map, show the imagery tile under it	指示符が地図上にある間に,その下に描いた画像を表示してください
 Write the active data layer or a GPX layer as GPX	活性データレイヤーまたはGPXレイヤーをGPXとして書き換える
 Write the relation's member ways as GPX tracks	GPX 軌跡としてリレーションのメンバー経路を書き

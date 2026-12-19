@@ -1273,8 +1273,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             // headless screenshot, so this is how a level is demonstrated.
             let level = match rest.trim() {
                 "full" => crate::adaptive::Level::Full,
-                "no-labels" | "labels" => crate::adaptive::Level::NoLabels,
-                "major" | "no-minor" => crate::adaptive::Level::NoMinor,
+                "simplified" | "no-labels" | "labels" => crate::adaptive::Level::Simplified,
+                "coarse" | "major" | "no-minor" => crate::adaptive::Level::Coarse,
                 other => return Err(format!("unknown adaptive level {other:?}")),
             };
             app.perf.set_level(level);

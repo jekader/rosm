@@ -3,25 +3,26 @@
 //! The map already has a vertex-budget ladder ([`crate::budget::Detail`]) that
 //! reacts to how much is about to be drawn. This module adds the other half:
 //! a small controller that watches how fast frames actually come out and
-//! steps a separate, user-visible detail level down when the owner's GPU
-//! cannot keep up:
+//! simplifies way geometry when the owner's GPU cannot keep up:
 //!
-//! 1. minor ways and areas go first,
-//! 2. labels are the very last thing to go.
+//! 1. way paths are simplified with a 2 px Douglas-Peucker tolerance,
+//! 2. then with a 4 px tolerance.
 //!
-//! Labels used to be dropped first, which meant a heavy but perfectly usable
-//! view silently lost every POI name. They are cheap next to geometry and are
-//! the reason the map is readable, so the ladder now sheds minor geometry
-//! before it touches text.
+//! The ladder never removes ways, labels or node symbols. Earlier ladders
+//! dropped labels and short thin ways, which meant a slow debug build or an
+//! integrated GPU silently lost every POI name and its footways and service
+//! roads a few seconds into a session, and recovery needed ninety fast frames
+//! that interactive repaint never produced. Geometry simplification cuts
+//! vertices without hiding any primitive or text.
 //!
-//! Node dots are never part of the ladder. They are the editing primitives,
-//! so a slow GPU must not silently remove them; their size is governed only by
-//! the zoom table in [`crate::map::node_dot_radius`].
+//! Node dots are never part of the ladder either. They are the editing
+//! primitives, so a slow GPU must not silently remove them; their size is
+//! governed only by the zoom table in [`crate::map::node_dot_radius`].
 //!
 //! Recovery is deliberately slower and needs a lower frame time than the
 //! drop, so a level cannot oscillate on a frame time that sits between the
-//! two thresholds. The vertex budget stays the hard cap: this level can only
-//! remove work, never allow more.
+//! two thresholds. The vertex budget stays the hard cap: this level only
+//! simplifies geometry, never allows more vertices.
 
 use std::time::{Duration, Instant};
 
@@ -33,45 +34,45 @@ pub const WINDOW: usize = 30;
 /// like thirty slow frames.
 pub const MAX_SAMPLE_MS: f32 = 250.0;
 
-/// How much map detail the adaptive controller allows.
+/// How much geometry simplification the adaptive controller applies.
 ///
-/// The ladder only ever touches labels and minor ways/areas: node dots are
-/// editing primitives and stay drawn at the zoom table's size whatever the
-/// frame time.
+/// The ladder only ever simplifies way paths: every way, label and node
+/// symbol stays drawn whatever the frame time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Level {
-    /// Everything the vertex budget allows.
+    /// Keep every way point the vertex budget allows.
     #[default]
     Full,
-    /// Minor ways and areas dropped; labels stay.
-    NoMinor,
-    /// Labels dropped as well: the very last resort.
-    NoLabels,
+    /// Simplify way geometry with a 2 px tolerance.
+    Simplified,
+    /// Simplify way geometry with a 4 px tolerance.
+    Coarse,
 }
 
 impl Level {
     pub fn label(self) -> &'static str {
         match self {
             Self::Full => "full",
-            Self::NoMinor => "minor hidden",
-            Self::NoLabels => "no labels",
+            Self::Simplified => "simplified",
+            Self::Coarse => "coarse",
         }
     }
 
-    pub fn hides_labels(self) -> bool {
-        self == Self::NoLabels
-    }
-
-    pub fn hides_minor(self) -> bool {
-        self >= Self::NoMinor
+    /// Douglas-Peucker tolerance in screen points for way geometry.
+    pub fn simplify_tolerance(self) -> f32 {
+        match self {
+            Self::Full => 0.0,
+            Self::Simplified => 2.0,
+            Self::Coarse => 4.0,
+        }
     }
 
     /// The next level down, or this one at the bottom.
     pub fn down(self) -> Self {
         match self {
-            Self::Full => Self::NoMinor,
-            Self::NoMinor => Self::NoLabels,
-            Self::NoLabels => Self::NoLabels,
+            Self::Full => Self::Simplified,
+            Self::Simplified => Self::Coarse,
+            Self::Coarse => Self::Coarse,
         }
     }
 
@@ -79,8 +80,8 @@ impl Level {
     pub fn up(self) -> Self {
         match self {
             Self::Full => Self::Full,
-            Self::NoMinor => Self::Full,
-            Self::NoLabels => Self::NoMinor,
+            Self::Simplified => Self::Full,
+            Self::Coarse => Self::Simplified,
         }
     }
 }
@@ -177,7 +178,7 @@ impl Controller {
             self.high_run = 0;
             self.low_run = 0;
         }
-        if self.high_run >= policy.drop_frames && self.level != Level::NoLabels {
+        if self.high_run >= policy.drop_frames && self.level != Level::Coarse {
             self.level = self.level.down();
             self.high_run = 0;
             self.low_run = 0;
@@ -419,28 +420,29 @@ mod tests {
         // Just under the drop count: no change yet.
         run(&mut controller, &policy, &[40.0; 29]);
         assert_eq!(controller.level(), Level::Full);
-        // The 30th slow frame drops minor geometry; labels stay.
+        // The 30th slow frame starts simplifying way geometry.
         assert!(controller.update(40.0, &policy));
-        assert_eq!(controller.level(), Level::NoMinor);
-        assert!(!controller.level().hides_labels());
-        // Another full run is the bottom: labels go, node dots never do.
+        assert_eq!(controller.level(), Level::Simplified);
+        assert_eq!(controller.level().simplify_tolerance(), 2.0);
+        // Another full run is the bottom: coarse geometry, never hidden
+        // ways or labels.
         run(&mut controller, &policy, &[40.0; 30]);
-        assert_eq!(controller.level(), Level::NoLabels);
-        assert!(controller.level().hides_labels());
+        assert_eq!(controller.level(), Level::Coarse);
+        assert_eq!(controller.level().simplify_tolerance(), 4.0);
         run(&mut controller, &policy, &[40.0; 120]);
-        assert_eq!(controller.level(), Level::NoLabels);
+        assert_eq!(controller.level(), Level::Coarse);
     }
 
     #[test]
     fn sustained_fast_frames_restore_one_level_at_a_time() {
         let policy = Policy::default();
         let mut controller = Controller::default();
-        controller.set_level(Level::NoLabels);
+        controller.set_level(Level::Coarse);
         // Recovery needs the longer count.
         run(&mut controller, &policy, &[15.0; 89]);
-        assert_eq!(controller.level(), Level::NoLabels);
+        assert_eq!(controller.level(), Level::Coarse);
         assert!(controller.update(15.0, &policy));
-        assert_eq!(controller.level(), Level::NoMinor);
+        assert_eq!(controller.level(), Level::Simplified);
         run(&mut controller, &policy, &[15.0; 90]);
         assert_eq!(controller.level(), Level::Full);
         run(&mut controller, &policy, &[15.0; 300]);
@@ -454,9 +456,9 @@ mod tests {
         // 25 ms is below the drop (33) and above the restore (20).
         run(&mut controller, &policy, &[25.0; 300]);
         assert_eq!(controller.level(), Level::Full);
-        controller.set_level(Level::NoLabels);
+        controller.set_level(Level::Coarse);
         run(&mut controller, &policy, &[25.0; 300]);
-        assert_eq!(controller.level(), Level::NoLabels);
+        assert_eq!(controller.level(), Level::Coarse);
     }
 
     #[test]
@@ -497,7 +499,7 @@ mod tests {
         assert_eq!(controller.level(), Level::Full);
         // The 30th consecutive slow frame after the band drops.
         assert!(controller.update(40.0, &policy));
-        assert_eq!(controller.level(), Level::NoMinor);
+        assert_eq!(controller.level(), Level::Simplified);
     }
 
     #[test]
@@ -508,11 +510,11 @@ mod tests {
             ..Policy::default()
         };
         let mut state = FrameState::default();
-        state.set_level(Level::NoMinor);
+        state.set_level(Level::Simplified);
         for _ in 0..60 {
             state.sample(40.0, &policy);
         }
-        assert_eq!(state.level(), Level::NoLabels);
+        assert_eq!(state.level(), Level::Coarse);
         state.sample(40.0, &off);
         assert_eq!(state.level(), Level::Full);
     }
@@ -576,8 +578,10 @@ mod tests {
         // bundled font might lack.
         assert!(frame.chars().all(|c| c.is_ascii() || c == '·'));
         assert!(detail.chars().all(|c| c.is_ascii() || c == '·'));
-        state.set_level(Level::NoMinor);
-        assert!(state.hud_lines()[1].ends_with("LOD minor hidden"));
+        state.set_level(Level::Simplified);
+        assert!(state.hud_lines()[1].ends_with("LOD simplified"));
+        state.set_level(Level::Coarse);
+        assert!(state.hud_lines()[1].ends_with("LOD coarse"));
     }
 
     #[test]

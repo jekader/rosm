@@ -630,7 +630,7 @@ Waypoints to nodes
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.
 While the pointer is over the map, show the imagery tile under it
 Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks
@@ -1431,7 +1431,7 @@ Waypoints to nodes
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.
 While the pointer is over the map, show the imagery tile under it
 Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks
@@ -3059,7 +3059,7 @@ Waypoints to nodes
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.
 While the pointer is over the map, show the imagery tile under it
 Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks
@@ -4682,7 +4682,7 @@ Waypoints to nodes
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.
 While the pointer is over the map, show the imagery tile under it
 Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks
@@ -6304,7 +6304,7 @@ Waypoints to nodes
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?
 Wheel over the profile to zoom; the marker follows the hovered point on the map
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.
 While the pointer is over the map, show the imagery tile under it
 Write the active data layer or a GPX layer as GPX
 Write the relation's member ways as GPX tracks

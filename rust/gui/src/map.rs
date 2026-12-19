@@ -3306,8 +3306,7 @@ impl MapView {
                 GroupKind::SelectedWay | GroupKind::HighlightedNode => {}
             }
         }
-        let mut plan = Plan::for_scene(&scene, budget.remaining());
-        plan.apply_adaptive(self.adaptive_level());
+        let plan = Plan::for_scene(&scene, budget.remaining());
         if plan.detail != Detail::Full {
             return false;
         }
@@ -3814,8 +3813,7 @@ impl MapView {
                 scene.node_labels += label_cost(&node.style, label);
             }
         }
-        let mut plan = Plan::for_scene(&scene, budget.remaining());
-        plan.apply_adaptive(level);
+        let plan = Plan::for_scene(&scene, budget.remaining());
         let mut charge = Charge::new(&plan, budget);
         let mut paint =
             BudgetedPainter::new(target, &mut charge, ctx, &self.icon_textures, Layer::WayFill);
@@ -3829,7 +3827,7 @@ impl MapView {
             if !plan.draw_areas || drawn_areas >= plan.area_cap {
                 break;
             }
-            if area.minor && (!plan.detail.draws_minor() || level.hides_minor()) {
+            if area.minor && !plan.detail.draws_minor() {
                 continue;
             }
             drawn_areas += 1;
@@ -3871,7 +3869,6 @@ impl MapView {
                 paint_styled_line(&mut paint, &closed, &area.style);
             }
             if plan.detail.draws_labels()
-                && !level.hides_labels()
                 && let Some(label) = &area.label
             {
                 paint.set_layer(Layer::AreaLabel);
@@ -3891,13 +3888,16 @@ impl MapView {
         }
 
         // ---- paint: ways ----
-        let tolerance = plan.detail.simplify_tolerance();
+        let tolerance = plan
+            .detail
+            .simplify_tolerance()
+            .max(level.simplify_tolerance());
         let mut kept: Vec<(&PaintedWay, Vec<Pos2>, usize)> = Vec::new();
         for way in &painted {
             if !plan.draw_ways || kept.len() >= plan.way_cap {
                 break;
             }
-            if way.minor && (!plan.detail.draws_minor() || level.hides_minor()) {
+            if way.minor && !plan.detail.draws_minor() {
                 continue;
             }
             let points = if tolerance > 0.0 {
@@ -3927,8 +3927,8 @@ impl MapView {
             paint.set_group(*group);
             paint_way(&mut paint, way, points, &mut stats);
         }
-        // Labels sit above the lines they name, and only at full detail.
-        if plan.detail.draws_labels() && !level.hides_labels() {
+        // Labels sit above the lines they name.
+        if plan.detail.draws_labels() {
             for (way, points, group) in &kept {
                 paint.set_group(*group);
                 if let Some(label) = &way.label {
@@ -3974,7 +3974,7 @@ impl MapView {
         let ways_done = started.elapsed();
         // ---- paint: nodes ----
         if self.show_nodes {
-            let labels = plan.detail.draws_labels() && !level.hides_labels();
+            let labels = plan.detail.draws_labels();
             let empty_tags = rosm_core::model::Tags::new();
             let mut drawn = 0;
             for node in &nodes {
@@ -4082,10 +4082,7 @@ impl MapView {
             paint.set_overlay(false);
             // Text of the nodes whose dots the LOD hid. Only the label is
             // painted; the gather already capped and ranked the list.
-            if plan.detail.draws_labels()
-                && !level.hides_labels()
-                && zoom >= NODE_DOT_HIDDEN_ZOOM
-            {
+            if plan.detail.draws_labels() && zoom >= NODE_DOT_HIDDEN_ZOOM {
                 for node in &label_nodes {
                     let Some(label) = &node.label else {
                         continue;
@@ -4521,6 +4518,7 @@ pub fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
 mod tests {
     use super::*;
     use rosm_core::xml::parse_str;
+    use std::path::Path;
 
     fn rect() -> Rect {
         Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0))
@@ -5246,7 +5244,7 @@ mod tests {
         view.paint(&painter, rect(), &data, &selection, None, None);
         assert_eq!(view.shape_cache_builds(), builds, "an unchanged view replays");
 
-        view.set_adaptive_level(crate::adaptive::Level::NoLabels);
+        view.set_adaptive_level(crate::adaptive::Level::Coarse);
         view.paint(&painter, rect(), &data, &selection, None, None);
         assert_eq!(
             view.shape_cache_builds(),
@@ -5260,7 +5258,7 @@ mod tests {
             "the next frame replays the rebuilt scene"
         );
 
-        view.set_adaptive_level(crate::adaptive::Level::NoMinor);
+        view.set_adaptive_level(crate::adaptive::Level::Simplified);
         view.paint(&painter, rect(), &data, &selection, None, None);
         assert_eq!(view.shape_cache_builds(), builds + 2);
         view.paint(&painter, rect(), &data, &selection, None, None);
@@ -5268,7 +5266,7 @@ mod tests {
     }
 
     #[test]
-    fn the_adaptive_level_removes_work_without_raising_the_budget() {
+    fn the_coarse_adaptive_level_simplifies_without_hiding_ways_or_nodes() {
         // A tiny extent framed in the viewport lands above the node-dot zoom,
         // so the regular node symbols are painted at full level.
         let data = parse_str(
@@ -5290,26 +5288,116 @@ mod tests {
         let full = view.last_stats();
         assert_eq!(full.adaptive, crate::adaptive::Level::Full);
         assert!(full.vertices.get(Layer::NodeSymbol).shapes > 0);
+        assert!(full.vertices.get(Layer::WayLine).shapes > 0);
 
-        view.set_adaptive_level(crate::adaptive::Level::NoMinor);
+        view.set_adaptive_level(crate::adaptive::Level::Coarse);
         view.paint(&painter, rect(), &data, &selection, None, None);
-        let lowest = view.last_stats();
-        assert_eq!(lowest.adaptive, crate::adaptive::Level::NoMinor);
-        // The lowest adaptive level drops minor ways and labels but keeps the
-        // node dots: they are editing primitives.
+        let coarse = view.last_stats();
+        assert_eq!(coarse.adaptive, crate::adaptive::Level::Coarse);
+        // Coarse geometry only simplifies the way path: every way and node
+        // symbol stays drawn, and the geometry never costs more vertices.
+        assert_eq!(coarse.ways_drawn, full.ways_drawn);
+        assert_eq!(coarse.ways_drawn, 1);
         assert_eq!(
-            lowest.vertices.get(Layer::NodeSymbol).shapes,
+            coarse.vertices.get(Layer::WayLine).shapes,
+            full.vertices.get(Layer::WayLine).shapes
+        );
+        assert_eq!(
+            coarse.vertices.get(Layer::NodeSymbol).shapes,
             full.vertices.get(Layer::NodeSymbol).shapes
         );
-        assert!(lowest.estimated_vertices() <= full.estimated_vertices());
-        assert!(lowest.estimated_vertices() <= lowest.vertex_budget);
+        assert!(coarse.estimated_vertices() <= full.estimated_vertices());
+        assert!(coarse.estimated_vertices() <= coarse.vertex_budget);
 
         // The vertex budget stays the hard cap at the lowest level.
         view.set_vertex_budget(500);
         view.paint(&painter, rect(), &data, &selection, None, None);
         let capped = view.last_stats();
-        assert_eq!(capped.adaptive, crate::adaptive::Level::NoMinor);
+        assert_eq!(capped.adaptive, crate::adaptive::Level::Coarse);
         assert!(capped.estimated_vertices() <= 500);
+    }
+
+    /// Every text string painted by one frame.
+    fn painted_texts(
+        view: &MapView,
+        data: &DataSet,
+        selection: &Selection,
+        rect: Rect,
+    ) -> Vec<String> {
+        let context = egui::Context::default();
+        context.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = context.layer_painter(egui::LayerId::background());
+        view.paint(&painter, rect, data, selection, None, None);
+        let mut output = context.end_pass();
+        output.textures_delta.clear();
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn footway_middle_fixture_draws_every_way_and_label_at_coarse_adaptive() {
+        // Regression for footways.osm: the closed footway ring, short footway
+        // connectors and service ways in the middle vanished once the adaptive
+        // controller reached its lowest level, and the POI label vanished with
+        // them. This subset carries the original coordinates and ways.
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/footway-middle.osm"),
+        )
+        .expect("footway fixture reads");
+        let data = parse_str(&text);
+        let mut view = MapView::default();
+        view.center_lat = 47.01830775;
+        view.center_lon = 28.8393785;
+        view.zoom = 2f64.powi(18) * 256.0 / 360.0;
+        let selection = Selection::default();
+        let rect = rect();
+
+        view.set_adaptive_level(crate::adaptive::Level::Full);
+        let full_texts = painted_texts(&view, &data, &selection, rect);
+        let full = view.last_stats();
+        assert_eq!(full.ways_drawn, 6, "all six fixture ways draw at full level");
+        assert!(
+            full.vertices.get(Layer::WayLine).shapes >= 5,
+            "the five linear ways draw strokes: {:?}",
+            full.vertices
+        );
+        assert!(full_texts.iter().any(|text| text == "Business Lunch"));
+
+        view.set_adaptive_level(crate::adaptive::Level::Coarse);
+        let coarse_texts = painted_texts(&view, &data, &selection, rect);
+        let coarse = view.last_stats();
+        assert_eq!(
+            coarse.ways_drawn, 6,
+            "every footway and service way stays drawn at coarse level"
+        );
+        assert!(
+            coarse.vertices.get(Layer::WayLine).shapes >= 5,
+            "the way line layer is not starved: {:?}",
+            coarse.vertices
+        );
+        assert!(
+            coarse_texts.iter().any(|text| text == "Business Lunch"),
+            "the POI label stays at the lowest adaptive level: {coarse_texts:?}"
+        );
+        assert!(coarse.dropped.is_empty());
+        assert!(coarse.estimated_vertices() <= coarse.vertex_budget);
     }
 
     #[test]
@@ -5321,7 +5409,7 @@ mod tests {
         for _ in 0..120 {
             state.sample(100.0, &policy);
         }
-        assert_eq!(state.level(), crate::adaptive::Level::NoLabels);
+        assert_eq!(state.level(), crate::adaptive::Level::Coarse);
 
         let data = parse_str(
             "<osm version='0.6'>
@@ -5343,7 +5431,7 @@ mod tests {
             let stats = view.last_stats();
             assert_eq!(
                 stats.adaptive,
-                crate::adaptive::Level::NoLabels,
+                crate::adaptive::Level::Coarse,
                 "zoom {zoom}"
             );
             assert!(
@@ -5363,8 +5451,8 @@ mod tests {
         let selection = Selection::default();
         let full = painted_vertices(&view, &data, &selection, rect());
         for level in [
-            crate::adaptive::Level::NoLabels,
-            crate::adaptive::Level::NoMinor,
+            crate::adaptive::Level::Coarse,
+            crate::adaptive::Level::Simplified,
             crate::adaptive::Level::Full,
         ] {
             view.set_adaptive_level(level);

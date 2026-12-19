@@ -12931,12 +12931,24 @@ mod tests {
         for _ in 0..30 {
             app.perf.sample(40.0, &policy);
         }
-        assert_eq!(app.perf.level(), crate::adaptive::Level::NoMinor);
+        assert_eq!(app.perf.level(), crate::adaptive::Level::Simplified);
         app.map.set_adaptive_level(app.perf.level());
         let slow = frame(&mut app);
         assert!(
             slow.iter().any(|text| text == "Cafe Central"),
-            "a slow frame degrades geometry, not labels: {slow:?}"
+            "a slow frame simplifies geometry, not labels: {slow:?}"
+        );
+        // Another full drop run reaches the bottom of the ladder; labels and
+        // ways must still be painted there too.
+        for _ in 0..30 {
+            app.perf.sample(40.0, &policy);
+        }
+        assert_eq!(app.perf.level(), crate::adaptive::Level::Coarse);
+        app.map.set_adaptive_level(app.perf.level());
+        let coarse = frame(&mut app);
+        assert!(
+            coarse.iter().any(|text| text == "Cafe Central"),
+            "the lowest adaptive level keeps labels: {coarse:?}"
         );
     }
 }

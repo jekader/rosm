@@ -771,9 +771,9 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new(tr.t("Adaptive detail")).strong());
     ui.label(
         RichText::new(tr.t(
-            "When frames stay slow, drop labels first, then node dots, then minor \
-             ways and areas; restore them when frames stay fast. The vertex \
-             budget remains the hard cap.",
+            "When frames stay slow, simplify way geometry; labels, node symbols \
+             and every way stay drawn. Restore detail when frames stay fast. \
+             The vertex budget remains the hard cap.",
         ))
         .weak()
         .size(11.5),

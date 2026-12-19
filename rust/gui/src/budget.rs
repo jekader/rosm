@@ -659,15 +659,6 @@ impl Plan {
         self.area_allowance + self.way_allowance + self.node_allowance + self.label_allowance
     }
 
-    /// Tightens this plan to the adaptive detail level. The level can only
-    /// remove allowance, never add it, so the vertex budget stays the hard
-    /// cap; the paint path also skips the corresponding shapes. Node dots are
-    /// never removed: they are the editing primitives.
-    pub fn apply_adaptive(&mut self, level: crate::adaptive::Level) {
-        if level.hides_labels() {
-            self.label_allowance = 0;
-        }
-    }
 }
 
 /// Douglas-Peucker simplification of a screen-space polyline: keeps the
@@ -866,35 +857,22 @@ mod tests {
     }
 
     #[test]
-    fn adaptive_levels_tighten_the_plan_but_never_widen_it() {
+    fn a_full_plan_keeps_labels_minor_ways_and_nodes() {
         let scene = scene();
         let full = Plan::for_scene(&scene, 1_000_000);
         assert_eq!(full.detail, Detail::Full);
+        assert_eq!(full.label_allowance, scene.area_labels + scene.way_labels + scene.node_labels);
+        assert_eq!(full.way_cap, scene.way_count);
+        assert!(full.draw_areas && full.draw_ways && full.draw_nodes);
+        // The adaptive levels only simplify way geometry in the paint path;
+        // they never zero a pool or drop a category.
         for level in [
-            crate::adaptive::Level::NoLabels,
-            crate::adaptive::Level::NoMinor,
+            crate::adaptive::Level::Full,
+            crate::adaptive::Level::Simplified,
+            crate::adaptive::Level::Coarse,
         ] {
-            let mut plan = full;
-            plan.apply_adaptive(level);
-            assert!(plan.allowance_total() <= full.allowance_total());
-            assert!(plan.area_allowance <= full.area_allowance);
-            assert!(plan.way_allowance <= full.way_allowance);
-            assert!(plan.node_allowance <= full.node_allowance);
-            assert!(plan.label_allowance <= full.label_allowance);
-            // Node dots are editing primitives: no level removes them.
-            assert_eq!(plan.node_allowance, full.node_allowance);
-            assert_eq!(plan.node_cap, full.node_cap);
-            assert!(plan.draw_nodes);
+            assert!(level.simplify_tolerance() >= 0.0);
         }
-        let mut labels = full;
-        labels.apply_adaptive(crate::adaptive::Level::NoLabels);
-        assert_eq!(labels.label_allowance, 0);
-        assert_eq!(labels.node_allowance, full.node_allowance);
-        // The budget plan itself is unchanged by the adaptive level: the
-        // hard cap still comes from the vertex budget.
-        let mut lowest = full;
-        lowest.apply_adaptive(crate::adaptive::Level::NoMinor);
-        assert_eq!(lowest.detail, full.detail);
     }
 
     #[test]

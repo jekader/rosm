@@ -399,8 +399,9 @@ never wrap the bar into a second row; the row goes through `ui/rtl.rs` and
 mirrors as a whole in RTL while each number stays an LTR island. The icons
 are JOSM's `resources/images/statusline` artwork (GPL-2.0+). The old
 "LOD major only" text is gone: the adaptive level is a frame-HUD detail (the
-HUD is off by default), not a status field, and the adaptive ladder now sheds
-minor geometry before it ever touches labels.
+HUD is off by default), not a status field, and the adaptive ladder only
+simplifies way geometry with a 2 px or 4 px tolerance - labels, node symbols
+and every way stay drawn at every level.
 
 ## Map paint styles (MapCSS)
 

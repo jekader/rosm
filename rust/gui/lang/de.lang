@@ -1552,7 +1552,7 @@ Ways	Wege
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	Linien behalten den Spur-/Routennamen und ein gpx:type-Merkmal; Wegpunkte behalten ihren Namen. Die GPX-Ebene wird nach erfolgreicher Umwandlung entfernt.
 What did you change?	Was hast du geändert?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	Über dem Profil radeln zum Zoomen; der Marker folgt dem überfahrenen Punkt auf der Karte
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	Wenn die Bilder langsam bleiben, zuerst Beschriftungen weglassen, dann Punktmarker, dann kleinere Linien und Flächen; wiederherstellen, wenn die Bilder schnell bleiben. Das Knotenbudget bleibt die harte Obergrenze.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.	Wenn die Bilder langsam bleiben, die Geometrie der Wege vereinfachen; Beschriftungen, Knotensymbole und alle Wege bleiben sichtbar. Details wiederherstellen, wenn die Bilder schnell bleiben. Das Knotenbudget bleibt die harte Obergrenze.
 While the pointer is over the map, show the imagery tile under it	Solange der Zeiger über der Karte ist, die Hintergrundbild-Kachel darunter anzeigen
 Write the active data layer or a GPX layer as GPX	Die aktive Datenebene oder eine GPX-Ebene als GPX schreiben
 Write the relation's member ways as GPX tracks	Die Mitgliedslinien der Relation als GPX-Spuren schreiben

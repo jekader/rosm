@@ -1552,7 +1552,7 @@ Ways	طرق
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	طرق الاحتفاظ باسم المسار/المسار وعلامة gpx:type؛ نقاط الطريق تحتفظ بأسمائها. تتم إزالة طبقة GPX بعد إجراء تحويل ناجح.
 What did you change?	ماذا تغيرت؟
 Wheel over the profile to zoom; the marker follows the hovered point on the map	قم بالتمرير فوق الملف الشخصي للتكبير/التصغير؛ تتبع العلامة النقطة التي تم تحريك الماوس فوقها على الخريطة
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	عندما تظل الإطارات بطيئة، قم بإسقاط التسميات أولاً، ثم نقاط العقدة، ثم الطرق والمساحات الثانوية؛ استعادتها عندما تظل الإطارات سريعة. تظل ميزانية قمة الرأس هي الحد الأقصى الصعب.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.	عندما تظل الإطارات بطيئة، بسّط هندسة الطرق؛ تبقى التسميات ورموز العقد وكل الطرق مرسومة. استعد التفاصيل عندما تظل الإطارات سريعة. تظل ميزانية الرؤوس الحد الأقصى الصعب.
 While the pointer is over the map, show the imagery tile under it	عندما يكون المؤشر فوق الخريطة، قم بإظهار مربع الصور الموجود أسفله
 Write the active data layer or a GPX layer as GPX	اكتب طبقة البيانات النشطة أو طبقة GPX كـ GPX
 Write the relation's member ways as GPX tracks	اكتب طرق أعضاء العلاقة كمسارات GPX

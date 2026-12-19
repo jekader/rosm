@@ -1544,12 +1544,12 @@ mod tests {
             "the HUD is off by default: {off:?}"
         );
         // An active adaptive level no longer forces the HUD on.
-        let (active, _) = paint(false, crate::adaptive::Level::NoLabels);
+        let (active, _) = paint(false, crate::adaptive::Level::Coarse);
         assert!(
-            !active.iter().any(|text| text.contains("LOD no labels")),
+            !active.iter().any(|text| text.contains("LOD coarse")),
             "the adaptive level must not re-enable the HUD: {active:?}"
         );
-        let (shown, fills) = paint(true, crate::adaptive::Level::NoLabels);
+        let (shown, fills) = paint(true, crate::adaptive::Level::Coarse);
         assert!(
             shown
                 .iter()
@@ -1559,7 +1559,7 @@ mod tests {
         assert!(
             shown.iter().any(|text| text.contains("ui 4.0 ms")
                 && text.contains("12k vtx")
-                && text.contains("LOD no labels")),
+                && text.contains("LOD coarse")),
             "{shown:?}"
         );
         // The HUD text is before the foreground context menu, and both the

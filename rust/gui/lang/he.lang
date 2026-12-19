@@ -1535,7 +1535,7 @@ Ways keep the track/route name and a gpx:type tag; waypoints keep their name. Th
 What did you change?	מה שינית?
 Wheel over the profile to zoom; the marker follows the hovered point on the map	גלגל מעל הפרופיל כדי להתקרב; הסמן עוקב אחר הנקודה המרחפת במפה
 While the pointer is over the map, show the imagery tile under it	כשהמצביע נמצא מעל המפה, הצג את אריח התמונות מתחתיה
-When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	כאשר הפריימים נשארים איטיים, שחרר תחילה תוויות, לאחר מכן נקודות צמתים, ולאחר מכן דרכים ואזורים קטנים; לשחזר אותם כאשר המסגרות נשארות מהירות. תקציב הקודקוד נשאר הכובע הקשיח.
+When frames stay slow, simplify way geometry; labels, node symbols and every way stay drawn. Restore detail when frames stay fast. The vertex budget remains the hard cap.	כאשר הפריימים נשארים איטיים, פשט את גאומטריית הדרכים; תוויות, סמלי צמתים וכל הדרכים נשארים מצוירים. שחזר פרטים כאשר הפריימים נשארים מהירים. תקציב הקודקודים נשאר הגבול הקשיח.
 Write the active data layer or a GPX layer as GPX	כתוב את שכבת הנתונים הפעילה או שכבת GPX בתור GPX
 Write the relation's member ways as GPX tracks	כתוב את דרכי החבר של הקשר כרצועות GPX
 XWayland: the system cursor is the default until the painted sprite is verified there.	XWayland: סמן המערכת הוא ברירת המחדל עד שהספרייט המצויר מאומת שם.

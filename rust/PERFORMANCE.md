@@ -1610,3 +1610,44 @@ before the search was stopped (it was spending minutes in one fixture's
 quadratic validator path). The recorded replay diffs every recorded GeoJSON
 output byte for byte and passes, which is the same conclusion the earlier
 robustness round reached.
+
+
+## Round 12 (item 150): adaptive detail never hides labels or ways
+
+The owner still saw no POI labels in the installed debug build and reported
+that footway and service ways in the middle of `footways.osm` did not render.
+Headless screenshots showed both because the adaptive controller only runs in
+the live window, where `eframe::App::ui` feeds wall-clock frame gaps into it.
+On the debug build a frame at the documented 47.0237, 28.8343, z17.5 view takes
+about 230 ms (4 fps), so the 30-frame drop threshold is reached in seconds:
+`NoMinor` first hid short thin lines (the footways and service ways) and
+`NoLabels` then zeroed the label pool. Recovery needed 90 consecutive frames
+under 20 ms, which neither the debug build nor event-driven interactive
+repainting ever produces, so the detail level stayed at the bottom for the
+rest of the session.
+
+What changed:
+
+- The adaptive ladder is now **full -> simplified -> coarse**. Each level only
+  raises the Douglas-Peucker tolerance on way geometry (0 / 2 / 4 px); it never
+  removes a way, a label, a node symbol or an area. `Plan::apply_adaptive` and
+  the `hides_labels` / `hides_minor` gates are gone. The vertex budget and its
+  own degradation plan remain the hard cap.
+- A footways.osm-derived fixture (`fixtures/footway-middle.osm`: the closed
+  footway ring, short footway connectors, service ways, the park polygon and a
+  named POI) is tested at full and coarse levels: all six ways and the POI
+  label stay painted at coarse level with no dropped shapes.
+- The live multi-frame regression test now drives the controller all the way
+  to the bottom level and asserts the POI label still paints; previously it
+  stopped at the first step and missed the label-hiding bottom level.
+- Preferences text and all shipped catalogs describe the geometry-only ladder.
+
+Live verification on the installed binary: at the owner view with the HUD on,
+the cold frame shows all labels at `LOD full` (`ui 39.1 ms`, 231k vertices);
+after 74 slow interactive frames it read `LOD coarse` (`ui 32.9 ms`, 222k
+vertices) with every POI label still visible. Before the fix the same sequence
+read `LOD no labels` and every POI label was gone. On `footways.osm` the live
+window at its fit view showed all 178 ways at `LOD full`; after 74 slow frames
+it read `LOD coarse` with all footways, the closed middle footway ring and the
+service ways still drawn. The headless full-level render never showed the bug,
+which is why the earlier screenshot-only tests missed it.

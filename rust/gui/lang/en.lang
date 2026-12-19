@@ -1763,3 +1763,37 @@ Fill default values for tagged primitives	Fill default values for tagged primiti
 Sort the Presets menu	Sort the Presets menu
 Preset file warnings	Preset file warnings
 Skipped preset elements	Skipped preset elements
+{0} loop way(s)	{0} loop way(s)
+by connectivity	by connectivity
+Dir	Dir
+Download all members	Download all members
+Download members	Download members
+Download selected	Download selected
+Downloading {0} member(s) of relation {1}…	Downloading {0} member(s) of relation {1}…
+Every way member connects to its neighbours	Every way member connects to its neighbours
+Fetch every missing or incomplete member; the whole relation in one request	Fetch every missing or incomplete member; the whole relation in one request
+Fetch the missing and incomplete member objects	Fetch the missing and incomplete member objects
+Fetch the ticked members	Fetch the ticked members
+Fetch the whole relation again, even members already here	Fetch the whole relation again, even members already here
+incomplete	incomplete
+Member direction and whether the order connects	Member direction and whether the order connects
+Members that are not in the data set	Members that are not in the data set
+Members that are only partly downloaded	Members that are only partly downloaded
+More member actions	More member actions
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	Offline: relation {0} members cannot be downloaded without a network connection ({1})
+Preset roles	Preset roles
+Relation tree	Relation tree
+Remove {0} ticked	Remove {0} ticked
+Route has {0} break(s) and {1} wrong oneway direction(s)	Route has {0} break(s) and {1} wrong oneway direction(s)
+Route order is correct	Route order is correct
+The relation has no server id yet; save it before downloading members	The relation has no server id yet; save it before downloading members
+The selected members are already downloaded	The selected members are already downloaded
+The server returned no members for relation {0}	The server returned no members for relation {0}
+way is connected	way is connected
+way is connected but has a wrong oneway direction	way is connected but has a wrong oneway direction
+way is connected to next relation member	way is connected to next relation member
+way is connected to next relation member but has a wrong oneway direction	way is connected to next relation member but has a wrong oneway direction
+way is connected to previous relation member	way is connected to previous relation member
+way is connected to previous relation member but has a wrong oneway direction	way is connected to previous relation member but has a wrong oneway direction
+way is not connected to previous or next relation member	way is not connected to previous or next relation member
+Close the relation editor (Esc); every change is already applied	Close the relation editor (Esc); every change is already applied

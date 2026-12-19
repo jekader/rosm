@@ -1753,3 +1753,37 @@ way	линия
 {0}: no earlier filter action	{0}: нет более раннего действия фильтра
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} из {2} выбранных примитивов имеют этот ключ
+{0} loop way(s)	{0} участков образуют кольцо
+by connectivity	по связности
+Dir	Напр.
+Download all members	Скачать всех участников
+Download members	Скачать участников
+Download selected	Скачать выбранных
+Downloading {0} member(s) of relation {1}…	Загрузка {0} участников отношения {1}…
+Every way member connects to its neighbours	Каждый участок-участник соединяется с соседями
+Fetch every missing or incomplete member; the whole relation in one request	Скачать всех отсутствующих или неполных участников; всё отношение одним запросом
+Fetch the missing and incomplete member objects	Скачать отсутствующие и неполные объекты участников
+Fetch the ticked members	Скачать отмеченных участников
+Fetch the whole relation again, even members already here	Скачать отношение заново, даже уже имеющихся участников
+incomplete	неполный
+Member direction and whether the order connects	Направление участника и связность порядка
+Members that are not in the data set	Участники, которых нет в наборе данных
+Members that are only partly downloaded	Участники, загруженные лишь частично
+More member actions	Другие действия с участниками
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	Офлайн: участников отношения {0} нельзя скачать без сетевого подключения ({1})
+Preset roles	Роли шаблонов
+Relation tree	Дерево отношений
+Remove {0} ticked	Удалить отмеченные: {0}
+Route has {0} break(s) and {1} wrong oneway direction(s)	Маршрут имеет {0} разрывов и {1} неверных направлений одностороннего движения
+Route order is correct	Порядок маршрута верен
+The relation has no server id yet; save it before downloading members	У отношения ещё нет серверного id; сохраните его перед загрузкой участников
+The selected members are already downloaded	Выбранные участники уже загружены
+The server returned no members for relation {0}	Сервер не вернул участников отношения {0}
+way is connected	путь соединён
+way is connected but has a wrong oneway direction	путь соединён, но направление одностороннего движения неверно
+way is connected to next relation member	путь соединён со следующим участником отношения
+way is connected to next relation member but has a wrong oneway direction	путь соединён со следующим участником отношения, но направление одностороннего движения неверно
+way is connected to previous relation member	путь соединён с предыдущим участником отношения
+way is connected to previous relation member but has a wrong oneway direction	путь соединён с предыдущим участником отношения, но направление одностороннего движения неверно
+way is not connected to previous or next relation member	путь не соединён ни с предыдущим, ни со следующим участником отношения
+Close the relation editor (Esc); every change is already applied	Закрыть редактор отношений (Esc); все изменения уже применены

@@ -1753,3 +1753,37 @@ way	طريق
 {0}: no earlier filter action	{0}: لا يوجد إجراء تصفية سابق
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} من {2} العناصر الأولية المحددة تحتوي على هذا المفتاح
+{0} loop way(s)	{0} من مقاطع الطريق في حلقة
+by connectivity	حسب الاتصال
+Dir	الاتجاه
+Download all members	نزّل كل الأعضاء
+Download members	نزّل الأعضاء
+Download selected	نزّل المحدد
+Downloading {0} member(s) of relation {1}…	جارٍ تنزيل {0} عضوًا من العلاقة {1}…
+Every way member connects to its neighbours	كل عضو طريق متصل بجيرانه
+Fetch every missing or incomplete member; the whole relation in one request	نزّل كل الأعضاء المفقودين أو الناقصين؛ العلاقة كاملة في طلب واحد
+Fetch the missing and incomplete member objects	نزّل كائنات الأعضاء المفقودة والناقصة
+Fetch the ticked members	نزّل الأعضاء المؤشر عليهم
+Fetch the whole relation again, even members already here	أعد تنزيل العلاقة كاملة، حتى الأعضاء الموجودين
+incomplete	ناقص
+Member direction and whether the order connects	اتجاه العضو وما إذا كان الترتيب متصلًا
+Members that are not in the data set	أعضاء ليسوا في مجموعة البيانات
+Members that are only partly downloaded	أعضاء نُزّلوا جزئيًا فقط
+More member actions	إجراءات أعضاء إضافية
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	دون اتصال: لا يمكن تنزيل أعضاء العلاقة {0} بلا اتصال بالشبكة ({1})
+Preset roles	أدوار القوالب
+Relation tree	شجرة العلاقات
+Remove {0} ticked	أزل {0} مؤشرًا
+Route has {0} break(s) and {1} wrong oneway direction(s)	المسار به {0} انقطاعًا و{1} اتجاهًا خاطئًا لطريق أحادي
+Route order is correct	ترتيب المسار صحيح
+The relation has no server id yet; save it before downloading members	ليست للعلاقة هوية خادم بعد؛ احفظها قبل تنزيل الأعضاء
+The selected members are already downloaded	الأعضاء المحددون نُزّلوا بالفعل
+The server returned no members for relation {0}	لم يُرجع الخادم أعضاء للعلاقة {0}
+way is connected	الطريق متصل
+way is connected but has a wrong oneway direction	الطريق متصل لكن اتجاه الطريق الأحادي خاطئ
+way is connected to next relation member	الطريق متصل بعضو العلاقة التالي
+way is connected to next relation member but has a wrong oneway direction	الطريق متصل بعضو العلاقة التالي لكن اتجاه الطريق الأحادي خاطئ
+way is connected to previous relation member	الطريق متصل بعضو العلاقة السابق
+way is connected to previous relation member but has a wrong oneway direction	الطريق متصل بعضو العلاقة السابق لكن اتجاه الطريق الأحادي خاطئ
+way is not connected to previous or next relation member	الطريق غير متصل بعضو العلاقة السابق أو التالي
+Close the relation editor (Esc); every change is already applied	أغلق محرر العلاقات (Esc)؛ كل تغيير مطبَّق بالفعل

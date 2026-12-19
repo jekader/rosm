@@ -2127,10 +2127,27 @@ impl RosmApp {
         }
     }
 
-    /// Downloads the members of the edited relation that are not in the data
-    /// set yet (nested relation members included), then merges them as one
-    /// undoable download. JOSM's "Download missing members".
+    /// Downloads the members of the edited relation that are not fully in the
+    /// data set yet (missing or incomplete, nested relation members included),
+    /// then merges them as one undoable download. JOSM's "Download members".
     pub fn download_relation_members(&mut self) {
+        self.download_relation_members_inner(None, false);
+    }
+
+    /// Downloads the ticked rows of the relation editor's member table,
+    /// JOSM's "Download selected incomplete members".
+    pub fn download_selected_relation_members(&mut self) {
+        let selected = self.shell.relation_editor.selected.clone();
+        self.download_relation_members_inner(Some(&selected), false);
+    }
+
+    /// Re-fetches the whole relation and every member even when they are
+    /// already complete, JOSM's "Download relation" refresh.
+    pub fn refresh_relation_members(&mut self) {
+        self.download_relation_members_inner(None, true);
+    }
+
+    fn download_relation_members_inner(&mut self, selected: Option<&[usize]>, force: bool) {
         let Some(id) = self.shell.relation_editor.target else {
             self.shell.set_status(self.shell.t("Open a relation first"));
             return;
@@ -2139,25 +2156,78 @@ impl RosmApp {
             self.shell.set_status(self.shell.t("The relation is not in the data"));
             return;
         };
-        let missing: Vec<PrimitiveRef> = relation
-            .members
-            .iter()
-            .map(member_primitive)
-            .filter(|primitive| !crate::osm::is_live(&self.editor.data, *primitive))
-            .collect();
-        if missing.is_empty() {
-            self.shell.set_status(self.shell.t("Every member of the relation is already downloaded"));
+        if id <= 0 {
+            self.shell
+                .set_status(self.shell.t("The relation has no server id yet; save it before downloading members"));
             return;
         }
-        // One request: `/relation/{id}/full` returns the relation and every
-        // member it can resolve, nested relations included.
-        let fetched = match self.api.primitive(PrimitiveKind::Relation, id) {
-            Ok(fetched) => fetched,
-            Err(error) => {
-                self.shell.set_status(self.shell.tf("Downloading relation {0} members failed: {1}", &[&id, &error]));
-                return;
-            }
+        let indices: Vec<usize> = match selected {
+            Some(indices) => indices
+                .iter()
+                .copied()
+                .filter(|index| *index < relation.members.len())
+                .collect(),
+            None => (0..relation.members.len()).collect(),
         };
+        let needs: Vec<usize> = indices
+            .iter()
+            .copied()
+            .filter(|index| {
+                force
+                    || crate::relations::member_state(
+                        &self.editor.data,
+                        member_primitive(&relation.members[*index]),
+                    ) != crate::relations::MemberState::Present
+            })
+            .collect();
+        if needs.is_empty() {
+            let message = if selected.is_some() {
+                "The selected members are already downloaded"
+            } else {
+                "Every member of the relation is already downloaded"
+            };
+            self.shell.set_status(self.shell.t(message));
+            return;
+        }
+        self.shell.set_status(self.shell.tf(
+            "Downloading {0} member(s) of relation {1}…",
+            &[&needs.len(), &id],
+        ));
+        // One request for the whole relation: `/relation/{id}/full` returns the
+        // relation and every member it can resolve, nested relations included.
+        let fetched = if selected.is_none() {
+            match self.api.primitive(PrimitiveKind::Relation, id) {
+                Ok(fetched) => fetched,
+                Err(error) => {
+                    self.download_relation_members_failed(id, &error);
+                    return;
+                }
+            }
+        } else {
+            let mut fetched = DataSet::default();
+            for index in &needs {
+                let member = &relation.members[*index];
+                let primitive = member_primitive(member);
+                if primitive.id() < 0 {
+                    continue;
+                }
+                match self.api.primitive(kind_of(primitive), primitive.id()) {
+                    Ok(data) => absorb(&mut fetched, &data),
+                    Err(error) => {
+                        self.download_relation_members_failed(id, &error);
+                        return;
+                    }
+                }
+            }
+            fetched
+        };
+        if fetched.nodes.is_empty() && fetched.ways.is_empty() && fetched.relations.is_empty() {
+            self.shell.set_status(self.shell.tf(
+                "The server returned no members for relation {0}",
+                &[&id],
+            ));
+            return;
+        }
         match self.editor.merge_download(&fetched) {
             Ok(report) => {
                 self.invalidate_caches();
@@ -2178,12 +2248,13 @@ impl RosmApp {
                     .data
                     .relation(id)
                     .map(|relation| {
-                        relation
-                            .members
+                        indices
                             .iter()
+                            .filter_map(|index| relation.members.get(*index))
                             .map(member_primitive)
                             .filter(|primitive| {
-                                !crate::osm::is_live(&self.editor.data, *primitive)
+                                crate::relations::member_state(&self.editor.data, *primitive)
+                                    != crate::relations::MemberState::Present
                             })
                             .map(|primitive| primitive.label())
                             .collect()
@@ -2202,6 +2273,22 @@ impl RosmApp {
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
+    }
+
+    /// Reports a failed member download, naming the offline case.
+    fn download_relation_members_failed(&mut self, id: i64, error: &ApiError) {
+        let message = if matches!(error, ApiError::Http(_)) {
+            self.shell.tf(
+                "Offline: relation {0} members cannot be downloaded without a network connection ({1})",
+                &[&id, &error],
+            )
+        } else {
+            self.shell.tf(
+                "Downloading relation {0} members failed: {1}",
+                &[&id, &error],
+            )
+        };
+        self.shell.set_status(message);
     }
 
     /// Selects every downloaded member of the edited relation.
@@ -5394,6 +5481,112 @@ mod tests {
             app.shell.status
         );
         assert_eq!(transport.requests.borrow().len(), 2);
+    }
+
+    /// A transport that always fails like a machine without a network.
+    struct OfflineTransport;
+
+    impl Transport for OfflineTransport {
+        fn send(&self, _request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+            Err(ApiError::Http("no route to host".to_owned()))
+        }
+    }
+
+    #[test]
+    fn downloading_relation_members_counts_present_but_incomplete_ways() {
+        // Node 2 is absent, so way 10 is present but incomplete: the old
+        // presence-only check said "every member is downloaded" and never
+        // fetched it.
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        )]);
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <relation id='20'><member type='way' ref='10' role=''/></relation>
+             </osm>",
+        ).into();
+        app.shell.relation_editor.open(
+            20,
+            app.editor.data.relation(20).expect("the relation"),
+        );
+        app.download_relation_members();
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(transport.requests.borrow()[0].url.ends_with("/relation/20/full"));
+        assert!(app.editor.data.node(2).is_some());
+    }
+
+    #[test]
+    fn download_selected_relation_members_fetches_only_the_ticked_rows() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='99' lat='2' lon='2'/></osm>",
+        )]);
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <relation id='20'>
+                 <member type='node' ref='1' role=''/>
+                 <member type='node' ref='99' role='label'/>
+               </relation>
+             </osm>",
+        ).into();
+        app.shell.relation_editor.open(
+            20,
+            app.editor.data.relation(20).expect("the relation"),
+        );
+        app.shell.relation_editor.selected = vec![1];
+        app.download_selected_relation_members();
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.ends_with("/node/99"), "{}", requests[0].url);
+        drop(requests);
+        assert!(app.editor.data.node(99).is_some());
+    }
+
+    #[test]
+    fn downloading_relation_members_reports_offline() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <relation id='20'><member type='node' ref='99' role=''/></relation>
+             </osm>",
+        ));
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(OfflineTransport),
+        );
+        app.shell.relation_editor.open(
+            20,
+            app.editor.data.relation(20).expect("the relation"),
+        );
+        app.download_relation_members();
+        assert!(
+            app.shell.status.contains("Offline"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn downloading_relation_members_needs_a_server_id() {
+        let (mut app, transport) = app_with(Vec::new());
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <relation id='-1'><member type='node' ref='99' role=''/></relation>
+             </osm>",
+        ).into();
+        app.shell.relation_editor.open(
+            -1,
+            app.editor.data.relation(-1).expect("the relation"),
+        );
+        app.download_relation_members();
+        assert!(app.shell.status.contains("no server id yet"), "{}", app.shell.status);
+        assert!(transport.requests.borrow().is_empty());
     }
 
     #[test]

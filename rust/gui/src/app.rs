@@ -1930,6 +1930,38 @@ impl RosmApp {
         }
     }
 
+    /// Sorts the edited relation's members by way connectivity, JOSM's
+    /// relation sorter: members sharing nodes become one chain and members
+    /// that cannot be sorted keep their order at the end.
+    pub fn sort_route_members(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status(self.shell.t("Open a relation first"));
+            return;
+        };
+        let Some(relation) = self.editor.data.relation(id) else {
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
+            return;
+        };
+        let order = crate::route::connected_member_order(&self.editor.data, &relation.members);
+        if order.iter().copied().eq(0..order.len()) {
+            self.shell.set_status(self.shell.t("The members are already in that order"));
+            return;
+        }
+        match self.editor.reorder_relation_members(id, &order) {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.reset(relation);
+                }
+                self.shell.set_status(self.shell.tf(
+                    "Reordered {0} members of relation {1} ({2})",
+                    &[&order.len(), &id, &self.shell.t("by connectivity")],
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     // ------------------------------------------------------------------
     // Presets
     // ------------------------------------------------------------------

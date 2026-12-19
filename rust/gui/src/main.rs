@@ -42,6 +42,7 @@ mod preset_text;
 mod relations;
 mod remote_control;
 mod restart;
+mod route;
 mod screenshot;
 mod services;
 mod session;

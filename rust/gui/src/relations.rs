@@ -6,6 +6,98 @@
 
 use crate::osm::{DataSet, Member, PrimitiveRef, Relation};
 
+/// How complete one member object is, JOSM's `isIncomplete()` plus "not in
+/// the data set at all".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberState {
+    /// The object and everything it refers to is in the data set.
+    Present,
+    /// The object is there but part of it is not: a way without its nodes, a
+    /// relation without its members, or a member of a nested relation.
+    Incomplete,
+    /// The object is not in the data set (or is deleted).
+    Missing,
+}
+
+impl MemberState {
+    /// The short marker the member table shows after a member.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Present => "",
+            Self::Incomplete => "incomplete",
+            Self::Missing => "missing",
+        }
+    }
+}
+
+/// Whether one primitive is fully downloaded, JOSM's incomplete check.
+///
+/// A way is incomplete while any of its nodes is absent, and a relation while
+/// any of its members is absent or incomplete (nested relations included, with
+/// a cycle guard). Unsaved objects (negative ids) and deleted objects are
+/// never download targets: an unsaved object is reported as present so a
+/// download never asks the server for an id it cannot know.
+pub fn member_state(data: &DataSet, primitive: PrimitiveRef) -> MemberState {
+    let mut path = std::collections::HashSet::new();
+    member_state_inner(data, primitive, &mut path)
+}
+
+fn member_state_inner(
+    data: &DataSet,
+    primitive: PrimitiveRef,
+    path: &mut std::collections::HashSet<i64>,
+) -> MemberState {
+    if primitive.id() < 0 {
+        return MemberState::Present;
+    }
+    let deleted = match primitive {
+        PrimitiveRef::Node(id) => data.node(id).is_none_or(|node| node.deleted),
+        PrimitiveRef::Way(id) => data.way(id).is_none_or(|way| way.deleted),
+        PrimitiveRef::Relation(id) => data.relation(id).is_none_or(|relation| relation.deleted),
+    };
+    if deleted {
+        return MemberState::Missing;
+    }
+    match primitive {
+        PrimitiveRef::Node(_) => MemberState::Present,
+        PrimitiveRef::Way(id) => {
+            let Some(way) = data.way(id) else {
+                return MemberState::Missing;
+            };
+            if way.nodes.is_empty()
+                || way.nodes.iter().any(|node| {
+                    *node >= 0 && data.node(*node).is_none_or(|node| node.deleted)
+                })
+            {
+                MemberState::Incomplete
+            } else {
+                MemberState::Present
+            }
+        }
+        PrimitiveRef::Relation(id) => {
+            if !path.insert(id) {
+                // A relation cycle: the members seen so far were present.
+                return MemberState::Present;
+            }
+            let state = match data.relation(id) {
+                None => MemberState::Missing,
+                Some(relation) if relation.members.is_empty() => MemberState::Incomplete,
+                Some(relation) => {
+                    if relation.members.iter().any(|member| {
+                        member_state_inner(data, member_ref(member), path) != MemberState::Present
+                    }) {
+                        MemberState::Incomplete
+                    } else {
+                        MemberState::Present
+                    }
+                }
+            };
+            path.remove(&id);
+            state
+        }
+    }
+}
+
 /// One row of the relation tree: a member, whether it is downloaded, and the
 /// members of a nested relation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -836,6 +928,79 @@ mod tests {
         assert_eq!(editor.roles, vec!["part", "label", "outer"]);
         editor.after_remove(&[0, 2]);
         assert_eq!(editor.roles, vec!["label"]);
+    }
+
+    #[test]
+    fn member_state_reports_missing_and_incomplete_objects() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <way id='11'><nd ref='1'/><nd ref='99'/></way>
+               <way id='12'/>
+               <relation id='20'>
+                 <member type='way' ref='10' role=''/>
+                 <member type='node' ref='2' role=''/>
+               </relation>
+               <relation id='21'>
+                 <member type='relation' ref='20' role=''/>
+               </relation>
+               <relation id='22'>
+                 <member type='relation' ref='23' role=''/>
+               </relation>
+               <relation id='23'>
+                 <member type='relation' ref='22' role=''/>
+               </relation>
+             </osm>",
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Node(1)),
+            MemberState::Present
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Node(99)),
+            MemberState::Missing
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Way(10)),
+            MemberState::Present
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Way(11)),
+            MemberState::Incomplete,
+            "a way with an absent node is incomplete"
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Way(12)),
+            MemberState::Incomplete,
+            "a way without nodes is incomplete"
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Relation(20)),
+            MemberState::Present
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Relation(21)),
+            MemberState::Present,
+            "nested relations are checked recursively"
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Relation(22)),
+            MemberState::Present,
+            "a relation cycle terminates"
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Relation(404)),
+            MemberState::Missing
+        );
+        assert_eq!(
+            member_state(&data, PrimitiveRef::Node(-1)),
+            MemberState::Present,
+            "unsaved objects are never download targets"
+        );
+        assert_eq!(MemberState::Incomplete.label(), "incomplete");
+        assert_eq!(MemberState::Present.label(), "");
     }
 
     #[test]

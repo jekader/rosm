@@ -1754,3 +1754,37 @@ Fill default values for tagged primitives	מלא ערכי ברירת מחדל ג
 Sort the Presets menu	מיין את תפריט המוגדרים מראש
 Preset file warnings	אזהרות לגבי קובצי מוגדרים מראש
 Skipped preset elements	רכיבי מוגדרים מראש שדולגו
+{0} loop way(s)	{0} קטעי דרך בלולאה
+by connectivity	לפי קישוריות
+Dir	כיוון
+Download all members	הורד את כל החברים
+Download members	הורד חברים
+Download selected	הורד נבחרים
+Downloading {0} member(s) of relation {1}…	מוריד {0} חברים של יחס {1}…
+Every way member connects to its neighbours	כל חבר דרך מתחבר לשכנים שלו
+Fetch every missing or incomplete member; the whole relation in one request	הורד את כל החברים החסרים או החלקיים; היחס כולו בבקשה אחת
+Fetch the missing and incomplete member objects	הורד את אובייקטי החברים החסרים והחלקיים
+Fetch the ticked members	הורד את החברים המסומנים
+Fetch the whole relation again, even members already here	הורד את היחס כולו שוב, גם חברים שכבר נמצאים
+incomplete	חלקי
+Member direction and whether the order connects	כיוון החבר והאם הסדר מתחבר
+Members that are not in the data set	חברים שאינם בערכת הנתונים
+Members that are only partly downloaded	חברים שהורדו רק בחלקם
+More member actions	פעולות חברים נוספות
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	לא מקוון: לא ניתן להוריד את חברי יחס {0} בלי חיבור רשת ({1})
+Preset roles	תפקידי תבנית
+Relation tree	עץ היחסים
+Remove {0} ticked	הסר {0} מסומנים
+Route has {0} break(s) and {1} wrong oneway direction(s)	למסלול יש {0} נקודות שבירה ו-{1} כיווני חד-סטרי שגויים
+Route order is correct	סדר המסלול תקין
+The relation has no server id yet; save it before downloading members	ליחס אין עדיין מזהה שרת; שמור אותו לפני הורדת החברים
+The selected members are already downloaded	החברים הנבחרים כבר הורדו
+The server returned no members for relation {0}	השרת לא החזיר חברים ליחס {0}
+way is connected	הדרך מחוברת
+way is connected but has a wrong oneway direction	הדרך מחוברת אך כיוון החד-סטרי שגוי
+way is connected to next relation member	הדרך מחוברת לחבר היחס הבא
+way is connected to next relation member but has a wrong oneway direction	הדרך מחוברת לחבר היחס הבא אך כיוון החד-סטרי שגוי
+way is connected to previous relation member	הדרך מחוברת לחבר היחס הקודם
+way is connected to previous relation member but has a wrong oneway direction	הדרך מחוברת לחבר היחס הקודם אך כיוון החד-סטרי שגוי
+way is not connected to previous or next relation member	הדרך אינה מחוברת לחבר היחס הקודם או הבא
+Close the relation editor (Esc); every change is already applied	סגור את עורך היחסים (Esc); כל שינוי כבר הוחל

@@ -1753,3 +1753,37 @@ way	Linie
 {0}: no earlier filter action	{0}: keine frühere Filteraktion
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} von {2} ausgewählten Primitiven haben diesen Schlüssel
+{0} loop way(s)	{0} Weg(e) im Rundkurs
+by connectivity	nach Konnektivität
+Dir	Richtung
+Download all members	Alle Mitglieder herunterladen
+Download members	Mitglieder herunterladen
+Download selected	Ausgewählte herunterladen
+Downloading {0} member(s) of relation {1}…	Lade {0} Mitglied(er) der Relation {1} herunter…
+Every way member connects to its neighbours	Jedes Weg-Mitglied schließt an seine Nachbarn an
+Fetch every missing or incomplete member; the whole relation in one request	Alle fehlenden oder unvollständigen Mitglieder laden; die ganze Relation in einer Anfrage
+Fetch the missing and incomplete member objects	Die fehlenden und unvollständigen Mitgliedsobjekte laden
+Fetch the ticked members	Die angehakten Mitglieder laden
+Fetch the whole relation again, even members already here	Die ganze Relation erneut laden, auch bereits vorhandene Mitglieder
+incomplete	unvollständig
+Member direction and whether the order connects	Richtung des Mitglieds und ob die Reihenfolge anschließt
+Members that are not in the data set	Mitglieder, die nicht im Datensatz sind
+Members that are only partly downloaded	Mitglieder, die nur teilweise geladen sind
+More member actions	Weitere Mitglieder-Aktionen
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	Offline: Mitglieder der Relation {0} können ohne Netzwerkverbindung nicht geladen werden ({1})
+Preset roles	Vorlagenrollen
+Relation tree	Relationsbaum
+Remove {0} ticked	{0} angehakte entfernen
+Route has {0} break(s) and {1} wrong oneway direction(s)	Route hat {0} Bruchstelle(n) und {1} falsche Einbahnrichtung(en)
+Route order is correct	Routenreihenfolge ist korrekt
+The relation has no server id yet; save it before downloading members	Die Relation hat noch keine Server-ID; vor dem Laden der Mitglieder speichern
+The selected members are already downloaded	Die ausgewählten Mitglieder sind bereits geladen
+The server returned no members for relation {0}	Der Server lieferte keine Mitglieder für Relation {0}
+way is connected	Weg ist verbunden
+way is connected but has a wrong oneway direction	Weg ist verbunden, aber die Einbahnrichtung stimmt nicht
+way is connected to next relation member	Weg ist mit dem nächsten Relationsmitglied verbunden
+way is connected to next relation member but has a wrong oneway direction	Weg ist mit dem nächsten Relationsmitglied verbunden, aber die Einbahnrichtung stimmt nicht
+way is connected to previous relation member	Weg ist mit dem vorigen Relationsmitglied verbunden
+way is connected to previous relation member but has a wrong oneway direction	Weg ist mit dem vorigen Relationsmitglied verbunden, aber die Einbahnrichtung stimmt nicht
+way is not connected to previous or next relation member	Weg ist weder mit dem vorigen noch mit dem nächsten Relationsmitglied verbunden
+Close the relation editor (Esc); every change is already applied	Relationseditor schließen (Esc); jede Änderung ist bereits übernommen

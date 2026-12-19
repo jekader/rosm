@@ -1753,3 +1753,37 @@ way	ウェイ
 {0}: no earlier filter action	{0}: フィルター動作がない
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} の {2} の選択したプリミティブは,この鍵を持っている
+{0} loop way(s)	{0} 本の環状ウェイ
+by connectivity	接続順
+Dir	向き
+Download all members	メンバーをすべてダウンロード
+Download members	メンバーをダウンロード
+Download selected	選択をダウンロード
+Downloading {0} member(s) of relation {1}…	リレーション {1} のメンバー {0} 件をダウンロード中…
+Every way member connects to its neighbours	すべてのウェイメンバーが隣接メンバーと接続しています
+Fetch every missing or incomplete member; the whole relation in one request	欠落または不完全なメンバーをすべて取得します。リレーション全体を 1 回のリクエストで
+Fetch the missing and incomplete member objects	欠落・不完全なメンバーオブジェクトを取得
+Fetch the ticked members	チェックしたメンバーを取得
+Fetch the whole relation again, even members already here	既にあるメンバーも含めてリレーション全体を再取得
+incomplete	不完全
+Member direction and whether the order connects	メンバーの向きと並び順の接続
+Members that are not in the data set	データセットにないメンバー
+Members that are only partly downloaded	一部しかダウンロードされていないメンバー
+More member actions	その他のメンバー操作
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	オフライン: ネットワーク接続がないとリレーション {0} のメンバーをダウンロードできません ({1})
+Preset roles	プリセットの役割
+Relation tree	リレーションツリー
+Remove {0} ticked	チェックした {0} 件を削除
+Route has {0} break(s) and {1} wrong oneway direction(s)	ルートに {0} か所の途切れと {1} か所の一方通行方向の誤りがあります
+Route order is correct	ルートの順序は正しい
+The relation has no server id yet; save it before downloading members	リレーションにまだサーバー id がありません。メンバーをダウンロードする前に保存してください
+The selected members are already downloaded	選択したメンバーはダウンロード済みです
+The server returned no members for relation {0}	サーバーはリレーション {0} のメンバーを返しませんでした
+way is connected	ウェイは接続しています
+way is connected but has a wrong oneway direction	ウェイは接続していますが、一方通行の向きが誤っています
+way is connected to next relation member	ウェイは次のリレーションメンバーと接続しています
+way is connected to next relation member but has a wrong oneway direction	ウェイは次のリレーションメンバーと接続していますが、一方通行の向きが誤っています
+way is connected to previous relation member	ウェイは前のリレーションメンバーと接続しています
+way is connected to previous relation member but has a wrong oneway direction	ウェイは前のリレーションメンバーと接続していますが、一方通行の向きが誤っています
+way is not connected to previous or next relation member	ウェイは前後のリレーションメンバーと接続していません
+Close the relation editor (Esc); every change is already applied	リレーションエディターを閉じる (Esc)。変更はすでに適用されています

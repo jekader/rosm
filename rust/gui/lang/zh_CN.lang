@@ -1753,3 +1753,37 @@ way	路径
 {0}: no earlier filter action	{0}：没有更早的过滤器操作
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}：{2} 个选定图元中有 {1} 个具有此键
+{0} loop way(s)	{0} 条环路路段
+by connectivity	按连通性
+Dir	方向
+Download all members	下载全部成员
+Download members	下载成员
+Download selected	下载所选
+Downloading {0} member(s) of relation {1}…	正在下载关系 {1} 的 {0} 个成员…
+Every way member connects to its neighbours	每个道路成员都与其相邻成员相连
+Fetch every missing or incomplete member; the whole relation in one request	获取所有缺失或不完整的成员；整个关系一次请求
+Fetch the missing and incomplete member objects	获取缺失和不完整的成员对象
+Fetch the ticked members	获取勾选的成员
+Fetch the whole relation again, even members already here	重新获取整个关系，包括已存在的成员
+incomplete	不完整
+Member direction and whether the order connects	成员方向及顺序是否连通
+Members that are not in the data set	不在数据集中的成员
+Members that are only partly downloaded	仅部分下载的成员
+More member actions	更多成员操作
+Offline: relation {0} members cannot be downloaded without a network connection ({1})	离线：没有网络连接时无法下载关系 {0} 的成员（{1}）
+Preset roles	预设角色
+Relation tree	关系树
+Remove {0} ticked	移除 {0} 个勾选项
+Route has {0} break(s) and {1} wrong oneway direction(s)	路线有 {0} 处断点、{1} 处错误的单行方向
+Route order is correct	路线顺序正确
+The relation has no server id yet; save it before downloading members	关系还没有服务器 id；请先保存再下载成员
+The selected members are already downloaded	所选成员已下载
+The server returned no members for relation {0}	服务器未返回关系 {0} 的成员
+way is connected	道路已连接
+way is connected but has a wrong oneway direction	道路已连接，但单行方向错误
+way is connected to next relation member	道路与下一个关系成员相连
+way is connected to next relation member but has a wrong oneway direction	道路与下一个关系成员相连，但单行方向错误
+way is connected to previous relation member	道路与上一个关系成员相连
+way is connected to previous relation member but has a wrong oneway direction	道路与上一个关系成员相连，但单行方向错误
+way is not connected to previous or next relation member	道路与上一个和下一个关系成员都不相连
+Close the relation editor (Esc); every change is already applied	关闭关系编辑器（Esc）；所有更改已应用

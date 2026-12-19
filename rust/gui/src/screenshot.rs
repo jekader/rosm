@@ -1081,6 +1081,39 @@ mod tests {
     }
 
     #[test]
+    fn an_open_file_menu_keeps_labels_and_middle_footways_in_the_screenshot_path() {
+        // Headless screenshot path for the owner's menu reproducer: the map
+        // has the footways.osm middle ways and a named POI, then the File
+        // menu is opened through the same script hook the docs screenshots
+        // use. The menu overlay must leave every way and the label painted.
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures/footway-middle.osm");
+        let mut app = RosmApp::open(&fixture).expect("footway fixture parses");
+        crate::script::run_script(
+            &mut app,
+            "view 47.01830775 28.8393785 18\nfile-menu\n",
+        )
+        .expect("menu screenshot script runs");
+        let _image = render_and_check_sized(&mut app, "footway-middle-menu.png", 1280, 800);
+        let stats = app.map.last_stats();
+        assert_eq!(
+            stats.ways_drawn, 6,
+            "the open menu must not hide footway/service ways: {:?}",
+            stats
+        );
+        assert!(
+            stats.vertices.get(crate::budget::Layer::WayLine).shapes >= 5,
+            "the way line layer is still painted: {:?}",
+            stats.vertices
+        );
+        assert!(
+            stats.vertices.get(crate::budget::Layer::NodeLabel).shapes > 0,
+            "the POI label is still painted while the menu is open: {:?}",
+            stats.vertices
+        );
+    }
+
+    #[test]
     fn renders_the_recovery_dialog() {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         crate::script::run_script(

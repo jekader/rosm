@@ -1357,6 +1357,106 @@ mod tests {
     }
 
     #[test]
+    fn opening_and_closing_a_menu_keeps_map_labels_and_footways() {
+        // Reproducer: the map loaded with labels and footway/service ways,
+        // then a menu opened (and closed) while slow frames had pushed the
+        // adaptive controller to its bottom level. The menu must never drop
+        // map labels or ways.
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures/footway-middle.osm");
+        let mut app = crate::app::RosmApp::open(&fixture).expect("footway fixture opens");
+        app.headless = true;
+        crate::script::run_script(&mut app, "view 47.01830775 28.8393785 18\n")
+            .expect("view script runs");
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let ctx = egui::Context::default();
+        // Two warm-up passes lay out the shell and fit the canvas.
+        for _ in 0..2 {
+            let _ = painted_texts(&ctx, &mut app, screen);
+        }
+        let baseline = painted_texts(&ctx, &mut app, screen);
+        assert!(
+            baseline.iter().any(|(text, _)| text == "Business Lunch"),
+            "the POI label paints before the menu opens: {baseline:?}"
+        );
+        assert_eq!(app.map.last_stats().ways_drawn, 6);
+
+        // Slow frames reach the bottom adaptive level; the menu then opens.
+        let policy = app.shell.performance.policy();
+        for _ in 0..120 {
+            app.perf.sample(40.0, &policy);
+        }
+        assert_eq!(app.perf.level(), crate::adaptive::Level::Coarse);
+        app.map.set_adaptive_level(app.perf.level());
+        app.shell.open_file_menu = true;
+        app.shell.menu_screenshot = true;
+        let mut open_texts = Vec::new();
+        for _ in 0..3 {
+            open_texts = painted_texts(&ctx, &mut app, screen);
+        }
+        assert!(
+            open_texts.iter().any(|(text, _)| text == "Save layers…"),
+            "the File menu is open: {open_texts:?}"
+        );
+        assert!(
+            open_texts.iter().any(|(text, _)| text == "Business Lunch"),
+            "the POI label stays painted under an open menu: {open_texts:?}"
+        );
+        assert_eq!(
+            app.map.last_stats().ways_drawn,
+            6,
+            "opening the menu must not drop footway/service ways"
+        );
+        let open_nodes = app.map.last_stats().vertices.get(crate::budget::Layer::NodeLabel);
+        assert!(open_nodes.shapes > 0, "node labels are charged while the menu is open");
+
+        // Close the menu: the map label and ways must still be painted.
+        app.shell.open_file_menu = false;
+        app.shell.menu_screenshot = false;
+        let mut closed = Vec::new();
+        for _ in 0..2 {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(screen);
+            input.events.push(egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            let output = ctx.run_ui(input, |ui| app.show(ui));
+            let mut textures = output.textures_delta;
+            textures.clear();
+            fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+                match shape {
+                    egui::Shape::Text(text) => {
+                        out.push((text.galley.text().to_owned(), text.pos));
+                    }
+                    egui::Shape::Vec(shapes) => {
+                        for shape in shapes {
+                            walk(shape, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            closed.clear();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut closed);
+            }
+        }
+        assert!(
+            closed.iter().any(|(text, _)| text == "Business Lunch"),
+            "the POI label stays after closing the menu: {closed:?}"
+        );
+        assert_eq!(
+            app.map.last_stats().ways_drawn,
+            6,
+            "closing the menu must not restore a degraded way list"
+        );
+    }
+
+    #[test]
     fn edit_actions_have_a_submenu_path() {
         for command in [
             Command::SelectAll,

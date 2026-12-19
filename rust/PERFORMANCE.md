@@ -1640,6 +1640,15 @@ What changed:
 - The live multi-frame regression test now drives the controller all the way
   to the bottom level and asserts the POI label still paints; previously it
   stopped at the first step and missed the label-hiding bottom level.
+- The owner's menu reproducer ("all loads nicely until I open a menu - then
+  labels disappear along with some ways") has explicit coverage: opening and
+  closing the File menu after slow frames reached `coarse` keeps the named POI
+  and all six footway-middle ways painted, and the headless screenshot path
+  with `file-menu` scripted keeps the same ways and node label in the frame.
+  In the live window, opening File and later View kept the map at `LOD full`
+  with every label and way visible; the menu overlay has no path into the map
+  plan or adaptive state, and the old symptom was the bottom adaptive level
+  reached by slow live frames.
 - Preferences text and all shipped catalogs describe the geometry-only ladder.
 
 Live verification on the installed binary: at the owner view with the HUD on,

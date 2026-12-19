@@ -152,7 +152,7 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   and every tag, with a Copy button.
 - **Minimap**: View → Minimap shows the data and the current viewport on a small
   overview map; click or drag there to move the map.
-- **Help browser**: Help → Help (F1) opens an offline window with ten short
+- **Help browser**: Help → Help (F1) opens an offline window with eleven short
   topics, a topic list and a search field. The topics are bundled Markdown with
   headings, lists, numbered steps, emphasis and inline code; no web engine and
   no network access. The footer points at the JOSM wiki for the full manual.
@@ -213,8 +213,12 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   scale and font size), Map style (catalog, style settings), Presets (the
   tagging-preset catalog with filter, reload and XML import), Imagery
   (providers, default startup layer and tile-cache bound), Projection, Server
-  (OAuth2 or per-user password authentication, proxy, Overpass endpoint),
-  Remote control (port and endpoint), Shortcuts
+  (the single OSM API server setting with the OpenStreetMap production and OSM
+  development server presets plus custom URLs, one-click OAuth2 browser
+  authorization with derived endpoints and JOSM's built-in application, a
+  collapsed Advanced OAuth settings section for custom client IDs/secrets and
+  endpoints, basic per-user password authentication, proxy and Overpass
+  endpoint), Remote control (port and endpoint), Shortcuts
   (rebindable keys with conflict checks and per-command reset), Validator,
   Plugins (built-in and WASM modules with their enable checkboxes and a
   Reload plugins button), Backup (autosave on/off, interval, directory and
@@ -633,16 +637,37 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   as one undoable step so they can be selected, or downloaded as a new layer.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
-  server (default `https://api.openstreetmap.org/api/0.6`). The Settings window
-  can also run the OAuth2 authorization-code flow (open the authorize URL with
-  a client id; a local listener on the redirect URI captures the code, or it can
-  be pasted) and refresh it with a saved refresh token. GUI state (theme, dock
-  visibility, node/way visibility, map style) and the OAuth fields including
-  the access/refresh tokens are saved to `$ROSM_CONFIG_FILE` or
+  server (default `https://api.openstreetmap.org/api/0.6`). Preferences →
+  Server has one normal OSM API server setting: OpenStreetMap
+  (`https://api.openstreetmap.org/api`, the default) or the OSM development
+  server (`https://master.apis.dev.openstreetmap.org/api`, also proposed by
+  JOSM), plus a custom URL (trailing `/` or `/api/0.6` is normalized). Like
+  JOSM, the OAuth 2 endpoints are derived from the API URL: production uses
+  `https://www.openstreetmap.org/oauth2/authorize` and `/token`, any other
+  server uses its website (the API URL without `/api`) plus
+  `/oauth2/authorize` and `/oauth2/token`. The official servers use JOSM's
+  built-in OAuth applications without asking for credentials: the production
+  app is a public PKCE client with no secret, and the development app has its
+  built-in client id and secret only for the exact dev API URLs. The normal
+  view shows only the API server, token status and authorization button; a
+  local listener on `http://127.0.0.1:8111/oauth_authorization` captures the
+  code automatically (with a manual paste fallback if the browser cannot be
+  opened), authorization sends a PKCE S256 challenge, and refresh works with a
+  saved refresh token. Custom servers and your own OAuth 2 application (client
+  id, client secret, endpoints, redirect URI, scope) live under the collapsed
+  Advanced OAuth settings section; built-in credentials never appear there
+  and are never sent to a custom server. Changing the server drops the old
+  server's token and custom credentials. Web links (Advanced info (web),
+  History (web), Copy server URLs, changeset pages) follow the selected
+  server's website, and downloads, uploads, notes, remote control and object
+  history all use the chosen API. GUI state (theme, dock visibility,
+  node/way visibility, map style) and the OAuth fields including the
+  access/refresh tokens are saved to `$ROSM_CONFIG_FILE` or
   `~/.config/rosm/config.toml` (owner-only permissions on Unix; the old
   `~/.config/rosm/settings` file is migrated once) and loaded at startup, so an
-  authorization survives a restart. Tokens are never logged. Without a token
-  the upload dialog says so instead of panicking.
+  authorization survives a restart. Tokens and client secrets are never
+  logged. Local files never need a token, network connection or OAuth prompt.
+  Without a token the upload dialog says so instead of panicking.
 
 ## Imagery sources
 

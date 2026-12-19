@@ -231,6 +231,64 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+/// What the relation editor asks the app to do after drawing. The widgets
+/// only record here, so one frame never mutates the data set in the middle of
+/// a layout pass.
+#[derive(Default)]
+struct EditorActions {
+    remove: Option<usize>,
+    move_member: Option<(usize, usize)>,
+    role_edit: Option<(usize, String)>,
+    type_change: Option<(usize, String)>,
+    sort_members: Option<MemberOrder>,
+    sort_route: bool,
+    add_members: bool,
+    add_by_id: bool,
+    select_members: bool,
+    download_members: bool,
+    download_selected: bool,
+    download_all: bool,
+    edit_tags: bool,
+    export_gpx: bool,
+    zoom_relation: bool,
+    zoom_member: Option<PrimitiveRef>,
+    linked_select: Option<PrimitiveRef>,
+    switch_relation: Option<i64>,
+}
+
+/// The fixed column widths of the member table. Everything but the member
+/// and role cells is fixed; those two share what is left, so the table fits
+/// narrow windows and long locale strings without pushing a column off.
+#[derive(Clone, Copy)]
+struct MemberColumns {
+    handle: f32,
+    tick: f32,
+    icon: f32,
+    member: f32,
+    role: f32,
+    actions: f32,
+}
+
+fn member_columns(ui: &egui::Ui) -> MemberColumns {
+    let gap = ui.spacing().item_spacing.x;
+    let width = ui.available_width().max(260.0);
+    let handle = 12.0;
+    let tick = 18.0;
+    let icon = 26.0;
+    let actions = 96.0;
+    let rest = (width - handle - tick - icon - actions - gap * 5.0).max(120.0);
+    let role = (rest * 0.28).clamp(56.0, 160.0);
+    let member = (rest - role).max(64.0);
+    MemberColumns {
+        handle,
+        tick,
+        icon,
+        member,
+        role,
+        actions,
+    }
+}
+
 fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let Some(id) = app.shell.relation_editor.target else {
@@ -248,7 +306,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.shell.relation_editor.sync(&relation);
     app.ensure_presets();
 
-    // The roles the matching JOSM presets expect, shown as one-click chips
+    // The roles the matching JOSM presets expect, offered in the footer menu
     // for the draft role of a new member.
     let preset_roles: Vec<(String, String)> = app
         .presets
@@ -264,24 +322,25 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tree = relation_tree(&app.editor.data, id);
     // Relations that refer to this one: JOSM's "referring relations" browser.
     let parents = app.parent_relations(&[PrimitiveRef::Relation(id)]);
+    let member_states: Vec<crate::relations::MemberState> = relation
+        .members
+        .iter()
+        .map(|member| crate::relations::member_state(&app.editor.data, member_primitive(member)))
+        .collect();
+    let missing = member_states
+        .iter()
+        .filter(|state| **state == crate::relations::MemberState::Missing)
+        .count();
+    let incomplete = member_states
+        .iter()
+        .filter(|state| **state == crate::relations::MemberState::Incomplete)
+        .count();
+    let connections = crate::route::way_connections(&app.editor.data, &relation);
+    let summary = crate::route::route_summary(&connections);
 
     let ctx = ui.ctx().clone();
     let mut open = true;
-    let mut remove: Option<usize> = None;
-    let mut move_member: Option<(usize, usize)> = None;
-    let mut role_edit: Option<(usize, String)> = None;
-    let mut type_change: Option<(usize, String)> = None;
-    let mut sort_members: Option<MemberOrder> = None;
-    let mut add_members = false;
-    let mut add_by_id = false;
-    let mut select_members = false;
-    let mut download_members = false;
-    let mut edit_tags = false;
-    let mut export_gpx = false;
-    let mut zoom_relation = false;
-    let mut zoom_member: Option<PrimitiveRef> = None;
-    let mut linked_select: Option<PrimitiveRef> = None;
-    let mut switch_relation: Option<i64> = None;
+    let mut actions = EditorActions::default();
     // Kept between frames so the map highlight follows the pointer without
     // flickering; a row overwrites it and leaving the window clears it.
     let mut hover_member: Option<PrimitiveRef> = app.shell.relation_editor.hover_member;
@@ -290,380 +349,52 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         app,
         &ctx,
         &format!("relation_editor_{id}"),
-        format!("Relation {id}"),
-        egui::vec2(600.0, 520.0),
+        format!("{} {id}", tr.t("Relation")),
+        egui::vec2(760.0, 620.0),
     )
     .open(&mut open)
-    .show(&ctx, |ui| {            crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                ui.label(
-                    RichText::new(tr.tf(
-                        "{0} members - tick rows to remove, edit roles, reorder with the arrows",
-                        &[&relation.members.len()],
-                    ))
-                    .weak(),
-                );
-                if ui
-                    .small_button(tr.t("Select members"))
-                    .on_hover_text(tr.t("Select every downloaded member in the map"))
-                    .clicked()
-                {
-                    select_members = true;
-                }
-                if ui
-                    .small_button(tr.t("Zoom to relation"))
-                    .on_hover_text(tr.t("Frame every downloaded member"))
-                    .clicked()
-                {
-                    zoom_relation = true;
-                }
-                if ui
-                    .small_button(tr.t("Edit relation tags"))
-                    .on_hover_text(tr.t("Select the relation itself so the Tags inspector edits it"))
-                    .clicked()
-                {
-                    edit_tags = true;
-                }
-                if ui
-                    .small_button(tr.t("Export GPX…"))
-                    .on_hover_text(tr.t(
-                        "Write the relation's member ways as GPX tracks",
-                    ))
-                    .clicked()
-                {
-                    export_gpx = true;
-                }
-                if ui
-                    .small_button(tr.t("Download missing members"))
-                    .on_hover_text(tr.t("Fetch member objects that are not in the data set"))
-                    .clicked()
-                {
-                    download_members = true;
-                }
-                ui.menu_button(tr.t("Sort members"), |ui| {
-                    for ordering in [
-                        MemberOrder::TypeIdRole,
-                        MemberOrder::RoleId,
-                        MemberOrder::Id,
-                        MemberOrder::Reverse,
-                    ] {
-                        if ui.button(tr.t(ordering.label())).clicked() {
-                            sort_members = Some(ordering);
-                            ui.close();
-                        }
-                    }
-                });            });
-            if !relation.tags.is_empty() {
-                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                    ui.label(RichText::new(tr.t("Tags:")).weak());
-                    for (key, value) in relation.tags.iter().take(6) {
-                        ui.monospace(format!("{key}={value}"));
-                    }
-                });
-            }
-            egui::CollapsingHeader::new(format!(
-                "{} ({})",
-                tr.t("Parent relations"),
-                parents.len()
-            ))
-            .id_salt(("relation_parents", id))
-            .default_open(true)
+    .min_width(360.0)
+    .min_height(260.0)
+    .show(&ctx, |ui| {
+        // Esc closes the editor unless a text field or a popup owns it.
+        if ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && ctx.memory(|memory| memory.focused().is_none())
+            && !ctx.any_popup_open()
+        {
+            app.shell.relation_editor.close();
+        }
+        egui::Panel::bottom(("relation_editor_footer", id))
+            .resizable(false)
             .show(ui, |ui| {
-                if parents.is_empty() {
-                    ui.label(
-                        RichText::new(tr.t("No parent relation contains this one.")).weak(),
-                    );
-                }
-                for (parent, name) in &parents {
-                    if ui
-                        .selectable_label(false, format!("Relation {parent}: {name}"))
-                        .on_hover_text(tr.t("Open this parent relation"))
-                        .clicked()
-                    {
-                        switch_relation = Some(*parent);
-                    }
-                }
+                editor_footer(app, ui, &relation, &preset_roles, &mut actions);
             });
-            // The tags table edits the relation while it is the selection; a
-            // member row click moves the selection, so the button comes back.
-            if app.shell.selection.single() == Some(PrimitiveRef::Relation(id)) {
-                app.ensure_tags();
-                crate::ui::docks::tag_editor_salted(app, ui, "relation-tags");
-                ui.separator();
-            }
-            crate::ui::rtl::horizontal(ui, |ui| {
-                ui.label(RichText::new(tr.t("Filter members")).weak());
-                ui.add(
-                    TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
-                        .desired_width(150.0)
-                        .hint_text(tr.t("type:way role:outer n123")),
-                );
-                let shown = relation
-                    .members
-                    .iter()
-                    .filter(|member| app.shell.relation_editor.member_visible(member))
-                    .count();
-                ui.label(
-                    RichText::new(format!("{shown}/{} shown", relation.members.len()))
-                        .weak()
-                        .size(11.0),
-                );
-            });
-            let selected = app.shell.selection.items().to_vec();
-            let mut flat = Vec::new();
-            flatten_tree(&tree, 0, ui.ctx(), &mut flat);
-            egui::CollapsingHeader::new(format!(
-                "Relation tree ({} member(s))",
-                relation.members.len()
-            ))
-            .id_salt(("relation_tree", id))
-            .default_open(true)
-            .show(ui, |ui| {
-                if tree.is_empty() {
-                    ui.label(RichText::new(tr.t("The relation has no members.")).weak());
-                }
-                // Only the rows in the viewport are laid out: a country-sized
-                // relation has thousands of members.
-                egui::ScrollArea::vertical()
-                    .max_height(160.0)
-                    .auto_shrink([false, true])
-                    .show_rows(ui, ui.spacing().interact_size.y, flat.len(), |ui, range| {
-                        for (node, depth) in &flat[range] {
-                            tree_row(ui, node, *depth, tr, &selected, &mut linked_select);
-                        }
-                    });
-            });
-            ui.separator();
-            let visible: Vec<(usize, &Member)> = relation
-                .members
-                .iter()
-                .enumerate()
-                .filter(|(_, member)| app.shell.relation_editor.member_visible(member))
-                .collect();
-            let row_height = ui.spacing().interact_size.y + 4.0;
-            egui::ScrollArea::vertical()
-                .max_height(320.0)
-                .auto_shrink([false, true])
-                .show_rows(ui, row_height, visible.len(), |ui, range| {
-                    egui::Grid::new(format!("relation_members_{id}"))
-                        .num_columns(4)
-                        .spacing([8.0, 4.0])
-                        .striped(true)
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(tr.t("#")).strong());
-                            ui.label(RichText::new(tr.t("Member")).strong());
-                            ui.label(RichText::new(tr.t("Role")).strong());
-                            ui.label(RichText::new(tr.t("Order")).strong());
-                            ui.end_row();
-                            for &(index, member) in &visible[range] {
-                                let reference = member_primitive(member);
-                                let linked = app.shell.selection.contains(reference);
-                                let present =
-                                    crate::osm::is_live(&app.editor.data, reference);
-                                crate::ui::rtl::horizontal(ui, |ui| {
-                                    ui.dnd_drag_source(
-                                        egui::Id::unique(("relation_member_drag", id, index)),
-                                        index,
-                                        |ui| {
-                                            ui.label(RichText::new("::").weak())
-                                                .on_hover_text(tr.t("Drag to reorder"));
-                                        },
-                                    );
-                                    let mut ticked =
-                                        app.shell.relation_editor.is_selected(index);
-                                    if ui.checkbox(&mut ticked, tr.t("")).changed() {
-                                        app.shell.relation_editor.toggle(index);
-                                    }
-                                });
-                                let text = if present {
-                                    member_label(app, member)
-                                } else {
-                                    format!(
-                                        "{} ({})",
-                                        member_label(app, member),
-                                        tr.t("missing")
-                                    )
-                                };
-                                let mut rich = RichText::new(text).monospace();
-                                if !present {
-                                    rich = rich.weak().italics();
-                                }
-                                let label = ui
-                                    .selectable_label(linked, rich)
-                                    .on_hover_text(tr.t("Select this member in the map"));
-                                if label.dnd_hover_payload::<usize>().is_some() {
-                                    // Show where the dragged row would land.
-                                    ui.painter().hline(
-                                        label.rect.x_range(),
-                                        label.rect.top(),
-                                        egui::Stroke::new(
-                                            2.0,
-                                            ui.visuals().selection.stroke.color,
-                                        ),
-                                    );
-                                }
-                                if let Some(from) = label.dnd_release_payload::<usize>() {
-                                    move_member = crate::relations::drop_move(
-                                        *from,
-                                        index,
-                                        relation.members.len(),
-                                    );
-                                }
-                                if label.hovered() {
-                                    hover_member = Some(reference);
-                                }
-                                if label.clicked() {
-                                    // A click selects the member and frames it
-                                    // on the map (JOSM's double-click zoom).
-                                    linked_select = Some(reference);
-                                    zoom_member = Some(reference);
-                                }
-                                let mut kind = member.kind.clone();
-                                egui::ComboBox::from_id_salt(("member_kind", id, index))
-                                    .selected_text(kind.clone())
-                                    .width(70.0)
-                                    .show_ui(ui, |ui| {
-                                        for option in ["node", "way", "relation"] {
-                                            ui.selectable_value(
-                                                &mut kind,
-                                                option.to_owned(),
-                                                option,
-                                            );
-                                        }
-                                    });
-                                if kind != member.kind {
-                                    type_change = Some((index, kind));
-                                }
-                                if let Some(role) =
-                                    app.shell.relation_editor.roles.get_mut(index)
-                                {
-                                    let response = ui.add(
-                                        TextEdit::singleline(role).desired_width(110.0),
-                                    );
-                                    if response.lost_focus() {
-                                        if let Some(edit) = app
-                                            .shell
-                                            .relation_editor
-                                            .role_edit(index, &relation)
-                                        {
-                                            role_edit = Some(edit);
-                                        }
-                                    }
-                                }
-                                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                                    if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("Up")))
-                                        .on_hover_text(tr.t("Move up"))
-                                        .clicked()
-                                    {
-                                        move_member = Some((index, index - 1));
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            index + 1 < relation.members.len(),
-                                            Button::new(tr.t("Down")),
-                                        )
-                                        .on_hover_text(tr.t("Move down"))
-                                        .clicked()
-                                    {
-                                        move_member = Some((index, index + 1));
-                                    }
-                                    if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("Top")))
-                                        .on_hover_text(tr.t("Move to the top"))
-                                        .clicked()
-                                    {
-                                        move_member = Some((index, 0));
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            index + 1 < relation.members.len(),
-                                            Button::new(tr.t("Bottom")),
-                                        )
-                                        .on_hover_text(tr.t("Move to the bottom"))
-                                        .clicked()
-                                    {
-                                        move_member = Some((index, relation.members.len() - 1));
-                                    }
-                                    if ui
-                                        .small_button(tr.t("×"))
-                                        .on_hover_text(tr.t("Remove this member"))
-                                        .clicked()
-                                    {
-                                        remove = Some(index);
-                                    }
-                                    if ui
-                                        .small_button(tr.t("Zoom"))
-                                        .on_hover_text(tr.t("Frame this member on the map"))
-                                        .clicked()
-                                    {
-                                        zoom_member = Some(reference);
-                                    }
-                                });
-                                ui.end_row();
-                            }
-                        });
-                });
-            ui.separator();
-            crate::ui::rtl::horizontal(ui, |ui| {
-                ui.label(tr.t("New member role"));
-                ui.add(
-                    TextEdit::singleline(&mut app.shell.relation_editor.new_role)
-                        .desired_width(110.0)
-                        .hint_text(tr.t("outer")),
-                );
-                if ui
-                    .button(tr.t("Add selected primitives"))
-                    .on_hover_text(tr.t("Append the current selection with that role"))
-                    .clicked()
-                {
-                    add_members = true;
-                }
-            });
-            crate::ui::rtl::horizontal(ui, |ui| {
-                ui.label(tr.t("Add by id"));
-                let field = ui.add(
-                    TextEdit::singleline(&mut app.shell.relation_editor.add_id)
-                        .desired_width(110.0)
-                        .hint_text(tr.t("n123, w123, r123")),
-                );
-                let submitted =
-                    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui
-                    .button(tr.t("Add member"))
-                    .on_hover_text(tr.t("Add even when the object is not downloaded"))
-                    .clicked()
-                    || submitted
-                {
-                    add_by_id = true;
-                }
-            });
-            if !preset_roles.is_empty() {
-                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                    ui.label(RichText::new(tr.t("Preset roles:")).weak());
-                    for (key, label) in &preset_roles {
-                        if ui
-                            .small_button(label)
-                            .on_hover_text(format!("Use the role {key:?}"))
-                            .clicked()
-                        {
-                            app.shell.relation_editor.new_role = key.clone();
-                        }
-                    }
-                });
-            }
-            crate::ui::rtl::horizontal(ui, |ui| {
-                let ticks = app.shell.relation_editor.selected.len();
-                if ui
-                    .add_enabled(ticks > 0, Button::new(format!("Remove {ticks} ticked")))
-                    .clicked()
-                {
-                    remove = Some(usize::MAX);
-                }
-                if ui.button(tr.t("Close")).clicked() {
-                    app.shell.relation_editor.close();
-                }
-            });
+        egui::CentralPanel::default().show(ui, |ui| {
+            editor_header(
+                app,
+                ui,
+                id,
+                &relation,
+                missing,
+                incomplete,
+                &summary,
+                &mut actions,
+            );
+            editor_parents(app, ui, id, &parents, &mut actions);
+            editor_tags(app, ui, id);
+            editor_filter(app, ui, &relation);
+            editor_tree(app, ui, id, &relation, &tree, &mut actions);
+            editor_members(
+                app,
+                ui,
+                id,
+                &relation,
+                &member_states,
+                &connections,
+                &mut actions,
+                &mut hover_member,
+            );
         });
+    });
 
     // Leaving the editor window drops the hover highlight; inside it the last
     // hovered row stays until another row is hovered.
@@ -683,7 +414,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !open {
         app.shell.relation_editor.close();
     }
-    if let Some(index) = remove {
+    if let Some(index) = actions.remove {
         if index == usize::MAX {
             let indices = app.shell.relation_editor.selected.clone();
             app.remove_relation_members(&indices);
@@ -691,39 +422,49 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.remove_relation_members(&[index]);
         }
     }
-    if let Some((from, to)) = move_member {
+    if let Some((from, to)) = actions.move_member {
         app.move_relation_member(from, to);
     }
-    if let Some((index, role)) = role_edit {
+    if let Some((index, role)) = actions.role_edit {
         app.set_relation_member_role(index, &role);
     }
-    if let Some((index, kind)) = type_change {
+    if let Some((index, kind)) = actions.type_change {
         app.set_relation_member_type(index, &kind);
     }
-    if let Some(ordering) = sort_members {
+    if let Some(ordering) = actions.sort_members {
         app.order_relation_members(ordering);
     }
-    if add_members {
+    if actions.sort_route {
+        app.sort_route_members();
+    }
+    if actions.add_members {
         app.add_selection_to_relation();
     }
-    if add_by_id {
+    if actions.add_by_id {
         app.add_relation_member_by_id();
     }
-    if select_members {
+    if actions.select_members {
         app.select_relation_members();
     }
-    if download_members {
+    if actions.download_members {
         app.download_relation_members();
     }
-    if edit_tags {
-        if app.select_primitive(PrimitiveRef::Relation(id)) {
-            app.shell.set_status(app.shell.tf("Editing tags of relation {0}", &[&id]));
-        }
+    if actions.download_selected {
+        app.download_selected_relation_members();
     }
-    if export_gpx {
+    if actions.download_all {
+        app.refresh_relation_members();
+    }
+    if actions.edit_tags
+        && app.select_primitive(PrimitiveRef::Relation(id))
+    {
+        app.shell
+            .set_status(app.shell.tf("Editing tags of relation {0}", &[&id]));
+    }
+    if actions.export_gpx {
         app.pick_relation_gpx_file(id);
     }
-    if zoom_relation {
+    if actions.zoom_relation {
         let refs: Vec<PrimitiveRef> = relation
             .members
             .iter()
@@ -731,20 +472,659 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .filter(|primitive| crate::osm::is_live(&app.editor.data, *primitive))
             .collect();
         if refs.is_empty() {
-            app.shell.set_status(app.shell.t("The relation has no downloaded members to zoom to"));
+            app.shell
+                .set_status(app.shell.t("The relation has no downloaded members to zoom to"));
         } else {
             app.fit_primitives(&refs);
         }
     }
-    if let Some(primitive) = zoom_member {
+    if let Some(primitive) = actions.zoom_member {
         app.fit_primitives(&[primitive]);
     }
-    if let Some(primitive) = linked_select {
+    if let Some(primitive) = actions.linked_select {
         app.select_primitive(primitive);
     }
-    if let Some(parent) = switch_relation {
+    if let Some(parent) = actions.switch_relation {
         app.open_relation_editor(parent);
     }
+}
+
+/// The relation title, completeness badges, quick actions and route order
+/// summary.
+fn editor_header(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    id: i64,
+    relation: &Relation,
+    missing: usize,
+    incomplete: usize,
+    summary: &crate::route::RouteSummary,
+    actions: &mut EditorActions,
+) {
+    let tr = app.shell.language;
+    let label = relation_label(relation, tr);
+    ui.add(egui::Label::new(RichText::new(label).strong()).truncate())
+        .on_hover_text(format!("{} {id}", tr.t("Relation")));
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        if missing > 0 {
+            ui.label(
+                RichText::new(format!("{missing} {}", tr.t("missing")))
+                    .color(ui.visuals().error_fg_color),
+            )
+            .on_hover_text(tr.t("Members that are not in the data set"));
+        }
+        if incomplete > 0 {
+            ui.label(
+                RichText::new(format!("{incomplete} {}", tr.t("incomplete")))
+                    .color(ui.visuals().warn_fg_color),
+            )
+            .on_hover_text(tr.t("Members that are only partly downloaded"));
+        }
+        if missing + incomplete > 0 {
+            if ui
+                .small_button(tr.t("Download members"))
+                .on_hover_text(tr.t("Fetch the missing and incomplete member objects"))
+                .clicked()
+            {
+                actions.download_members = true;
+            }
+        }
+    });
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        if ui
+            .small_button(tr.t("Select members"))
+            .on_hover_text(tr.t("Select every downloaded member in the map"))
+            .clicked()
+        {
+            actions.select_members = true;
+        }
+        if ui
+            .small_button(tr.t("Zoom to relation"))
+            .on_hover_text(tr.t("Frame every downloaded member"))
+            .clicked()
+        {
+            actions.zoom_relation = true;
+        }
+        if ui
+            .small_button(tr.t("Edit relation tags"))
+            .on_hover_text(tr.t("Select the relation itself so the Tags inspector edits it"))
+            .clicked()
+        {
+            actions.edit_tags = true;
+        }
+        if ui
+            .small_button(tr.t("Export GPX…"))
+            .on_hover_text(tr.t("Write the relation's member ways as GPX tracks"))
+            .clicked()
+        {
+            actions.export_gpx = true;
+        }
+    });
+    if !relation.tags.is_empty() {
+        let tags = relation
+            .tags
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        ui.add(
+            egui::Label::new(RichText::new(format!("{} {tags}", tr.t("Tags:"))).weak())
+                .truncate(),
+        )
+        .on_hover_text(tags);
+    }
+    if summary.ways > 0 && route_like_relation(relation) {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+            if summary.is_sorted() {
+                ui.label(
+                    RichText::new("✓")
+                        .strong()
+                        .color(ui.visuals().selection.stroke.color),
+                )
+                .on_hover_text(tr.t("Every way member connects to its neighbours"));
+                ui.label(tr.t("Route order is correct"));
+            } else {
+                ui.label(
+                    RichText::new("!")
+                        .strong()
+                        .color(ui.visuals().warn_fg_color),
+                );
+                ui.label(tr.tf(
+                    "Route has {0} break(s) and {1} wrong oneway direction(s)",
+                    &[&summary.breaks, &summary.wrong_oneway],
+                ));
+                if ui.small_button(tr.t("Sort members")).clicked() {
+                    actions.sort_route = true;
+                }
+            }
+            if summary.loops > 0 {
+                ui.label(
+                    RichText::new(tr.tf("{0} loop way(s)", &[&summary.loops])).weak(),
+                );
+            }
+        });
+    }
+    ui.separator();
+}
+
+/// Whether the route order summary makes sense: multipolygons and boundaries
+/// are polygons, not routes, and their way order is not a travel direction.
+fn route_like_relation(relation: &Relation) -> bool {
+    !matches!(
+        relation.tags.get("type"),
+        Some("multipolygon" | "boundary")
+    )
+}
+
+fn editor_parents(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    id: i64,
+    parents: &[(i64, String)],
+    actions: &mut EditorActions,
+) {
+    let tr = app.shell.language;
+    egui::CollapsingHeader::new(format!("{} ({})", tr.t("Parent relations"), parents.len()))
+        .id_salt(("relation_parents", id))
+        .default_open(false)
+        .show(ui, |ui| {
+            if parents.is_empty() {
+                ui.label(RichText::new(tr.t("No parent relation contains this one.")).weak());
+            }
+            for (parent, name) in parents {
+                if ui
+                    .selectable_label(false, format!("Relation {parent}: {name}"))
+                    .on_hover_text(tr.t("Open this parent relation"))
+                    .clicked()
+                {
+                    actions.switch_relation = Some(*parent);
+                }
+            }
+        });
+}
+
+/// The inline tags table while the relation itself is the selection.
+fn editor_tags(app: &mut RosmApp, ui: &mut egui::Ui, id: i64) {
+    if app.shell.selection.single() != Some(PrimitiveRef::Relation(id)) {
+        return;
+    }
+    app.ensure_tags();
+    egui::ScrollArea::vertical()
+        .id_salt(("relation-tags-scroll", id))
+        .max_height(180.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            crate::ui::docks::tag_editor_salted(app, ui, "relation-tags");
+        });
+    ui.separator();
+}
+
+fn editor_filter(app: &mut RosmApp, ui: &mut egui::Ui, relation: &Relation) {
+    let tr = app.shell.language;
+    crate::ui::rtl::horizontal(ui, |ui| {
+        ui.label(RichText::new(tr.t("Filter members")).weak());
+        ui.add(
+            TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
+                .desired_width(150.0)
+                .hint_text(tr.t("type:way role:outer n123")),
+        );
+        let shown = relation
+            .members
+            .iter()
+            .filter(|member| app.shell.relation_editor.member_visible(member))
+            .count();
+        ui.label(
+            RichText::new(format!("{shown}/{} shown", relation.members.len()))
+                .weak()
+                .size(11.0),
+        );
+    });
+}
+
+fn editor_tree(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    id: i64,
+    relation: &Relation,
+    tree: &[MemberNode],
+    actions: &mut EditorActions,
+) {
+    let tr = app.shell.language;
+    let selected = app.shell.selection.items().to_vec();
+    let mut flat = Vec::new();
+    flatten_tree(tree, 0, ui.ctx(), &mut flat);
+    egui::CollapsingHeader::new(format!(
+        "{} ({} member(s))",
+        tr.t("Relation tree"),
+        relation.members.len()
+    ))
+    .id_salt(("relation_tree", id))
+    .default_open(false)
+    .show(ui, |ui| {
+        if tree.is_empty() {
+            ui.label(RichText::new(tr.t("The relation has no members.")).weak());
+        }
+        // Only the rows in the viewport are laid out: a country-sized
+        // relation has thousands of members.
+        egui::ScrollArea::vertical()
+            .id_salt(("relation_tree_scroll", id))
+            .max_height(110.0)
+            .auto_shrink([false, true])
+            .show_rows(ui, ui.spacing().interact_size.y, flat.len(), |ui, range| {
+                for (node, depth) in &flat[range] {
+                    tree_row(
+                        ui,
+                        node,
+                        *depth,
+                        tr,
+                        &selected,
+                        &mut actions.linked_select,
+                    );
+                }
+            });
+    });
+}
+
+fn editor_members(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    id: i64,
+    relation: &Relation,
+    member_states: &[crate::relations::MemberState],
+    connections: &[crate::route::WayConnection],
+    actions: &mut EditorActions,
+    hover_member: &mut Option<PrimitiveRef>,
+) {
+    let tr = app.shell.language;
+    let columns = member_columns(ui);
+    let row_height = ui.spacing().interact_size.y + 4.0;
+    crate::ui::rtl::horizontal(ui, |ui| {
+        ui.add_space(columns.handle);
+        ui.add_sized(
+            [columns.tick, row_height],
+            egui::Label::new(RichText::new("#").strong()),
+        );
+        ui.add_sized(
+            [columns.icon, row_height],
+            egui::Label::new(RichText::new(tr.t("Dir")).strong()),
+        )
+        .on_hover_text(tr.t("Member direction and whether the order connects"));
+        ui.add_sized(
+            [columns.member, row_height],
+            egui::Label::new(RichText::new(tr.t("Member")).strong()),
+        );
+        ui.add_sized(
+            [columns.role, row_height],
+            egui::Label::new(RichText::new(tr.t("Role")).strong()),
+        );
+        ui.add_sized(
+            [columns.actions, row_height],
+            egui::Label::new(RichText::new(tr.t("Order")).strong()),
+        );
+    });
+    let visible: Vec<(usize, &Member)> = relation
+        .members
+        .iter()
+        .enumerate()
+        .filter(|(_, member)| app.shell.relation_editor.member_visible(member))
+        .collect();
+    let valid_ways = connections.iter().filter(|connection| connection.valid).count();
+    let list_height = (ui.available_height() - 2.0).max(80.0);
+    egui::ScrollArea::vertical()
+        .id_salt(("relation_members_scroll", id))
+        .max_height(list_height)
+        .auto_shrink([false, false])
+        .show_rows(ui, row_height, visible.len(), |ui, range| {
+            for &(index, member) in &visible[range] {
+                editor_member_row(
+                    app,
+                    ui,
+                    id,
+                    relation,
+                    index,
+                    member,
+                    member_states[index],
+                    connections[index],
+                    valid_ways,
+                    columns,
+                    row_height,
+                    actions,
+                    hover_member,
+                );
+            }
+        });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn editor_member_row(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    id: i64,
+    relation: &Relation,
+    index: usize,
+    member: &Member,
+    state: crate::relations::MemberState,
+    connection: crate::route::WayConnection,
+    valid_ways: usize,
+    columns: MemberColumns,
+    row_height: f32,
+    actions: &mut EditorActions,
+    hover_member: &mut Option<PrimitiveRef>,
+) {
+    let tr = app.shell.language;
+    let reference = member_primitive(member);
+    let linked = app.shell.selection.contains(reference);
+    crate::ui::rtl::horizontal(ui, |ui| {
+        ui.dnd_drag_source(
+            egui::Id::unique(("relation_member_drag", id, index)),
+            index,
+            |ui| {
+                ui.add_sized(
+                    [columns.handle, row_height],
+                    egui::Label::new(RichText::new("::").weak()),
+                )
+                .on_hover_text(tr.t("Drag to reorder"));
+            },
+        );
+        let mut ticked = app.shell.relation_editor.is_selected(index);
+        if ui
+            .add_sized(
+                [columns.tick, row_height],
+                egui::Checkbox::without_text(&mut ticked),
+            )
+            .changed()
+        {
+            app.shell.relation_editor.toggle(index);
+        }
+        connection_marker(
+            ui,
+            tr,
+            member,
+            connection,
+            valid_ways,
+            columns.icon,
+            row_height,
+        );
+        let name = member_label(app, member);
+        let state_text = if state == crate::relations::MemberState::Present {
+            String::new()
+        } else {
+            format!(" ({})", tr.t(state.label()))
+        };
+        let text = match state {
+            crate::relations::MemberState::Present => RichText::new(name).monospace(),
+            crate::relations::MemberState::Incomplete => {
+                RichText::new(format!("{name}{state_text}"))
+                    .monospace()
+                    .color(ui.visuals().warn_fg_color)
+            }
+            crate::relations::MemberState::Missing => RichText::new(format!("{name}{state_text}"))
+                .monospace()
+                .weak()
+                .italics(),
+        };
+        let text = if linked { text.strong() } else { text };
+        let label = ui
+            .add_sized(
+                [columns.member, row_height],
+                egui::Label::new(text).truncate().sense(egui::Sense::click()),
+            )
+            .on_hover_text(tr.t("Select this member in the map"));
+        if label.dnd_hover_payload::<usize>().is_some() {
+            // Show where the dragged row would land.
+            ui.painter().hline(
+                label.rect.x_range(),
+                label.rect.top(),
+                egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+            );
+        }
+        if let Some(from) = label.dnd_release_payload::<usize>() {
+            actions.move_member = crate::relations::drop_move(*from, index, relation.members.len());
+        }
+        if label.hovered() {
+            *hover_member = Some(reference);
+        }
+        if label.clicked() {
+            // A click selects the member and frames it on the map (JOSM's
+            // double-click zoom).
+            actions.linked_select = Some(reference);
+            actions.zoom_member = Some(reference);
+        }
+        if let Some(role) = app.shell.relation_editor.roles.get_mut(index) {
+            let response = ui.add_sized(
+                [columns.role, row_height],
+                TextEdit::singleline(role).font(egui::TextStyle::Monospace),
+            );
+            if response.lost_focus()
+                && let Some(edit) = app.shell.relation_editor.role_edit(index, relation)
+            {
+                actions.role_edit = Some(edit);
+            }
+        }
+        crate::ui::rtl::horizontal(ui, |ui| {
+            if ui
+                .add_sized([20.0, row_height], Button::new("↑"))
+                .on_hover_text(tr.t("Move up"))
+                .clicked()
+                && index > 0
+            {
+                actions.move_member = Some((index, index - 1));
+            }
+            if ui
+                .add_sized([20.0, row_height], Button::new("↓"))
+                .on_hover_text(tr.t("Move down"))
+                .clicked()
+                && index + 1 < relation.members.len()
+            {
+                actions.move_member = Some((index, index + 1));
+            }
+            if ui
+                .add_sized([20.0, row_height], Button::new("×"))
+                .on_hover_text(tr.t("Remove this member"))
+                .clicked()
+            {
+                actions.remove = Some(index);
+            }
+            ui.menu_button("⋯", |ui| {
+                if ui.button(tr.t("Top")).clicked() {
+                    actions.move_member = Some((index, 0));
+                    ui.close();
+                }
+                if ui.button(tr.t("Bottom")).clicked() {
+                    actions.move_member = Some((index, relation.members.len() - 1));
+                    ui.close();
+                }
+                if ui.button(tr.t("Zoom")).clicked() {
+                    actions.zoom_member = Some(reference);
+                    ui.close();
+                }
+                ui.separator();
+                let mut kind = member.kind.clone();
+                for option in ["node", "way", "relation"] {
+                    ui.selectable_value(&mut kind, option.to_owned(), option);
+                }
+                if kind != member.kind {
+                    actions.type_change = Some((index, kind));
+                }
+            })
+            .response
+            .on_hover_text(tr.t("More member actions"));
+        });
+    });
+}
+
+/// The direction / connection cell: a forward or backward role arrow plus the
+/// chain marker, coloured like JOSM's connection column (green when linked,
+/// amber for a wrong oneway, red when the chain breaks).
+fn connection_marker(
+    ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
+    member: &Member,
+    connection: crate::route::WayConnection,
+    valid_ways: usize,
+    width: f32,
+    height: f32,
+) {
+    let mut glyph = String::new();
+    if member.role == "forward" {
+        glyph.push('→');
+    } else if member.role == "backward" {
+        glyph.push('←');
+    }
+    let marker = match connection.direction {
+        crate::route::Direction::RoundaboutLeft => "↺",
+        crate::route::Direction::RoundaboutRight => "↻",
+        crate::route::Direction::Forward => "↓",
+        crate::route::Direction::Backward => "↑",
+        crate::route::Direction::None => {
+            if connection.is_loop {
+                "o"
+            } else {
+                "•"
+            }
+        }
+    };
+    let color = if !connection.valid {
+        ui.visuals().weak_text_color()
+    } else if !connection.oneway_follows_previous || !connection.oneway_follows_next {
+        ui.visuals().warn_fg_color
+    } else if connection.is_loop {
+        ui.visuals().hyperlink_color
+    } else if !connection.link_prev && !connection.link_next && valid_ways > 1 {
+        ui.visuals().error_fg_color
+    } else {
+        ui.visuals().selection.stroke.color
+    };
+    glyph.push_str(marker);
+    let response = ui.add_sized(
+        [width, height],
+        egui::Label::new(RichText::new(glyph).monospace().color(color)),
+    );
+    let tooltip = connection.tooltip_msgid();
+    if !tooltip.is_empty() {
+        response.on_hover_text(tr.t(tooltip));
+    }
+}
+
+/// The pinned bottom bar: every action that must stay reachable however long
+/// the member list or the locale strings are. Close comes first so it is
+/// always in the first wrapped row.
+fn editor_footer(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    relation: &Relation,
+    preset_roles: &[(String, String)],
+    actions: &mut EditorActions,
+) {
+    let tr = app.shell.language;
+    let ticks = app.shell.relation_editor.selected.len();
+    ui.add_space(2.0);
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        if ui
+            .button(tr.t("Close"))
+            .on_hover_text(tr.t(
+                "Close the relation editor (Esc); every change is already applied",
+            ))
+            .clicked()
+        {
+            app.shell.relation_editor.close();
+        }
+        if ui
+            .button(tr.t("Download members"))
+            .on_hover_text(tr.t(
+                "Fetch every missing or incomplete member; the whole relation in one request",
+            ))
+            .clicked()
+        {
+            actions.download_members = true;
+        }
+        if ui
+            .add_enabled(ticks > 0, Button::new(tr.t("Download selected")))
+            .on_hover_text(tr.t("Fetch the ticked members"))
+            .clicked()
+        {
+            actions.download_selected = true;
+        }
+        if ui
+            .small_button(tr.t("Download all members"))
+            .on_hover_text(tr.t("Fetch the whole relation again, even members already here"))
+            .clicked()
+        {
+            actions.download_all = true;
+        }
+        ui.menu_button(tr.t("Sort members"), |ui| {
+            for ordering in [
+                MemberOrder::TypeIdRole,
+                MemberOrder::RoleId,
+                MemberOrder::Id,
+                MemberOrder::Reverse,
+            ] {
+                if ui.button(tr.t(ordering.label())).clicked() {
+                    actions.sort_members = Some(ordering);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui.button(tr.t("by connectivity")).clicked() {
+                actions.sort_route = true;
+                ui.close();
+            }
+        });
+        if ui
+            .add_enabled(
+                ticks > 0,
+                Button::new(tr.tf("Remove {0} ticked", &[&ticks])),
+            )
+            .clicked()
+        {
+            actions.remove = Some(usize::MAX);
+        }
+    });
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+        ui.label(tr.t("New member role"));
+        ui.add(
+            TextEdit::singleline(&mut app.shell.relation_editor.new_role)
+                .desired_width(90.0)
+                .hint_text(tr.t("outer")),
+        );
+        if !preset_roles.is_empty() {
+            ui.menu_button(tr.t("Preset roles"), |ui| {
+                for (key, label) in preset_roles {
+                    if ui.button(label).on_hover_text(format!("{key:?}")).clicked() {
+                        app.shell.relation_editor.new_role = key.clone();
+                        ui.close();
+                    }
+                }
+            });
+        }
+        if ui
+            .button(tr.t("Add selected primitives"))
+            .on_hover_text(tr.t("Append the current selection with that role"))
+            .clicked()
+        {
+            actions.add_members = true;
+        }
+        ui.separator();
+        ui.label(tr.t("Add by id"));
+        let field = ui.add(
+            TextEdit::singleline(&mut app.shell.relation_editor.add_id)
+                .desired_width(90.0)
+                .hint_text(tr.t("n123, w123, r123")),
+        );
+        let submitted = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if ui
+            .button(tr.t("Add member"))
+            .on_hover_text(tr.t("Add even when the object is not downloaded"))
+            .clicked()
+            || submitted
+        {
+            actions.add_by_id = true;
+        }
+        if relation.members.is_empty() {
+            ui.label(RichText::new(tr.t("The relation has no members.")).weak());
+        }
+    });
+    ui.add_space(2.0);
 }
 
 /// The add-to-relation picker shared by the tags memberships block and the

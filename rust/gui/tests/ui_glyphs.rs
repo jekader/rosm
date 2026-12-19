@@ -29,11 +29,23 @@ use std::path::{Path, PathBuf};
 ///   icons were replaced because they were not covered), from Ubuntu-Light.
 const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية简体中文繁體日本語↑←→";
 
+/// Non-ASCII characters the UI draws in the monospace font (Hack) only, with
+/// the reason each is safe.
+///
+/// The relation editor's direction column is monospace: `↓`/`↑` mark a way
+/// traversed forward/backward, `↺`/`↻` a roundabout, `✓` a correct route order
+/// and `⋯` the row's more-actions menu. [`monospace_extra_renders`] proves Hack
+/// covers them.
+const MONOSPACE_EXTRA: &str = "↓↑↺↻✓⋯";
+
 /// Printable ASCII is always allowed; control characters are not rendered as
 /// glyphs (they only appear in protocol strings such as `Exif\0\0`); everything
 /// else must be documented.
 fn is_safe(c: char) -> bool {
-    c.is_control() || (' '..='~').contains(&c) || ALLOWED_EXTRA.contains(c)
+    c.is_control()
+        || (' '..='~').contains(&c)
+        || ALLOWED_EXTRA.contains(c)
+        || MONOSPACE_EXTRA.contains(c)
 }
 
 /// Adds the bundled Hebrew, Arabic and CJK faces to an egui context, exactly
@@ -123,6 +135,36 @@ fn allowed_extra_renders() {
     assert!(
         missing.is_empty(),
         "ALLOWED_EXTRA lists characters the bundled font does not have: {missing:?}"
+    );
+}
+
+#[test]
+fn monospace_extra_renders() {
+    let ctx = egui::Context::default();
+    install_script_fonts(&ctx);
+    let font = egui::FontId::new(14.5, egui::FontFamily::Monospace);
+    let missing: String = ctx.fonts_mut(|fonts| {
+        MONOSPACE_EXTRA
+            .chars()
+            .filter(|c| !fonts.has_glyph(&font, *c))
+            .collect()
+    });
+    assert!(
+        missing.is_empty(),
+        "MONOSPACE_EXTRA lists characters the bundled monospace font does not have: {missing:?}"
+    );
+    // `✓` and `⋯` are also drawn outside the monospace cells, so the
+    // proportional face must cover them too.
+    let proportional = egui::FontId::new(14.5, egui::FontFamily::Proportional);
+    let missing: String = ctx.fonts_mut(|fonts| {
+        "✓⋯"
+            .chars()
+            .filter(|c| !fonts.has_glyph(&proportional, *c))
+            .collect()
+    });
+    assert!(
+        missing.is_empty(),
+        "the bundled proportional font does not have: {missing:?}"
     );
 }
 

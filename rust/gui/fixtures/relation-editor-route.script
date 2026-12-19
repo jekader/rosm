@@ -1,0 +1,3 @@
+# A bus route whose ways are out of order, with forward and backward roles.
+relation-edit relation:23
+select way:12

@@ -867,6 +867,73 @@ mod tests {
         render_and_check(&mut app, "relation-editor.png");
     }
 
+    /// The relation editor must fit its window in every locale and at both
+    /// desktop widths: the footer (Close, download, sort, add) is outside the
+    /// scrolling member list, so a long translation or a long member list can
+    /// no longer push the exit button off the window.
+    #[test]
+    fn the_relation_editor_fits_its_window_in_every_locale() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/relation-editor.osm");
+        let dir = std::env::temp_dir().join("rosm-gui-screenshot-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        for code in ["en", "de", "ru", "he", "ar", "zh_CN", "ja"] {
+            for (width, height) in [(1280, 800), (1024, 700)] {
+                let mut app = RosmApp::open(&fixture).expect("fixture parses");
+                crate::script::run_script(
+                    &mut app,
+                    &format!(
+                        "language {code}\nrelation-edit relation:20\nselect node:1\n"
+                    ),
+                )
+                .expect("relation editor script runs");
+                let path = dir.join(format!(
+                    "relation-editor-{code}-{width}x{height}.png"
+                ));
+                let problems = render_frame_report(&mut app, width, height, &path)
+                    .expect("headless render");
+                assert!(
+                    problems.is_empty(),
+                    "{code} at {width}x{height} has layout problems: {problems:#?}"
+                );
+            }
+        }
+        // HiDPI: the same 1024x700 pixels are 683x467 points at 1.5x, the
+        // tightest window the editor has to fit.
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        crate::script::run_script(
+            &mut app,
+            "language he\nrelation-edit relation:20\nselect node:1\n",
+        )
+        .expect("relation editor script runs");
+        let path = dir.join("relation-editor-he-hidpi.png");
+        let problems = render_frame_report_at(&mut app, 1024, 700, 1.5, &path)
+            .expect("headless HiDPI render");
+        assert!(
+            problems.is_empty(),
+            "he at 1024x700 @1.5 has layout problems: {problems:#?}"
+        );
+
+        // A route with forward/backward members and a broken order, in RTL:
+        // the direction column and the route summary wrap inside the window.
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        crate::script::run_script(
+            &mut app,
+            "language he\nrelation-edit relation:23\nselect way:12\n",
+        )
+        .expect("route editor script runs");
+        let path = dir.join("relation-editor-route-he.png");
+        let problems =
+            render_frame_report(&mut app, 1024, 700, &path).expect("headless render");
+        assert!(
+            problems.is_empty(),
+            "route editor he at 1024x700 has layout problems: {problems:#?}"
+        );
+    }
+
     #[test]
     fn renders_the_hovered_relation_member() {
         let fixture =

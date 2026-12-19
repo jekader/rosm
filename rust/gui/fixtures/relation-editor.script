@@ -1,0 +1,3 @@
+# The relation editor with a nested relation, a missing member and roles.
+relation-edit relation:20
+select node:1

@@ -367,18 +367,34 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   row, add the current selection with a role (preset-suggested and numbered
   for routes) or an id (`n123`, `w123`, `r123`, even when the object is not
   downloaded - missing members are marked), and sort by type/id/role,
-  role/id, id or reverse. Each change is one undoable core command. A
-  collapsible relation tree expands nested relations and marks members that
-  are not downloaded; hovering a member highlights it on the map and
-  clicking selects and frames it, Select members selects the whole relation,
-  Zoom to relation frames its downloaded members, the member filter takes
-  JOSM-style tokens (`type:way role:outer n123`), the parent relations list
-  jumps to a relation that contains this one, Edit relation tags selects the
-  relation for the Tags inspector, and Download missing members fetches the
-  absent objects in one `/full` request and reports what could not be
-  fetched. The relation list can also show only relations that contain a
-  selected object. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
-  objects into another data layer without changing the source.
+  role/id, id or reverse. Each change is one undoable core command. The
+  editor is laid out like JOSM's: a header with the relation summary, counts
+  of missing and incomplete members and the quick actions, the scrolling
+  member table, and a pinned footer with Close, the download actions, the
+  sort menu and the add controls. The footer never scrolls away, so Save
+  (each change is applied immediately) and Close stay reachable with a long
+  member list, a long translation or a small window; Esc closes the editor
+  when no text field or popup has focus. A collapsible relation tree expands
+  nested relations and marks members that are not downloaded; hovering a
+  member highlights it on the map and clicking selects and frames it, Select
+  members selects the whole relation, Zoom to relation frames its downloaded
+  members, the member filter takes JOSM-style tokens (`type:way role:outer
+  n123`), the parent relations list jumps to a relation that contains this
+  one, and Edit relation tags selects the relation for the Tags inspector.
+  Download members fetches every missing or incomplete member (a present way
+  without its nodes and a nested relation with absent members count as
+  incomplete) in one `/relation/{id}/full` request, Download selected fetches
+  the ticked rows, and Download all members refreshes the whole relation even
+  when it looks complete; the status line reports what was added, updated or
+  could not be fetched, and an offline failure is named as such. The member
+  table's direction column is JOSM's connection column: `↓`/`↑` show a way
+  traversed forward or backward, `↺`/`↻` a roundabout, `⟲` a closed loop and a
+  red `•` a break in the chain, while `→`/`←` mark `forward`/`backward` member
+  roles; a route summary says whether the order is correct and Sort members →
+  by connectivity reorders the ways into chains (non-sortable members move to
+  the end, like JOSM). The relation list can also show only relations that
+  contain a selected object. Edit → Merge selection… (`Ctrl+Shift+M`) copies
+  the selected objects into another data layer without changing the source.
 - **Presets**: the Presets menu lists the JOSM-XML preset catalog - the
   embedded built-in definitions plus any installed preset files
   (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`) - as
@@ -998,9 +1014,10 @@ shapes with HarfBuzz but has no bidi algorithm of its own: Arabic joins and
 ligates correctly, while numbers, `{n}` placeholders and Latin runs stay LTR
 islands inside an RTL line. `egui::Grid` has no RTL mode in egui 0.38: the
 Server tab's grids mirror cell by cell through `rtl::field`, but the preset
-list, Shortcuts table, validator tables, user list, history tag table,
-relation member table and Advanced config grid keep their LTR column order
-(the tag inspector's custom table does mirror).
+list, Shortcuts table, validator tables, user list, history tag table and
+Advanced config grid keep their LTR column order (the tag inspector's custom
+table and the relation editor's rows, which are laid out with
+`rtl::horizontal` instead of a Grid, do mirror).
 
 Chinese and Japanese are left to right as well, but they need two extra pieces:
 a CJK font (below) and character-level line breaking, because those languages

@@ -3,6 +3,7 @@
   <node id='1' lat='52.5000' lon='13.4000'/>
   <node id='2' lat='52.5010' lon='13.4010'/>
   <node id='3' lat='52.5000' lon='13.4020'/>
+  <node id='4' lat='52.5020' lon='13.4030'/>
   <way id='10'>
     <nd ref='1'/>
     <nd ref='2'/>
@@ -10,6 +11,18 @@
   <way id='11'>
     <nd ref='2'/>
     <nd ref='3'/>
+  </way>
+  <way id='12'>
+    <nd ref='1'/>
+    <nd ref='2'/>
+  </way>
+  <way id='13'>
+    <nd ref='2'/>
+    <nd ref='3'/>
+  </way>
+  <way id='14'>
+    <nd ref='3'/>
+    <nd ref='4'/>
   </way>
   <relation id='20'>
     <member type='way' ref='10' role='outer'/>
@@ -28,5 +41,14 @@
     <member type='relation' ref='20' role=''/>
     <tag k='type' v='collection'/>
     <tag k='name' v='Parent demo'/>
+  </relation>
+  <relation id='23'>
+    <member type='way' ref='13' role=''/>
+    <member type='node' ref='3' role='stop'/>
+    <member type='way' ref='12' role='forward'/>
+    <member type='way' ref='14' role='backward'/>
+    <tag k='type' v='route'/>
+    <tag k='route' v='bus'/>
+    <tag k='name' v='Route demo'/>
   </relation>
 </osm>

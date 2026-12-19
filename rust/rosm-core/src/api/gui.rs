@@ -14,6 +14,8 @@ use std::fmt;
 use crate::model::{DataSet, Member, Node, Relation, Tags, Way};
 use crate::xml;
 
+use super::{HttpLogOutcome, log_http};
+
 /// The public OSM API used when `ROSM_OSM_API_URL` is not set.
 pub const DEFAULT_API_URL: &str = "https://api.openstreetmap.org/api/0.6";
 
@@ -331,7 +333,9 @@ impl UreqTransport {
     /// transport failure is the only error here; status handling is the
     /// caller's.
     fn call(&self, request: &HttpRequest) -> Result<ureq::Response, ApiError> {
-        let agent = ureq::AgentBuilder::new().build();
+        let agent = ureq::AgentBuilder::new()
+            .user_agent(super::USER_AGENT)
+            .build();
         let mut outgoing = agent.request(&request.method, &request.url);
         for (name, value) in &request.headers {
             outgoing = outgoing.set(name, value);
@@ -348,9 +352,51 @@ impl UreqTransport {
     }
 }
 
+impl UreqTransport {
+    /// Sends one request, logging the exchange (status and size, never the
+    /// headers or the body) before handing the response to the caller.
+    fn logged(
+        &self,
+        request: &HttpRequest,
+    ) -> Result<(u16, Vec<u8>), ApiError> {
+        let response = match self.call(request) {
+            Ok(response) => response,
+            Err(error) => {
+                log_http(
+                    &request.method,
+                    &request.url,
+                    &HttpLogOutcome::Error(error.to_string()),
+                );
+                return Err(error);
+            }
+        };
+        match read_response(response) {
+            Ok((status, bytes)) => {
+                log_http(
+                    &request.method,
+                    &request.url,
+                    &HttpLogOutcome::Response {
+                        status,
+                        bytes: bytes.len(),
+                    },
+                );
+                Ok((status, bytes))
+            }
+            Err(error) => {
+                log_http(
+                    &request.method,
+                    &request.url,
+                    &HttpLogOutcome::Error(error.to_string()),
+                );
+                Err(error)
+            }
+        }
+    }
+}
+
 impl Transport for UreqTransport {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
-        let (status, bytes) = read_response(self.call(request)?)?;
+        let (status, bytes) = self.logged(request)?;
         Ok(HttpResponse {
             status,
             body: String::from_utf8_lossy(&bytes).into_owned(),
@@ -358,7 +404,7 @@ impl Transport for UreqTransport {
     }
 
     fn send_bytes(&self, request: &HttpRequest) -> Result<HttpResponseBytes, ApiError> {
-        let (status, body) = read_response(self.call(request)?)?;
+        let (status, body) = self.logged(request)?;
         Ok(HttpResponseBytes { status, body })
     }
 }
@@ -403,13 +449,40 @@ pub fn http_get_with_validators(url: &str, limit: usize) -> Result<HttpGet, Stri
         .timeout_read(std::time::Duration::from_secs(10))
         // Tile servers usually reject the generic `ureq/...` agent (the OSM
         // tile policy asks for an identifiable one), so identify ROSM.
-        .user_agent(concat!(
-            "ROSM/",
-            env!("CARGO_PKG_VERSION"),
-            " (Rust OSM editor; imagery tiles)"
-        ))
+        .user_agent(super::IMAGERY_USER_AGENT)
         .build();
-    let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    let response = match agent.get(url).call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(status, response)) => {
+            // The body is not a tile on an error; keep a short snippet for
+            // the message so a 403/429 says why instead of looking empty.
+            let mut body = Vec::new();
+            let _ = response
+                .into_reader()
+                .take(2048)
+                .read_to_end(&mut body);
+            log_http(
+                "GET",
+                url,
+                &HttpLogOutcome::Response {
+                    status,
+                    bytes: body.len(),
+                },
+            );
+            let snippet = String::from_utf8_lossy(&body);
+            let snippet = snippet.trim();
+            return Err(if snippet.is_empty() {
+                format!("HTTP {status} for {url}")
+            } else {
+                format!("HTTP {status} for {url}: {snippet}")
+            });
+        }
+        Err(ureq::Error::Transport(error)) => {
+            log_http("GET", url, &HttpLogOutcome::Error(error.to_string()));
+            return Err(format!("Could not fetch {url}: {error}"));
+        }
+    };
+    let status = response.status();
     let etag = response.header("ETag").map(str::to_owned);
     let last_modified = response.header("Last-Modified").map(str::to_owned);
     if let Some(length) = response
@@ -420,11 +493,22 @@ pub fn http_get_with_validators(url: &str, limit: usize) -> Result<HttpGet, Stri
         return Err(format!("the response is larger than the {limit}-byte limit"));
     }
     let mut bytes = Vec::new();
-    response
+    if let Err(error) = response
         .into_reader()
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+    {
+        log_http("GET", url, &HttpLogOutcome::Error(error.to_string()));
+        return Err(error.to_string());
+    }
+    log_http(
+        "GET",
+        url,
+        &HttpLogOutcome::Response {
+            status,
+            bytes: bytes.len(),
+        },
+    );
     if bytes.len() > limit {
         return Err(format!("the response is larger than the {limit}-byte limit"));
     }
@@ -1074,6 +1158,17 @@ impl OsmApi {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
         let response = Self::check_bytes(self.transport.send_bytes(&request)?, &[200])?;
+        if !response.body.windows(4).any(|window| window == b"<osm") {
+            return Err(ApiError::Parse(if response.body.is_empty() {
+                "the OSM API returned an empty map response".to_owned()
+            } else {
+                format!(
+                    "the map response is not OSM XML ({} bytes, starting {:?})",
+                    response.body.len(),
+                    String::from_utf8_lossy(&response.body[..response.body.len().min(80)])
+                )
+            }));
+        }
         Ok(xml::parse_bytes(&response.body))
     }
 
@@ -1525,7 +1620,7 @@ impl OsmApi {
             base_url.trim_end_matches('/'),
             percent_encode(query)
         );
-        let request = HttpRequest::get(url).header("User-Agent", "rosm-gui/0.1");
+        let request = HttpRequest::get(url).header("User-Agent", super::USER_AGENT);
         let response = Self::check(self.send(request)?, &[200])?;
         Ok(parse_nominatim(&response.body))
     }
@@ -2844,6 +2939,130 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_or_error_map_response_is_an_error_not_an_empty_layer() {
+        let (api, _) = api_with(None, vec![HttpResponse::ok("")]);
+        let error = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .unwrap_err();
+        assert!(error.to_string().contains("empty map response"), "{error}");
+
+        let (api, _) = api_with(None, vec![HttpResponse::ok("<html>blocked</html>")]);
+        let error = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .unwrap_err();
+        assert!(error.to_string().contains("not OSM XML"), "{error}");
+        assert!(error.to_string().contains("blocked"), "{error}");
+
+        // A refusal keeps the status and whatever body the server sent.
+        let (api, _) = api_with(None, vec![HttpResponse::status(403, "")]);
+        let error = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .unwrap_err();
+        assert_eq!(
+            error,
+            ApiError::Status {
+                code: 403,
+                body: String::new()
+            }
+        );
+        assert!(error.to_string().contains("403"), "{error}");
+    }
+
+    #[test]
+    fn http_requests_log_the_status_and_redact_credentials() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntile",
+                )
+                .unwrap();
+        });
+        let url = format!(
+            "http://127.0.0.1:{port}/0/0/0.png?access_token=very-secret&state=xyz&zoom=3"
+        );
+        let (fetched, lines) = crate::api::capture_http_log(|| http_get_bytes(&url));
+        assert_eq!(fetched.unwrap(), b"tile");
+        server.join().unwrap();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with("HTTP GET http://127.0.0.1:"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[0].contains("-> 200 OK (4 bytes)"), "{}", lines[0]);
+        assert!(lines[0].contains("access_token=***"), "{}", lines[0]);
+        assert!(lines[0].contains("state=***"), "{}", lines[0]);
+        assert!(lines[0].contains("zoom=3"), "{}", lines[0]);
+        assert!(!lines[0].contains("very-secret"), "{}", lines[0]);
+    }
+
+    #[test]
+    fn an_error_status_is_logged_with_its_code_and_short_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 11\r\nConnection: close\r\n\r\nslow down!!",
+                )
+                .unwrap();
+        });
+        let url = format!("http://127.0.0.1:{port}/tiles");
+        let (fetched, lines) = crate::api::capture_http_log(|| http_get_bytes(&url));
+        server.join().unwrap();
+        let error = fetched.unwrap_err();
+        assert!(error.contains("429"), "{error}");
+        assert!(error.contains("slow down!!"), "{error}");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].contains("-> 429 Too Many Requests (11 bytes)"),
+            "{}",
+            lines[0]
+        );
+    }
+
+    #[test]
+    fn the_gui_transport_logs_the_status_and_the_size() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                )
+                .unwrap();
+        });
+        let url = format!("http://127.0.0.1:{port}/api/0.6/capabilities");
+        let (result, lines) = crate::api::capture_http_log(|| {
+            UreqTransport.send(&HttpRequest::get(&url))
+        });
+        server.join().unwrap();
+        assert_eq!(result.unwrap().body, "ok");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("-> 200 OK (2 bytes)"), "{}", lines[0]);
+    }
+
+    #[test]
     fn a_missing_token_is_reported_before_any_request() {
         let (api, transport) = api_with(None, Vec::new());
         let error = api.create_changeset(&[]).unwrap_err();
@@ -3709,7 +3928,7 @@ mod tests {
             request
                 .headers
                 .iter()
-                .any(|(name, value)| name == "User-Agent" && value == "rosm-gui/0.1")
+                .any(|(name, value)| name == "User-Agent" && value == crate::api::USER_AGENT)
         );
     }
 

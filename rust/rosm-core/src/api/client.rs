@@ -13,7 +13,7 @@ use crate::model::{DataSet, Tags};
 use crate::xml::{self, Scanner, escape};
 
 use super::changes::osm_change;
-use super::{ApiConfig, ApiError, DiffResult};
+use super::{ApiConfig, ApiError, DiffResult, HttpLogOutcome, log_http};
 
 /// The parts of the capabilities document the editor uses to size requests.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -42,11 +42,7 @@ impl OsmApi {
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(120))
             .timeout_write(Duration::from_secs(120))
-            .user_agent(concat!(
-                "ROSM/",
-                env!("CARGO_PKG_VERSION"),
-                " (Rust OSM editor)"
-            ))
+            .user_agent(super::USER_AGENT)
             .build();
         Self { config, agent }
     }
@@ -184,7 +180,22 @@ impl OsmApi {
             .send_string(&form);
         match response {
             Ok(response) => {
-                let text = read_text_response(response)?;
+                let status = response.status();
+                let text = match read_text_response(response) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        log_http("POST", &url, &HttpLogOutcome::Error(error.to_string()));
+                        return Err(error);
+                    }
+                };
+                log_http(
+                    "POST",
+                    &url,
+                    &HttpLogOutcome::Response {
+                        status,
+                        bytes: text.len(),
+                    },
+                );
                 let Some(access_token) = json_string(&text, "access_token") else {
                     return Err(ApiError::Parse(format!(
                         "token response has no access_token: {}",
@@ -198,9 +209,20 @@ impl OsmApi {
             }
             Err(ureq::Error::Status(status, response)) => {
                 let body = read_text_response(response).unwrap_or_default();
+                log_http(
+                    "POST",
+                    &url,
+                    &HttpLogOutcome::Response {
+                        status,
+                        bytes: body.len(),
+                    },
+                );
                 Err(status_error(status, &body))
             }
-            Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
+            Err(ureq::Error::Transport(error)) => {
+                log_http("POST", &url, &HttpLogOutcome::Error(error.to_string()));
+                Err(ApiError::Network(error.to_string()))
+            }
         }
     }
 
@@ -312,17 +334,32 @@ impl OsmApi {
             Ok(response) => response,
             Err(ureq::Error::Status(_, response)) => response,
             Err(ureq::Error::Transport(error)) => {
+                log_http(method, &url, &HttpLogOutcome::Error(error.to_string()));
                 return Err(ApiError::Network(error.to_string()));
             }
         };
-        super::read_response_body(response, super::MAX_RESPONSE_BYTES).map_err(
-            |error| match error {
-                super::ResponseBodyError::TooLarge { limit } => {
-                    ApiError::ResponseTooLarge { limit }
-                }
-                super::ResponseBodyError::Io(message) => ApiError::Network(message),
-            },
-        )
+        match super::read_response_body(response, super::MAX_RESPONSE_BYTES) {
+            Ok((status, bytes)) => {
+                log_http(
+                    method,
+                    &url,
+                    &HttpLogOutcome::Response {
+                        status,
+                        bytes: bytes.len(),
+                    },
+                );
+                Ok((status, bytes))
+            }
+            Err(error) => {
+                log_http(method, &url, &HttpLogOutcome::Error(error.to_string()));
+                Err(match error {
+                    super::ResponseBodyError::TooLarge { limit } => {
+                        ApiError::ResponseTooLarge { limit }
+                    }
+                    super::ResponseBodyError::Io(message) => ApiError::Network(message),
+                })
+            }
+        }
     }
 }
 
@@ -586,6 +623,44 @@ mod tests {
         assert!(validate_bbox(11.0, 20.0, 10.0, 21.0).is_err());
         assert!(validate_bbox(10.0, 20.0, 11.0, 181.0).is_err());
         assert!(validate_bbox(f64::NAN, 20.0, 11.0, 21.0).is_err());
+    }
+
+    #[test]
+    fn requests_log_the_status_and_identify_rosm() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let read = stream.read(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+                )
+                .unwrap();
+            request
+        });
+        let config = ApiConfig::new(format!("http://127.0.0.1:{port}/api/0.6"))
+            .with_token("secret-token");
+        let api = OsmApi::new(config);
+        let (result, lines) =
+            crate::api::capture_http_log(|| api.download_map(1.0, 2.0, 3.0, 4.0));
+        let request = server.join().unwrap();
+        assert!(result.is_err(), "hello is not OSM XML");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("HTTP GET http://127.0.0.1:"), "{}", lines[0]);
+        assert!(lines[0].contains("-> 200 OK (5 bytes)"), "{}", lines[0]);
+        assert!(!lines[0].contains("secret-token"), "{}", lines[0]);
+        let request = request.to_ascii_lowercase();
+        assert!(request.contains("user-agent: rosm/"), "{request}");
+        assert!(
+            request.contains("authorization: bearer secret-token"),
+            "{request}"
+        );
     }
 
     #[test]

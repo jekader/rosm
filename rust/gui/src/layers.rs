@@ -43,7 +43,13 @@ pub struct HttpTileFetcher;
 
 impl TileFetcher for HttpTileFetcher {
     fn fetch(&self, url: &str) -> Result<Vec<u8>, String> {
-        rosm_core::api::http_get_bytes_limited(url, MAX_TILE_BYTES)
+        let bytes = rosm_core::api::http_get_bytes_limited(url, MAX_TILE_BYTES)?;
+        // A 200 with no body is not a tile; report it instead of handing the
+        // decoder empty bytes (which used to read as an empty layer).
+        if bytes.is_empty() {
+            return Err(format!("the tile server returned an empty body for {url}"));
+        }
+        Ok(bytes)
     }
 }
 
@@ -1746,6 +1752,13 @@ pub(crate) mod test_support {
             let _ = stream.flush();
             return;
         }
+        // An empty 200: the fetcher must report it, not decode no bytes.
+        if path.starts_with("/empty") {
+            let response = b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(response);
+            let _ = stream.flush();
+            return;
+        }
         // A response that claims to be larger than the tile cap, without
         // sending the body: the fetcher refuses it from the header alone.
         if path.starts_with("/huge") {
@@ -2019,6 +2032,15 @@ mod tests {
                     && request.lines().next().is_some_and(|line| line.contains(".png"))),
             "{headers:?}"
         );
+    }
+
+    #[test]
+    fn an_empty_tile_response_is_an_error_not_an_empty_layer() {
+        let server = super::test_support::MockTileServer::start(Vec::new());
+        let error = HttpTileFetcher
+            .fetch(&server.url("/empty/0/0.png"))
+            .unwrap_err();
+        assert!(error.contains("empty body"), "{error}");
     }
 
     #[test]

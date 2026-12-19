@@ -11,12 +11,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// The SHA-256 digest of `bytes` as 64 lowercase hex characters.
+/// The raw SHA-256 digest of `bytes` (FIPS 180-4).
 ///
-/// This is the FIPS 180-4 construction. It lives here, instead of pulling in
-/// another crate, because the plugin host is the only consumer and a module
-/// hash is a small, self-contained operation.
-pub fn sha256_hex(bytes: &[u8]) -> String {
+/// It lives here instead of pulling in another crate so the plugin host and
+/// OAuth PKCE share one small self-contained implementation.
+pub fn sha256_digest(bytes: &[u8]) -> [u8; 32] {
     let mut state = [
         0x6a09e667u32,
         0xbb67ae85,
@@ -41,9 +40,18 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     for block in tail[..tail_len].chunks_exact(64) {
         compress(&mut state, block.try_into().expect("64-byte block"));
     }
+    let mut digest = [0u8; 32];
+    for (chunk, word) in digest.chunks_exact_mut(4).zip(state) {
+        chunk.copy_from_slice(&word.to_be_bytes());
+    }
+    digest
+}
+
+/// The SHA-256 digest of `bytes` as 64 lowercase hex characters.
+pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(64);
-    for word in state {
-        out.push_str(&format!("{word:08x}"));
+    for word in sha256_digest(bytes) {
+        out.push_str(&format!("{word:02x}"));
     }
     out
 }

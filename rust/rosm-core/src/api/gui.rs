@@ -1407,12 +1407,20 @@ impl OsmApi {
                 "the OAuth refresh token is empty".to_owned(),
             ));
         }
-        let body = format!(
-            "grant_type=refresh_token&client_id={}&client_secret={}&refresh_token={}",
+        let mut body = format!(
+            "grant_type=refresh_token&client_id={}",
             percent_encode(client_id),
-            percent_encode(client_secret.trim()),
-            percent_encode(refresh_token),
         );
+        if !client_secret.trim().is_empty() {
+            body.push_str(&format!(
+                "&client_secret={}",
+                percent_encode(client_secret.trim())
+            ));
+        }
+        body.push_str(&format!(
+            "&refresh_token={}",
+            percent_encode(refresh_token),
+        ));
         let request = HttpRequest::post(token_url, body, "application/x-www-form-urlencoded");
         let response = Self::check(self.send(request)?, &[200])?;
         parse_oauth_token(&response.body)
@@ -1429,6 +1437,29 @@ impl OsmApi {
         client_secret: &str,
         code: &str,
         redirect_uri: &str,
+    ) -> Result<OAuthToken, ApiError> {
+        self.exchange_oauth_code_with_verifier(
+            token_url,
+            client_id,
+            client_secret,
+            code,
+            redirect_uri,
+            "",
+        )
+    }
+
+    /// Like [`OsmApi::exchange_oauth_code`], with the RFC 7636 PKCE
+    /// `code_verifier` whose S256 challenge was sent to the authorization
+    /// endpoint. Public clients (including OSM production) use this instead
+    /// of a client secret.
+    pub fn exchange_oauth_code_with_verifier(
+        &self,
+        token_url: &str,
+        client_id: &str,
+        client_secret: &str,
+        code: &str,
+        redirect_uri: &str,
+        code_verifier: &str,
     ) -> Result<OAuthToken, ApiError> {
         let token_url = token_url.trim();
         let client_id = client_id.trim();
@@ -1459,6 +1490,12 @@ impl OsmApi {
             body.push_str(&format!(
                 "&redirect_uri={}",
                 percent_encode(redirect_uri.trim())
+            ));
+        }
+        if !code_verifier.trim().is_empty() {
+            body.push_str(&format!(
+                "&code_verifier={}",
+                percent_encode(code_verifier.trim())
             ));
         }
         let request = HttpRequest::post(token_url, body, "application/x-www-form-urlencoded");
@@ -2046,6 +2083,26 @@ pub fn oauth_authorize_url(
     scope: &str,
     state: &str,
 ) -> Result<String, ApiError> {
+    oauth_authorize_url_with_pkce(
+        authorize_url,
+        client_id,
+        redirect_uri,
+        scope,
+        state,
+        None,
+    )
+}
+
+/// Like [`oauth_authorize_url`], adding the RFC 7636 PKCE S256 challenge when
+/// `code_challenge` is given (`code_challenge_method=S256`).
+pub fn oauth_authorize_url_with_pkce(
+    authorize_url: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    scope: &str,
+    state: &str,
+    code_challenge: Option<&str>,
+) -> Result<String, ApiError> {
     let authorize_url = authorize_url.trim();
     let client_id = client_id.trim();
     if authorize_url.is_empty() {
@@ -2071,6 +2128,12 @@ pub fn oauth_authorize_url(
     }
     if !state.trim().is_empty() {
         url.push_str(&format!("&state={}", percent_encode(state.trim())));
+    }
+    if let Some(challenge) = code_challenge.filter(|challenge| !challenge.trim().is_empty()) {
+        url.push_str(&format!(
+            "&code_challenge_method=S256&code_challenge={}",
+            percent_encode(challenge.trim())
+        ));
     }
     Ok(url)
 }

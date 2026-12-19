@@ -20,6 +20,7 @@ mod client;
 mod config;
 mod error;
 pub mod gui;
+pub mod oauth;
 mod session;
 
 /// The largest response body either API client reads into memory.
@@ -77,12 +78,19 @@ pub use config::{
     TOKEN_URL_ENV,
 };
 pub use error::ApiError;
+pub use oauth::{
+    DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, OAuthConfig, OSM_API_DEV_API06, OSM_API_DEV_MASTER,
+    OSM_API_PRODUCTION, OSM_WEBSITE_PRODUCTION, SERVER_PRESETS, ServerPreset, api_client_base_url,
+    api_root_from_base_url, built_in_client, canonical_api_url, is_http_url, normalize_api_url,
+    oauth_config_for_api, oauth_endpoints_for_api, pkce_code_challenge, website_for_api_url,
+};
 pub use gui::{
     Bounds, Changeset, ChangesetComment, ChangesetQuery, DiffError, GeocodeResult, HttpRequest,
     HttpResponse, HttpResponseBytes, Note, NoteComment, NotesDownload, NotesQuery, OAuthToken,
     Transport, UploadConflict, UploadResult, UreqTransport, build_osm_change,
     build_osm_change_in, http_get_bytes,
-    http_get_bytes_limited, http_get_with_validators, HttpGet, oauth_authorize_url, parse_changeset,
+    http_get_bytes_limited, http_get_with_validators, HttpGet, oauth_authorize_url,
+    oauth_authorize_url_with_pkce, parse_changeset,
     parse_changesets, parse_diff_result, parse_nominatim, parse_notes, parse_notes_json,
     sort_changesets_newest_first,
 };

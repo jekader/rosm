@@ -234,9 +234,24 @@ impl ApiConfig {
             {
                 session = session.with_access_token(access.trim());
             }
-            if let Ok(client_id) = std::env::var(CLIENT_ID_ENV) {
-                let secret = std::env::var(CLIENT_SECRET_ENV).ok();
-                session = session.with_client(client_id, secret);
+            // An explicit client id from the environment always wins. When it
+            // is absent, use JOSM's built-in application for the configured
+            // server, but only for the exact server it belongs to; a custom
+            // server gets no client id or secret.
+            let explicit_id = std::env::var(CLIENT_ID_ENV)
+                .ok()
+                .filter(|id| !id.trim().is_empty());
+            let explicit_secret = std::env::var(CLIENT_SECRET_ENV)
+                .ok()
+                .filter(|secret| !secret.trim().is_empty());
+            if let Some(client_id) = explicit_id {
+                session = session.with_client(client_id, explicit_secret);
+            } else if let Some((client_id, secret)) = super::oauth::built_in_client(&config.base_url)
+            {
+                session = session.with_client(
+                    client_id,
+                    explicit_secret.or_else(|| secret.map(str::to_owned)),
+                );
             }
             if let Ok(url) = std::env::var(TOKEN_URL_ENV) {
                 session = session.with_token_url(url);
@@ -326,14 +341,14 @@ impl ApiConfig {
             })
     }
 
-    /// The OAuth2 token endpoint: an explicit URL, else the base URL without its `/api`
-    /// suffix plus `/oauth2/token`.
+    /// The OAuth2 token endpoint: an explicit URL, else derived from the API
+    /// URL like JOSM (`/api` removed, then `/oauth2/token`; the production API
+    /// uses `https://www.openstreetmap.org/oauth2/token`).
     pub fn token_url(&self) -> String {
         if let Some(url) = self.oauth.as_ref().and_then(|session| session.token_url()) {
             return url;
         }
-        let root = self.base_url.strip_suffix("/api").unwrap_or(&self.base_url);
-        format!("{root}/oauth2/token")
+        super::oauth::oauth_endpoints_for_api(&self.base_url).1
     }
 
     /// Joins an API path such as `/0.6/capabilities` onto the base URL.
@@ -353,11 +368,11 @@ impl fmt::Debug for ApiConfig {
 }
 
 fn normalize_base_url(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
+    let trimmed = super::oauth::normalize_api_url(base_url);
     if trimmed.is_empty() {
         DEFAULT_BASE_URL.to_string()
     } else {
-        trimmed.to_string()
+        trimmed
     }
 }
 
@@ -371,6 +386,33 @@ mod tests {
         assert_eq!(
             ApiConfig::new("http://127.0.0.1:9/api/").url("/0.6/capabilities"),
             "http://127.0.0.1:9/api/0.6/capabilities"
+        );
+    }
+
+    #[test]
+    fn token_url_uses_josms_derived_endpoints() {
+        assert_eq!(
+            ApiConfig::new("https://api.openstreetmap.org/api")
+                .with_oauth(OAuthSession::new("refresh"))
+                .token_url(),
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            ApiConfig::new("https://master.apis.dev.openstreetmap.org/api/0.6")
+                .token_url(),
+            "https://master.apis.dev.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            ApiConfig::new("https://example.test/osm/api").token_url(),
+            "https://example.test/osm/oauth2/token"
+        );
+    }
+
+    #[test]
+    fn base_url_normalization_accepts_api_0_6_forms() {
+        assert_eq!(
+            ApiConfig::new("https://master.apis.dev.openstreetmap.org/api/0.6/").base_url(),
+            "https://master.apis.dev.openstreetmap.org/api"
         );
     }
 

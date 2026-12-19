@@ -21,6 +21,7 @@ pub mod inspect;
 pub mod layers;
 pub mod media;
 pub mod menu;
+pub mod menu_layout;
 pub mod minimap;
 pub mod navigation;
 pub mod palette;
@@ -480,6 +481,8 @@ pub struct Shell {
     pub menu_search_highlight: usize,
     /// The customizable toolbar order and hidden buttons.
     pub toolbar: crate::ui::toolbar::ToolbarPrefs,
+    /// The customizable top menu order, entries and hidden nodes.
+    pub menu: crate::ui::menu_layout::MenuPrefs,
     /// Whether the window is fullscreen (View → Fullscreen, F11).
     pub fullscreen: bool,
     /// JOSM's DeleteFromRelationConfirmationDialog: a pending delete whose
@@ -604,6 +607,7 @@ impl Default for Shell {
             menu_search_query: String::new(),
             menu_search_highlight: 0,
             toolbar: crate::ui::toolbar::ToolbarPrefs::default(),
+            menu: crate::ui::menu_layout::MenuPrefs::default(),
             delete_confirm: None,
             fullscreen: false,
             grid: GridSettings::default(),

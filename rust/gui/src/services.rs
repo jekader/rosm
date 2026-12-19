@@ -3700,6 +3700,11 @@ impl RosmApp {
         self.shell
             .toolbar
             .restore(&saved.toolbar_order, &saved.toolbar_hidden);
+        self.shell.menu.restore(
+            &saved.menu_order,
+            &saved.menu_entries,
+            &saved.menu_hidden,
+        );
         // The shortcuts above decide whether a plugin map mode may bind.
         self.refresh_plugin_modes();
         self.windows.restore(&saved.window_geometry);
@@ -3950,6 +3955,9 @@ impl RosmApp {
         saved.shortcut_overrides = self.shell.shortcuts.overrides();
         saved.toolbar_order = self.shell.toolbar.order_keys();
         saved.toolbar_hidden = self.shell.toolbar.hidden_keys();
+        saved.menu_order = self.shell.menu.order_keys();
+        saved.menu_entries = self.shell.menu.entries_keys();
+        saved.menu_hidden = self.shell.menu.hidden_keys();
         saved.window_geometry = self.windows.encode();
         saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;

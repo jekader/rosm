@@ -36,6 +36,7 @@ pub enum PreferencesTab {
     Server,
     RemoteControl,
     Shortcuts,
+    Menu,
     Validator,
     Plugins,
     Backup,
@@ -43,7 +44,7 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Display,
         Self::MapStyle,
         Self::Rendering,
@@ -54,6 +55,7 @@ impl PreferencesTab {
         Self::Server,
         Self::RemoteControl,
         Self::Shortcuts,
+        Self::Menu,
         Self::Validator,
         Self::Plugins,
         Self::Backup,
@@ -72,6 +74,7 @@ impl PreferencesTab {
             Self::Server => "Server",
             Self::RemoteControl => "Remote control",
             Self::Shortcuts => "Shortcuts",
+            Self::Menu => "Menu",
             Self::Validator => "Validator",
             Self::Plugins => "Plugins",
             Self::Backup => "Backup",
@@ -97,6 +100,7 @@ impl PreferencesTab {
             Self::Server => "osm api oauth oauth2 token account server endpoint login",
             Self::RemoteControl => "remote control http port 8111 endpoint",
             Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
+            Self::Menu => "menu bar entries reorder show hide top level",
             Self::Validator => "validation tests checks errors warnings enable disable ignore",
             Self::Plugins => {
                 "plugin plugins extension extensions module modules compiled wasm built-in builtin"
@@ -141,6 +145,7 @@ impl PreferencesTab {
                     (Self::Server, "oauth" | "account" | "osm") => true,
                     (Self::RemoteControl, "remote" | "http") => true,
                     (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
+                    (Self::Menu, "menu" | "menubar" | "entries" | "reorder") => true,
                     (Self::Validator, "validation" | "checks" | "tests" | "errors") => true,
                     (
                         Self::Plugins,
@@ -356,6 +361,7 @@ fn preferences_tab_body(app: &mut RosmApp, ui: &mut egui::Ui, tab: PreferencesTa
         PreferencesTab::Server => services::server_body(app, ui),
         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
+        PreferencesTab::Menu => menu_tab(app, ui),
         PreferencesTab::Validator => validator_tab(app, ui),
         PreferencesTab::Plugins => plugins_tab(app, ui),
         PreferencesTab::Backup => backup_tab(app, ui),
@@ -1648,6 +1654,125 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
+/// The Menu tab: JOSM's toolbar-editor model applied to the top menu bar.
+/// Every menu and its File/Edit/View/Help entries can be shown, hidden and
+/// moved; the Presets, Imagery and Plugins menus have dynamic contents and are
+/// configurable as a whole.
+fn menu_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    use crate::ui::menu_layout::{MenuBar, MenuEntry};
+
+    let tr = app.shell.language;
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr.t(
+                "Show or hide the menus and their entries, and move them up or down. \
+                 A hidden entry stays reachable from its keyboard shortcut and from \
+                 Search menu items.",
+            ))
+            .weak()
+            .size(11.5),
+        )
+        .wrap(),
+    );
+    ui.separator();
+
+    #[derive(Clone, Copy)]
+    enum Action {
+        MenuVisible(MenuBar, bool),
+        MenuMove(usize, isize),
+        EntryVisible(MenuEntry, bool),
+        EntryMove(MenuBar, usize, isize),
+        Reset,
+    }
+    let mut actions: Vec<Action> = Vec::new();
+    let order = app.shell.menu.bar_order.clone();
+    for (menu_index, menu) in order.iter().copied().enumerate() {
+        let visible = app.shell.menu.is_menu_visible(menu);
+        crate::ui::rtl::horizontal(ui, |ui| {
+            let mut shown = visible;
+            if ui
+                .checkbox(&mut shown, RichText::new(tr.t(menu.label())).strong())
+                .on_hover_text(tr.t("Show or hide this menu"))
+                .changed()
+            {
+                actions.push(Action::MenuVisible(menu, shown));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(menu_index + 1 < order.len(), egui::Button::new(tr.t("Move down")))
+                    .clicked()
+                {
+                    actions.push(Action::MenuMove(menu_index, 1));
+                }
+                if ui
+                    .add_enabled(menu_index > 0, egui::Button::new(tr.t("Move up")))
+                    .clicked()
+                {
+                    actions.push(Action::MenuMove(menu_index, -1));
+                }
+            });
+        });
+        let entries = app
+            .shell
+            .menu
+            .entries
+            .get(&menu)
+            .cloned()
+            .unwrap_or_default();
+        let entries_count = entries.len();
+        let indent = 16.0 * app.shell.chrome_scale();
+        for (entry_index, entry) in entries.into_iter().enumerate() {
+            let visible = app.shell.menu.is_entry_visible(entry);
+            crate::ui::rtl::horizontal(ui, |ui| {
+                ui.add_space(indent);
+                let mut shown = visible;
+                if ui
+                    .checkbox(&mut shown, tr.t(entry.label()))
+                    .on_hover_text(tr.t("Show or hide this entry"))
+                    .changed()
+                {
+                    actions.push(Action::EntryVisible(entry, shown));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(entry_index + 1 < entries_count, egui::Button::new(tr.t("Move down")))
+                        .clicked()
+                    {
+                        actions.push(Action::EntryMove(menu, entry_index, 1));
+                    }
+                    if ui
+                        .add_enabled(entry_index > 0, egui::Button::new(tr.t("Move up")))
+                        .clicked()
+                    {
+                        actions.push(Action::EntryMove(menu, entry_index, -1));
+                    }
+                });
+            });
+        }
+        ui.separator();
+    }
+    if ui.button(tr.t("Restore the default menu")).clicked() {
+        actions.push(Action::Reset);
+    }
+
+    let mut changed = false;
+    for action in actions {
+        match action {
+            Action::MenuVisible(menu, visible) => app.shell.menu.set_menu_visible(menu, visible),
+            Action::MenuMove(index, delta) => app.shell.menu.move_menu(index, delta),
+            Action::EntryVisible(entry, visible) => {
+                app.shell.menu.set_entry_visible(entry, visible)
+            }
+            Action::EntryMove(menu, index, delta) => app.shell.menu.move_entry(menu, index, delta),
+            Action::Reset => app.shell.menu.reset(),
+        }
+        changed = true;
+    }
+    if changed {
+        app.remember_ui_settings();
+    }
+}
+
 fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     crate::ui::rtl::horizontal(ui, |ui| {
@@ -2654,6 +2779,58 @@ mod tests {
             Some(egui::Color32::from_rgb(255, 136, 0))
         );
         assert_eq!(parse_hex_color("not a colour"), None);
+    }
+
+    fn painted_texts(app: &mut RosmApp) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        // Tall enough that every menu row paints, not just the first screen.
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1024.0, 4000.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            crate::ui::theme::apply(ui.ctx(), app.shell.theme, app.shell.font_size);
+            egui::ScrollArea::vertical().show(ui, |ui| menu_tab(app, ui));
+        });
+        output.textures_delta.clear();
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn the_menu_tab_lists_menus_entries_and_the_reset() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        let texts = painted_texts(&mut app);
+        for expected in ["File", "Edit", "View", "Help", "Open…", "Selection"] {
+            assert!(
+                texts.iter().any(|text| text == expected),
+                "{expected:?} missing from the Menu tab: {texts:?}"
+            );
+        }
+        // The dynamic menus are configurable as a whole.
+        assert!(texts.iter().any(|text| text == "Presets"), "{texts:?}");
+        // Hiding a menu only unticks it: the row stays so it can be shown
+        // again without restoring every default.
+        app.shell
+            .menu
+            .set_menu_visible(crate::ui::menu_layout::MenuBar::Help, false);
+        let texts = painted_texts(&mut app);
+        assert!(texts.iter().any(|text| text == "Help"), "{texts:?}");
     }
 
     #[test]

@@ -713,6 +713,7 @@ Member	عضو
 Member {0} is now a {1}	العضو {0} أصبح الآن {1}
 Member {0} role is now '{1}'	أصبح دور العضو {0} الآن '{1}'
 Memberships	العضويات
+Menu	القائمة
 Menu path	مسار القائمة
 Merge	ادمج
 Merge GPX layer	دمج طبقة GPX
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	استعادة المستوى عندما ي�
 Restore every default binding	استعادة كل الربط الافتراضي
 Restore previous session	استعادة الجلسة السابقة
 Restore selected tags	استعادة الوسوم المحددة
+Restore the default menu	استعادة القائمة الافتراضية
 Retry	أعد المحاولة
 Retry tiles	أعد محاولة البلاط
 Retry upload	أعد محاولة التحميل
@@ -1286,9 +1288,12 @@ Show notes on the map	إظهار الملاحظات على الخريطة
 Show on map	عرض على الخريطة
 Show only applicable to selection	إظهار ما ينطبق على التحديد فقط
 Show or hide	إظهار أو إخفاء
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	إظهار أو إخفاء القوائم وعناصرها، وتحريكها إلى الأعلى أو الأسفل. يبقى العنصر المخفي متاحًا عبر اختصار لوحة المفاتيح وعبر عناصر قائمة البحث.
 Show or hide the whole right dock	إظهار أو إخفاء الرصيف الأيمن بالكامل
 Show or hide this dock section	إظهار أو إخفاء قسم الإرساء هذا
+Show or hide this entry	إظهار أو إخفاء هذا العنصر
 Show or hide this layer on the map	إظهار أو إخفاء هذه الطبقة على الخريطة
+Show or hide this menu	إظهار أو إخفاء هذه القائمة
 Show system files	إظهار ملفات النظام
 Show tags	إظهار العلامات
 Show the frame HUD	إظهار الإطار HUD

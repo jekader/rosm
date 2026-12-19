@@ -224,7 +224,8 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   collapsed Advanced OAuth settings section for custom client IDs/secrets and
   endpoints, basic per-user password authentication, proxy and Overpass
   endpoint), Remote control (port and endpoint), Shortcuts
-  (rebindable keys with conflict checks and per-command reset), Validator,
+  (rebindable keys with conflict checks and per-command reset), Menu (show,
+  hide and reorder the top menus and their entries), Validator,
   Plugins (built-in and WASM modules with their enable checkboxes and a
   Reload plugins button), Backup (autosave on/off, interval, directory and
   session restore policy) and Advanced
@@ -243,6 +244,12 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   dock toggle. View → Toolbar… (Ctrl+Alt+T) hides, reorders and resets the
   buttons; the order persists. Undo/redo disable when the history is empty and
   their tooltips show the next command's name.
+- **Menu bar layout**: Preferences → Menu ports JOSM's toolbar-editor model to
+  the top menu: every menu and its File/Edit/View/Help entries can be shown,
+  hidden and moved up or down, and Restore the default menu resets the lot. The
+  Presets, Imagery and Plugins menus have dynamic contents, so they are
+  configurable as a whole. A hidden entry stays reachable from its keyboard
+  shortcut and from Help → Search menu items.
 - **P3 editing windows**: Help → Search menu items (Ctrl+Alt+F) is a command
   palette over every menu action; Edit → Users lists the data set's last
   editors and selects their objects; Save layers writes several data layers at
@@ -1295,6 +1302,7 @@ cargo run -- --screenshot docs/user-list.png --script fixtures/user-list.script 
 cargo run -- --screenshot docs/save-layers.png --script fixtures/save-layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/jump-to-position.png --script fixtures/jump-to-position.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/toolbar-preferences.png --script fixtures/toolbar-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/menu-preferences.png --script fixtures/menu-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/merge-gpx.png --script fixtures/merge-gpx.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/gpx-depth.png --script fixtures/gpx-depth.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/delete-from-relation.png --script fixtures/delete-from-relation.script fixtures/delete-from-relation.osm
@@ -1397,7 +1405,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
 `docs/backup-preferences.png`, `docs/validator.png`, `docs/validator-fix.png`, `docs/advanced-info.png`,
-`docs/filter.png`, `docs/preferences.png`, `docs/about.png`,
+`docs/filter.png`, `docs/preferences.png`, `docs/menu-preferences.png`, `docs/about.png`,
 `docs/file-picker.png`, `docs/plugins.png`,
 `docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
 `docs/plugin-selection-overlay.png`,

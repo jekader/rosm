@@ -132,6 +132,12 @@ pub struct SavedSettings {
     pub toolbar_order: Vec<String>,
     /// Toolbar buttons hidden by the user.
     pub toolbar_hidden: Vec<String>,
+    /// Top menu order, left to right.
+    pub menu_order: Vec<String>,
+    /// Per-menu entry order as `menu=entry,entry`.
+    pub menu_entries: Vec<String>,
+    /// Hidden menus and entries as `menu` or `menu.entry`.
+    pub menu_hidden: Vec<String>,
     /// Floating window geometry as `kind=x,y,w,h`.
     pub window_geometry: Vec<String>,
     /// Provider URL added automatically as an imagery layer at startup.
@@ -282,6 +288,9 @@ impl Default for SavedSettings {
             shortcut_overrides: Vec::new(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
+            menu_order: Vec::new(),
+            menu_entries: Vec::new(),
+            menu_hidden: Vec::new(),
             window_geometry: Vec::new(),
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
@@ -365,6 +374,7 @@ enum Section {
     Upload,
     Shortcuts,
     Toolbar,
+    Menu,
     Windows,
     Imagery,
     Display,
@@ -721,6 +731,21 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.menu_order.is_empty()
+            || !self.menu_entries.is_empty()
+            || !self.menu_hidden.is_empty()
+        {
+            out.push_str("\n[menu]\n");
+            for (index, key) in self.menu_order.iter().enumerate() {
+                out.push_str(&format!("\"order_{index}\" = \"{}\"\n", toml_escape(key)));
+            }
+            for (index, line) in self.menu_entries.iter().enumerate() {
+                out.push_str(&format!("\"entries_{index}\" = \"{}\"\n", toml_escape(line)));
+            }
+            for (index, key) in self.menu_hidden.iter().enumerate() {
+                out.push_str(&format!("\"hidden_{index}\" = \"{}\"\n", toml_escape(key)));
+            }
+        }
         if !self.window_geometry.is_empty() {
             out.push_str("\n[windows]\n");
             for (index, geometry) in self.window_geometry.iter().enumerate() {
@@ -1062,6 +1087,8 @@ impl SavedSettings {
                     Section::Shortcuts
                 } else if header == "toolbar" {
                     Section::Toolbar
+                } else if header == "menu" {
+                    Section::Menu
                 } else if header == "windows" {
                     Section::Windows
                 } else if header == "imagery" {
@@ -1455,6 +1482,21 @@ impl SavedSettings {
                         && let Some(value) = toml_string(value)
                     {
                         settings.toolbar_hidden.push(value);
+                    }
+                }
+                Section::Menu => {
+                    if key.starts_with("order_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.menu_order.push(value);
+                    } else if key.starts_with("entries_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.menu_entries.push(value);
+                    } else if key.starts_with("hidden_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.menu_hidden.push(value);
                     }
                 }
                 Section::Windows => {
@@ -2299,6 +2341,9 @@ mod tests {
             shortcut_overrides: vec!["open=Ctrl+Alt+J".to_owned()],
             toolbar_order: vec!["open".to_owned(), "save".to_owned(), "undo".to_owned()],
             toolbar_hidden: vec!["mirror".to_owned()],
+            menu_order: vec!["help".to_owned(), "file".to_owned()],
+            menu_entries: vec!["file=quit,open".to_owned()],
+            menu_hidden: vec!["view".to_owned(), "file.save".to_owned()],
             window_geometry: vec!["layer_info=10.0,20.0,360.0,320.0".to_owned()],
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,

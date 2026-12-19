@@ -712,6 +712,7 @@ Member	Member
 Member {0} is now a {1}	Member {0} is now a {1}
 Member {0} role is now '{1}'	Member {0} role is now '{1}'
 Memberships	Memberships
+Menu	Menu
 Menu path	Menu path
 Merge	Merge
 Merge GPX layer	Merge GPX layer
@@ -1112,6 +1113,7 @@ Restore a level when it stays below	Restore a level when it stays below
 Restore every default binding	Restore every default binding
 Restore previous session	Restore previous session
 Restore selected tags	Restore selected tags
+Restore the default menu	Restore the default menu
 Retry	Retry
 Retry tiles	Retry tiles
 Retry upload	Retry upload
@@ -1275,9 +1277,12 @@ Show nodes	Show nodes
 Show notes on the map	Show notes on the map
 Show on map	Show on map
 Show or hide	Show or hide
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.
 Show or hide the whole right dock	Show or hide the whole right dock
 Show or hide this dock section	Show or hide this dock section
+Show or hide this entry	Show or hide this entry
 Show or hide this layer on the map	Show or hide this layer on the map
+Show or hide this menu	Show or hide this menu
 Show system files	Show system files
 Show tags	Show tags
 Show tile bounds	Show tile bounds

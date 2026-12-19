@@ -709,6 +709,7 @@ Member	חָבֵר
 Member {0} is now a {1}	חבר {0} הוא כעת {1}
 Member {0} role is now '{1}'	תפקיד חבר {0} הוא כעת '{1}'
 Memberships	חברות
+Menu	תפריט
 Menu path	נתיב תפריט
 Merge	לְמַזֵג
 Merge GPX layer	מיזוג שכבת GPX
@@ -1108,6 +1109,7 @@ Restore a level when it stays below	שחזר רמה כשהיא נשארת מתח
 Restore every default binding	שחזר כל כריכת ברירת מחדל
 Restore previous session	שחזר הפעלה קודמת
 Restore selected tags	שחזר את התגים שנבחרו
+Restore the default menu	שחזר את תפריט ברירת המחדל
 Retry	נסה שוב
 Retry tiles	נסה שוב אריחים
 Retry upload	נסה שוב להעלות
@@ -1271,9 +1273,12 @@ Show nodes	הצג צמתים
 Show notes on the map	הצג הערות על המפה
 Show on map	הצג על המפה
 Show or hide	הצג או הסתר
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	הצג או הסתר תפריטים ואת הפריטים שלהם, והעבר אותם למעלה או למטה. פריט מוסתר נשאר נגיש דרך קיצור המקלדת ובדיאלוג חיפוש פריטי תפריט.
 Show or hide the whole right dock	הצג או הסתר את כל הרציף הימני
 Show or hide this dock section	הצג או הסתר קטע רציף זה
+Show or hide this entry	הצג או הסתר פריט זה
 Show or hide this layer on the map	הצג או הסתר שכבה זו במפה
+Show or hide this menu	הצג או הסתר תפריט זה
 Show system files	הצג קבצי מערכת
 Show tags	הצג תגים
 Show tile bounds	הצג את גבולות האריחים

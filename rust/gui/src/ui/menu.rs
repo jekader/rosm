@@ -2,12 +2,13 @@
 
 use egui::{Button, Margin, RichText};
 
+use super::menu_layout::{MenuBar, MenuEntry};
 use super::shortcuts::Command;
 use super::theme;
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 
-/// Draws File / Edit / View / Imagery / Plugins / Help.
+/// Draws the configured top menus in their saved order (mirrored in RTL).
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Panel::top("menu_bar")
         .frame(
@@ -19,29 +20,48 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 )),
         )
         .show(ui, |ui| {
+            let menus = app.shell.menu.visible_menus();
             if app.shell.is_rtl() {
-                // Mirror the bar: Help is the rightmost item in an RTL window.
+                // Mirror the bar: the first menu is the rightmost item in RTL.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    help_menu(app, ui);
-                    plugins_menu(app, ui);
-                    super::imagery::menu(app, ui);
-                    presets_menu(app, ui);
-                    view_menu(app, ui);
-                    edit_menu(app, ui);
-                    file_menu(app, ui);
+                    for menu in menus.iter().rev() {
+                        top_menu(app, ui, *menu);
+                    }
                 });
             } else {
                 egui::MenuBar::new().ui(ui, |ui| {
-                    file_menu(app, ui);
-                    edit_menu(app, ui);
-                    view_menu(app, ui);
-                    presets_menu(app, ui);
-                    super::imagery::menu(app, ui);
-                    plugins_menu(app, ui);
-                    help_menu(app, ui);
+                    for menu in &menus {
+                        top_menu(app, ui, *menu);
+                    }
                 });
             }
         });
+}
+
+/// One top-level menu, by the layout's stable id.
+fn top_menu(app: &mut RosmApp, ui: &mut egui::Ui, menu: MenuBar) {
+    match menu {
+        MenuBar::File => file_menu(app, ui),
+        MenuBar::Edit => edit_menu(app, ui),
+        MenuBar::View => view_menu(app, ui),
+        MenuBar::Presets => presets_menu(app, ui),
+        MenuBar::Imagery => super::imagery::menu(app, ui),
+        MenuBar::Plugins => plugins_menu(app, ui),
+        MenuBar::Help => help_menu(app, ui),
+    }
+}
+
+/// Draws the visible entries of `menu` in the saved order, with the default
+/// group separators only between visible entries.
+fn entries(app: &mut RosmApp, ui: &mut egui::Ui, menu: MenuBar, mut draw: impl FnMut(&mut RosmApp, &mut egui::Ui, MenuEntry)) {
+    let mut first = true;
+    for entry in app.shell.menu.visible_entries(menu) {
+        if entry.starts_group() && !first {
+            ui.separator();
+        }
+        first = false;
+        draw(app, ui, entry);
+    }
 }
 
 /// The Plugins menu: commands every running guest exported, plus the log
@@ -408,195 +428,21 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .max_height(max_height)
             .show(ui, |ui| {
-                if item(app, ui, tr.t("Open…"), Command::Open).clicked() {
-                    app.run_command(Command::Open, ui.ctx());
-                    ui.close();
-                }
-                let recent = app.shell.recent_files.clone();
-                ui.add_enabled_ui(!recent.is_empty(), |ui| {
-                    ui.menu_button(tr.t("Open recent"), |ui| {
-                        let mut chosen = None;
-                        for path in &recent {
-                            if ui
-                                .button(path.display().to_string())
-                                .on_hover_text(path.display().to_string())
-                                .clicked()
-                            {
-                                chosen = Some(path.clone());
-                            }
-                        }
-                        ui.separator();
-                        if ui.button(tr.t("Clear recent")).clicked() {
-                            app.shell.clear_recent_files();
-                            app.remember_ui_settings();
-                            ui.close();
-                        }
-                        if let Some(path) = chosen {
-                            match app.open_any_file(&path) {
-                                Ok(_) => {}
-                                Err(error) => app.shell.set_status(app.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
-                            }
-                            ui.close();
-                        }
-                    });
+                entries(app, ui, MenuBar::File, |app, ui, entry| match entry {
+                    MenuEntry::FileOpen => file_open_entry(app, ui),
+                    MenuEntry::FileSave => file_save_entry(app, ui),
+                    MenuEntry::FileDownload => file_download_entry(app, ui),
+                    MenuEntry::FileUpdate => file_update_entry(app, ui),
+                    MenuEntry::FileUpload => file_upload_entry(app, ui),
+                    MenuEntry::FileChangesets => file_changesets_entry(app, ui),
+                    MenuEntry::FileNotes => file_notes_entry(app, ui),
+                    MenuEntry::FileMedia => file_media_entry(app, ui),
+                    MenuEntry::FileSession => file_session_entry(app, ui),
+                    MenuEntry::FileExportGpx => file_export_gpx_entry(app, ui),
+                    MenuEntry::FileRestart => file_restart_entry(app, ui),
+                    MenuEntry::FileQuit => file_quit_entry(app, ui),
+                    _ => {}
                 });
-                if item(app, ui, tr.t("Save"), Command::Save).clicked() {
-                    app.run_command(Command::Save, ui.ctx());
-                    ui.close();
-                }
-                if ui.button(tr.t("Save layers…")).clicked() {
-                    app.open_save_layers_dialog();
-                    ui.close();
-                }
-                ui.separator();
-                let saved_selection = app
-                    .shell
-                    .selection
-                    .items()
-                    .iter()
-                    .any(|primitive| primitive.id() > 0);
-                let download = ui.menu_button(tr.t("Download"), |ui| {
-                    if ui.button(tr.t("Download from OSM…")).clicked() {
-                        app.open_download_dialog();
-                        ui.close();
-                    }
-                    if ui.button(tr.t("Download primitive…")).clicked() {
-                        app.open_download_primitive_dialog();
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            !app.shell.selection.is_empty(),
-                            Button::new(tr.t("Download along way…")),
-                        )
-                        .on_hover_text(tr.t("Download the area around the selected ways"))
-                        .clicked()
-                    {
-                        app.open_download_along_dialog();
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            saved_selection,
-                            Button::new(tr.t("Download parent ways/relations…")).shortcut_text(
-                                app.shell.shortcuts.label(Command::DownloadReferrers),
-                            ),
-                        )
-                        .on_hover_text(
-                            tr.t("Download the ways and relations that refer to the selection"),
-                        )
-                        .clicked()
-                    {
-                        app.run_command(Command::DownloadReferrers, ui.ctx());
-                        ui.close();
-                    }
-                });
-                remember_file_submenu(app, ui, "Download", &download.response);
-                let update = ui.menu_button(tr.t("Update"), |ui| {
-                    if ui
-                        .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
-                        .on_hover_text(tr.t(
-                            "Re-download the active layer's area and merge the result, keeping local edits",
-                        ))
-                        .clicked()
-                    {
-                        app.update_data();
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            saved_selection,
-                            Button::new(tr.t("Update selection")).shortcut_text(
-                                app.shell.shortcuts.label(Command::UpdateSelection),
-                            ),
-                        )
-                        .on_hover_text(tr.t("Re-download the selected objects from the server"))
-                        .clicked()
-                    {
-                        app.run_command(Command::UpdateSelection, ui.ctx());
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            app.can_update_modified(),
-                            Button::new(tr.t("Update modified")).shortcut_text(
-                                app.shell.shortcuts.label(Command::UpdateModified),
-                            ),
-                        )
-                        .on_hover_text(tr.t("Re-download the locally modified saved objects"))
-                        .clicked()
-                    {
-                        app.run_command(Command::UpdateModified, ui.ctx());
-                        ui.close();
-                    }
-                });
-                remember_file_submenu(app, ui, "Update", &update.response);
-                let upload = ui.menu_button(tr.t("Upload"), |ui| {
-                    if ui.button(tr.t("Upload changes…")).clicked() {
-                        app.open_upload_dialog();
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            !app.shell.selection.is_empty(),
-                            Button::new(tr.t("Upload selection…")),
-                        )
-                        .on_hover_text(tr.t("Upload only the selected primitives and their members"))
-                        .clicked()
-                    {
-                        app.open_upload_selection_dialog();
-                        ui.close();
-                    }
-                });
-                remember_file_submenu(app, ui, "Upload", &upload.response);
-                let changesets = ui.menu_button(tr.t("Changesets"), |ui| {
-                    if ui.button(tr.t("Changeset manager…")).clicked() {
-                        app.open_changeset_manager();
-                        ui.close();
-                    }
-                    if ui.button(tr.t("Close changeset…")).clicked() {
-                        app.open_close_changeset_dialog();
-                        ui.close();
-                    }
-                });
-                remember_file_submenu(app, ui, "Changesets", &changesets.response);
-                if ui.button(tr.t("Notes…")).clicked() {
-                    app.open_notes_dialog();
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button(tr.t("Photos/audio…")).clicked() {
-                    app.open_media_dialog();
-                    ui.close();
-                }
-                if ui.button(tr.t("Session…")).clicked() {
-                    app.session.dialog = true;
-                    app.session.error = None;
-                    ui.close();
-                }
-                if ui
-                    .button(tr.t("Export GPX…"))
-                    .on_hover_text(tr.t("Write the active data layer or a GPX layer as GPX"))
-                    .clicked()
-                {
-                    app.open_gpx_export();
-                    ui.close();
-                }
-                ui.separator();
-                if ui
-                    .button(tr.t("Restart"))
-                    .on_hover_text(tr.t("Restart ROSM with the same arguments"))
-                    .clicked()
-                {
-                    if app.request_restart() {
-                        app.restart_now(ui.ctx());
-                    }
-                    ui.close();
-                }
-                if item(app, ui, tr.t("Quit"), Command::Quit).clicked() {
-                    app.run_command(Command::Quit, ui.ctx());
-                    ui.close();
-                }
             });
     });
     // Screenshot hook: keep the menu open across the scripted passes. A popup
@@ -635,53 +481,319 @@ fn remember_file_submenu(
     }
 }
 
+// File entries, one function each so the Preferences menu editor can show,
+// hide and reorder them. They keep the order and code of the old flat menu.
+
+fn file_open_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Open…"), Command::Open).clicked() {
+        app.run_command(Command::Open, ui.ctx());
+        ui.close();
+    }
+    let recent = app.shell.recent_files.clone();
+    ui.add_enabled_ui(!recent.is_empty(), |ui| {
+        ui.menu_button(tr.t("Open recent"), |ui| {
+            let mut chosen = None;
+            for path in &recent {
+                if ui
+                    .button(path.display().to_string())
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    chosen = Some(path.clone());
+                }
+            }
+            ui.separator();
+            if ui.button(tr.t("Clear recent")).clicked() {
+                app.shell.clear_recent_files();
+                app.remember_ui_settings();
+                ui.close();
+            }
+            if let Some(path) = chosen {
+                match app.open_any_file(&path) {
+                    Ok(_) => {}
+                    Err(error) => app.shell.set_status(app.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
+                }
+                ui.close();
+            }
+        });
+    });
+}
+
+fn file_save_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Save"), Command::Save).clicked() {
+        app.run_command(Command::Save, ui.ctx());
+        ui.close();
+    }
+    if ui.button(tr.t("Save layers…")).clicked() {
+        app.open_save_layers_dialog();
+        ui.close();
+    }
+}
+
+fn file_download_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let saved_selection = app
+        .shell
+        .selection
+        .items()
+        .iter()
+        .any(|primitive| primitive.id() > 0);
+    let download = ui.menu_button(tr.t("Download"), |ui| {
+        if ui.button(tr.t("Download from OSM…")).clicked() {
+            app.open_download_dialog();
+            ui.close();
+        }
+        if ui.button(tr.t("Download primitive…")).clicked() {
+            app.open_download_primitive_dialog();
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                !app.shell.selection.is_empty(),
+                Button::new(tr.t("Download along way…")),
+            )
+            .on_hover_text(tr.t("Download the area around the selected ways"))
+            .clicked()
+        {
+            app.open_download_along_dialog();
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                saved_selection,
+                Button::new(tr.t("Download parent ways/relations…")).shortcut_text(
+                    app.shell.shortcuts.label(Command::DownloadReferrers),
+                ),
+            )
+            .on_hover_text(tr.t("Download the ways and relations that refer to the selection"))
+            .clicked()
+        {
+            app.run_command(Command::DownloadReferrers, ui.ctx());
+            ui.close();
+        }
+    });
+    remember_file_submenu(app, ui, "Download", &download.response);
+}
+
+fn file_update_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let saved_selection = app
+        .shell
+        .selection
+        .items()
+        .iter()
+        .any(|primitive| primitive.id() > 0);
+    let update = ui.menu_button(tr.t("Update"), |ui| {
+        if ui
+            .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
+            .on_hover_text(tr.t(
+                "Re-download the active layer's area and merge the result, keeping local edits",
+            ))
+            .clicked()
+        {
+            app.update_data();
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                saved_selection,
+                Button::new(tr.t("Update selection")).shortcut_text(
+                    app.shell.shortcuts.label(Command::UpdateSelection),
+                ),
+            )
+            .on_hover_text(tr.t("Re-download the selected objects from the server"))
+            .clicked()
+        {
+            app.run_command(Command::UpdateSelection, ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                app.can_update_modified(),
+                Button::new(tr.t("Update modified")).shortcut_text(
+                    app.shell.shortcuts.label(Command::UpdateModified),
+                ),
+            )
+            .on_hover_text(tr.t("Re-download the locally modified saved objects"))
+            .clicked()
+        {
+            app.run_command(Command::UpdateModified, ui.ctx());
+            ui.close();
+        }
+    });
+    remember_file_submenu(app, ui, "Update", &update.response);
+}
+
+fn file_upload_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let upload = ui.menu_button(tr.t("Upload"), |ui| {
+        if ui.button(tr.t("Upload changes…")).clicked() {
+            app.open_upload_dialog();
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                !app.shell.selection.is_empty(),
+                Button::new(tr.t("Upload selection…")),
+            )
+            .on_hover_text(tr.t("Upload only the selected primitives and their members"))
+            .clicked()
+        {
+            app.open_upload_selection_dialog();
+            ui.close();
+        }
+    });
+    remember_file_submenu(app, ui, "Upload", &upload.response);
+}
+
+fn file_changesets_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let changesets = ui.menu_button(tr.t("Changesets"), |ui| {
+        if ui.button(tr.t("Changeset manager…")).clicked() {
+            app.open_changeset_manager();
+            ui.close();
+        }
+        if ui.button(tr.t("Close changeset…")).clicked() {
+            app.open_close_changeset_dialog();
+            ui.close();
+        }
+    });
+    remember_file_submenu(app, ui, "Changesets", &changesets.response);
+}
+
+fn file_notes_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("Notes…")).clicked() {
+        app.open_notes_dialog();
+        ui.close();
+    }
+}
+
+fn file_media_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("Photos/audio…")).clicked() {
+        app.open_media_dialog();
+        ui.close();
+    }
+}
+
+fn file_session_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("Session…")).clicked() {
+        app.session.dialog = true;
+        app.session.error = None;
+        ui.close();
+    }
+}
+
+fn file_export_gpx_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui
+        .button(tr.t("Export GPX…"))
+        .on_hover_text(tr.t("Write the active data layer or a GPX layer as GPX"))
+        .clicked()
+    {
+        app.open_gpx_export();
+        ui.close();
+    }
+}
+
+fn file_restart_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui
+        .button(tr.t("Restart"))
+        .on_hover_text(tr.t("Restart ROSM with the same arguments"))
+        .clicked()
+    {
+        if app.request_restart() {
+            app.restart_now(ui.ctx());
+        }
+        ui.close();
+    }
+}
+
+fn file_quit_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Quit"), Command::Quit).clicked() {
+        app.run_command(Command::Quit, ui.ctx());
+        ui.close();
+    }
+}
+
 fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.menu_button(tr.t("Edit"), |ui| {
-        let undo = match app.editor.undo_label() {
-            Some(label) => format!("Undo {label}"),
-            None => "Undo".to_owned(),
-        };
-        if ui
-            .add_enabled(
-                app.editor.can_undo(),
-                Button::new(undo).shortcut_text(app.shell.shortcuts.label(Command::Undo)),
-            )
-            .clicked()
-        {
-            app.run_command(Command::Undo, ui.ctx());
-            ui.close();
-        }
-        let redo = match app.editor.redo_label() {
-            Some(label) => format!("Redo {label}"),
-            None => "Redo".to_owned(),
-        };
-        if ui
-            .add_enabled(
-                app.editor.can_redo(),
-                Button::new(redo).shortcut_text(app.shell.shortcuts.label(Command::Redo)),
-            )
-            .clicked()
-        {
-            app.run_command(Command::Redo, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, tr.t("History…"), Command::History).clicked() {
-            app.run_command(Command::History, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, tr.t("Object history…"), Command::ObjectHistory).clicked() {
-            app.run_command(Command::ObjectHistory, ui.ctx());
-            ui.close();
-        }
-        ui.separator();
-        ui.menu_button(tr.t("Selection"), |ui| edit_selection_menu(app, ui));
-        ui.menu_button(tr.t("Clipboard"), |ui| edit_clipboard_menu(app, ui));
-        ui.menu_button(tr.t("Geometry"), |ui| edit_geometry_menu(app, ui));
-        ui.menu_button(tr.t("Delete"), |ui| edit_delete_menu(app, ui));
-        ui.separator();
-        ui.menu_button(tr.t("Tools"), |ui| edit_tools_menu(app, ui));
+        entries(app, ui, MenuBar::Edit, |app, ui, entry| match entry {
+            MenuEntry::EditUndoRedo => edit_undo_redo_entry(app, ui),
+            MenuEntry::EditHistory => edit_history_entry(app, ui),
+            MenuEntry::EditObjectHistory => edit_object_history_entry(app, ui),
+            MenuEntry::EditSelection => {
+                ui.menu_button(tr.t("Selection"), |ui| edit_selection_menu(app, ui));
+            }
+            MenuEntry::EditClipboard => {
+                ui.menu_button(tr.t("Clipboard"), |ui| edit_clipboard_menu(app, ui));
+            }
+            MenuEntry::EditGeometry => {
+                ui.menu_button(tr.t("Geometry"), |ui| edit_geometry_menu(app, ui));
+            }
+            MenuEntry::EditDelete => {
+                ui.menu_button(tr.t("Delete"), |ui| edit_delete_menu(app, ui));
+            }
+            MenuEntry::EditTools => {
+                ui.menu_button(tr.t("Tools"), |ui| edit_tools_menu(app, ui));
+            }
+            _ => {}
+        });
     });
+}
+
+fn edit_undo_redo_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let undo = match app.editor.undo_label() {
+        Some(label) => format!("Undo {label}"),
+        None => "Undo".to_owned(),
+    };
+    if ui
+        .add_enabled(
+            app.editor.can_undo(),
+            Button::new(undo).shortcut_text(app.shell.shortcuts.label(Command::Undo)),
+        )
+        .clicked()
+    {
+        app.run_command(Command::Undo, ui.ctx());
+        ui.close();
+    }
+    let redo = match app.editor.redo_label() {
+        Some(label) => format!("Redo {label}"),
+        None => "Redo".to_owned(),
+    };
+    if ui
+        .add_enabled(
+            app.editor.can_redo(),
+            Button::new(redo).shortcut_text(app.shell.shortcuts.label(Command::Redo)),
+        )
+        .clicked()
+    {
+        app.run_command(Command::Redo, ui.ctx());
+        ui.close();
+    }
+}
+
+fn edit_history_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("History…"), Command::History).clicked() {
+        app.run_command(Command::History, ui.ctx());
+        ui.close();
+    }
+}
+
+fn edit_object_history_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Object history…"), Command::ObjectHistory).clicked() {
+        app.run_command(Command::ObjectHistory, ui.ctx());
+        ui.close();
+    }
 }
 
 /// Edit → Selection.
@@ -902,57 +1014,86 @@ fn edit_tools_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let response = ui.menu_button(tr.t("View"), |ui| {
-        ui.menu_button(tr.t("Zoom"), |ui| view_zoom_menu(app, ui));
-        ui.menu_button(tr.t("Mode"), |ui| view_mode_menu(app, ui));
-        ui.menu_button(tr.t("Panels"), |ui| view_panels_menu(app, ui));
-        ui.menu_button(tr.t("Data"), |ui| view_data_menu(app, ui));
-        ui.menu_button(tr.t("Grid"), |ui| view_grid_menu(app, ui));
-        ui.menu_button(tr.t("Style"), |ui| view_style_menu(app, ui));
-        ui.menu_button(tr.t("Navigate"), |ui| view_navigate_menu(app, ui));
-        ui.separator();
-        let mut follow = app.shell.viewport_follow;
-        if ui
-            .checkbox(&mut follow, tr.t("Follow the pointer"))
-            .on_hover_text(
-                tr.t("Pan toward the pointer while it stays in the edge margin of the map"),
-            )
-            .changed()
-        {
-            app.shell.viewport_follow = follow;
-            app.remember_ui_settings();
-        }
-        let mut boundaries = app.map.show_downloaded_boundaries;
-        if ui
-            .checkbox(&mut boundaries, tr.t("Downloaded data boundaries"))
-            .on_hover_text(
-                tr.t("Hatch the area outside the downloaded extent of each visible layer"),
-            )
-            .changed()
-        {
-            app.map.show_downloaded_boundaries = boundaries;
-            app.remember_ui_settings();
-        }
-        let mut hud = app.shell.performance.hud;
-        if ui
-            .checkbox(&mut hud, tr.t("Frame HUD"))
-            .on_hover_text(
-                tr.t("Frame time, fps, UI build time, drawn vertices and the adaptive level"),
-            )
-            .changed()
-        {
-            app.shell.performance.hud = hud;
-            app.remember_ui_settings();
-        }
-        ui.separator();
-        if ui.button(tr.t("Remote control…")).clicked() {
-            app.remote_control.dialog = true;
-            ui.close();
-        }
+        entries(app, ui, MenuBar::View, |app, ui, entry| match entry {
+            MenuEntry::ViewZoom => {
+                ui.menu_button(tr.t("Zoom"), |ui| view_zoom_menu(app, ui));
+            }
+            MenuEntry::ViewMode => {
+                ui.menu_button(tr.t("Mode"), |ui| view_mode_menu(app, ui));
+            }
+            MenuEntry::ViewPanels => {
+                ui.menu_button(tr.t("Panels"), |ui| view_panels_menu(app, ui));
+            }
+            MenuEntry::ViewData => {
+                ui.menu_button(tr.t("Data"), |ui| view_data_menu(app, ui));
+            }
+            MenuEntry::ViewGrid => {
+                ui.menu_button(tr.t("Grid"), |ui| view_grid_menu(app, ui));
+            }
+            MenuEntry::ViewStyle => {
+                ui.menu_button(tr.t("Style"), |ui| view_style_menu(app, ui));
+            }
+            MenuEntry::ViewNavigate => {
+                ui.menu_button(tr.t("Navigate"), |ui| view_navigate_menu(app, ui));
+            }
+            MenuEntry::ViewFollowPointer => view_follow_entry(app, ui),
+            MenuEntry::ViewBoundaries => view_boundaries_entry(app, ui),
+            MenuEntry::ViewHud => view_hud_entry(app, ui),
+            MenuEntry::ViewRemoteControl => view_remote_control_entry(app, ui),
+            _ => {}
+        });
     });
     // Screenshot hook: the first pass opens the menu, the second paints it.
     if std::mem::take(&mut app.shell.open_view_menu) {
         let popup = egui::Popup::menu(&response.response);
         egui::Popup::open_id(ui.ctx(), popup.get_id());
+    }
+}
+
+fn view_follow_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let mut follow = app.shell.viewport_follow;
+    if ui
+        .checkbox(&mut follow, tr.t("Follow the pointer"))
+        .on_hover_text(tr.t("Pan toward the pointer while it stays in the edge margin of the map"))
+        .changed()
+    {
+        app.shell.viewport_follow = follow;
+        app.remember_ui_settings();
+    }
+}
+
+fn view_boundaries_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let mut boundaries = app.map.show_downloaded_boundaries;
+    if ui
+        .checkbox(&mut boundaries, tr.t("Downloaded data boundaries"))
+        .on_hover_text(tr.t("Hatch the area outside the downloaded extent of each visible layer"))
+        .changed()
+    {
+        app.map.show_downloaded_boundaries = boundaries;
+        app.remember_ui_settings();
+    }
+}
+
+fn view_hud_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let mut hud = app.shell.performance.hud;
+    if ui
+        .checkbox(&mut hud, tr.t("Frame HUD"))
+        .on_hover_text(tr.t("Frame time, fps, UI build time, drawn vertices and the adaptive level"))
+        .changed()
+    {
+        app.shell.performance.hud = hud;
+        app.remember_ui_settings();
+    }
+}
+
+fn view_remote_control_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("Remote control…")).clicked() {
+        app.remote_control.dialog = true;
+        ui.close();
     }
 }
 
@@ -1354,6 +1495,67 @@ mod tests {
             assert!(pos.y > file.y, "the submenu is below the menu bar at {size:?}");
             assert!(screen.contains(pos), "the submenu at {pos:?} is inside {screen:?}");
         }
+    }
+
+    #[test]
+    fn the_menu_bar_follows_the_edited_layout() {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let ctx = egui::Context::default();
+        let mut app = menu_app();
+        app.headless = true;
+        // Only the menu bar's own row: the map and the docks paint other text.
+        let bar = |texts: &[(String, egui::Pos2)]| -> Vec<(String, egui::Pos2)> {
+            texts
+                .iter()
+                .filter(|(_, pos)| pos.y < 24.0)
+                .cloned()
+                .collect()
+        };
+        let labels = |texts: &[(String, egui::Pos2)]| -> Vec<String> {
+            bar(texts).into_iter().map(|(text, _)| text).collect()
+        };
+        let defaults = labels(&painted_texts(&ctx, &mut app, screen));
+        for label in ["File", "Edit", "View", "Presets", "Imagery", "Plugins", "Help"] {
+            assert!(defaults.iter().any(|text| text == label), "{defaults:?}");
+        }
+
+        // Hiding a menu removes its title, the rest stay.
+        app.shell.menu.set_menu_visible(MenuBar::Edit, false);
+        let hidden = labels(&painted_texts(&ctx, &mut app, screen));
+        assert!(!hidden.iter().any(|text| text == "Edit"), "{hidden:?}");
+        assert!(hidden.iter().any(|text| text == "File"), "{hidden:?}");
+
+        // Moving Help to the front really changes the painted order.
+        app.shell.menu.set_menu_visible(MenuBar::Edit, true);
+        app.shell.menu.move_menu(6, -6);
+        let moved = bar(&painted_texts(&ctx, &mut app, screen));
+        let x = |label: &str| {
+            moved
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, pos)| pos.x)
+                .unwrap_or_else(|| panic!("{label:?} is painted: {moved:?}"))
+        };
+        assert!(x("Help") < x("File"), "{moved:?}");
+    }
+
+    #[test]
+    fn a_hidden_menu_entry_stops_painting_in_its_menu() {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let ctx = egui::Context::default();
+        let mut app = menu_app();
+        app.headless = true;
+        app.shell.open_file_menu = true;
+        app.shell.menu_screenshot = true;
+        app.shell.menu.set_entry_visible(MenuEntry::FileSave, false);
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            texts = painted_texts(&ctx, &mut app, screen);
+        }
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(!all.contains(&"Save layers…"), "{all:?}");
+        assert!(all.contains(&"Open…"), "{all:?}");
+        assert!(all.contains(&"Quit"), "{all:?}");
     }
 
     #[test]
@@ -1774,24 +1976,46 @@ mod tests {
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.menu_button(tr.t("Help"), |ui| {
-        if item(app, ui, tr.t("Help"), Command::Help).clicked() {
-            app.run_command(Command::Help, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, tr.t("Search menu items…"), Command::MenuSearch).clicked() {
-            app.run_command(Command::MenuSearch, ui.ctx());
-            ui.close();
-        }
-        ui.separator();
-        if ui.button(tr.t("Keyboard shortcuts")).clicked() {
-            app.shell.shortcuts_dialog = true;
-            ui.close();
-        }
-        if ui.button(tr.t("About ROSM")).clicked() {
-            app.shell.about_dialog = true;
-            ui.close();
-        }
+        entries(app, ui, MenuBar::Help, |app, ui, entry| match entry {
+            MenuEntry::HelpHelp => help_help_entry(app, ui),
+            MenuEntry::HelpMenuSearch => help_menu_search_entry(app, ui),
+            MenuEntry::HelpShortcuts => help_shortcuts_entry(app, ui),
+            MenuEntry::HelpAbout => help_about_entry(app, ui),
+            _ => {}
+        });
     });
+}
+
+fn help_help_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Help"), Command::Help).clicked() {
+        app.run_command(Command::Help, ui.ctx());
+        ui.close();
+    }
+}
+
+fn help_menu_search_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if item(app, ui, tr.t("Search menu items…"), Command::MenuSearch).clicked() {
+        app.run_command(Command::MenuSearch, ui.ctx());
+        ui.close();
+    }
+}
+
+fn help_shortcuts_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("Keyboard shortcuts")).clicked() {
+        app.shell.shortcuts_dialog = true;
+        ui.close();
+    }
+}
+
+fn help_about_entry(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if ui.button(tr.t("About ROSM")).clicked() {
+        app.shell.about_dialog = true;
+        ui.close();
+    }
 }
 
 fn item(app: &RosmApp, ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {

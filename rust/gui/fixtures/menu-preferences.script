@@ -1,0 +1,4 @@
+# Scripted state for docs/menu-preferences.png: the Menu tab of Preferences,
+# where the top menu bar is reordered, shown and hidden like JOSM's toolbar.
+preferences
+preferences-tab menu

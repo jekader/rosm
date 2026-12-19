@@ -713,6 +713,7 @@ Member	國會議員
 Member {0} is now a {1}	成員 {0} 現在是 {1}
 Member {0} role is now '{1}'	成員 {0} 的角色現在是「{1}」
 Memberships	加入會員
+Menu	選單
 Menu path	菜單路徑
 Merge	合併
 Merge GPX layer	融合GPX層
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	恢復一個水平,
 Restore every default binding	恢復所有默認的結合
 Restore previous session	恢復上次會議
 Restore selected tags	恢復選取標籤
+Restore the default menu	恢復預設選單
 Retry	請再試一次
 Retry tiles	檢測回
 Retry upload	再次上傳
@@ -1286,9 +1288,12 @@ Show notes on the map	在地圖上顯示註冊
 Show on map	在地圖上顯示
 Show only applicable to selection	只顯示適用於選取項目的
 Show or hide	顯示或隱藏
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	顯示或隱藏選單及其項目，並上下移動它們。隱藏的項目仍可透過鍵盤快速鍵和「搜尋選單項目」存取。
 Show or hide the whole right dock	顯示或隱藏整個右邊碼頭
 Show or hide this dock section	顯示或隱藏這個碼頭部分
+Show or hide this entry	顯示或隱藏此項目
 Show or hide this layer on the map	在地圖上顯示或隱藏這個層次
+Show or hide this menu	顯示或隱藏此選單
 Show system files	顯示系統檔案
 Show tags	顯示標籤
 Show the frame HUD	顯示圖片的 HUD

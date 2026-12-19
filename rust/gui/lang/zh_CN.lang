@@ -713,6 +713,7 @@ Member	会员
 Member {0} is now a {1}	成员 {0} 现在是 {1}
 Member {0} role is now '{1}'	成员 {0} 角色现在为“{1}”
 Memberships	会员资格
+Menu	菜单
 Menu path	菜单路径
 Merge	合并
 Merge GPX layer	合并 GPX 图层
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	当水平低于水平时恢复水平
 Restore every default binding	恢复每个默认绑定
 Restore previous session	恢复之前的会话
 Restore selected tags	还原选定标签
+Restore the default menu	恢复默认菜单
 Retry	重试
 Retry tiles	重试瓷砖
 Retry upload	重试上传
@@ -1286,9 +1288,12 @@ Show notes on the map	在地图上显示注释
 Show on map	在地图上显示
 Show only applicable to selection	仅显示适用于所选对象的
 Show or hide	显示或隐藏
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	显示或隐藏菜单及其条目，并上下移动它们。隐藏的条目仍可通过键盘快捷键和“搜索菜单项”访问。
 Show or hide the whole right dock	显示或隐藏整个右侧停靠栏
 Show or hide this dock section	显示或隐藏此停靠部分
+Show or hide this entry	显示或隐藏此条目
 Show or hide this layer on the map	在地图上显示或隐藏该图层
+Show or hide this menu	显示或隐藏此菜单
 Show system files	显示系统文件
 Show tags	显示标签
 Show the frame HUD	显示框架HUD

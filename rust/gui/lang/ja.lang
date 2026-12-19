@@ -713,6 +713,7 @@ Member	メンバー
 Member {0} is now a {1}	{0}メンバーは {1}
 Member {0} role is now '{1}'	メンバー {0} の役割は '{1}' になりました
 Memberships	会員
+Menu	メニュー
 Menu path	メニュー経路
 Merge	結合
 Merge GPX layer	GPXレイヤーを合併する
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	レベルを戻す
 Restore every default binding	既定のすべての結合を復元する
 Restore previous session	前回のセッションを復元する
 Restore selected tags	選択したタグを復元
+Restore the default menu	既定のメニューに戻す
 Retry	再びやってみよう
 Retry tiles	復試用
 Retry upload	再起動
@@ -1286,9 +1288,12 @@ Show notes on the map	地図上のメモを表示する
 Show on map	地図で表示
 Show only applicable to selection	選択に適用可能なものだけ表示
 Show or hide	隠れても
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	メニューとその項目を表示または非表示にし、上下に移動します。非表示の項目もキーボードショートカットと「メニューのアイテムを探して...」から利用できます。
 Show or hide the whole right dock	横のドックを全部示し,隠す
 Show or hide this dock section	このドックセクションを表示または隠す
+Show or hide this entry	この項目を表示または非表示
 Show or hide this layer on the map	このレイヤーを地図に表示または隠す
+Show or hide this menu	このメニューを表示または非表示
 Show system files	システムファイル表示
 Show tags	タグ表示
 Show the frame HUD	フレーム HUD を表示する

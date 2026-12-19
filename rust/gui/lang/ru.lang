@@ -713,6 +713,7 @@ Member	Участник
 Member {0} is now a {1}	Участник {0} теперь {1}
 Member {0} role is now '{1}'	Роль участника {0} теперь '{1}'
 Memberships	Участие
+Menu	Меню
 Menu path	Путь меню
 Merge	Объединить
 Merge GPX layer	Объединить слой GPX
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	Восстанавливать уровен�
 Restore every default binding	Восстановить все привязки по умолчанию
 Restore previous session	Восстановить предыдущую сессию
 Restore selected tags	Восстановить выделенные теги
+Restore the default menu	Восстановить меню по умолчанию
 Retry	Повторить
 Retry tiles	Повторить загрузку тайлов
 Retry upload	Повторить отправку
@@ -1286,9 +1288,12 @@ Show notes on the map	Показать заметки на карте
 Show on map	Показать на карте
 Show only applicable to selection	Показывать только подходящие к выделению
 Show or hide	Показать или скрыть
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	Показать или скрыть меню и их пункты и переместить их вверх или вниз. Скрытый пункт остаётся доступен через сочетание клавиш и «Поиск пунктов меню».
 Show or hide the whole right dock	Показать или скрыть весь правый док
 Show or hide this dock section	Показать или скрыть этот раздел дока
+Show or hide this entry	Показать или скрыть этот пункт
 Show or hide this layer on the map	Показать или скрыть этот слой на карте
+Show or hide this menu	Показать или скрыть это меню
 Show system files	Показать системные файлы
 Show tags	Показать теги
 Show the frame HUD	Показать HUD кадра

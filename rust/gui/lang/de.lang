@@ -713,6 +713,7 @@ Member	Mitglied
 Member {0} is now a {1}	Mitglied {0} ist jetzt ein {1}
 Member {0} role is now '{1}'	Rolle von Mitglied {0} ist jetzt '{1}'
 Memberships	Mitgliedschaften
+Menu	Menü
 Menu path	Menüpfad
 Merge	Vereinen
 Merge GPX layer	GPX-Ebene verschmelzen
@@ -1114,6 +1115,7 @@ Restore a level when it stays below	Eine Stufe wiederherstellen, wenn sie darunt
 Restore every default binding	Jede Standardbelegung wiederherstellen
 Restore previous session	Vorherige Sitzung wiederherstellen
 Restore selected tags	Ausgewählte Tags wiederherstellen
+Restore the default menu	Standardmenü wiederherstellen
 Retry	Erneut versuchen
 Retry tiles	Kacheln erneut versuchen
 Retry upload	Hochladen erneut versuchen
@@ -1286,9 +1288,12 @@ Show notes on the map	Hinweise auf der Karte anzeigen
 Show on map	Auf der Karte anzeigen
 Show only applicable to selection	Nur auf Auswahl anwendbare anzeigen
 Show or hide	Anzeigen oder ausblenden
+Show or hide the menus and their entries, and move them up or down. A hidden entry stays reachable from its keyboard shortcut and from Search menu items.	Menüs und ihre Einträge ein- oder ausblenden und nach oben oder unten verschieben. Ein ausgeblendeter Eintrag bleibt über seine Tastenkombination und über „Menüeinträge suchen…“ erreichbar.
 Show or hide the whole right dock	Das ganze rechte Dock anzeigen oder ausblenden
 Show or hide this dock section	Diesen Dock-Bereich anzeigen oder ausblenden
+Show or hide this entry	Diesen Eintrag anzeigen oder ausblenden
 Show or hide this layer on the map	Diese Ebene auf der Karte anzeigen oder ausblenden
+Show or hide this menu	Dieses Menü anzeigen oder ausblenden
 Show system files	Systemdateien anzeigen
 Show tags	Merkmale anzeigen
 Show the frame HUD	Das Bild-HUD anzeigen

@@ -544,6 +544,7 @@ Dark palette (the important tokens):
 | widget       | `#2B313B` | button faces                           |
 | widget hover | `#38404D` | hovered controls                       |
 | border       | `#343A45` | separators and outlines                |
+| dock header  | `#343C49` | dock section title background          |
 | text         | `#E4E8F0` | primary text                           |
 
 Shared tuning: 6 px corner radius on widgets, 10 px on windows, 8 px on menus;

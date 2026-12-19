@@ -1800,3 +1800,6 @@ Only needed if your own application is registered as confidential; the built-in 
 Server and OAuth	الخادم و OAuth
 # Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# الخادم و OAuth\n\nاختر خادم OSM ضمن التفضيلات -> الخادم: OpenStreetMap افتراضيًا\nأو خادم تطوير OSM. تُشتق نقاط نهاية OAuth والتطبيق المضمّن\nمن عنوان URL لواجهة API، لذا يحتاج الاستخدام العادي فقط إلى\nزر التفويض.\n\nالخوادم المخصصة وتطبيق OAuth 2 الخاص بك مكانها في إعدادات OAuth\nالمتقدمة. لا تحتاج الملفات المحلية إلى رمز أو اتصال شبكة.\n
 URL copied to the clipboard	تم نسخ عنوان URL إلى الحافظة
+Changes discarded	تم تجاهل التغييرات
+Preferences cancelled	تم إلغاء التفضيلات
+Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	الإغلاق يحتفظ بالتغييرات التي تُطبَّق فورًا؛ إلغاء يستعيد الإعدادات من لحظة فتح النافذة. خيارات الإضافات تُطبَّق في التشغيل التالي.

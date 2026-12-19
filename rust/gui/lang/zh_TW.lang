@@ -1800,3 +1800,6 @@ Only needed if your own application is registered as confidential; the built-in 
 Server and OAuth	伺服器與 OAuth
 # Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# 伺服器與 OAuth\n\n在偏好設定 -> 伺服器中選擇 OSM 伺服器：預設為 OpenStreetMap\n或 OSM 開發伺服器。OAuth 端點與內建應用程式\n由 API URL 推導而來，因此一般使用只需要\n授權按鈕。\n\n自訂伺服器與您自己的 OAuth 2 應用程式位於進階 OAuth\n設定中。本機檔案永遠不需要權杖或網路連線。\n
 URL copied to the clipboard	URL 已複製到剪貼簿
+Changes discarded	已捨棄變更
+Preferences cancelled	已取消偏好設定
+Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	關閉會保留立即生效的變更；取消會還原開啟對話框時的設定。外掛啟用選項於下次啟動時生效。

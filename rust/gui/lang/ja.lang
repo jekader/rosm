@@ -1800,3 +1800,6 @@ Only needed if your own application is registered as confidential; the built-in 
 Server and OAuth	サーバーと OAuth
 # Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# サーバーと OAuth\n\n設定 -> サーバーで OSM サーバーを選びます。既定は OpenStreetMap\nまたは OSM 開発サーバーです。OAuth エンドポイントと組み込み\nアプリケーションは API URL から導出されるため、通常は\n認証ボタンだけで済みます。\n\nカスタムサーバーと独自の OAuth 2 アプリケーションは OAuth の詳細\n設定にあります。ローカルファイルにはトークンもネットワーク接続も不要です。\n
 URL copied to the clipboard	URL をクリップボードにコピーしました
+Changes discarded	変更を破棄しました
+Preferences cancelled	設定をキャンセルしました
+Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	閉じるは即時反映された変更を保持し、キャンセルはダイアログを開いた時点の設定に戻します。プラグインの有効化は次回起動時に反映されます。

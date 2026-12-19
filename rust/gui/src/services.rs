@@ -3593,9 +3593,19 @@ impl RosmApp {
     // Persisted OAuth settings
     // ------------------------------------------------------------------
 
-    /// Loads the Settings window fields and the access token from `path`.
+    /// Loads the settings from `path` and applies them.
     pub fn load_settings_from(&mut self, path: &std::path::Path) -> Result<(), String> {
         let saved = SavedSettings::load(path)?;
+        self.apply_saved_settings(&saved);
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// Applies one settings snapshot to the running app: the Server dialog
+    /// fields, the API client, map style, layers, plugins, dock layout and
+    /// every UI preference the config file carries. Called at startup and
+    /// when Preferences → Cancel restores the snapshot taken at open.
+    pub fn apply_saved_settings(&mut self, saved: &SavedSettings) {
         saved.apply_to_dialog(&mut self.services.settings);
         if saved.api_url.trim().is_empty() {
             // Keep the server chosen by the environment or the built-in
@@ -3766,8 +3776,8 @@ impl RosmApp {
         self.remote_control.auto_start = saved.remote_control_enabled;
         self.remote_control
             .set_allowed_permission_keys(saved.remote_control_allow.iter());
-        if saved.remote_control_enabled {
-            self.remote_control.apply_enabled(true);
+        if self.remote_control.enabled != saved.remote_control_enabled {
+            self.remote_control.apply_enabled(saved.remote_control_enabled);
         }
         self.services.upload.strategy = UploadStrategy::from_key(&saved.upload_strategy)
             .unwrap_or(UploadStrategy::SingleRequest);
@@ -3811,8 +3821,6 @@ impl RosmApp {
             })
             .take(crate::tags::TagSuggestions::MAX_RECENT)
             .collect();
-        self.settings_path = Some(path.to_path_buf());
-        Ok(())
     }
 
     /// Loads the settings from the default location when there are any; a
@@ -3880,6 +3888,15 @@ impl RosmApp {
     /// Saves the OAuth fields and the current access token to `path` (0600 on
     /// Unix) and remembers it for later token updates.
     pub fn save_settings_to(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let saved = self.saved_settings();
+        saved.save(path)?;
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// The current app state as one settings snapshot, the inverse of
+    /// [`Self::apply_saved_settings`].
+    pub fn saved_settings(&self) -> SavedSettings {
         let mut saved = SavedSettings::from_dialog(
             &self.services.settings,
             self.api.config().token.as_deref(),
@@ -4026,9 +4043,7 @@ impl RosmApp {
         saved.preset_sort_menu = self.preset_sort_menu;
         saved.preset_search_in_tags = self.preset_search_in_tags;
         saved.preset_only_applicable = self.preset_only_applicable;
-        saved.save(path)?;
-        self.settings_path = Some(path.to_path_buf());
-        Ok(())
+        saved
     }
 
     /// Saves to the path the settings came from; a no-op when nothing is

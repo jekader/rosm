@@ -1801,3 +1801,6 @@ Only needed if your own application is registered as confidential; the built-in 
 Server and OAuth	שרת ו-OAuth
 # Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# שרת ו-OAuth\n\nיש לבחור את שרת OSM תחת העדפות -> שרת: OpenStreetMap כברירת מחדל\nאו שרת הפיתוח של OSM. נקודות הקצה של OAuth והיישום המובנה\nנגזרים מכתובת ה-API, ולכן השימוש הרגיל זקוק רק\nלכפתור ההרשאה.\n\nשרתים מותאמים אישית ויישום OAuth 2 משלכם שייכים להגדרות OAuth\nהמתקדמות. קבצים מקומיים אינם זקוקים לאסימון או לחיבור רשת.\n
 URL copied to the clipboard	הכתובת הועתקה ללוח
+Changes discarded	השינויים בוטלו
+Preferences cancelled	ההגדרות בוטלו
+Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	סגירה שומרת את השינויים שמוחלים מיד; ביטול משחזר את ההגדרות ממועד פתיחת הדו-שיח. בחירת התוספים תוחל בהפעלה הבאה.

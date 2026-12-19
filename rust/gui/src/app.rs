@@ -6838,11 +6838,9 @@ impl RosmApp {
         self.apply_file_dialog_labels();
     }
 
-    /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
-    pub fn open_preferences(&mut self) {
-        self.shell.preferences.open = true;
-        self.shell.preferences.error = None;
-        self.shell.preferences.message = None;
+    /// Refreshes the Preferences draft fields (colour hex values, grid
+    /// numbers, cache size, font size) from the applied state.
+    fn sync_preferences_drafts(&mut self) {
         self.shell.preferences.imagery_cache = self.layers.imagery_cache_tiles.to_string();
         self.shell.preferences.background_hex = crate::ui::preferences::color_hex(self.map.background);
         self.shell.preferences.selection_hex = crate::ui::preferences::color_hex(self.map.selection_color);
@@ -6855,7 +6853,43 @@ impl RosmApp {
         self.shell.preferences.grid_spacing_m = format!("{}", self.shell.grid.spacing_m);
         self.shell.preferences.grid_rotation = format!("{}", self.shell.grid.rotation_deg);
         self.shell.preferences.font_size = format!("{}", self.shell.font_size);
+    }
+
+    /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
+    pub fn open_preferences(&mut self) {
+        self.shell.preferences.open = true;
+        self.shell.preferences.error = None;
+        self.shell.preferences.message = None;
+        self.sync_preferences_drafts();
+        // Cancel restores this snapshot; every change applies and saves as it
+        // is made, so the dialog needs its own copy of the opening state.
+        self.shell.preferences.snapshot = Some(self.saved_settings());
         self.shell.set_status(self.shell.t("Preferences"));
+    }
+
+    /// Closes Preferences keeping the changes (they already applied and were
+    /// saved): the dialog's Close is JOSM's OK in a dialog without staged
+    /// values.
+    pub fn close_preferences(&mut self) {
+        self.shell.preferences.open = false;
+        self.shell.preferences.snapshot = None;
+    }
+
+    /// Closes Preferences and discards everything changed since it opened
+    /// (JOSM's Cancel): the snapshot is applied back to the running app and
+    /// persisted, so a restart does not resurrect the discarded values.
+    pub fn cancel_preferences(&mut self) {
+        let snapshot = self.shell.preferences.snapshot.take();
+        self.shell.preferences.open = false;
+        if let Some(saved) = snapshot {
+            self.apply_saved_settings(&saved);
+            self.remember_ui_settings();
+        }
+        self.sync_preferences_drafts();
+        self.shell.preferences.rebinding = None;
+        self.shell.preferences.error = None;
+        self.shell.preferences.message = Some(self.shell.t("Changes discarded").to_owned());
+        self.shell.set_status(self.shell.t("Preferences cancelled"));
     }
 
     /// Edit → Merge selection: choose another data layer for the selected
@@ -7173,7 +7207,6 @@ impl RosmApp {
         let services = &mut self.services;
         let session = &mut self.session;
         let validator = &mut self.validator;
-        let remote = &mut self.remote_control;
         for open in [
             &mut shell.presets_dialog,
             &mut shell.search_dialog,
@@ -7200,13 +7233,21 @@ impl RosmApp {
             &mut shell.menu_search,
             &mut shell.user_list,
             &mut self.filters.open,
-            &mut shell.preferences.open,
-            &mut remote.dialog,
         ] {
             if *open {
                 *open = false;
                 return true;
             }
+        }
+        // Esc cancels Preferences (restoring the opening snapshot) instead of
+        // only closing it; every other dialog just closes.
+        if self.shell.preferences.open {
+            self.cancel_preferences();
+            return true;
+        }
+        if self.remote_control.dialog {
+            self.remote_control.dialog = false;
+            return true;
         }
         false
     }
@@ -7617,6 +7658,43 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn preferences_cancel_restores_the_opening_snapshot_and_close_keeps_changes() {
+        let mut app = app();
+        app.map.show_nodes = true;
+        let theme = app.shell.theme;
+        app.open_preferences();
+        assert!(app.shell.preferences.snapshot.is_some());
+        app.map.show_nodes = false;
+        app.shell.theme = crate::ui::ThemeMode::Dark;
+        app.cancel_preferences();
+        assert!(app.map.show_nodes, "Cancel restores the opening value");
+        assert_eq!(app.shell.theme, theme, "Cancel restores the theme");
+        assert!(!app.shell.preferences.open);
+        assert_eq!(app.shell.preferences.snapshot, None);
+
+        app.open_preferences();
+        app.map.show_nodes = false;
+        app.close_preferences();
+        assert!(!app.map.show_nodes, "Close keeps the change");
+        assert!(!app.shell.preferences.open);
+        assert_eq!(app.shell.preferences.snapshot, None);
+    }
+
+    #[test]
+    fn escape_cancels_preferences_but_other_dialogs_only_close() {
+        let mut app = app();
+        app.open_preferences();
+        app.map.show_nodes = false;
+        assert!(app.close_dialog(), "Esc closes Preferences");
+        assert!(app.map.show_nodes, "Esc is Cancel, so the change is discarded");
+        assert!(!app.shell.preferences.open);
+
+        app.shell.about_dialog = true;
+        assert!(app.close_dialog());
+        assert!(!app.shell.about_dialog);
     }
 
     #[test]

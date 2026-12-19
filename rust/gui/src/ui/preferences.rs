@@ -197,6 +197,8 @@ pub struct PreferencesState {
     /// Last save or apply message.
     pub message: Option<String>,
     pub error: Option<String>,
+    /// The settings as they were when the dialog opened; Cancel restores them.
+    pub snapshot: Option<crate::settings::SavedSettings>,
 }
 
 impl Default for PreferencesState {
@@ -228,6 +230,7 @@ impl Default for PreferencesState {
             config_loaded: false,
             message: None,
             error: None,
+            snapshot: None,
         }
     }
 }
@@ -246,6 +249,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let tr = app.shell.language;
     let mut close = false;
+    let mut cancel = false;
     let id = egui::Id::unique("preferences_dialog");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
@@ -316,21 +320,27 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.separator();
         crate::ui::rtl::horizontal(ui, |ui| {
+            if ui.button(tr.t("Cancel")).clicked() {
+                cancel = true;
+            }
             if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
                 RichText::new(tr.t(
-                    "Changes are saved in the config file; plugin enable choices \
-                     apply at the next start.",
+                    "Close keeps the changes, which apply immediately; Cancel \
+                     restores the settings from when the dialog opened. Plugin \
+                     enable choices apply at the next start.",
                 ))
                 .weak()
                 .size(11.5),
             );
         });
     });
-    if close {
-        app.shell.preferences.open = false;
+    if cancel {
+        app.cancel_preferences();
+    } else if close {
+        app.close_preferences();
     }
 }
 

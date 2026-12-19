@@ -44,41 +44,124 @@ pub fn location_url_at(base: &str, lat: f64, lon: f64, zoom: f64) -> String {
 }
 
 
-/// The launcher command for `url` on this platform.
-pub fn browser_command(url: &str) -> (String, Vec<String>) {
+/// One browser launcher: a program and its arguments (the URL last).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launcher {
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+impl Launcher {
+    fn new(program: impl Into<String>, args: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            program: program.into(),
+            args: args.into_iter().collect(),
+        }
+    }
+
+    /// `program arg arg ...`, for the tests that pin the launcher order.
+    #[cfg(test)]
+    pub fn command_line(&self) -> String {
+        if self.args.is_empty() {
+            self.program.clone()
+        } else {
+            format!("{} {}", self.program, self.args.join(" "))
+        }
+    }
+}
+
+/// The launchers to try for `url`, in order, on this platform.
+///
+/// On Linux/BSD `$BROWSER` wins (it may hold a colon-separated list, each entry
+/// a command with arguments), then the desktop conventions: `xdg-open`, `gio
+/// open`, `sensible-browser` and `x-www-browser`. An environment where none of
+/// them exists is normal (a minimal container, a broken desktop); the caller
+/// reports the whole list instead of only the first `ENOENT`.
+pub fn browser_launchers(url: &str, browser_env: Option<&str>) -> Vec<Launcher> {
     #[cfg(target_os = "macos")]
     {
-        ("open".to_owned(), vec![url.to_owned()])
+        let _ = browser_env;
+        vec![Launcher::new("open", [url.to_owned()])]
     }
     #[cfg(target_os = "windows")]
     {
-        (
-            "cmd".to_owned(),
-            vec![
+        let _ = browser_env;
+        vec![Launcher::new(
+            "cmd",
+            [
                 "/C".to_owned(),
                 "start".to_owned(),
                 String::new(),
                 url.to_owned(),
             ],
-        )
+        )]
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        ("xdg-open".to_owned(), vec![url.to_owned()])
+        let mut launchers = Vec::new();
+        // The desktop convention: BROWSER is a colon-separated preference
+        // list and each entry may carry arguments ("firefox --new-window").
+        for entry in browser_env.unwrap_or_default().split(':') {
+            let mut words = entry.split_whitespace();
+            let Some(program) = words.next() else {
+                continue;
+            };
+            launchers.push(Launcher::new(
+                program,
+                words.map(str::to_owned).chain([url.to_owned()]),
+            ));
+        }
+        for (program, prefix) in [
+            ("xdg-open", &[][..]),
+            ("gio", &["open"][..]),
+            ("sensible-browser", &[][..]),
+            ("x-www-browser", &[][..]),
+        ] {
+            launchers.push(Launcher::new(
+                program,
+                prefix
+                    .iter()
+                    .map(|arg| (*arg).to_owned())
+                    .chain([url.to_owned()]),
+            ));
+        }
+        launchers
     }
 }
 
 /// Opens `url` in the user's browser without waiting for it.
 pub fn open_url(url: &str) -> Result<(), String> {
-    let (program, args) = browser_command(url);
-    Command::new(&program)
-        .args(&args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("Could not open the browser with {program}: {error}"))
+    let browser = std::env::var("BROWSER").ok();
+    open_url_with(url, browser.as_deref(), |launcher| {
+        Command::new(&launcher.program)
+            .args(&launcher.args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+    })
+}
+
+/// [`open_url`] with an injected environment and spawner, so the fallback and
+/// error behavior are testable without starting a browser.
+pub fn open_url_with(
+    url: &str,
+    browser_env: Option<&str>,
+    mut spawn: impl FnMut(&Launcher) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let launchers = browser_launchers(url, browser_env);
+    let mut errors = Vec::new();
+    for launcher in &launchers {
+        match spawn(launcher) {
+            Ok(()) => return Ok(()),
+            Err(error) => errors.push(format!("{} ({error})", launcher.program)),
+        }
+    }
+    Err(format!(
+        "Could not open a browser: none of {} could be started",
+        errors.join(", ")
+    ))
 }
 
 /// Removes and returns the URLs egui asked the integration to open this frame.
@@ -190,15 +273,91 @@ mod tests {
 
     #[test]
     fn the_launcher_is_the_platform_default() {
-        let (program, args) = browser_command("https://example.test/x");
-        assert_eq!(args.last().unwrap(), "https://example.test/x");
+        let launchers = browser_launchers("https://example.test/x", None);
+        let first = launchers.first().unwrap();
+        assert_eq!(first.args.last().unwrap(), "https://example.test/x");
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        assert_eq!(program, "xdg-open");
+        {
+            assert_eq!(first.program, "xdg-open");
+            // The desktop conventions follow the direct launcher.
+            let programs: Vec<&str> =
+                launchers.iter().map(|launcher| launcher.program.as_str()).collect();
+            assert_eq!(
+                programs,
+                ["xdg-open", "gio", "sensible-browser", "x-www-browser"]
+            );
+            let gio = &launchers[1];
+            assert_eq!(gio.args, ["open", "https://example.test/x"]);
+        }
         #[cfg(target_os = "macos")]
-        assert_eq!(program, "open");
+        assert_eq!(first.program, "open");
         #[cfg(target_os = "windows")]
-        assert_eq!(program, "cmd");
+        assert_eq!(first.program, "cmd");
     }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[test]
+    fn the_browser_environment_is_tried_first_with_its_arguments() {
+        let launchers = browser_launchers(
+            "https://example.test/x",
+            Some("firefox --new-window"),
+        );
+        assert_eq!(
+            launchers[0],
+            Launcher {
+                program: "firefox".to_owned(),
+                args: vec![
+                    "--new-window".to_owned(),
+                    "https://example.test/x".to_owned()
+                ],
+            }
+        );
+        // A colon-separated list is a preference list, as in the convention.
+        let launchers = browser_launchers("https://example.test/x", Some("a:b --flag::"));
+        let commands: Vec<String> = launchers[..3]
+            .iter()
+            .map(Launcher::command_line)
+            .collect();
+        assert_eq!(
+            commands,
+            [
+                "a https://example.test/x",
+                "b --flag https://example.test/x",
+                "xdg-open https://example.test/x",
+            ]
+        );
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[test]
+    fn the_first_launcher_that_starts_wins() {
+        let mut tried = Vec::new();
+        let result = open_url_with("https://example.test/x", None, |launcher| {
+            tried.push(launcher.program.clone());
+            if launcher.program == "xdg-open" {
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(tried, ["xdg-open", "gio"], "it stops at the first success");
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[test]
+    fn a_missing_launcher_is_reported_for_the_whole_list() {
+        let error = open_url_with("https://example.test/x", Some("broken"), |launcher| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("{} not found", launcher.program),
+            ))
+        })
+        .unwrap_err();
+        assert!(error.contains("broken"), "{error}");
+        assert!(error.contains("xdg-open"), "{error}");
+        assert!(error.contains("gio"), "{error}");
+        assert!(error.contains("could be started"), "{error}");    }
 
     #[test]
     fn url_commands_are_drained_and_other_commands_kept() {

@@ -3451,7 +3451,7 @@ impl RosmApp {
             Ok(listener) => self.services.settings.redirect = Some(listener),
             Err(error) => listener_error = Some(error),
         }
-        match open_in_browser(&url) {
+        match crate::links::open_url(&url) {
             Ok(()) => {
                 self.services.settings.error = listener_error.map(|error| {
                     format!("Could not listen for the redirect ({error}); paste the code below")
@@ -3468,9 +3468,7 @@ impl RosmApp {
                 }
             }
             Err(error) => {
-                let error = format!(
-                    "Could not open a browser ({error}); open the URL below manually"
-                );
+                let error = format!("{error}; open the URL below manually");
                 self.services.settings.error = Some(error.clone());
                 self.shell.preferences.error = Some(error.clone());
                 self.shell.set_status(error);
@@ -4564,46 +4562,6 @@ fn decode_import_bytes(bytes: &[u8]) -> Result<ImportedData, String> {
         Some(rosm_core::formats::Payload::OsmXml) | None => {
             Ok(ImportedData::Osm(rosm_core::xml::parse_bytes(&bytes)))
         }
-    }
-}
-
-/// Opens `url` in the system browser. Best effort: a headless session has no
-/// browser, and the caller shows the URL for copying instead.
-fn open_in_browser(url: &str) -> Result<(), String> {
-    // The desktop convention first: BROWSER may carry a command with
-    // arguments ("firefox --new-window").
-    if let Some(browser) = std::env::var_os("BROWSER") {
-        let browser = browser.to_string_lossy();
-        let mut parts = browser.split_whitespace();
-        if let Some(program) = parts.next() {
-            let status = std::process::Command::new(program)
-                .args(parts)
-                .arg(url)
-                .status()
-                .map_err(|error| error.to_string())?;
-            return if status.success() {
-                Ok(())
-            } else {
-                Err(format!("{program} exited with {status}"))
-            };
-        }
-    }
-    let (program, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
-        ("open", &[])
-    } else if cfg!(target_os = "windows") {
-        ("cmd", &["/C", "start", ""])
-    } else {
-        ("xdg-open", &[])
-    };
-    let status = std::process::Command::new(program)
-        .args(args)
-        .arg(url)
-        .status()
-        .map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("{program} exited with {status}"))
     }
 }
 

@@ -160,8 +160,8 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   page of every saved selected primitive (at most ten) and the selected note,
   or the current map location when nothing is selected. View → History (web)
   (Ctrl+Shift+H) opens the `/{type}/{id}/history` pages. The system browser is
-  launched through `xdg-open`, `open` or `cmd start`; `ROSM_OSM_BROWSE_URL`
-  redirects the base URL.
+  launched through `$BROWSER`, `xdg-open`, `open` or `cmd start`;
+  `ROSM_OSM_BROWSE_URL` redirects the base URL.
 - **Engineering grid**: View → Grid draws the latitude/longitude grid, or the
   projected engineering grid with a spacing in metres, a rotation angle and an
   origin. View → Align grid rotation to selection sets the angle from one way
@@ -183,6 +183,11 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   area without moving the viewport, and File → Download along way… buffers the
   selected ways by a metre distance, enforces the API area limit and merges
   the result as one undo step.
+- **File chooser**: Open and Save use the desktop's own file dialog
+  (`zenity`, `qarma`, `kdialog` or `yad`) when one is installed, and fall back
+  to the bundled pure-Rust selector otherwise; `ROSM_SYSTEM_FILE_DIALOG=0`
+  forces the bundled one. The bundled selector's icons are plain glyphs the
+  bundled fonts carry, so no button shows an empty rectangle.
 - **Recent files and close changeset**: File → Open recent reopens the last ten
   files (the list is persisted), and File → Close changeset… loads and closes an
   open changeset by id or finds a user's open ones.
@@ -1126,6 +1131,7 @@ checkout.
 
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
+cargo run -- --screenshot docs/file-picker.png --script fixtures/file-picker.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
 cargo run -- --screenshot docs/cycle-select-1.png --script fixtures/cycle-select-1.script fixtures/cycle-overlap.osm
 cargo run -- --screenshot docs/cycle-select-2.png --script fixtures/cycle-select-2.script fixtures/cycle-overlap.osm
@@ -1172,6 +1178,7 @@ cargo run -- --screenshot docs/download-extent-union.png --script fixtures/downl
 cargo run -- --screenshot docs/dock-collapsed.png --script fixtures/dock-collapsed.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/about.png --script fixtures/about.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences-language.png --script fixtures/preferences-language.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/language-de-main.png --script fixtures/language-de-main.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/language-de-dock.png --script fixtures/language-de-dock.script fixtures/crossingWays.osm
@@ -1324,7 +1331,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
 `docs/backup-preferences.png`, `docs/validator.png`, `docs/validator-fix.png`, `docs/advanced-info.png`,
-`docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
+`docs/filter.png`, `docs/preferences.png`, `docs/about.png`,
+`docs/file-picker.png`, `docs/plugins.png`,
 `docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
 `docs/plugin-selection-overlay.png`,
 `docs/selection-list.png`,

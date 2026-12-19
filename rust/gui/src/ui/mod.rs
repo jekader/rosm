@@ -373,6 +373,9 @@ pub struct Shell {
     pub restart_dialog: bool,
     /// The restart dialog's Save a copy… was chosen: restart after the save.
     pub restart_after_save: bool,
+    /// A saved copy completed through a path that has no egui context (the
+    /// native file chooser): restart on the next shell frame.
+    pub restart_pending: bool,
     /// Why the last restart failed, shown in the dialog.
     pub restart_error: Option<String>,
     /// True when the close dialog's Save button is waiting for a save path.
@@ -536,6 +539,7 @@ impl Default for Shell {
             confirm_close: false,
             restart_dialog: false,
             restart_after_save: false,
+            restart_pending: false,
             restart_error: None,
             quit_after_save: false,
             data_browser_open: false,

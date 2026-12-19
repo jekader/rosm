@@ -563,9 +563,14 @@ ship.
   keeps the two in sync.
 - Enum labels (`DownloadTab`, `UploadStrategy`, `ConflictChoice`, layer and
   media kinds) are looked up at render time like literals, so the English
-  inventory carries their labels too. The file selector is third-party: the
-  host replaces `FileDialogLabels` from the same catalog whenever a picker
-  opens or the language changes, keeping the icons.
+  inventory carries their labels too. The in-app file selector is
+  third-party (`egui-file-dialog`): the host replaces `FileDialogLabels` from
+  the same catalog whenever a picker opens or the language changes. A native
+  desktop chooser (`zenity`, `qarma`, `kdialog` or `yad`) is tried first when
+  one is installed, with the in-app selector as the fallback (and
+  `ROSM_SYSTEM_FILE_DIALOG=0` forces the fallback); the third-party dialog's
+  default emoji icons are replaced with plain glyphs the bundled fonts carry,
+  because several painted as empty rectangles.
 - `tools/josm-translations/overrides/<code>.lang` is a curated catalog applied
   after generation. It exists for ambiguous JOSM msgids (German `Open` as a
   verb rather than `Offen`); regeneration never drops those corrections.

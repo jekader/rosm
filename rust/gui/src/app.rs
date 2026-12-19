@@ -648,75 +648,112 @@ impl RosmApp {
         }
     }
 
-    /// Opens the pure-Rust file selector for an OSM XML/PBF file.
+    /// Opens a file or save selector: the desktop's own chooser when one is
+    /// installed, else the in-app `egui-file-dialog`.
+    fn pick_file(&mut self, kind: crate::file_picker::PickerKind, target: FileDialogTarget) {
+        // Scripted and headless runs must never open (and wait on) a native
+        // dialog; they use the in-app selector, which the screenshot drives.
+        if !self.persist_ui_settings || self.headless {
+            self.open_in_app_file_dialog(kind, target);
+            return;
+        }
+        let title = match kind {
+            crate::file_picker::PickerKind::Open => self.shell.t("Open file"),
+            crate::file_picker::PickerKind::Save => self.shell.t("Save File"),
+        };
+        let start = self.file_dialog_start_dir(&target);
+        match crate::file_picker::pick(kind, start.as_deref(), title) {
+            crate::file_picker::PickOutcome::Picked(path) => {
+                self.file_dialog_target = Some(target);
+                self.apply_picked_path(path, None);
+            }
+            crate::file_picker::PickOutcome::Cancelled => {}
+            crate::file_picker::PickOutcome::Unavailable => {
+                self.open_in_app_file_dialog(kind, target);
+            }
+        }
+    }
+
+    /// The pure-Rust selector, used when no native chooser is available (or a
+    /// scripted run must stay headless).
+    fn open_in_app_file_dialog(
+        &mut self,
+        kind: crate::file_picker::PickerKind,
+        target: FileDialogTarget,
+    ) {
+        self.prepare_file_dialog(target);
+        match kind {
+            crate::file_picker::PickerKind::Open => self.file_dialog.pick_file(),
+            crate::file_picker::PickerKind::Save => self.file_dialog.save_file(),
+        }
+    }
+
+    /// Opens the file selector for an OSM XML/PBF file.
     pub fn pick_open_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::OpenOsm);
-        self.file_dialog.pick_file();
+        self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::OpenOsm);
     }
 
     /// Opens the file selector to choose where the document is saved.
     pub fn pick_save_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::SaveOsm);
-        self.file_dialog.save_file();
+        self.pick_file(crate::file_picker::PickerKind::Save, FileDialogTarget::SaveOsm);
     }
 
     /// Opens the file selector for a GPX track.
     pub fn pick_gpx_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::ImportGpx);
-        self.file_dialog.pick_file();
+        self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::ImportGpx);
     }
 
     /// Opens the file selector for a MapCSS stylesheet.
     pub fn pick_style_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::StyleFile);
-        self.file_dialog.pick_file();
+        self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::StyleFile);
     }
 
     /// Opens the file selector for a session file.
     pub fn pick_session_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::SessionFile);
-        self.file_dialog.pick_file();
+        self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::SessionFile);
     }
 
     /// Opens the file selector for a photo/audio import.
     pub fn pick_media_file(&mut self) {
-        self.prepare_file_dialog(FileDialogTarget::MediaFile);
-        self.file_dialog.pick_file();
+        self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::MediaFile);
     }
 
     /// Opens the save selector for one row of the Save layers dialog.
     pub fn pick_save_layer_file(&mut self, index: usize) {
-        self.prepare_file_dialog(FileDialogTarget::SaveLayer(index));
-        self.file_dialog.save_file();
+        self.pick_file(crate::file_picker::PickerKind::Save, FileDialogTarget::SaveLayer(index));
     }
 
     /// Opens the save selector for one layer's "Save to file" menu entry.
     pub fn pick_save_data_layer_file(&mut self, index: usize) {
-        self.prepare_file_dialog(FileDialogTarget::SaveDataLayer(index));
-        self.file_dialog.save_file();
+        self.pick_file(
+            crate::file_picker::PickerKind::Save,
+            FileDialogTarget::SaveDataLayer(index),
+        );
     }
 
     /// Opens the save selector for a GPX layer's "Save to file" menu entry.
     pub fn pick_save_gpx_file(&mut self, index: usize) {
-        self.prepare_file_dialog(FileDialogTarget::SaveGpxLayer(index));
-        self.file_dialog.save_file();
+        self.pick_file(
+            crate::file_picker::PickerKind::Save,
+            FileDialogTarget::SaveGpxLayer(index),
+        );
     }
 
-    pub(crate) fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
-        self.apply_file_dialog_labels();
-        self.file_dialog_target = Some(target);
+    /// The directory a selector for `target` starts in: the layer's own file,
+    /// the document's folder, else the home directory.
+    fn file_dialog_start_dir(&self, target: &FileDialogTarget) -> Option<PathBuf> {
         let layer_dir = match target {
             FileDialogTarget::SaveDataLayer(index) => self
                 .data_layers
                 .items
-                .get(index)
+                .get(*index)
                 .and_then(|layer| layer.source.as_ref())
                 .and_then(|path| path.parent())
                 .map(Path::to_path_buf),
             FileDialogTarget::SaveGpxLayer(index) => self
                 .layers
                 .items
-                .get(index)
+                .get(*index)
                 .and_then(|layer| match layer {
                     crate::layers::Layer::Gpx(gpx) => gpx.path.as_ref(),
                     _ => None,
@@ -725,7 +762,7 @@ impl RosmApp {
                 .map(Path::to_path_buf),
             _ => None,
         };
-        let directory = layer_dir
+        layer_dir
             .or_else(|| {
                 self.source
                     .as_ref()
@@ -733,7 +770,13 @@ impl RosmApp {
                     .map(Path::to_path_buf)
             })
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .filter(|path| path.is_dir());
+            .filter(|path| path.is_dir())
+    }
+
+    pub(crate) fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
+        self.apply_file_dialog_labels();
+        let directory = self.file_dialog_start_dir(&target);
+        self.file_dialog_target = Some(target);
         let default_file_name = match target {
             FileDialogTarget::SaveOsm => self
                 .source
@@ -844,10 +887,32 @@ impl RosmApp {
         labels.err_directory_exists =
             tr.t("A directory with the name already exists").to_owned();
         labels.err_file_exists = tr.t("A file with the name already exists").to_owned();
+        // egui-file-dialog's default icons are emoji the bundled fonts do not
+        // carry, so they painted as empty rectangles. Keep only glyphs the
+        // font atlas really has (a plain ASCII/arrow set); the search and
+        // path-edit fields drop their icon because their hint text says what
+        // they are.
+        let config = self.file_dialog.config_mut();
+        config.err_icon = "!".to_owned();
+        config.warn_icon = "!".to_owned();
+        config.default_file_icon = "·".to_owned();
+        config.default_folder_icon = ">".to_owned();
+        config.pinned_icon = "*".to_owned();
+        config.device_icon = "#".to_owned();
+        config.removable_device_icon = "#".to_owned();
+        config.parent_directory_icon = "↑".to_owned();
+        config.back_icon = "←".to_owned();
+        config.forward_icon = "→".to_owned();
+        config.menu_icon = "=".to_owned();
+        config.search_icon = String::new();
+        config.path_edit_icon = String::new();
     }
 
     /// Draws the file selector and applies the picked path to its action.
     pub fn poll_file_dialog(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.shell.restart_pending) {
+            self.restart_now(ctx);
+        }
         self.file_dialog.update(ctx);
         if self.shell.restart_after_save
             && matches!(
@@ -861,6 +926,14 @@ impl RosmApp {
         let Some(path) = self.file_dialog.take_picked() else {
             return;
         };
+        self.apply_picked_path(path, Some(ctx));
+    }
+
+    /// Applies a path picked by either selector to the pending
+    /// [`FileDialogTarget`]. `ctx` is absent for the native chooser, which runs
+    /// outside a shell frame; a restart it triggers is deferred to the next
+    /// [`Self::poll_file_dialog`].
+    fn apply_picked_path(&mut self, path: PathBuf, ctx: Option<&egui::Context>) {
         match self.file_dialog_target.take() {
             Some(FileDialogTarget::OpenOsm) => {
                 self.shell.path_input = path.display().to_string();
@@ -873,7 +946,10 @@ impl RosmApp {
                 match self.save_as(&path) {
                     Ok(()) => {
                         if std::mem::take(&mut self.shell.restart_after_save) {
-                            self.restart_now(ctx);
+                            match ctx {
+                                Some(ctx) => self.restart_now(ctx),
+                                None => self.shell.restart_pending = true,
+                            }
                         }
                     }
                     Err(error) => {

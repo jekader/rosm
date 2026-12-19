@@ -107,6 +107,8 @@ SUBSET = [
     "preferences",
     "plugins",
     "presets-geography",
+    "file-picker",
+    "about",
 ]
 
 

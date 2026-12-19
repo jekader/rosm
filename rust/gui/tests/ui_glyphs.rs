@@ -25,7 +25,9 @@ use std::path::{Path, PathBuf};
 ///   covered by the bundled Noto fallback faces.
 /// - `简体中文 繁體中文 日本語`: the Chinese and Japanese language names in
 ///   the picker, covered by the bundled Noto Sans CJK face.
-const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية简体中文繁體日本語";
+/// - `↑←→`: navigation arrows of the in-app file selector (the default emoji
+///   icons were replaced because they were not covered), from Ubuntu-Light.
+const ALLOWED_EXTRA: &str = "…·–—×°•©≈çñéêРускийßäöüעבריתالعربية简体中文繁體日本語↑←→";
 
 /// Printable ASCII is always allowed; control characters are not rendered as
 /// glyphs (they only appear in protocol strings such as `Exif\0\0`); everything

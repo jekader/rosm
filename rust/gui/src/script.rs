@@ -871,6 +871,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.open_dialog = true;
             app.shell.path_input = rest.trim().to_owned();
         }
+        "file-picker" => {
+            // Screenshot hook for the in-app file selector (open, or save
+            // when the argument says so).
+            if rest.trim() == "save" {
+                app.pick_save_file();
+            } else {
+                app.pick_open_file();
+            }
+        }
         "layer-add" => {
             app.add_data_layer();
         }
@@ -1764,6 +1773,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.shortcuts_dialog = true;
             app.shell.shortcut_filter = rest.to_owned();
         }
+        "about" => app.shell.about_dialog = true,
         "drop-hint" => {
             app.shell.drop_hint_demo = if rest.is_empty() {
                 vec!["map.osm".to_owned(), "track.gpx".to_owned()]

@@ -1787,3 +1787,15 @@ way is connected to previous relation member	الطريق متصل بعضو ال
 way is connected to previous relation member but has a wrong oneway direction	الطريق متصل بعضو العلاقة السابق لكن اتجاه الطريق الأحادي خاطئ
 way is not connected to previous or next relation member	الطريق غير متصل بعضو العلاقة السابق أو التالي
 Close the relation editor (Esc); every change is already applied	أغلق محرر العلاقات (Esc)؛ كل تغيير مطبَّق بالفعل
+OpenStreetMap	OpenStreetMap
+OSM development server	خادم تطوير OSM
+Custom server	خادم مخصص
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	صرّح في المتصفح؛ سيتم التقاط رمز التفويض تلقائيًا عند وصول إعادة التوجيه.
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	لا يوجد تطبيق OAuth مضمّن لهذا الخادم. افتح إعدادات OAuth المتقدمة وأدخل معرّف العميل الخاص بك.
+Advanced OAuth settings	إعدادات OAuth المتقدمة
+Use default settings	استخدام الإعدادات الافتراضية
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	استخدم تطبيق OAuth المضمّن لهذا الخادم؛ أزل التحديد لإدخال معرّف العميل والسر ونقاط النهاية الخاصة بك.
+Client ID of an OAuth 2 application you registered on this server.	معرّف العميل لتطبيق OAuth 2 سجّلته على هذا الخادم.
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	مطلوب فقط إذا سُجّل تطبيقك كتطبيق سري؛ تطبيقات OSM المضمّنة لا تحتاج إلى سر.
+Server and OAuth	الخادم و OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# الخادم و OAuth\n\nاختر خادم OSM ضمن التفضيلات -> الخادم: OpenStreetMap افتراضيًا\nأو خادم تطوير OSM. تُشتق نقاط نهاية OAuth والتطبيق المضمّن\nمن عنوان URL لواجهة API، لذا يحتاج الاستخدام العادي فقط إلى\nزر التفويض.\n\nالخوادم المخصصة وتطبيق OAuth 2 الخاص بك مكانها في إعدادات OAuth\nالمتقدمة. لا تحتاج الملفات المحلية إلى رمز أو اتصال شبكة.\n

@@ -9,54 +9,40 @@ use std::process::Command;
 
 use crate::osm::PrimitiveRef;
 
-/// The default OSM website.
-pub const DEFAULT_BROWSE_URL: &str = "https://www.openstreetmap.org";
-
-/// The browse base URL; `ROSM_OSM_BROWSE_URL` points it at a mirror or a test
-/// server.
-pub fn base_browse_url() -> String {
-    std::env::var("ROSM_OSM_BROWSE_URL")
-        .ok()
-        .map(|url| url.trim_end_matches('/').to_owned())
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| DEFAULT_BROWSE_URL.to_owned())
-}
-
-/// The osm.org browse page of one saved primitive.
-pub fn browse_url(primitive: PrimitiveRef) -> Option<String> {
+/// The browse page of one saved primitive on `base`.
+pub fn browse_url_at(base: &str, primitive: PrimitiveRef) -> Option<String> {
+    let base = base.trim_end_matches('/');
     (primitive.id() > 0).then(|| {
-        format!(
-            "{}/{}/{}",
-            base_browse_url(),
-            primitive.kind(),
-            primitive.id()
-        )
+        format!("{base}/{}/{}", primitive.kind(), primitive.id())
     })
 }
 
-/// The osm.org history page of one saved primitive.
-pub fn history_url(primitive: PrimitiveRef) -> Option<String> {
-    browse_url(primitive).map(|url| format!("{url}/history"))
+/// The history page of one saved primitive on `base`.
+pub fn history_url_at(base: &str, primitive: PrimitiveRef) -> Option<String> {
+    browse_url_at(base, primitive).map(|url| format!("{url}/history"))
 }
 
-/// The osm.org note page.
-pub fn note_url(id: i64) -> Option<String> {
-    (id > 0).then(|| format!("{}/note/{id}", base_browse_url()))
+/// The note page on `base`.
+pub fn note_url_at(base: &str, id: i64) -> Option<String> {
+    let base = base.trim_end_matches('/');
+    (id > 0).then(|| format!("{base}/note/{id}"))
 }
 
-/// The osm.org page of one changeset.
-pub fn changeset_url(id: i64) -> Option<String> {
-    (id > 0).then(|| format!("{}/changeset/{id}", base_browse_url()))
+/// The changeset page on `base`.
+pub fn changeset_url_at(base: &str, id: i64) -> Option<String> {
+    let base = base.trim_end_matches('/');
+    (id > 0).then(|| format!("{base}/changeset/{id}"))
 }
 
-/// The osm.org map view at `lat`/`lon` and an integer zoom level.
-pub fn location_url(lat: f64, lon: f64, zoom: f64) -> String {
+/// The map view on `base` at `lat`/`lon` and an integer zoom level.
+pub fn location_url_at(base: &str, lat: f64, lon: f64, zoom: f64) -> String {
     let zoom = zoom.round().clamp(0.0, 19.0) as i32;
     format!(
         "{}/#map={zoom}/{lat:.5}/{lon:.5}",
-        base_browse_url()
+        base.trim_end_matches('/')
     )
 }
+
 
 /// The launcher command for `url` on this platform.
 pub fn browser_command(url: &str) -> (String, Vec<String>) {
@@ -119,6 +105,23 @@ pub fn take_open_urls(ctx: &egui::Context) -> Vec<String> {
 mod tests {
     use super::*;
 
+    const DEFAULT_BROWSE_URL: &str = "https://www.openstreetmap.org";
+    fn browse_url(primitive: PrimitiveRef) -> Option<String> {
+        browse_url_at(DEFAULT_BROWSE_URL, primitive)
+    }
+    fn history_url(primitive: PrimitiveRef) -> Option<String> {
+        history_url_at(DEFAULT_BROWSE_URL, primitive)
+    }
+    fn note_url(id: i64) -> Option<String> {
+        note_url_at(DEFAULT_BROWSE_URL, id)
+    }
+    fn changeset_url(id: i64) -> Option<String> {
+        changeset_url_at(DEFAULT_BROWSE_URL, id)
+    }
+    fn location_url(lat: f64, lon: f64, zoom: f64) -> String {
+        location_url_at(DEFAULT_BROWSE_URL, lat, lon, zoom)
+    }
+
     #[test]
     fn browse_and_history_urls_name_the_primitive() {
         let node = PrimitiveRef::Node(123);
@@ -129,6 +132,32 @@ mod tests {
         assert!(browse_url(relation).unwrap().ends_with("/relation/789"));
         assert!(history_url(way).unwrap().ends_with("/way/456/history"));
         assert!(note_url(42).unwrap().ends_with("/note/42"));
+    }
+
+    #[test]
+    fn links_follow_the_selected_server_website() {
+        let base = rosm_core::api::website_for_api_url(
+            rosm_core::api::OSM_API_DEV_MASTER,
+        );
+        assert_eq!(base, "https://master.apis.dev.openstreetmap.org");
+        assert_eq!(
+            browse_url_at(&base, PrimitiveRef::Node(7)).unwrap(),
+            "https://master.apis.dev.openstreetmap.org/node/7"
+        );
+        assert_eq!(
+            history_url_at(&base, PrimitiveRef::Way(8)).unwrap(),
+            "https://master.apis.dev.openstreetmap.org/way/8/history"
+        );
+        assert_eq!(
+            note_url_at(&base, 9).unwrap(),
+            "https://master.apis.dev.openstreetmap.org/note/9"
+        );
+        assert_eq!(
+            changeset_url_at(&base, 10).unwrap(),
+            "https://master.apis.dev.openstreetmap.org/changeset/10"
+        );
+        assert!(location_url_at(&base, 52.0, 8.0, 15.0)
+            .starts_with("https://master.apis.dev.openstreetmap.org/#map=15/"));
     }
 
     #[test]

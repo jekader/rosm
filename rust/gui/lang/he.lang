@@ -1788,3 +1788,15 @@ way is connected to previous relation member	הדרך מחוברת לחבר הי
 way is connected to previous relation member but has a wrong oneway direction	הדרך מחוברת לחבר היחס הקודם אך כיוון החד-סטרי שגוי
 way is not connected to previous or next relation member	הדרך אינה מחוברת לחבר היחס הקודם או הבא
 Close the relation editor (Esc); every change is already applied	סגור את עורך היחסים (Esc); כל שינוי כבר הוחל
+OpenStreetMap	OpenStreetMap
+OSM development server	שרת הפיתוח של OSM
+Custom server	שרת מותאם אישית
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	אשרו בדפדפן; קוד ההרשאה יתקבל אוטומטית עם ההפניה.
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	אין לשרת הזה יישום OAuth מובנה. פתחו את הגדרות OAuth מתקדמות והזינו מזהה לקוח משלכם.
+Advanced OAuth settings	הגדרות OAuth מתקדמות
+Use default settings	השתמש בהגדרות ברירת המחדל
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	השתמש ביישום OAuth המובנה של שרת זה; בטלו את הסימון כדי להזין מזהה לקוח, סוד וכתובות קצה משלכם.
+Client ID of an OAuth 2 application you registered on this server.	מזהה הלקוח של יישום OAuth 2 שרשמתם בשרת הזה.
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	נדרש רק אם היישום שלכם נרשם כחסוי; היישומים המובנים של OSM אינם זקוקים לסוד.
+Server and OAuth	שרת ו-OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# שרת ו-OAuth\n\nיש לבחור את שרת OSM תחת העדפות -> שרת: OpenStreetMap כברירת מחדל\nאו שרת הפיתוח של OSM. נקודות הקצה של OAuth והיישום המובנה\nנגזרים מכתובת ה-API, ולכן השימוש הרגיל זקוק רק\nלכפתור ההרשאה.\n\nשרתים מותאמים אישית ויישום OAuth 2 משלכם שייכים להגדרות OAuth\nהמתקדמות. קבצים מקומיים אינם זקוקים לאסימון או לחיבור רשת.\n

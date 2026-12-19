@@ -67,6 +67,21 @@ have negative ids until then.
 ",
     },
     HelpTopic {
+        id: "server",
+        title: "Server and OAuth",
+        body: "\
+# Server and OAuth
+
+Choose the OSM server under Preferences -> Server: OpenStreetMap by default,
+or the OSM development server. The OAuth endpoints and the built-in
+application are derived from the API URL, so normal use only needs the
+authorization button.
+
+Custom servers and your own OAuth 2 application belong in Advanced OAuth
+settings. Local files never need a token or a network connection.
+",
+    },
+    HelpTopic {
         id: "drawing",
         title: "Drawing and editing",
         body: "\

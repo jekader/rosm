@@ -405,6 +405,10 @@ impl RosmApp {
             perf: crate::adaptive::FrameState::default(),
         };
         app.layers.load_installed_imagery();
+        // The Server preferences show the API the client actually uses (the
+        // environment or the production default at startup).
+        app.services.settings.api_url =
+            rosm_core::api::api_root_from_base_url(&app.api.config().base_url);
         app
     }
 
@@ -5818,10 +5822,24 @@ impl RosmApp {
     /// The osm.org browse URLs of the selection (and a selected note), one per
     /// line, skipping primitives that are not on the server yet
     /// (`CopyUrlAction`).
-    /// The osm.org pages View → Advanced info (web) would open: one per saved
+    /// The website that serves the selected OSM API server: production uses
+    /// `www.openstreetmap.org`, development follows the API host, and
+    /// `ROSM_OSM_BROWSE_URL` still overrides both for mirrors and tests.
+    pub fn browse_base_url(&self) -> String {
+        if let Ok(url) = std::env::var("ROSM_OSM_BROWSE_URL") {
+            let trimmed = url.trim().trim_end_matches('/');
+            if !trimmed.is_empty() {
+                return trimmed.to_owned();
+            }
+        }
+        rosm_core::api::website_for_api_url(&self.services.settings.api_url)
+    }
+
+    /// The server's pages View → Advanced info (web) would open: one per saved
     /// selected primitive (at most ten, like JOSM), the selected note, or the
     /// current map location when nothing is selected.
     pub fn info_web_urls(&self) -> Result<Vec<String>, String> {
+        let base = self.browse_base_url();
         let mut urls = Vec::new();
         for primitive in self.shell.selection.items() {
             if primitive.id() <= 0 {
@@ -5830,12 +5848,12 @@ impl RosmApp {
             if urls.len() >= 10 {
                 break;
             }
-            if let Some(url) = crate::links::browse_url(*primitive) {
+            if let Some(url) = crate::links::browse_url_at(&base, *primitive) {
                 urls.push(url);
             }
         }
         if let Some(id) = self.services.notes.selected
-            && let Some(url) = crate::links::note_url(id)
+            && let Some(url) = crate::links::note_url_at(&base, id)
         {
             urls.push(url);
         }
@@ -5847,22 +5865,24 @@ impl RosmApp {
                 "Select at least one object that is already saved on the server".to_owned(),
             );
         }
-        Ok(vec![crate::links::location_url(
+        Ok(vec![crate::links::location_url_at(
+            &base,
             self.map.center_lat,
             self.map.center_lon,
             self.map.zoom_level(),
         )])
     }
 
-    /// The osm.org history pages View → History (web) would open.
+    /// The server's history pages View → History (web) would open.
     pub fn history_web_urls(&self) -> Result<Vec<String>, String> {
+        let base = self.browse_base_url();
         let urls: Vec<String> = self
             .shell
             .selection
             .items()
             .iter()
             .filter(|primitive| primitive.id() > 0)
-            .filter_map(|primitive| crate::links::history_url(*primitive))
+            .filter_map(|primitive| crate::links::history_url_at(&base, *primitive))
             .take(10)
             .collect();
         if urls.is_empty() {
@@ -5927,17 +5947,18 @@ impl RosmApp {
         self.shell.set_status(self.shell.t("Help"));
     }
 
-    /// The osm.org browse URLs of the saved selection plus the selected note.
+    /// The server's browse URLs of the saved selection plus the selected note.
     pub fn copy_urls_text(&self) -> Option<String> {
+        let base = self.browse_base_url();
         let mut lines: Vec<String> = self
             .shell
             .selection
             .items()
             .iter()
-            .filter_map(|primitive| crate::links::browse_url(*primitive))
+            .filter_map(|primitive| crate::links::browse_url_at(&base, *primitive))
             .collect();
         if let Some(id) = self.services.notes.selected
-            && let Some(url) = crate::links::note_url(id)
+            && let Some(url) = crate::links::note_url_at(&base, id)
         {
             lines.push(url);
         }
@@ -9161,6 +9182,32 @@ mod tests {
         assert_eq!(info.len(), 1);
         assert!(info[0].contains("#map="), "{}", info[0]);
         assert!(app.history_web_urls().is_err());
+    }
+
+    #[test]
+    fn web_links_follow_the_selected_api_server() {
+        let mut app = app();
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.apply_api_url("https://master.apis.dev.openstreetmap.org/api")
+            .unwrap();
+        assert_eq!(
+            app.info_web_urls().unwrap(),
+            vec!["https://master.apis.dev.openstreetmap.org/way/10"]
+        );
+        assert_eq!(
+            app.history_web_urls().unwrap(),
+            vec!["https://master.apis.dev.openstreetmap.org/way/10/history"]
+        );
+        assert_eq!(
+            app.copy_urls_text().as_deref(),
+            Some("https://master.apis.dev.openstreetmap.org/way/10")
+        );
+        app.apply_api_url("https://api.openstreetmap.org/api")
+            .unwrap();
+        assert_eq!(
+            app.info_web_urls().unwrap(),
+            vec!["https://www.openstreetmap.org/way/10"]
+        );
     }
 
     #[test]

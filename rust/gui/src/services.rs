@@ -1248,9 +1248,16 @@ pub struct GeocodeState {
 /// The settings window: API endpoint, OAuth2 authorization and token refresh.
 pub struct SettingsDialog {
     pub open: bool,
-    /// The OAuth2 authorization endpoint opened in the browser.
+    /// The single OSM API server URL (canonical JOSM-style root, e.g.
+    /// `https://api.openstreetmap.org/api`). OAuth endpoints and built-in
+    /// client defaults are derived from it.
+    pub api_url: String,
+    /// Whether OAuth uses the built-in/derived application for the server
+    /// instead of the custom fields below.
+    pub oauth_use_defaults: bool,
+    /// The OAuth2 authorization endpoint opened in the browser (custom mode).
     pub authorize_url: String,
-    /// The OAuth2 token endpoint.
+    /// The OAuth2 token endpoint (custom mode).
     pub token_url: String,
     pub client_id: String,
     pub client_secret: String,
@@ -1280,6 +1287,10 @@ pub struct SettingsDialog {
     /// The `state` sent with the authorization request and checked on the
     /// redirect, so a stray request cannot inject a code.
     pub state: String,
+    /// The RFC 7636 PKCE verifier for the pending authorization; its S256
+    /// challenge is sent to the authorization endpoint and the verifier to the
+    /// token endpoint. Never persisted.
+    pub code_verifier: String,
     /// The local redirect listener while an authorization is pending.
     pub redirect: Option<crate::settings::RedirectListener>,
     /// The authorization code pasted back from the browser.
@@ -1296,12 +1307,14 @@ impl Default for SettingsDialog {
     fn default() -> Self {
         Self {
             open: false,
-            authorize_url: "https://www.openstreetmap.org/oauth2/authorize".to_owned(),
-            token_url: "https://www.openstreetmap.org/oauth2/token".to_owned(),
+            api_url: rosm_core::api::OSM_API_PRODUCTION.to_owned(),
+            oauth_use_defaults: true,
+            authorize_url: String::new(),
+            token_url: String::new(),
             client_id: String::new(),
             client_secret: String::new(),
-            redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
-            scope: "read_prefs write_api".to_owned(),
+            redirect_uri: rosm_core::api::DEFAULT_REDIRECT_URI.to_owned(),
+            scope: rosm_core::api::DEFAULT_SCOPES.to_owned(),
             auth_method: "oauth2".to_owned(),
             auth_user: String::new(),
             auth_password: String::new(),
@@ -1312,12 +1325,77 @@ impl Default for SettingsDialog {
             proxy_password: String::new(),
             proxy_noproxy: String::new(),
             state: String::new(),
+            code_verifier: String::new(),
             redirect: None,
             code: String::new(),
             authorize_link: None,
             refresh_token: String::new(),
             message: None,
             error: None,
+        }
+    }
+}
+
+impl SettingsDialog {
+    /// The effective OAuth 2.0 parameters for the chosen API server.
+    ///
+    /// In normal mode these come from [`rosm_core::api::oauth_config_for_api`]:
+    /// the official servers get JOSM's built-in application and endpoints
+    /// derived from the API URL, while a custom server gets no built-in client
+    /// id or secret. In custom mode only the fields the user entered are
+    /// used; built-in credentials are never mixed into a custom server.
+    pub fn effective_oauth(&self) -> rosm_core::api::OAuthConfig {
+        let defaults = rosm_core::api::oauth_config_for_api(&self.api_url);
+        if self.oauth_use_defaults {
+            return defaults;
+        }
+        let client_id = self.client_id.trim().to_owned();
+        let secret = self.client_secret.trim();
+        rosm_core::api::OAuthConfig {
+            api_url: defaults.api_url,
+            website: defaults.website,
+            client_id,
+            client_secret: (!secret.is_empty()).then(|| secret.to_owned()),
+            authorize_url: if self.authorize_url.trim().is_empty() {
+                defaults.authorize_url
+            } else {
+                self.authorize_url.trim().to_owned()
+            },
+            token_url: if self.token_url.trim().is_empty() {
+                defaults.token_url
+            } else {
+                self.token_url.trim().to_owned()
+            },
+            redirect_uri: if self.redirect_uri.trim().is_empty() {
+                rosm_core::api::DEFAULT_REDIRECT_URI.to_owned()
+            } else {
+                self.redirect_uri.trim().to_owned()
+            },
+            scope: if self.scope.trim().is_empty() {
+                rosm_core::api::DEFAULT_SCOPES.to_owned()
+            } else {
+                self.scope.trim().to_owned()
+            },
+            built_in_client: false,
+        }
+    }
+
+    /// Prefills the custom endpoint fields from the chosen server when the
+    /// user switches to a custom OAuth application. Built-in client ids and
+    /// secrets are deliberately never copied into the editable fields.
+    pub fn seed_custom_oauth_fields(&mut self) {
+        let defaults = rosm_core::api::oauth_config_for_api(&self.api_url);
+        if self.authorize_url.trim().is_empty() {
+            self.authorize_url = defaults.authorize_url;
+        }
+        if self.token_url.trim().is_empty() {
+            self.token_url = defaults.token_url;
+        }
+        if self.redirect_uri.trim().is_empty() {
+            self.redirect_uri = defaults.redirect_uri;
+        }
+        if self.scope.trim().is_empty() {
+            self.scope = defaults.scope;
         }
     }
 }
@@ -3036,7 +3114,8 @@ impl RosmApp {
                 return;
             }
         };
-        match crate::links::changeset_url(id) {
+        let base = self.browse_base_url();
+        match crate::links::changeset_url_at(&base, id) {
             Some(url) => match crate::links::open_url(&url) {
                 Ok(()) => self.shell.set_status(self.shell.tf(
                     "Opened changeset {0} in the browser",
@@ -3283,20 +3362,67 @@ impl RosmApp {
     // Settings and OAuth
     // ------------------------------------------------------------------
 
-    /// Builds the OAuth2 authorization URL from the dialog and keeps it for
-    /// display. A fresh `state` is generated and remembered for the redirect.
+    /// Applies the chosen API server to the client and resets anything bound
+    /// to the old server. Switching servers drops the old bearer/refresh token
+    /// and custom OAuth application so neither can be sent to an unrelated
+    /// host. Returns the canonical API URL.
+    pub fn apply_api_url(&mut self, raw: &str) -> Result<String, String> {
+        let canonical = rosm_core::api::canonical_api_url(raw);
+        if !rosm_core::api::is_http_url(&canonical) {
+            return Err(format!("Invalid OSM API URL: {raw:?}"));
+        }
+        let old = rosm_core::api::canonical_api_url(&self.services.settings.api_url);
+        self.services.settings.api_url = canonical.clone();
+        let current = rosm_core::api::api_root_from_base_url(&self.api.config().base_url);
+        if canonical != old || canonical != current {
+            let mut config = self.api.config().clone();
+            if canonical != current {
+                config.token = None;
+                let settings = &mut self.services.settings;
+                settings.refresh_token.clear();
+                settings.code.clear();
+                settings.code_verifier.clear();
+                settings.authorize_link = None;
+                settings.redirect = None;
+                settings.state.clear();
+                settings.oauth_use_defaults = true;
+                settings.client_id.clear();
+                settings.client_secret.clear();
+                settings.authorize_url.clear();
+                settings.token_url.clear();
+                settings.scope = rosm_core::api::DEFAULT_SCOPES.to_owned();
+                settings.redirect_uri = rosm_core::api::DEFAULT_REDIRECT_URI.to_owned();
+                settings.error = None;
+                settings.message = None;
+            }
+            config.base_url = rosm_core::api::api_client_base_url(&canonical);
+            self.api.set_config(config);
+        }
+        Ok(canonical)
+    }
+
+    /// Builds the OAuth2 authorization URL from the effective settings for
+    /// the chosen API server and keeps it for display. Fresh PKCE `state` and
+    /// `code_verifier` values are generated; the verifier's S256 challenge is
+    /// sent to the browser and the verifier is kept in memory for the token
+    /// exchange.
     pub fn oauth_authorize_url(&mut self) -> Result<String, String> {
-        let state = fresh_oauth_state();
-        let settings = &mut self.services.settings;
-        let url = rosm_core::api::oauth_authorize_url(
-            &settings.authorize_url,
-            &settings.client_id,
-            &settings.redirect_uri,
-            &settings.scope,
+        let state = fresh_oauth_value();
+        let code_verifier = fresh_oauth_value();
+        let challenge = rosm_core::api::pkce_code_challenge(&code_verifier);
+        let oauth = self.services.settings.effective_oauth();
+        let url = rosm_core::api::gui::oauth_authorize_url_with_pkce(
+            &oauth.authorize_url,
+            &oauth.client_id,
+            &oauth.redirect_uri,
+            &oauth.scope,
             &state,
+            Some(&challenge),
         )
         .map_err(|error| error.to_string())?;
+        let settings = &mut self.services.settings;
         settings.state = state;
+        settings.code_verifier = code_verifier;
         settings.authorize_link = Some(url.clone());
         Ok(url)
     }
@@ -3319,7 +3445,7 @@ impl RosmApp {
         };
         // A new attempt replaces the old listener.
         self.services.settings.redirect = None;
-        let redirect_uri = self.services.settings.redirect_uri.clone();
+        let redirect_uri = self.services.settings.effective_oauth().redirect_uri;
         let mut listener_error = None;
         match RedirectListener::start(&redirect_uri) {
             Ok(listener) => self.services.settings.redirect = Some(listener),
@@ -3416,6 +3542,7 @@ impl RosmApp {
             settings.refresh_token = refresh;
         }
         settings.code.clear();
+        settings.code_verifier.clear();
         settings.error = None;
         settings.message = Some(match token.expires_in {
             Some(seconds) => format!("{what}, valid for {seconds} s"),
@@ -3428,20 +3555,21 @@ impl RosmApp {
         }
     }
 
-    /// Trades the pasted authorization code for an access token.
+    /// Trades the pasted or redirect-captured authorization code for an
+    /// access token using the effective OAuth settings for the chosen API
+    /// server (and the PKCE verifier from [`Self::oauth_authorize_url`]).
     pub fn exchange_oauth_code(&mut self) {
-        let settings = &self.services.settings;
-        let token_url = settings.token_url.clone();
-        let client_id = settings.client_id.clone();
-        let client_secret = settings.client_secret.clone();
-        let code = settings.code.clone();
-        let redirect_uri = settings.redirect_uri.clone();
-        match self.api.exchange_oauth_code(
-            &token_url,
-            &client_id,
-            &client_secret,
+        let oauth = self.services.settings.effective_oauth();
+        let code = self.services.settings.code.clone();
+        let code_verifier = self.services.settings.code_verifier.clone();
+        let secret = oauth.client_secret.as_deref().unwrap_or("");
+        match self.api.exchange_oauth_code_with_verifier(
+            &oauth.token_url,
+            &oauth.client_id,
+            secret,
             &code,
-            &redirect_uri,
+            &oauth.redirect_uri,
+            &code_verifier,
         ) {
             Ok(token) => self.store_oauth_token(token, "OAuth token obtained"),
             Err(error) => self.services.settings.error = Some(error.to_string()),
@@ -3451,14 +3579,12 @@ impl RosmApp {
     /// Refreshes the OAuth access token with the saved refresh token and
     /// stores it in the API client.
     pub fn refresh_oauth_token(&mut self) {
-        let settings = &self.services.settings;
-        let token_url = settings.token_url.clone();
-        let client_id = settings.client_id.clone();
-        let client_secret = settings.client_secret.clone();
-        let refresh_token = settings.refresh_token.clone();
+        let oauth = self.services.settings.effective_oauth();
+        let refresh_token = self.services.settings.refresh_token.clone();
+        let secret = oauth.client_secret.as_deref().unwrap_or("");
         match self
             .api
-            .refresh_oauth_token(&token_url, &client_id, &client_secret, &refresh_token)
+            .refresh_oauth_token(&oauth.token_url, &oauth.client_id, secret, &refresh_token)
         {
             Ok(token) => self.store_oauth_token(token, "OAuth token refreshed"),
             Err(error) => self.services.settings.error = Some(error.to_string()),
@@ -3473,6 +3599,20 @@ impl RosmApp {
     pub fn load_settings_from(&mut self, path: &std::path::Path) -> Result<(), String> {
         let saved = SavedSettings::load(path)?;
         saved.apply_to_dialog(&mut self.services.settings);
+        if saved.api_url.trim().is_empty() {
+            // Keep the server chosen by the environment or the built-in
+            // default; the field shows what the client will really use.
+            self.services.settings.api_url =
+                rosm_core::api::api_root_from_base_url(&self.api.config().base_url);
+        } else {
+            let canonical = rosm_core::api::canonical_api_url(&saved.api_url);
+            self.services.settings.api_url = canonical.clone();
+            if rosm_core::api::api_root_from_base_url(&self.api.config().base_url) != canonical {
+                let mut config = self.api.config().clone();
+                config.base_url = rosm_core::api::api_client_base_url(&canonical);
+                self.api.set_config(config);
+            }
+        }
         self.backup.enabled = saved.autosave_enabled;
         self.backup.interval_secs = saved.autosave_interval_secs.max(10);
         self.backup.restore_policy =
@@ -4489,9 +4629,11 @@ fn absorb(target: &mut DataSet, source: &DataSet) {
     }
 }
 
-/// A random-enough OAuth `state`: the time, the process and an in-process
-/// counter (no RNG dependency is needed for a one-shot desktop flow).
-fn fresh_oauth_state() -> String {
+/// A random-enough OAuth `state`/PKCE verifier: the time, the process and an
+/// in-process counter (no RNG dependency is needed for a one-shot desktop
+/// flow). The result is 56 lowercase hex characters, inside RFC 7636's
+/// 43..128 unreserved-character range.
+fn fresh_oauth_value() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
@@ -4499,7 +4641,7 @@ fn fresh_oauth_state() -> String {
         .map(|duration| duration.as_nanos())
         .unwrap_or_default();
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{:x}{:x}{:x}", nanos, std::process::id(), count)
+    format!("{nanos:032x}{:08x}{count:016x}", std::process::id())
 }
 
 #[cfg(test)]
@@ -6262,6 +6404,7 @@ mod tests {
         let (mut app, transport) = app_with(vec![HttpResponse::ok(
             r#"{"access_token":"fresh","refresh_token":"next","expires_in":600}"#,
         )]);
+        app.services.settings.oauth_use_defaults = false;
         app.services.settings.token_url = "https://www.openstreetmap.org/oauth2/token".to_owned();
         app.services.settings.client_id = "id".to_owned();
         app.services.settings.client_secret = "secret".to_owned();
@@ -6281,13 +6424,29 @@ mod tests {
         let requests = transport.requests.borrow();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].url, "https://www.openstreetmap.org/oauth2/token");
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("grant_type=refresh_token"));
+        assert!(body.contains("client_id=id"));
+        assert!(body.contains("client_secret=secret"));
+    }
+
+    #[test]
+    fn refreshing_with_the_builtin_production_client_omits_the_empty_secret() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"fresh","expires_in":600}"#,
+        )]);
+        app.services.settings.refresh_token = "old-refresh".to_owned();
+        app.refresh_oauth_token();
+        assert_eq!(app.services.settings.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://www.openstreetmap.org/oauth2/token");
+        let body = requests[0].body.as_deref().unwrap();
         assert!(
-            requests[0]
-                .body
-                .as_deref()
-                .unwrap()
-                .contains("grant_type=refresh_token")
+            body.contains("client_id=edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI")
         );
+        assert!(!body.contains("client_secret="), "{body}");
+        assert!(!body.contains("SWnmRD4"), "{body}");
     }
 
     #[test]
@@ -6308,8 +6467,45 @@ mod tests {
     }
 
     #[test]
-    fn the_authorization_url_uses_the_settings() {
+    fn the_default_authorization_url_uses_the_builtin_josm_application() {
         let (mut app, _) = app_with(Vec::new());
+        // A fresh dialog has no visible credentials at all.
+        assert!(app.services.settings.client_id.is_empty());
+        assert!(app.services.settings.client_secret.is_empty());
+        assert!(app.services.settings.oauth_use_defaults);
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(
+            url.starts_with(
+                "https://www.openstreetmap.org/oauth2/authorize?response_type=code"
+            ),
+            "{url}"
+        );
+        assert!(url.contains("client_id=edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI"));
+        assert!(!url.contains("client_secret"));
+        assert!(url.contains("scope=read_gpx+write_gpx+read_prefs+write_prefs+write_api+write_notes")
+            || url.contains("scope=read_gpx%20write_gpx%20read_prefs%20write_prefs%20write_api%20write_notes"),
+            "{url}");
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization")
+        );
+        assert!(url.contains(&format!("state={}", app.services.settings.state)));
+        assert!(!app.services.settings.state.is_empty());
+        assert!(app.services.settings.code_verifier.len() >= 43);
+        let challenge =
+            rosm_core::api::pkce_code_challenge(&app.services.settings.code_verifier);
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains(&format!("code_challenge={challenge}")));
+        assert_eq!(app.services.settings.authorize_link.as_deref(), Some(url.as_str()));
+    }
+
+    #[test]
+    fn the_authorization_url_uses_a_custom_override_when_enabled() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.settings.oauth_use_defaults = false;
+        app.services.settings.seed_custom_oauth_fields();
+        // Seeding fills endpoints/redirect/scope but never built-in credentials.
+        assert!(app.services.settings.client_id.is_empty());
+        assert!(app.services.settings.client_secret.is_empty());
         app.services.settings.client_id = "my id".to_owned();
         app.services.settings.scope = "read_prefs".to_owned();
         let url = app.oauth_authorize_url().unwrap();
@@ -6329,9 +6525,17 @@ mod tests {
     }
 
     #[test]
-    fn the_authorization_url_needs_a_client_id() {
+    fn the_authorization_url_needs_a_client_id_on_a_custom_server() {
         let (mut app, _) = app_with(Vec::new());
+        app.apply_api_url("https://example.test/api").unwrap();
+        assert!(app.services.settings.effective_oauth().client_id.is_empty());
+        let error = app.oauth_authorize_url().unwrap_err();
+        assert!(error.contains("client id"), "{error}");
+        // Even explicitly disabling defaults has no client id until entered.
+        app.services.settings.oauth_use_defaults = false;
         assert!(app.oauth_authorize_url().is_err());
+        app.services.settings.client_id = "custom".to_owned();
+        assert!(app.oauth_authorize_url().is_ok());
     }
 
     #[test]
@@ -6342,7 +6546,7 @@ mod tests {
         let (mut app, _) = app_with(Vec::new());
         app.shell.preferences.open = true;
         app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Server;
-        app.services.settings.client_id.clear();
+        app.apply_api_url("https://example.test/api").unwrap();
         app.start_oauth_authorization();
         let error = app.services.settings.error.clone().unwrap_or_default();
         assert!(error.contains("client id"), "{error}");
@@ -6373,8 +6577,6 @@ mod tests {
         let (mut app, transport) = app_with(vec![HttpResponse::ok(
             r#"{"access_token":"from-code","refresh_token":"rotated","expires_in":900}"#,
         )]);
-        app.services.settings.client_id = "id".to_owned();
-        app.services.settings.client_secret = "secret".to_owned();
         app.services.settings.code = "the-code".to_owned();
         app.exchange_oauth_code();
         assert_eq!(app.services.settings.error, None);
@@ -6384,9 +6586,193 @@ mod tests {
         assert!(app.services.settings.message.as_deref().unwrap().contains("900"));
         let requests = transport.requests.borrow();
         assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://www.openstreetmap.org/oauth2/token");
         let body = requests[0].body.as_deref().unwrap();
         assert!(body.contains("grant_type=authorization_code"));
         assert!(body.contains("code=the-code"));
+        assert!(
+            body.contains("client_id=edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI")
+        );
+        assert!(!body.contains("client_secret="), "{body}");
+    }
+
+    #[test]
+    fn the_normal_flow_exchanges_a_pkce_code_with_the_dev_defaults() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"dev-token","refresh_token":"dev-refresh","expires_in":3600}"#,
+        )]);
+        app.apply_api_url("https://master.apis.dev.openstreetmap.org/api/0.6/")
+            .unwrap();
+        assert_eq!(
+            app.api.config().base_url,
+            "https://master.apis.dev.openstreetmap.org/api/0.6"
+        );
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(
+            url.starts_with("https://master.apis.dev.openstreetmap.org/oauth2/authorize?"),
+            "{url}"
+        );
+        assert!(url.contains(
+            "client_id=-QZt6n1btDfqrfJNGUIMZjzcyqTgIV6sy79_W4kmQLM"
+        ));
+        let verifier = app.services.settings.code_verifier.clone();
+        assert!(verifier.len() >= 43);
+        let challenge = rosm_core::api::pkce_code_challenge(&verifier);
+        assert!(url.contains(&format!("code_challenge_method=S256&code_challenge={challenge}")));
+        assert!(!url.contains("SWnmRD4"), "the secret is never put in a URL");
+        app.services.settings.code = "dev-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://master.apis.dev.openstreetmap.org/oauth2/token"
+        );
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("client_id=-QZt6n1btDfqrfJNGUIMZjzcyqTgIV6sy79_W4kmQLM"));
+        assert!(body.contains("client_secret=SWnmRD4AdLO-2-ttHE5TR3eLF2McNf7dh0_Z2WNzJdI"));
+        assert!(body.contains(&format!("code_verifier={verifier}")));
+        assert_eq!(app.services.settings.code_verifier, "");
+    }
+
+    #[test]
+    fn the_normal_flow_exchanges_a_pkce_code_with_the_production_defaults() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"prod-token","expires_in":3600}"#,
+        )]);
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(url.contains(
+            "client_id=edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI"
+        ));
+        let verifier = app.services.settings.code_verifier.clone();
+        let challenge = rosm_core::api::pkce_code_challenge(&verifier);
+        assert!(url.contains(&format!("code_challenge={challenge}")));
+        app.services.settings.code = "prod-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("client_id=edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI"));
+        assert!(body.contains(&format!("code_verifier={verifier}")));
+        assert!(!body.contains("client_secret="), "{body}");
+    }
+
+    #[test]
+    fn a_custom_oauth_override_sends_only_its_own_credentials() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"custom-token","expires_in":60}"#,
+        )]);
+        app.apply_api_url("https://example.test/osm/api").unwrap();
+        let oauth = app.services.settings.effective_oauth();
+        assert!(oauth.client_id.is_empty());
+        assert_eq!(oauth.client_secret, None);
+        assert_eq!(oauth.authorize_url, "https://example.test/osm/oauth2/authorize");
+        assert_eq!(oauth.token_url, "https://example.test/osm/oauth2/token");
+        assert!(app.oauth_authorize_url().is_err());
+
+        app.services.settings.oauth_use_defaults = false;
+        app.services.settings.seed_custom_oauth_fields();
+        assert_eq!(
+            app.services.settings.authorize_url,
+            "https://example.test/osm/oauth2/authorize"
+        );
+        assert_eq!(
+            app.services.settings.token_url,
+            "https://example.test/osm/oauth2/token"
+        );
+        app.services.settings.client_id = "custom id".to_owned();
+        app.services.settings.client_secret = "custom secret".to_owned();
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(url.contains("client_id=custom%20id"));
+        app.services.settings.code = "custom-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://example.test/osm/oauth2/token");
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("client_id=custom%20id"));
+        assert!(body.contains("client_secret=custom%20secret"));
+        assert!(!body.contains("edPII614"), "{body}");
+        assert!(!body.contains("QZt6n1"), "{body}");
+        assert!(!body.contains("SWnmRD4"), "{body}");
+    }
+
+    #[test]
+    fn switching_api_server_drops_old_tokens_and_custom_oauth_credentials() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.settings.oauth_use_defaults = false;
+        app.services.settings.client_id = "custom-id".to_owned();
+        app.services.settings.client_secret = "custom-secret".to_owned();
+        app.services.settings.refresh_token = "old-refresh".to_owned();
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        let canonical = app
+            .apply_api_url("https://master.apis.dev.openstreetmap.org/api")
+            .unwrap();
+        assert_eq!(canonical, rosm_core::api::OSM_API_DEV_MASTER);
+        assert_eq!(
+            app.api.config().base_url,
+            "https://master.apis.dev.openstreetmap.org/api/0.6"
+        );
+        assert_eq!(app.api.config().token, None);
+        assert!(app.services.settings.oauth_use_defaults);
+        assert!(app.services.settings.client_id.is_empty());
+        assert!(app.services.settings.client_secret.is_empty());
+        assert!(app.services.settings.refresh_token.is_empty());
+        assert_eq!(app.services.settings.api_url, rosm_core::api::OSM_API_DEV_MASTER);
+        let oauth = app.services.settings.effective_oauth();
+        assert_eq!(
+            oauth.client_id,
+            "-QZt6n1btDfqrfJNGUIMZjzcyqTgIV6sy79_W4kmQLM"
+        );
+        assert_eq!(
+            oauth.client_secret.as_deref(),
+            Some("SWnmRD4AdLO-2-ttHE5TR3eLF2McNf7dh0_Z2WNzJdI")
+        );
+        app.apply_api_url("https://api.openstreetmap.org/api/0.6").unwrap();
+        assert_eq!(
+            app.api.config().base_url,
+            "https://api.openstreetmap.org/api/0.6"
+        );
+        let oauth = app.services.settings.effective_oauth();
+        assert_eq!(oauth.client_id, "edPII614Lm0_0zEpc_QzEltA9BUll93-Y-ugRQUoHMI");
+        assert_eq!(oauth.client_secret, None);
+    }
+
+    #[test]
+    fn builtin_credentials_are_not_written_to_the_dialog_or_normal_config() {
+        let dialog = SettingsDialog::default();
+        assert!(dialog.client_id.is_empty());
+        assert!(dialog.client_secret.is_empty());
+        assert!(dialog.authorize_url.is_empty());
+        assert!(dialog.token_url.is_empty());
+        assert!(dialog.oauth_use_defaults);
+        let saved = SavedSettings::from_dialog(&dialog, Some("token"));
+        let text = saved.to_text();
+        assert!(!text.contains("edPII614"), "{text}");
+        assert!(!text.contains("QZt6n1"), "{text}");
+        assert!(!text.contains("SWnmRD4"), "{text}");
+        assert!(!text.contains("client_id"), "{text}");
+        assert!(!text.contains("client_secret"), "{text}");
+        assert!(text.contains("use_defaults = true"), "{text}");
+
+        // Selecting the dev server persists only the URL, not its secret.
+        let mut dev = SettingsDialog::default();
+        dev.api_url = rosm_core::api::OSM_API_DEV_MASTER.to_owned();
+        let saved = SavedSettings::from_dialog(&dev, None);
+        let text = saved.to_text();
+        assert!(
+            text.contains(r#"api_url = "https://master.apis.dev.openstreetmap.org/api""#),
+            "{text}"
+        );
+        assert!(!text.contains("QZt6n1"), "{text}");
+        assert!(!text.contains("SWnmRD4"), "{text}");
     }
 
     #[test]

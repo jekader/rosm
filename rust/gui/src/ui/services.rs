@@ -2071,8 +2071,9 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The whole Preferences → Server tab: authentication, proxy, the Overpass
-/// endpoint and the OAuth2 account.
+/// The whole Preferences → Server tab: the OSM API server (the single
+/// normal setting), authentication, Overpass, proxy and the advanced OAuth
+/// application fields.
 pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Authentication")).strong());
@@ -2111,12 +2112,10 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.end_row();
             });
         ui.label(
-            RichText::new(
-tr.t(
+            RichText::new(tr.t(
                 "Credentials are kept in the owner-only config file, one account \
                  for this installation.",
-                ),
-            )
+            ))
             .weak()
             .size(11.5),
         );
@@ -2127,6 +2126,9 @@ tr.t(
                 .size(11.5),
         );
     }
+
+    ui.separator();
+    oauth_body(app, ui);
 
     ui.separator();
     ui.label(RichText::new(tr.t("Overpass server")).strong());
@@ -2204,144 +2206,269 @@ tr.t(
         app.services.settings.proxy_user.clear();
         app.services.settings.proxy_password.clear();
     }
+}
 
-    ui.separator();
-    oauth_body(app, ui);
+/// The server preset label shown in the API selector.
+fn server_preset_label(tr: crate::i18n::Language, id: &str) -> &'static str {
+    match id {
+        "osm" => tr.t("OpenStreetMap"),
+        "osm-dev" => tr.t("OSM development server"),
+        _ => tr.t("Custom server"),
+    }
 }
 
 /// The OAuth2/API fields, shared by the standalone account window and the
 /// Preferences dialog's Server tab.
+///
+/// Normal users see only the OSM API server, the browser authorization button
+/// and the token status: the OAuth endpoints and built-in application are
+/// derived from the API URL. Client ID/secret/endpoints and token-refresh
+/// details live under the collapsed Advanced OAuth settings section.
 pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-            ui.label(RichText::new(tr.t("OSM API")).strong());
-            ui.label(format!("Endpoint: {}", app.api.config().base_url));
-            ui.label(format!(
-                "Token: {}",
-                if app.api.has_token() {
-                    "configured"
-                } else {
-                    "not configured"
+    ui.label(RichText::new(tr.t("OSM API")).strong());
+    let current_root =
+        rosm_core::api::canonical_api_url(&app.services.settings.api_url);
+    let preset = rosm_core::api::SERVER_PRESETS
+        .iter()
+        .find(|preset| preset.api_url == current_root);
+    let selected_label = preset
+        .map(|preset| server_preset_label(tr, preset.id))
+        .unwrap_or_else(|| tr.t("Custom server"));
+    let mut chosen_url: Option<String> = None;
+    crate::ui::rtl::horizontal(ui, |ui| {
+        ui.label(tr.t("Server"));
+        egui::ComboBox::from_id_salt("osm_api_server_preset")
+            .selected_text(selected_label)
+            .show_ui(ui, |ui| {
+                for preset in rosm_core::api::SERVER_PRESETS {
+                    let label = server_preset_label(tr, preset.id);
+                    if ui
+                        .selectable_label(
+                            current_root == preset.api_url,
+                            label,
+                        )
+                        .clicked()
+                    {
+                        chosen_url = Some(preset.api_url.to_owned());
+                    }
                 }
-            ));
-            ui.separator();
-            ui.label(RichText::new(tr.t("OAuth2")).strong());
-            ui.label(
-                RichText::new(
-tr.t(
-                    "Authorize in the browser, paste the code back and exchange it; the \
-                     access token then replaces the current one for this session. The \
-                     refresh token renews it later.",
-                ),
-                )
-                .weak()
-                .size(11.5),
+            });
+    });
+    let remote = ui.add(
+        TextEdit::singleline(&mut app.services.settings.api_url)
+            .desired_width(380.0)
+            .hint_text(rosm_core::api::OSM_API_PRODUCTION),
+    );
+    let apply_enter = remote.lost_focus()
+        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if remote.lost_focus() || apply_enter {
+        let raw = app.services.settings.api_url.clone();
+        match app.apply_api_url(&raw) {
+            Ok(canonical) => {
+                app.services.settings.api_url = canonical;
+                app.remember_ui_settings();
+            }
+            Err(error) => app.services.settings.error = Some(error),
+        }
+    }
+    if let Some(url) = chosen_url {
+        match app.apply_api_url(&url) {
+            Ok(canonical) => {
+                app.services.settings.api_url = canonical;
+                app.remember_ui_settings();
+            }
+            Err(error) => app.services.settings.error = Some(error),
+        }
+    }
+    ui.label(
+        RichText::new(format!(
+            "Token: {}",
+            if app.api.has_token() {
+                "configured"
+            } else {
+                "not configured"
+            }
+        ))
+        .weak()
+        .size(11.5),
+    );
+
+    ui.separator();
+    ui.label(RichText::new(tr.t("OAuth2")).strong());
+    ui.label(
+        RichText::new(tr.t(
+            "Authorize in the browser; the authorization code is captured \
+             automatically when the redirect arrives.",
+        ))
+        .weak()
+        .size(11.5),
+    );
+    let oauth = app.services.settings.effective_oauth();
+    let has_client = !oauth.client_id.is_empty();
+    if ui
+        .add_enabled(has_client, Button::new(tr.t("Open authorization page")))
+        .clicked()
+    {
+        app.start_oauth_authorization();
+    }
+    if !has_client && app.services.settings.oauth_use_defaults {
+        ui.label(
+            RichText::new(tr.t(
+                "This server has no built-in OAuth application. Open Advanced \
+                 OAuth settings and enter your own client ID.",
+            ))
+            .weak()
+            .size(11.5),
+        );
+    }
+    if app.services.settings.redirect.is_some() {
+        ui.label(
+            RichText::new(tr.t(
+                "Listening on the redirect URI for the authorization code…",
+            ))
+            .weak()
+            .size(11.5),
+        );
+    }
+    if let Some(link) = app.services.settings.authorize_link.clone() {
+        crate::ui::rtl::horizontal_wrapped(ui, |ui| {
+            ui.label(RichText::new(tr.t("URL:")).weak());
+            ui.add(
+                egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
             );
-            egui::Grid::new("settings_oauth")
-                .num_columns(2)
-                .spacing([10.0, 4.0])
-                .show(ui, |ui| {
-                    crate::ui::rtl::field(ui, tr.t("Authorize URL"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.authorize_url)
+        });
+    }
+    if app.services.settings.authorize_link.is_some()
+        || !app.services.settings.code.is_empty()
+    {
+        crate::ui::rtl::horizontal(ui, |ui| {
+            let response = ui.add(
+                TextEdit::singleline(&mut app.services.settings.code)
+                    .desired_width(240.0)
+                    .hint_text(tr.t("Authorization code")),
+            );
+            let submitted =
+                response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if ui.button(tr.t("Exchange code")).clicked() || submitted {
+                app.exchange_oauth_code();
+            }
+        });
+    }
+    if ui.button(tr.t("Save settings")).clicked() {
+        app.save_oauth_settings();
+    }
+    if let Some(message) = &app.services.settings.message {
+        ui.add_space(4.0);
+        ui.label(RichText::new(message).color(ui.visuals().hyperlink_color));
+    }
+    if let Some(error) = &app.services.settings.error {
+        ui.add_space(4.0);
+        ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+    }
+
+    ui.add_space(4.0);
+    egui::CollapsingHeader::new(tr.t("Advanced OAuth settings"))
+        .id_salt("advanced_oauth_settings")
+        .default_open(false)
+        .show(ui, |ui| {
+            let was_defaults = app.services.settings.oauth_use_defaults;
+            let response = ui
+                .checkbox(
+                    &mut app.services.settings.oauth_use_defaults,
+                    tr.t("Use default settings"),
+                )
+                .on_hover_text(tr.t(
+                    "Use the built-in OAuth application for this server; untick \
+                     to enter your own client ID, secret and endpoints.",
+                ));
+            if response.changed()
+                && was_defaults
+                && !app.services.settings.oauth_use_defaults
+            {
+                app.services.settings.seed_custom_oauth_fields();
+            }
+            if !app.services.settings.oauth_use_defaults {
+                egui::Grid::new("settings_oauth_custom")
+                    .num_columns(2)
+                    .spacing([10.0, 4.0])
+                    .show(ui, |ui| {
+                        crate::ui::rtl::field(ui, tr.t("Authorize URL"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.authorize_url,
+                                )
                                 .desired_width(320.0),
-                        );
-                    });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Token URL"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.token_url)
+                            );
+                        });
+                        ui.end_row();
+                        crate::ui::rtl::field(ui, tr.t("Token URL"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.token_url,
+                                )
                                 .desired_width(320.0),
-                        );
-                    });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Client id"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.client_id)
+                            );
+                        });
+                        ui.end_row();
+                        crate::ui::rtl::field(ui, tr.t("Client id"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.client_id,
+                                )
                                 .desired_width(320.0),
-                        );
-                    });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Client secret"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.client_secret)
+                            )
+                            .on_hover_text(tr.t(
+                                "Client ID of an OAuth 2 application you registered on this server.",
+                            ));
+                        });
+                        ui.end_row();
+                        crate::ui::rtl::field(ui, tr.t("Client secret"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.client_secret,
+                                )
                                 .desired_width(320.0)
-                            .password(true),
-                        );
-                    });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Redirect URI"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.redirect_uri)
+                                .password(true),
+                            )
+                            .on_hover_text(tr.t(
+                                "Only needed if your own application is registered as confidential; \
+                                 the built-in OSM applications need no secret.",
+                            ));
+                        });
+                        ui.end_row();
+                        crate::ui::rtl::field(ui, tr.t("Redirect URI"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.redirect_uri,
+                                )
                                 .desired_width(320.0),
-                        );
-                    });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Scope"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.scope)
+                            );
+                        });
+                        ui.end_row();
+                        crate::ui::rtl::field(ui, tr.t("Scope"), |ui| {
+                            ui.add(
+                                TextEdit::singleline(
+                                    &mut app.services.settings.scope,
+                                )
                                 .desired_width(320.0),
-                        );
+                            );
+                        });
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    crate::ui::rtl::field(ui, tr.t("Refresh token"), |ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut app.services.settings.refresh_token)
-                                .desired_width(320.0)
-                            .password(true),
-                        );
-                    });
-                    ui.end_row();
-                });
-            if ui.button(tr.t("Open authorization page")).clicked() {
-                app.start_oauth_authorization();
             }
-            if app.services.settings.redirect.is_some() {
-                ui.label(
-                    RichText::new(
-tr.t(
-                        "Listening on the redirect URI for the authorization code…",
-                ),
-                    )
-                    .weak()
-                    .size(11.5),
+            ui.separator();
+            crate::ui::rtl::field(ui, tr.t("Refresh token"), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.refresh_token)
+                        .desired_width(320.0)
+                        .password(true),
                 );
-            }
-            if let Some(link) = app.services.settings.authorize_link.clone() {
-                crate::ui::rtl::horizontal_wrapped(ui, |ui| {
-                    ui.label(RichText::new(tr.t("URL:")).weak());
-                    ui.add(
-                        egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
-                    );
-                });
-            }
-            crate::ui::rtl::horizontal(ui, |ui| {
-                let response = ui.add(
-                    TextEdit::singleline(&mut app.services.settings.code)
-                        .desired_width(240.0)
-                        .hint_text(tr.t("Authorization code")),
-                );
-                let submitted =
-                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button(tr.t("Exchange code")).clicked() || submitted {
-                    app.exchange_oauth_code();
-                }
             });
-            crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("Refresh token")).clicked() {
-                    app.refresh_oauth_token();
-                }
-                if ui.button(tr.t("Save settings")).clicked() {
-                    app.save_oauth_settings();
-                }
-            });
-            if let Some(message) = &app.services.settings.message {
-                ui.add_space(4.0);
-                ui.label(RichText::new(message).color(ui.visuals().hyperlink_color));
+            if ui.button(tr.t("Refresh token")).clicked() {
+                app.refresh_oauth_token();
             }
-            if let Some(error) = &app.services.settings.error {
-                ui.add_space(4.0);
-                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
-            }
+        });
 }
 
 #[cfg(test)]

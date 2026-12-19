@@ -1787,3 +1787,15 @@ way is connected to previous relation member	道路与上一个关系成员相�
 way is connected to previous relation member but has a wrong oneway direction	道路与上一个关系成员相连，但单行方向错误
 way is not connected to previous or next relation member	道路与上一个和下一个关系成员都不相连
 Close the relation editor (Esc); every change is already applied	关闭关系编辑器（Esc）；所有更改已应用
+OpenStreetMap	OpenStreetMap
+OSM development server	OSM 开发服务器
+Custom server	自定义服务器
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	在浏览器中授权；重定向到达时会自动捕获授权码。
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	此服务器没有内置的 OAuth 应用。请打开高级 OAuth 设置并输入您自己的客户端 ID。
+Advanced OAuth settings	高级 OAuth 设置
+Use default settings	使用默认设置
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	使用此服务器的内置 OAuth 应用；取消勾选可输入您自己的客户端 ID、密钥和端点。
+Client ID of an OAuth 2 application you registered on this server.	您在此服务器上注册的 OAuth 2 应用的客户端 ID。
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	仅在您自己的应用注册为机密应用时需要；内置的 OSM 应用不需要密钥。
+Server and OAuth	服务器与 OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# 服务器与 OAuth\n\n在偏好设置 -> 服务器中选择 OSM 服务器：默认为 OpenStreetMap\n或 OSM 开发服务器。OAuth 端点与内置应用\n由 API URL 推导而来，因此正常使用只需\n授权按钮。\n\n自定义服务器和您自己的 OAuth 2 应用位于高级 OAuth\n设置中。本地文件永远不需要令牌或网络连接。\n

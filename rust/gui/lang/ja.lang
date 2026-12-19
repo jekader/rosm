@@ -1787,3 +1787,15 @@ way is connected to previous relation member	ウェイは前のリレーショ�
 way is connected to previous relation member but has a wrong oneway direction	ウェイは前のリレーションメンバーと接続していますが、一方通行の向きが誤っています
 way is not connected to previous or next relation member	ウェイは前後のリレーションメンバーと接続していません
 Close the relation editor (Esc); every change is already applied	リレーションエディターを閉じる (Esc)。変更はすでに適用されています
+OpenStreetMap	OpenStreetMap
+OSM development server	OSM 開発サーバー
+Custom server	カスタムサーバー
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	ブラウザーで認証します。リダイレクトが届くと認証コードが自動的に取得されます。
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	このサーバーには組み込みの OAuth アプリケーションがありません。OAuth の詳細設定を開き、独自のクライアント ID を入力してください。
+Advanced OAuth settings	OAuth の詳細設定
+Use default settings	既定の設定を使用
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	このサーバーの組み込み OAuth アプリケーションを使用します。チェックを外すと独自のクライアント ID、シークレット、エンドポイントを入力できます。
+Client ID of an OAuth 2 application you registered on this server.	このサーバーで登録した OAuth 2 アプリケーションのクライアント ID。
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	独自のアプリケーションを機密クライアントとして登録した場合のみ必要です。組み込みの OSM アプリケーションにはシークレットは不要です。
+Server and OAuth	サーバーと OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# サーバーと OAuth\n\n設定 -> サーバーで OSM サーバーを選びます。既定は OpenStreetMap\nまたは OSM 開発サーバーです。OAuth エンドポイントと組み込み\nアプリケーションは API URL から導出されるため、通常は\n認証ボタンだけで済みます。\n\nカスタムサーバーと独自の OAuth 2 アプリケーションは OAuth の詳細\n設定にあります。ローカルファイルにはトークンもネットワーク接続も不要です。\n

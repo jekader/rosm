@@ -2172,4 +2172,78 @@ mod tests {
             "only {hits} of 72 plugin preview circle samples were painted"
         );
     }
+
+    /// The text the normal Server preferences actually draw, collected from
+    /// egui's frame shapes without needing a GPU. Used to prove built-in OAuth
+    /// credentials stay out of the non-advanced UI.
+    fn server_preferences_text(app: &mut RosmApp) -> String {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(560.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let mut warmup = ctx.run_ui(input.clone(), |ui| {
+            crate::ui::services::oauth_body(app, ui);
+        });
+        warmup.textures_delta.clear();
+        // A second pass lays text out with the font atlas ready.
+        let mut output = ctx.run_ui(input, |ui| {
+            crate::ui::services::oauth_body(app, ui);
+        });
+        let mut found = Vec::new();
+        collect_text_shapes(&output.shapes, &mut found);
+        let text = found
+            .iter()
+            .map(|(_, text)| text.galley.text().to_owned())
+            .collect::<Vec<_>>()
+            .join("\n");
+        output.textures_delta.clear();
+        text
+    }
+
+    #[test]
+    fn normal_server_preferences_never_show_builtin_oauth_credentials() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        let text = server_preferences_text(&mut app);
+        assert!(text.contains("OSM API"), "{text}");
+        assert!(text.contains("Open authorization page"), "{text}");
+        assert!(text.contains("Advanced OAuth settings"), "{text}");
+        for forbidden in [
+            "edPII614",
+            "QZt6n1",
+            "SWnmRD4",
+            "Client id",
+            "Client secret",
+        ] {
+            assert!(!text.contains(forbidden), "normal view shows {forbidden:?}: {text}");
+        }
+
+        // Seeding the custom-application fields for the dev server fills only
+        // endpoints/redirect/scope, never built-in credentials, and the
+        // collapsed normal view still never renders a secret.
+        app.services.settings.oauth_use_defaults = false;
+        app.services.settings.api_url = rosm_core::api::OSM_API_DEV_MASTER.to_owned();
+        app.services.settings.authorize_url.clear();
+        app.services.settings.token_url.clear();
+        app.services.settings.seed_custom_oauth_fields();
+        assert_eq!(
+            app.services.settings.authorize_url,
+            "https://master.apis.dev.openstreetmap.org/oauth2/authorize"
+        );
+        assert!(
+            app.services.settings.client_id.is_empty(),
+            "no built-in client id is copied into the advanced field"
+        );
+        assert!(
+            app.services.settings.client_secret.is_empty(),
+            "no built-in secret is copied into the advanced field"
+        );
+        let text = server_preferences_text(&mut app);
+        for forbidden in ["edPII614", "-QZt6n1", "SWnmRD4"] {
+            assert!(!text.contains(forbidden), "normal view shows {forbidden:?}: {text}");
+        }
+    }
 }

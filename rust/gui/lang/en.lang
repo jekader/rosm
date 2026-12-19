@@ -1797,3 +1797,15 @@ way is connected to previous relation member	way is connected to previous relati
 way is connected to previous relation member but has a wrong oneway direction	way is connected to previous relation member but has a wrong oneway direction
 way is not connected to previous or next relation member	way is not connected to previous or next relation member
 Close the relation editor (Esc); every change is already applied	Close the relation editor (Esc); every change is already applied
+OpenStreetMap	OpenStreetMap
+OSM development server	OSM development server
+Custom server	Custom server
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	Authorize in the browser; the authorization code is captured automatically when the redirect arrives.
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.
+Advanced OAuth settings	Advanced OAuth settings
+Use default settings	Use default settings
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.
+Client ID of an OAuth 2 application you registered on this server.	Client ID of an OAuth 2 application you registered on this server.
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.
+Server and OAuth	Server and OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n

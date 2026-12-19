@@ -1787,3 +1787,15 @@ way is connected to previous relation member	Weg ist mit dem vorigen Relationsmi
 way is connected to previous relation member but has a wrong oneway direction	Weg ist mit dem vorigen Relationsmitglied verbunden, aber die Einbahnrichtung stimmt nicht
 way is not connected to previous or next relation member	Weg ist weder mit dem vorigen noch mit dem nächsten Relationsmitglied verbunden
 Close the relation editor (Esc); every change is already applied	Relationseditor schließen (Esc); jede Änderung ist bereits übernommen
+OpenStreetMap	OpenStreetMap
+OSM development server	OSM-Entwicklungsserver
+Custom server	Eigener Server
+Authorize in the browser; the authorization code is captured automatically when the redirect arrives.	Im Browser autorisieren; der Autorisierungscode wird beim Weiterleiten automatisch übernommen.
+This server has no built-in OAuth application. Open Advanced OAuth settings and enter your own client ID.	Für diesen Server ist keine OAuth-Anwendung eingebaut. Erweiterte OAuth-Einstellungen öffnen und eine eigene Client-ID eingeben.
+Advanced OAuth settings	Erweiterte OAuth-Einstellungen
+Use default settings	Standardeinstellungen verwenden
+Use the built-in OAuth application for this server; untick to enter your own client ID, secret and endpoints.	Die eingebaute OAuth-Anwendung für diesen Server verwenden; abwählen, um eine eigene Client-ID, ein eigenes Geheimnis und eigene Endpunkte einzugeben.
+Client ID of an OAuth 2 application you registered on this server.	Client-ID einer OAuth-2-Anwendung, die Sie auf diesem Server registriert haben.
+Only needed if your own application is registered as confidential; the built-in OSM applications need no secret.	Nur nötig, wenn Ihre eigene Anwendung als vertraulich registriert ist; die eingebauten OSM-Anwendungen brauchen kein Geheimnis.
+Server and OAuth	Server und OAuth
+# Server and OAuth\n\nChoose the OSM server under Preferences -> Server: OpenStreetMap by default,\nor the OSM development server. The OAuth endpoints and the built-in\napplication are derived from the API URL, so normal use only needs the\nauthorization button.\n\nCustom servers and your own OAuth 2 application belong in Advanced OAuth\nsettings. Local files never need a token or a network connection.\n	# Server und OAuth\n\nDen OSM-Server unter Einstellungen -> Server wählen: standardmäßig OpenStreetMap\noder den OSM-Entwicklungsserver. Die OAuth-Endpunkte und die eingebaute\nAnwendung werden von der API-URL abgeleitet, daher braucht die normale Nutzung nur die\nSchaltfläche zum Autorisieren.\n\nEigene Server und eine eigene OAuth-2-Anwendung gehören in die erweiterten OAuth-\nEinstellungen. Lokale Dateien brauchen weder ein Token noch eine Netzwerkverbindung.\n

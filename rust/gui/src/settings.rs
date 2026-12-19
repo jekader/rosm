@@ -15,6 +15,8 @@
 //! show_ways = true
 //!
 //! [oauth]
+//! use_defaults = true
+//! # Custom-app fields (only used when use_defaults = false):
 //! authorize_url = "https://www.openstreetmap.org/oauth2/authorize"
 //! token_url = "https://www.openstreetmap.org/oauth2/token"
 //! client_id = "..."
@@ -22,6 +24,10 @@
 //! scope = "read_prefs write_api"
 //! access_token = "..."
 //! refresh_token = "..."
+//!
+//! [server]
+//! # Omitted for the production default; set for the dev server or a custom URL:
+//! # api_url = "https://master.apis.dev.openstreetmap.org/api"
 //!
 //! [map]
 //! style = "builtin:JOSM default"
@@ -59,6 +65,10 @@ pub struct SavedSettings {
     pub autosave_interval_secs: u64,
     /// `always`, `ask` or `never` for restoring the previous session.
     pub session_restore: String,
+    /// Chosen OSM API server; empty means the production default.
+    pub api_url: String,
+    /// Whether OAuth uses the built-in/derived application for the server.
+    pub oauth_use_defaults: bool,
     pub authorize_url: String,
     pub token_url: String,
     pub client_id: String,
@@ -235,6 +245,8 @@ impl Default for SavedSettings {
             autosave_enabled: true,
             autosave_interval_secs: 300,
             session_restore: "ask".to_owned(),
+            api_url: String::new(),
+            oauth_use_defaults: true,
             authorize_url: String::new(),
             token_url: String::new(),
             client_id: String::new(),
@@ -369,6 +381,8 @@ impl SavedSettings {
     /// Copies the fields out of the Settings window.
     pub fn from_dialog(dialog: &SettingsDialog, access_token: Option<&str>) -> Self {
         Self {
+            api_url: stored_api_url(&dialog.api_url),
+            oauth_use_defaults: dialog.oauth_use_defaults,
             authorize_url: dialog.authorize_url.clone(),
             token_url: dialog.token_url.clone(),
             client_id: dialog.client_id.clone(),
@@ -452,6 +466,25 @@ impl SavedSettings {
                 *target = saved.clone();
             }
         }
+        if !self.api_url.trim().is_empty() {
+            dialog.api_url = rosm_core::api::canonical_api_url(&self.api_url);
+        }
+        dialog.oauth_use_defaults = self.oauth_use_defaults;
+        // A configuration written before built-in OAuth defaults had its own
+        // switch stored the client id of a custom application. Keep that
+        // application active, while credentials identical to the built-in
+        // defaults are dropped from the editable dialog fields.
+        if dialog.oauth_use_defaults && !self.client_id.trim().is_empty() {
+            let defaults = rosm_core::api::oauth_config_for_api(&dialog.api_url);
+            if defaults.client_id.is_empty() || self.client_id.trim() != defaults.client_id {
+                dialog.oauth_use_defaults = false;
+            } else if self.client_secret.trim()
+                == defaults.client_secret.as_deref().unwrap_or("")
+            {
+                dialog.client_id.clear();
+                dialog.client_secret.clear();
+            }
+        }
         if self.proxy_port != 0 {
             dialog.proxy_port = self.proxy_port.to_string();
         }
@@ -528,6 +561,10 @@ impl SavedSettings {
             ("refresh_token", &self.refresh_token),
         ];
         out.push_str("\n[oauth]\n");
+        out.push_str(&format!(
+            "use_defaults = {}\n",
+            self.oauth_use_defaults
+        ));
         for (key, value) in fields {
             if !value.is_empty() {
                 out.push_str(&format!("{key} = \"{}\"\n", toml_escape(value)));
@@ -535,6 +572,7 @@ impl SavedSettings {
         }
 
         if self.auth_method != "oauth2"
+            || !self.api_url.is_empty()
             || !self.auth_user.is_empty()
             || !self.auth_password.is_empty()
             || !self.overpass_url.is_empty()
@@ -545,6 +583,12 @@ impl SavedSettings {
             || !self.proxy_noproxy.is_empty()
         {
             out.push_str("\n[server]\n");
+            if !self.api_url.is_empty() {
+                out.push_str(&format!(
+                    "api_url = \"{}\"\n",
+                    toml_escape(&self.api_url)
+                ));
+            }
             if self.auth_method != "oauth2" {
                 out.push_str(&format!(
                     "auth_method = \"{}\"\n",
@@ -1120,6 +1164,12 @@ impl SavedSettings {
                     _ => {}
                 },
                 Section::Oauth => {
+                    if key == "use_defaults" {
+                        if let Some(value) = toml_bool(value) {
+                            settings.oauth_use_defaults = value;
+                        }
+                        continue;
+                    }
                     let Some(value) = toml_string(value) else {
                         continue;
                     };
@@ -1136,6 +1186,11 @@ impl SavedSettings {
                     }
                 }
                 Section::Server => match key.as_str() {
+                    "api_url" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.api_url = stored_api_url(&value);
+                        }
+                    }
                     "proxy_port" => {
                         if let Ok(value) = value.trim().parse::<u16>() {
                             settings.proxy_port = value;
@@ -1778,6 +1833,17 @@ pub fn config_dir() -> Option<PathBuf> {
 }
 
 /// Quotes a string for the TOML subset this module writes.
+/// Stores an API URL in the config: the production default is omitted, any
+/// other server is canonicalized (trailing `/0.6` and slash removed).
+fn stored_api_url(raw: &str) -> String {
+    let canonical = rosm_core::api::canonical_api_url(raw);
+    if canonical == rosm_core::api::OSM_API_PRODUCTION {
+        String::new()
+    } else {
+        canonical
+    }
+}
+
 fn toml_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -2144,6 +2210,8 @@ mod tests {
             autosave_enabled: false,
             autosave_interval_secs: 900,
             session_restore: "always".to_owned(),
+            api_url: rosm_core::api::OSM_API_DEV_MASTER.to_owned(),
+            oauth_use_defaults: false,
             authorize_url: "https://example.test/authorize".to_owned(),
             token_url: "https://example.test/token".to_owned(),
             client_id: "my id".to_owned(),
@@ -2273,7 +2341,12 @@ mod tests {
         assert!(text.contains("downloaded_boundaries = false"), "{text}");
         assert!(text.contains("viewport_follow = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
+        assert!(text.contains("use_defaults = false"), "{text}");
         assert!(text.contains("[server]"), "{text}");
+        assert!(
+            text.contains("api_url = \"https://master.apis.dev.openstreetmap.org/api\""),
+            "{text}"
+        );
         assert!(text.contains("auth_method = \"basic\""), "{text}");
         assert!(text.contains("overpass_url = \"https://overpass.example/api/interpreter\""), "{text}");
         assert!(text.contains("proxy_port = 8080"), "{text}");

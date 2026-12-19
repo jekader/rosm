@@ -183,11 +183,16 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   area without moving the viewport, and File → Download along way… buffers the
   selected ways by a metre distance, enforces the API area limit and merges
   the result as one undo step.
-- **File chooser**: Open and Save use the desktop's own file dialog
-  (`zenity`, `qarma`, `kdialog` or `yad`) when one is installed, and fall back
-  to the bundled pure-Rust selector otherwise; `ROSM_SYSTEM_FILE_DIALOG=0`
-  forces the bundled one. The bundled selector's icons are plain glyphs the
-  bundled fonts carry, so no button shows an empty rectangle.
+- **File chooser**: Open and Save prefer the XDG desktop portal
+  (`org.freedesktop.portal.FileChooser`, spoken over D-Bus through `gdbus`),
+  then the desktop helper dialogs (`zenity`, `qarma`, `kdialog` or `yad`) when
+  one is installed, and fall back to the bundled pure-Rust selector
+  otherwise; `ROSM_SYSTEM_FILE_DIALOG=0` forces the bundled one. The portal
+  receives the dialog title, the start folder and file-type filters for open,
+  and its Request/Response handshake is waited on; a failing portal falls back
+  to the helpers and then to the bundled selector. The bundled selector's
+  icons are plain glyphs the bundled fonts carry, so no button shows an empty
+  rectangle.
 - **Recent files and close changeset**: File → Open recent reopens the last ten
   files (the list is persisted), and File → Close changeset… loads and closes an
   open changeset by id or finds a user's open ones.
@@ -225,9 +230,11 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   session restore policy) and Advanced
   (effective configuration paths plus a raw config-text editor that validates,
   writes and reloads the file). The tab search filters by label or keyword,
-  and every change applies immediately and is persisted; a plugin enable
-  choice takes effect at the next start or when Reload plugins is pressed, and
-  a guest stored outside the user plugin directory is disabled until its
+  and every change applies immediately and is persisted; Close keeps the
+  changes, while Cancel (or Esc) restores the settings from when the dialog
+  opened and saves that snapshot back. A plugin enable choice takes effect at
+  the next start or when Reload plugins is pressed, and a guest stored outside
+  the user plugin directory is disabled until its
   SHA-256 is on the trust allow-list.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only

@@ -1,0 +1,8 @@
+# Node marker polish: untagged (5x5 yellow outline), tagged no POI (5x5 cyan
+# fill), POI (16x16 icon), selected (5x5 red fill), multi-way (7x7 outline)
+# and selected+multi-way (7x7 red fill) at zoom 19.
+dock off
+view 47.00035 8.50130 19
+select node:4
+select-add node:6
+select-add node:8

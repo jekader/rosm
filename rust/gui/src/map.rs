@@ -30,6 +30,14 @@ pub const MAP_BACKGROUND: Color32 = Color32::BLACK;
 pub const UNTAGGED_WAY_COLOR: Color32 = Color32::from_gray(170);
 /// Node dots.
 pub const NODE_COLOR: Color32 = Color32::from_rgb(255, 190, 80);
+/// Default node border colour (the JOSM default style's node_standard).
+pub const NODE_STROKE_COLOR: Color32 = Color32::from_rgb(255, 255, 0);
+/// Fill of a selected node square (the JOSM default style's node_selected).
+pub const NODE_SELECTED_FILL: Color32 = Color32::from_rgb(255, 0, 0);
+/// Outer logical size of an ordinary node square at z17 and above.
+pub const NODE_MARKER_SIZE: f32 = 5.0;
+/// Outer logical size of a node shared by more than one way.
+pub const NODE_CONNECTION_MARKER_SIZE: f32 = 7.0;
 /// Radius of an unstyled node dot at full zoom.
 pub const NODE_DOT_RADIUS: f32 = 2.5;
 /// Highlight for selected primitives.
@@ -359,6 +367,8 @@ struct PaintedNode {
     style: Rc<crate::mappaint::Style>,
     label: Option<String>,
     cost: usize,
+    /// The node belongs to more than one way, so its square is 7x7 px.
+    connection: bool,
 }
 
 /// An assembled multipolygon ring in projected coordinates (tests use this
@@ -1108,6 +1118,19 @@ fn node_symbol_cost(style: &crate::mappaint::Style, zoom: f64) -> usize {
         cost += crate::svg::load(icon)
             .map(|shape| icon_instance_cost(&shape))
             .unwrap_or(32);
+    } else if zoom >= NODE_DOT_FULL_ZOOM
+        && style.symbol_shape == SymbolShape::Square
+        && style.symbol_size > 0.0
+    {
+        // The square marker is a filled rectangle plus four one-pixel outline
+        // bars (or just the outline when unfilled). Each rect costs 8 vertices
+        // in shape_cost and the budget model.
+        if style.symbol_fill.is_some() {
+            cost += 8;
+        }
+        if style.symbol_stroke.is_some() || style.symbol_fill.is_none() {
+            cost += 4 * 8;
+        }
     } else if style.symbol_shape != SymbolShape::None
         && style.symbol_size > 0.0
         && let Some(size) = node_dot_radius(zoom, style.symbol_size.clamp(1.0, 20.0))
@@ -1491,6 +1514,24 @@ pub fn node_dot_radius(zoom_level: f64, normal: f32) -> Option<f32> {
     }
 }
 
+/// Outer logical size of a node square at `zoom_level`: `None` below z16,
+/// the 2 px medium marker at z16, then 5x5 px (or 7x7 px when the node is a
+/// member of more than one way) from z17 on. The size never grows further
+/// when zooming past z17.
+pub fn node_marker_size(zoom_level: f64, connection: bool) -> Option<f32> {
+    if !zoom_level.is_finite() || zoom_level < NODE_DOT_HIDDEN_ZOOM {
+        return None;
+    }
+    if zoom_level < NODE_DOT_FULL_ZOOM {
+        return Some(2.0 * NODE_DOT_MEDIUM_RADIUS);
+    }
+    Some(if connection {
+        NODE_CONNECTION_MARKER_SIZE
+    } else {
+        NODE_MARKER_SIZE
+    })
+}
+
 /// The parts of `rect` outside `extent`, as top, bottom, left and right bands
 /// (empty bands are zero-sized). Used to hatch the area outside a layer's
 /// downloaded extent without covering the data inside it.
@@ -1862,6 +1903,84 @@ fn nested_neighbor<'a>(
     neighbor
 }
 
+/// Draws a one-pixel-style rectangular outline inside `rect` as four filled
+/// bars. Keeping the strokes inside the square gives the node markers exact
+/// 5x5 / 7x7 logical pixel outer sizes independent of anti-aliasing.
+fn paint_rect_outline(
+    painter: &mut BudgetedPainter<'_, '_>,
+    rect: Rect,
+    stroke: Color32,
+    opacity: f32,
+    stroke_width: f32,
+) {
+    let color = with_opacity(stroke, opacity);
+    let max_width = rect.width().min(rect.height()) / 2.0;
+    if max_width <= 0.0 {
+        return;
+    }
+    let width = stroke_width.max(0.5).min(max_width);
+    let top = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + width));
+    let bottom = Rect::from_min_max(pos2(rect.min.x, rect.max.y - width), rect.max);
+    let left = Rect::from_min_max(
+        pos2(rect.min.x, rect.min.y + width),
+        pos2(rect.min.x + width, rect.max.y - width),
+    );
+    let right = Rect::from_min_max(
+        pos2(rect.max.x - width, rect.min.y + width),
+        pos2(rect.max.x, rect.max.y - width),
+    );
+    for bar in [top, bottom, left, right] {
+        if bar.width() > 0.0 && bar.height() > 0.0 {
+            painter.rect_filled(bar, 0.0, color);
+        }
+    }
+}
+
+/// Draws the JOSM-style square marker of a node at z17 and above: an unfilled
+/// 5x5 outline by default, cyan-filled when the style tags it, red-filled
+/// when selected, and 7x7 for nodes whose square is a way connection.
+fn paint_node_square(
+    painter: &mut BudgetedPainter<'_, '_>,
+    pos: Pos2,
+    style: &crate::mappaint::Style,
+    zoom: f64,
+    selected: bool,
+    connection: bool,
+) {
+    let Some(size) = node_marker_size(zoom, connection) else {
+        return;
+    };
+    let rect = Rect::from_center_size(pos, Vec2::splat(size));
+    let fill = if selected {
+        Some(NODE_SELECTED_FILL)
+    } else {
+        style.symbol_fill
+    };
+    let stroke = if selected {
+        // JOSM's node_selected style fills and strokes the selected square
+        // red: the shape keeps its normal 5x5 / 7x7 outer size.
+        Some(NODE_SELECTED_FILL)
+    } else {
+        style.symbol_stroke
+    };
+    if fill.is_none() && stroke.is_none() {
+        paint_rect_outline(painter, rect, NODE_STROKE_COLOR, style.opacity, 1.0);
+        return;
+    }
+    if let Some(fill) = fill {
+        painter.rect_filled(rect, 0.0, with_opacity(fill, style.opacity));
+    }
+    if let Some(stroke) = stroke {
+        paint_rect_outline(
+            painter,
+            rect,
+            stroke,
+            style.opacity,
+            style.symbol_stroke_width.max(0.5),
+        );
+    }
+}
+
 /// Draws one node from an already resolved style. `labels` is the budget
 /// plan's label switch.
 fn paint_styled_node_with_style(
@@ -1871,35 +1990,33 @@ fn paint_styled_node_with_style(
     style: &crate::mappaint::Style,
     zoom: f64,
     labels: bool,
+    selected: bool,
+    connection: bool,
 ) {
     if !style.has_paint() {
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
-            painter.circle_filled(pos, radius, NODE_COLOR);
+            let color = if selected { NODE_SELECTED_FILL } else { NODE_COLOR };
+            painter.circle_filled(pos, radius, color);
         }
     } else if zoom < NODE_DOT_FULL_ZOOM {
         // Below z17 every node is just a dot, tagged or not: icons and
         // symbols wait until the full zoom. Text is cheaper and is what makes
         // a POI cluster readable, so it is painted from z16 on.
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
-            painter.circle_filled(pos, radius, NODE_COLOR);
+            let color = if selected { NODE_SELECTED_FILL } else { NODE_COLOR };
+            painter.circle_filled(pos, radius, color);
         }
     } else if let Some(icon) = &style.icon {
         paint_icon_marker(painter, pos, icon, style.icon_opacity * style.opacity);
+    } else if style.symbol_shape == SymbolShape::Square && style.symbol_size > 0.0 {
+        paint_node_square(painter, pos, style, zoom, selected, connection);
     } else if style.symbol_shape != SymbolShape::None
         && style.symbol_size > 0.0
         && let Some(size) = node_dot_radius(zoom, style.symbol_size.clamp(1.0, 20.0))
     {
         let fill = with_opacity(style.symbol_fill.unwrap_or(NODE_COLOR), style.opacity);
         match style.symbol_shape {
-            SymbolShape::Square => {
-                let rect = Rect::from_center_size(pos, Vec2::splat(size * 2.0));
-                painter.rect_filled(rect, 0.0, fill);
-                if let Some(stroke) = style.symbol_stroke {
-                    let outer = Rect::from_center_size(pos, Vec2::splat(size * 2.0 + 1.5));
-                    painter.rect_filled(outer, 0.0, with_opacity(stroke, style.opacity));
-                    painter.rect_filled(rect, 0.0, fill);
-                }
-            }
+            SymbolShape::Square => {}
             SymbolShape::Circle => {
                 if let Some(stroke) = style.symbol_stroke {
                     painter.circle_filled(
@@ -2039,7 +2156,12 @@ fn gather_label_nodes(
                 PrimKind::Node,
                 id,
                 tags,
-                Geometry::for_tags(tags, false),
+                Geometry {
+                    closed: false,
+                    area_style: false,
+                    selected: false,
+                    connection: cache.ways_using_node(id).len() > 1,
+                },
                 zoom,
                 revision,
                 Links {
@@ -2055,6 +2177,7 @@ fn gather_label_nodes(
                 style: node_style,
                 label: Some(label),
                 cost: 0,
+                connection: false,
             });
         }
     }
@@ -2984,6 +3107,7 @@ impl MapView {
                 closed: true,
                 area_style: true,
                 selected,
+                connection: false,
             };
             let mut style = match self.style.cached_style(
                 PrimKind::Relation,
@@ -3564,7 +3688,9 @@ impl MapView {
                 let Some(original) = data.way(way.id).filter(|way| !way.deleted) else {
                     continue;
                 };
-                let points = self.screen_way(rect, center, way, preview, true);
+                // Every vertex is shown as a clickable node from z16 on, so
+                // never merge or simplify way geometry at those zooms.
+                let points = self.screen_way(rect, center, way, preview, zoom < NODE_DOT_HIDDEN_ZOOM);
                 if points.len() < 2 {
                     continue;
                 }
@@ -3726,6 +3852,7 @@ impl MapView {
                             .node(*id)
                             .map(|node| &node.tags)
                             .unwrap_or(&empty_tags);
+                        let connection = cache.ways_using_node(*id).len() > 1;
                         let style = if let Some(style) =
                             self.style.cached_style(PrimKind::Node, *id, zoom, revision)
                         {
@@ -3745,7 +3872,12 @@ impl MapView {
                                 PrimKind::Node,
                                 *id,
                                 tags,
-                                Geometry::for_tags(tags, false),
+                                Geometry {
+                                    closed: false,
+                                    area_style: false,
+                                    selected: false,
+                                    connection,
+                                },
                                 zoom,
                                 revision,
                                 Links {
@@ -3767,6 +3899,7 @@ impl MapView {
                             style,
                             label,
                             cost,
+                            connection,
                         });
                     }
                 }
@@ -3888,10 +4021,18 @@ impl MapView {
         }
 
         // ---- paint: ways ----
-        let tolerance = plan
-            .detail
-            .simplify_tolerance()
-            .max(level.simplify_tolerance());
+        // Simplification is a far/low-zoom optimization only. At z16 and
+        // above the node markers are visible, so every way vertex stays as a
+        // real point (the circular footway in footways.osm otherwise lost half
+        // its points at z19 under the adaptive tolerance). The vertex budget
+        // remains the hard cap at every zoom.
+        let tolerance = if zoom >= NODE_DOT_HIDDEN_ZOOM {
+            0.0
+        } else {
+            plan.detail
+                .simplify_tolerance()
+                .max(level.simplify_tolerance())
+        };
         let mut kept: Vec<(&PaintedWay, Vec<Pos2>, usize)> = Vec::new();
         for way in &painted {
             if !plan.draw_ways || kept.len() >= plan.way_cap {
@@ -4006,6 +4147,8 @@ impl MapView {
                     &node.style,
                     zoom,
                     labels,
+                    false,
+                    node.connection,
                 );
                 drawn += 1;
             }
@@ -4047,8 +4190,60 @@ impl MapView {
                     rings: 0,
                     kind: GroupKind::HighlightedNode,
                 });
-                paint.circle_filled(pos, 4.0, NODE_COLOR);
-                paint.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
+                let directly_selected = selection.contains(PrimitiveRef::Node(id));
+                if directly_selected && zoom >= NODE_DOT_FULL_ZOOM {
+                    // Selected nodes keep the ordinary 5x5 / connection 7x7
+                    // square size with a red fill. A tagged POI keeps its
+                    // 16x16 icon and gets a red selection frame instead of a
+                    // square over the artwork.
+                    let connection = cache.ways_using_node(id).len() > 1;
+                    let tags = data
+                        .node(id)
+                        .map(|node| &node.tags)
+                        .unwrap_or(&empty_tags);
+                    let node_style = if let Some(style) =
+                        self.style.cached_style(PrimKind::Node, id, zoom, revision)
+                    {
+                        style
+                    } else {
+                        self.style.style_for(
+                            PrimKind::Node,
+                            id,
+                            tags,
+                            Geometry {
+                                closed: false,
+                                area_style: false,
+                                selected: false,
+                                connection,
+                            },
+                            zoom,
+                            revision,
+                            Links::default(),
+                        )
+                    };
+                    if let Some(icon) = &node_style.icon {
+                        paint_icon_marker(
+                            &mut paint,
+                            pos,
+                            icon,
+                            node_style.icon_opacity * node_style.opacity,
+                        );
+                        paint_rect_outline(
+                            &mut paint,
+                            Rect::from_center_size(pos, Vec2::splat(16.0)),
+                            NODE_SELECTED_FILL,
+                            1.0,
+                            1.0,
+                        );
+                    } else if let Some(size) = node_marker_size(zoom, connection) {
+                        let rect = Rect::from_center_size(pos, Vec2::splat(size));
+                        paint.rect_filled(rect, 0.0, NODE_SELECTED_FILL);
+                        paint_rect_outline(&mut paint, rect, NODE_SELECTED_FILL, 1.0, 1.0);
+                    }
+                } else {
+                    paint.circle_filled(pos, 4.0, NODE_COLOR);
+                    paint.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
+                }
                 stats.nodes_drawn += 1;
             }
             // The hovered node is highlighted only when the LOD hid the regular
@@ -6231,5 +6426,238 @@ mod tests {
         let mut part = Tags::new();
         part.put("building:part", "roof");
         assert!(is_building(&part));
+    }
+
+    #[test]
+    fn footways_circular_way_keeps_every_point_at_z19_under_slow_frames() {
+        // Regression for the owner's circular footway in footways.osm: the
+        // slow-frame adaptive level used to Douglas-Peucker-simplify the
+        // 20-point circle at z19, dropping half its points even though every
+        // way node is visible as an editing marker at that zoom.
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/footway-middle.osm"),
+        )
+        .expect("footway fixture reads");
+        let data = parse_str(&text);
+        let policy = crate::adaptive::Policy::default();
+        let mut state = crate::adaptive::FrameState::default();
+        for _ in 0..120 {
+            state.sample(100.0, &policy);
+        }
+        assert_eq!(state.level(), crate::adaptive::Level::Coarse);
+
+        let mut view = MapView::default();
+        view.center_lat = 47.01830775;
+        view.center_lon = 28.8393785;
+        view.zoom = 2f64.powi(19) * 256.0 / 360.0;
+        view.set_adaptive_level(state.level());
+        let selection = Selection::default();
+        view.paint(&painter(), rect(), &data, &selection, None, None);
+        let stats = view.last_stats();
+        assert_eq!(stats.adaptive, crate::adaptive::Level::Coarse);
+        assert_eq!(stats.ways_drawn, 6, "all six fixture ways draw at z19");
+        // Sum of all way node counts in the fixture: the 20-point closed
+        // circular footway plus 2 + 8 + 4 + 3 + 5 points from the other ways.
+        assert_eq!(
+            stats.way_points, 42,
+            "every fixture way vertex, including all 20 circle points, stays at z19"
+        );
+        assert!(
+            stats.vertices.get(Layer::WayLine).shapes >= 5,
+            "the way lines stay painted: {:?}",
+            stats.vertices
+        );
+        assert!(stats.nodes_drawn > 0, "the fixture nodes stay visible");
+    }
+
+    #[test]
+    fn node_marker_size_table_stops_growing_after_z17() {
+        assert_eq!(node_marker_size(15.9, false), None);
+        assert_eq!(node_marker_size(16.0, false), Some(2.0));
+        assert_eq!(node_marker_size(16.9, false), Some(2.0));
+        for zoom in [17.0, 18.0, 19.0, 20.0, 30.0] {
+            assert_eq!(node_marker_size(zoom, false), Some(NODE_MARKER_SIZE));
+            assert_eq!(
+                node_marker_size(zoom, true),
+                Some(NODE_CONNECTION_MARKER_SIZE)
+            );
+        }
+        assert_eq!(node_marker_size(f64::NAN, false), None);
+    }
+
+    /// Bounding box of the vertices of `color` within `radius` of `center`.
+    fn marker_extent(
+        vertices: &[(Pos2, Color32)],
+        center: Pos2,
+        color: Color32,
+        radius: f32,
+    ) -> Option<(f32, f32)> {
+        let near: Vec<Pos2> = vertices
+            .iter()
+            .filter(|(_, vertex_color)| {
+                vertex_color.a() > 0
+                    && (i32::from(vertex_color.r()) - i32::from(color.r())).abs() <= 4
+                    && (i32::from(vertex_color.g()) - i32::from(color.g())).abs() <= 4
+                    && (i32::from(vertex_color.b()) - i32::from(color.b())).abs() <= 4
+            })
+            .map(|(pos, _)| *pos)
+            .filter(|pos| pos.distance(center) <= radius)
+            .collect();
+        if near.is_empty() {
+            return None;
+        }
+        Some(near.iter().fold((0.0_f32, 0.0_f32), |(dx, dy), pos| {
+            (dx.max((pos.x - center.x).abs()), dy.max((pos.y - center.y).abs()))
+        }))
+    }
+
+    #[test]
+    fn node_markers_follow_zoom_sizes_fills_and_multiway_membership() {
+        let r = rect();
+        for zoom in [17.0_f64, 18.0, 19.0, 20.0] {
+            let mut view = MapView::default();
+            view.center_lat = 47.0;
+            view.center_lon = 8.5;
+            view.zoom = 2f64.powf(zoom) * 256.0 / 360.0;
+            // Lay the test nodes out in fixed screen positions, so the same
+            // fixture checks every zoom from 17 through 20.
+            let ll = |x: f32, y: f32| view.lat_lon_at(r, pos2(x, y));
+            let positions = [
+                (160.0_f32, 180.0_f32),
+                (320.0, 180.0),
+                (480.0, 180.0),
+                (640.0, 180.0),
+                (160.0, 420.0),
+                (320.0, 420.0),
+                (480.0, 420.0),
+                (640.0, 420.0),
+                (110.0, 1200.0),
+                (210.0, 1200.0),
+                (270.0, 1200.0),
+                (370.0, 1200.0),
+                (430.0, 1200.0),
+                (530.0, 1200.0),
+            ];
+            let mut xml = String::from("<osm version='0.6'>");
+            for (index, (x, y)) in positions.iter().enumerate() {
+                let id = index + 1;
+                let (lat, lon) = ll(*x, *y);
+                let tags = match id {
+                    // 2: tagged but no POI icon. 3: POI with a rendered icon.
+                    2 => "<tag k='foo' v='bar'/>",
+                    3 => "<tag k='amenity' v='cafe'/>",
+                    // 7: tagged multiway. 8: tagged selected.
+                    7 | 8 => "<tag k='foo' v='bar'/>",
+                    _ => "",
+                };
+                xml.push_str(&format!(
+                    "<node id='{id}' lat='{lat:.10}' lon='{lon:.10}'>{tags}</node>"
+                ));
+            }
+            let mut way_id = 100;
+            for node in [5, 6, 7] {
+                for dummy in [if node == 5 { 9 } else if node == 6 { 11 } else { 13 },
+                              if node == 5 { 10 } else if node == 6 { 12 } else { 14 }] {
+                    xml.push_str(&format!(
+                        "<way id='{way_id}'><nd ref='{node}'/><nd ref='{dummy}'/><tag k='highway' v='footway'/></way>"
+                    ));
+                    way_id += 1;
+                }
+            }
+            xml.push_str("</osm>");
+            let data = parse_str(&xml);
+            let mut selection = Selection::default();
+            selection.set_many([
+                PrimitiveRef::Node(4),
+                PrimitiveRef::Node(6),
+                PrimitiveRef::Node(8),
+            ]);
+            let vertices = painted_vertices(&view, &data, &selection, r);
+            let center = |x: f32, y: f32| view.lat_lon_at(r, pos2(x, y));
+            let screen = |x: f32, y: f32| {
+                let (lat, lon) = center(x, y);
+                view.screen_pos(r, lat, lon)
+            };
+            let assert_extent = |x: f32, y: f32, color: Color32, expected: f32, label: &str| {
+                let pos = screen(x, y);
+                let (dx, dy) = marker_extent(&vertices, pos, color, 20.0)
+                    .unwrap_or_else(|| panic!("zoom {zoom}: no {label} marker at {pos:?}"));
+                // Both axes are the full outer square size / 2 (no growth
+                // beyond z17).
+                assert!(
+                    (dx - expected / 2.0).abs() <= 0.35
+                        && (dy - expected / 2.0).abs() <= 0.35,
+                    "zoom {zoom}: {label} is {:.2}x{:.2}, expected {expected}x{expected}",
+                    dx * 2.0,
+                    dy * 2.0
+                );
+            };
+            // 1: untagged ordinary -> unfilled 5x5 yellow outline.
+            assert_extent(160.0, 180.0, NODE_STROKE_COLOR, 5.0, "untagged");
+            // 2: tagged no POI -> cyan filled 5x5.
+            assert_extent(320.0, 180.0, Color32::from_rgb(0, 255, 255), 5.0, "tagged");
+            assert!(
+                marker_extent(&vertices, screen(320.0, 180.0), NODE_STROKE_COLOR, 20.0).is_none(),
+                "zoom {zoom}: a tagged node is filled cyan, not outlined yellow"
+            );
+            // 3: POI -> fixed 16x16 icon and no cyan marker square.
+            let poi = screen(480.0, 180.0);
+            let (dx, dy) = icon_box(&vertices, &view, r, center(480.0, 180.0).0, center(480.0, 180.0).1);
+            assert!(
+                dx <= 8.5 && dy <= 8.5 && dx >= 7.0 && dy >= 7.0,
+                "zoom {zoom}: POI icon escaped its fixed 16x16 box: {dx} x {dy}"
+            );
+            assert!(
+                marker_extent(&vertices, poi, Color32::from_rgb(0, 255, 255), 20.0).is_none(),
+                "zoom {zoom}: a POI must not get a cyan square"
+            );
+            // 4: selected -> red fill + outline, ordinary 5x5 size.
+            assert_extent(640.0, 180.0, NODE_SELECTED_FILL, 5.0, "selected red fill");
+            assert!(
+                marker_extent(&vertices, screen(640.0, 180.0), NODE_STROKE_COLOR, 20.0).is_none(),
+                "zoom {zoom}: selection replaces the yellow outline with the red selected fill"
+            );
+            // 5: multiway -> 7x7 unfilled outline.
+            assert_extent(160.0, 420.0, NODE_STROKE_COLOR, 7.0, "multiway");
+            // 6: selected + multiway -> 7x7 red fill + outline.
+            assert_extent(320.0, 420.0, NODE_SELECTED_FILL, 7.0, "selected multiway red fill");
+            // 7: tagged + multiway -> 7x7 cyan fill.
+            assert_extent(480.0, 420.0, Color32::from_rgb(0, 255, 255), 7.0, "tagged multiway");
+            // 8: tagged + selected -> selected red wins over cyan, 5x5.
+            assert_extent(640.0, 420.0, NODE_SELECTED_FILL, 5.0, "tagged selected red fill");
+            assert!(
+                marker_extent(&vertices, screen(640.0, 420.0), Color32::from_rgb(0, 255, 255), 20.0)
+                    .is_none(),
+                "zoom {zoom}: selection overrides the cyan tagged fill"
+            );
+        }
+    }
+
+    #[test]
+    fn way_simplification_is_disabled_where_nodes_are_visible() {
+        // The distance-merge in screen_way and Douglas-Peucker both stay off
+        // from z16 up; below z16 the far-zoom budget optimization still runs.
+        assert!(NODE_DOT_HIDDEN_ZOOM == 16.0);
+        let way = "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/>
+               <node id='2' lat='0' lon='0.000001'/>
+               <node id='3' lat='0' lon='0.002'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+             </osm>";
+        let data = parse_str(way);
+        let mut view = MapView::default();
+        let r = rect();
+        view.center_lat = 0.0;
+        view.center_lon = 0.001;
+        for (zoom, expected_points) in [(14.0, 2), (15.0, 2), (16.0, 3), (17.0, 3), (19.0, 3), (20.0, 3)] {
+            view.zoom = 2f64.powf(zoom) * 256.0 / 360.0;
+            view.set_adaptive_level(crate::adaptive::Level::Coarse);
+            view.paint(&painter(), r, &data, &Selection::default(), None, None);
+            let stats = view.last_stats();
+            assert_eq!(
+                stats.way_points, expected_points,
+                "zoom {zoom}: way vertices must be simplified only below z16"
+            );
+        }
     }
 }

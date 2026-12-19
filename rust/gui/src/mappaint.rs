@@ -89,6 +89,8 @@ pub struct Geometry {
     pub closed: bool,
     pub area_style: bool,
     pub selected: bool,
+    /// A node referenced by more than one way (`node:connection`).
+    pub connection: bool,
 }
 
 impl Geometry {
@@ -123,6 +125,7 @@ impl Geometry {
             closed,
             area_style,
             selected: false,
+            connection: false,
         }
     }
 }
@@ -674,8 +677,9 @@ fn pseudo_matches(name: &str, _prim: PrimKind, tags: &Tags, geometry: Geometry) 
         "areastyle" => geometry.area_style,
         "new" | "modified" => false,
         "selected" => geometry.selected,
+        "connection" => geometry.connection,
         // These need referrer links; they are left for the validator pass.
-        "connection" | "unconnected" => false,
+        "unconnected" => false,
         _ => false,
     }
 }
@@ -2044,6 +2048,7 @@ mod tests {
             closed: true,
             area_style: true,
             selected: false,
+            connection: false,
         };
         let relation = sheet.evaluate(PrimKind::Relation, &tags, geometry, 17.0);
         assert_eq!(relation.fill_color, Some(Color32::BLUE));
@@ -2054,6 +2059,7 @@ mod tests {
                 closed: true,
                 area_style: false,
                 selected: false,
+                connection: false,
             },
             17.0,
         );
@@ -2590,5 +2596,24 @@ mod tests {
         assert_eq!(style.symbol_size, 0.0);
         let style = sheet.evaluate(PrimKind::Node, &tags(&[("amenity", "bench")]), Geometry::default(), 17.0);
         assert_eq!(style.symbol_size, 5.0);
+    }
+
+    #[test]
+    fn connection_nodes_match_the_connection_pseudo_class() {
+        let sheet = StyleSheet::parse("node:connection { symbol-size: 7; symbol-stroke-color: #ffff00; }");
+        let node = tags(&[]);
+        let alone = sheet.evaluate(PrimKind::Node, &node, Geometry::default(), 19.0);
+        assert_eq!(alone.symbol_size, 0.0);
+        let shared = sheet.evaluate(
+            PrimKind::Node,
+            &node,
+            Geometry {
+                connection: true,
+                ..Geometry::default()
+            },
+            19.0,
+        );
+        assert_eq!(shared.symbol_size, 7.0);
+        assert_eq!(shared.symbol_stroke, Some(Color32::from_rgb(255, 255, 0)));
     }
 }

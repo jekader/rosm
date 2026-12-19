@@ -672,6 +672,158 @@ mod tests {
         image
     }
 
+    fn node_markers_fixture() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/node-markers.osm")
+    }
+
+    fn marker_box(
+        image: &image::RgbaImage,
+        pos: egui::Pos2,
+        scale: f32,
+        predicate: impl Fn([u8; 4]) -> bool,
+    ) -> (u32, u32, u32, u32) {
+        let cx = (pos.x * scale).round() as i32;
+        let cy = (pos.y * scale).round() as i32;
+        let radius = (10.0 * scale).round() as i32;
+        let (mut min_x, mut min_y) = (u32::MAX, u32::MAX);
+        let (mut max_x, mut max_y) = (0u32, 0u32);
+        for y in (cy - radius).max(0)..=(cy + radius).min(image.height() as i32 - 1) {
+            for x in (cx - radius).max(0)..=(cx + radius).min(image.width() as i32 - 1) {
+                let pixel = image.get_pixel(x as u32, y as u32).0;
+                if !predicate(pixel) {
+                    continue;
+                }
+                min_x = min_x.min(x as u32);
+                min_y = min_y.min(y as u32);
+                max_x = max_x.max(x as u32);
+                max_y = max_y.max(y as u32);
+            }
+        }
+        if min_x == u32::MAX {
+            (0, 0, 0, 0)
+        } else {
+            (max_x - min_x + 1, max_y - min_y + 1, max_x - min_x + 1, max_y - min_y + 1)
+        }
+    }
+
+    fn marker_pixel(image: &image::RgbaImage, pos: egui::Pos2, scale: f32) -> [u8; 4] {
+        let x = (pos.x * scale).round().clamp(0.0, (image.width() - 1) as f32) as u32;
+        let y = (pos.y * scale).round().clamp(0.0, (image.height() - 1) as f32) as u32;
+        image.get_pixel(x, y).0
+    }
+
+    fn is_yellow(pixel: [u8; 4]) -> bool {
+        pixel[0] > 180 && pixel[1] > 180 && pixel[2] < 100
+    }
+    fn is_cyan(pixel: [u8; 4]) -> bool {
+        pixel[0] < 100 && pixel[1] > 180 && pixel[2] > 180
+    }
+    fn is_red(pixel: [u8; 4]) -> bool {
+        pixel[0] > 180 && pixel[1] < 100 && pixel[2] < 100
+    }
+
+    #[test]
+    fn renders_node_markers_with_josm_sizes_fills_and_selection() {
+        let mut app = RosmApp::open(&node_markers_fixture()).expect("node fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/node-markers.script"))
+            .expect("node marker script runs");
+        let image = render_and_check_sized(&mut app, "node-markers.png", 800, 600);
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let point = |lat: f64, lon: f64| app.map.screen_pos(rect, lat, lon);
+        // Row 1: untagged, tagged, POI, selected. Row 2: multiway, selected
+        // multiway, tagged multiway, tagged selected.
+        let cases = [
+            (47.00046_f64, 8.50085_f64, "untagged"),
+            (47.00046, 8.50115, "tagged"),
+            (47.00046, 8.50145, "POI"),
+            (47.00046, 8.50175, "selected"),
+            (47.00024, 8.50085, "multiway"),
+            (47.00024, 8.50115, "selected+multiway"),
+            (47.00024, 8.50145, "tagged+multiway"),
+            (47.00024, 8.50175, "tagged+selected"),
+        ];
+        let positions: Vec<egui::Pos2> = cases.iter().map(|(lat, lon, _)| point(*lat, *lon)).collect();
+        for (pos, _) in positions.iter().zip(&cases) {
+            assert!(rect.contains(*pos), "marker at {pos:?} fell outside {rect:?}");
+        }
+        let expect_size = |label: &str, pos: egui::Pos2, predicate: fn([u8; 4]) -> bool, size: u32| {
+            let (w, h, _, _) = marker_box(&image, pos, 1.0, predicate);
+            assert!(
+                w >= size.saturating_sub(1) && w <= size + 1 && h >= size.saturating_sub(1) && h <= size + 1,
+                "{label}: square measured {w}x{h}, expected about {size}x{size}"
+            );
+        };
+        let expect_fill = |label: &str, pos: egui::Pos2, predicate: fn([u8; 4]) -> bool, size: u32| {
+            expect_size(label, pos, predicate, size);
+            let center = marker_pixel(&image, pos, 1.0);
+            assert!(predicate(center), "{label}: center {center:?} is not filled");
+        };
+        expect_size("untagged", positions[0], is_yellow, 5);
+        // The untagged square is an outline only; the centre stays background.
+        let center = marker_pixel(&image, positions[0], 1.0);
+        assert!(
+            !is_yellow(center) && !is_cyan(center) && !is_red(center),
+            "an untagged node is unfilled: {center:?}"
+        );
+        expect_fill("tagged", positions[1], is_cyan, 5);
+        assert!(
+            marker_box(&image, positions[1], 1.0, is_yellow).0 == 0,
+            "a tagged node is cyan filled, not outlined yellow"
+        );
+        // POI keeps its 16x16 icon and has no cyan marker square.
+        let (poi_w, poi_h, _, _) = marker_box(&image, positions[2], 1.0, |pixel| {
+            let background = crate::map::MAP_BACKGROUND;
+            pixel[0] != background.r() || pixel[1] != background.g() || pixel[2] != background.b()
+        });
+        assert!(
+            poi_w >= 10 && poi_h >= 10 && poi_w <= 18 && poi_h <= 18,
+            "the POI icon is 16x16, got {poi_w}x{poi_h}"
+        );
+        assert!(
+            marker_box(&image, positions[2], 1.0, is_cyan).0 == 0,
+            "a POI icon must not get a cyan square"
+        );
+        expect_fill("selected", positions[3], is_red, 5);
+        assert!(
+            marker_box(&image, positions[3], 1.0, is_yellow).0 == 0,
+            "selection overrides the yellow outline with the red fill"
+        );
+        expect_size("multiway", positions[4], is_yellow, 7);
+        expect_fill("selected+multiway", positions[5], is_red, 7);
+        expect_fill("tagged+multiway", positions[6], is_cyan, 7);
+        expect_fill("tagged+selected", positions[7], is_red, 5);
+    }
+
+    #[test]
+    fn node_markers_scale_with_hidpi_pixels_per_point() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut app = RosmApp::open(&node_markers_fixture()).expect("node fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/node-markers.script"))
+            .expect("node marker script runs");
+        let dir = std::env::temp_dir().join("rosm-gui-screenshot-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("node-markers-hidpi.png");
+        let ppp = 2.0;
+        render_frame_report_at(&mut app, 1600, 1200, ppp, &path).expect("headless render");
+        let image = image::open(&path).expect("png decodes").to_rgba8();
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let tagged = app.map.screen_pos(rect, 47.00046, 8.50115);
+        let selected = app.map.screen_pos(rect, 47.00046, 8.50175);
+        // 5 logical points at 2x HiDPI is 10 physical pixels.
+        let (w, h, _, _) = marker_box(&image, tagged, ppp, is_cyan);
+        assert!(
+            w >= 9 && w <= 11 && h >= 9 && h <= 11,
+            "the tagged marker is {w}x{h} physical px at 2x, expected about 10x10"
+        );
+        let (w, h, _, _) = marker_box(&image, selected, ppp, is_red);
+        assert!(
+            w >= 9 && w <= 11 && h >= 9 && h <= 11,
+            "the selected marker is {w}x{h} physical px at 2x, expected about 10x10"
+        );
+    }
+
     #[test]
     fn renders_the_fixture_to_a_non_blank_png() {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");

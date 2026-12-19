@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='ROSM regression fixture (node marker polish)'>
+  <bounds minlat='46.99000' minlon='8.49900' maxlat='47.00150' maxlon='8.50200' />
+  <node id='1' lat='47.00046' lon='8.50085' />
+  <node id='2' lat='47.00046' lon='8.50115'>
+    <tag k='foo' v='bar' />
+  </node>
+  <node id='3' lat='47.00046' lon='8.50145'>
+    <tag k='amenity' v='cafe' />
+  </node>
+  <node id='4' lat='47.00046' lon='8.50175' />
+  <node id='5' lat='47.00024' lon='8.50085' />
+  <node id='6' lat='47.00024' lon='8.50115' />
+  <node id='7' lat='47.00024' lon='8.50145'>
+    <tag k='foo' v='bar' />
+  </node>
+  <node id='8' lat='47.00024' lon='8.50175'>
+    <tag k='foo' v='bar' />
+  </node>
+  <node id='91' lat='46.99024' lon='8.50065' />
+  <node id='92' lat='46.99024' lon='8.50105' />
+  <node id='93' lat='46.99024' lon='8.50095' />
+  <node id='94' lat='46.99024' lon='8.50135' />
+  <node id='95' lat='46.99024' lon='8.50125' />
+  <node id='96' lat='46.99024' lon='8.50165' />
+  <way id='201'>
+    <nd ref='5' />
+    <nd ref='91' />
+    <tag k='highway' v='footway' />
+  </way>
+  <way id='202'>
+    <nd ref='5' />
+    <nd ref='92' />
+    <tag k='highway' v='footway' />
+  </way>
+  <way id='203'>
+    <nd ref='6' />
+    <nd ref='93' />
+    <tag k='highway' v='footway' />
+  </way>
+  <way id='204'>
+    <nd ref='6' />
+    <nd ref='94' />
+    <tag k='highway' v='footway' />
+  </way>
+  <way id='205'>
+    <nd ref='7' />
+    <nd ref='95' />
+    <tag k='highway' v='footway' />
+  </way>
+  <way id='206'>
+    <nd ref='7' />
+    <nd ref='96' />
+    <tag k='highway' v='footway' />
+  </way>
+</osm>

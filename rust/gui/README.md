@@ -286,6 +286,20 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   shadows. View → Map style settings… lists the style's `setting::*` toggles;
   the values persist per style and feed the `setting()` selector, with a reset
   button for the declared defaults.
+- **Node markers**: below z16 nodes are hidden; at z16 they are 2×2 px dots,
+  and from z17 on their square size stops growing: ordinary nodes are 5×5
+  logical-pixel unfilled yellow outlines, nodes tagged without a POI icon are
+  5×5 cyan fills, selected nodes are 5×5 red fills, and nodes shared by more
+  than one way are 7×7. POI icons stay a fixed 16×16 at every zoom and never
+  get a cyan square; a selected POI keeps its icon with a red frame. Sizes are
+  logical points (so HiDPI and the interface scale rasterise them crisply),
+  and the same rules apply to the embedded default style and loaded MapCSS
+  symbol styles.
+- **High-zoom geometry**: way geometry is never simplified or point-merged
+  from z16 up, where node markers are visible. A slow-frame adaptive level can
+  simplify way paths only at far zoom levels where nodes are hidden, keeping
+  every circular footway's points and all editing vertices up to z20 and
+  beyond. The per-frame vertex budget stays the hard cap at every zoom.
 - **Map context menu**: right-click a primitive to select it and open the
   actions that apply (zoom, tags, advanced info, copy, object history,
   geometry, relation and delete); right-click empty map for paste, select all,
@@ -1290,6 +1304,7 @@ cargo run -- --screenshot docs/validator-fix.png --script fixtures/validate-fix.
 cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style "JOSM default" --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
+cargo run -- --screenshot docs/node-markers.png --size 800x600 --script fixtures/node-markers.script fixtures/node-markers.osm
 cargo run -- --screenshot docs/context-menu.png --script fixtures/context-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/file-menu.png --script fixtures/file-menu.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/file-menu-download.png --script fixtures/file-menu-download.script fixtures/crossingWays.osm
@@ -1310,6 +1325,8 @@ along the line.
 ![The JOSM default map style](docs/map-style-JOSM-default.png)
 
 ![The loaded contrast style](docs/map-style-contrast.png)
+
+![Node markers at zoom 19](docs/node-markers.png)
 
 `--size WxH` overrides the default 1280×800.
 
@@ -1354,7 +1371,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/plugin-selection-overlay.png`,
 `docs/selection-list.png`,
 `docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
-`docs/map-style-contrast.png`, `docs/help-browser.png`,
+`docs/map-style-contrast.png`, `docs/node-markers.png`, `docs/help-browser.png`,
 `docs/grid-engineering.png`, `docs/dock-collapsed.png`,
 `docs/photo-thumbnails.png` and
 `docs/photo-viewer.png` are the committed results. The
@@ -1393,8 +1410,9 @@ machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, the
 download/upload dialog state and the API-backed operations against a mock
 transport, plus headless render tests for the plain map, the scripted editing
-state, the way operations and the lasso that check the PNGs are non-blank and
-contain map colours, and the autosave manifest round-trip, stale-file
+state, the way operations, the node-marker sizes/fills and the lasso that
+check the PNGs are non-blank and contain map colours, and the autosave
+manifest round-trip, stale-file
 detection, recovery selection, layer skipping, cleanup and restore policy.
 The render tests need a wgpu adapter; a software Vulkan driver (Mesa
 lavapipe) is enough, no display is required.
@@ -1417,7 +1435,9 @@ The cases pin the fixture, the scripted view, the size, the map style and the
 theme, use no network and no time-dependent text, and render with a throwaway
 `HOME`/config so user settings cannot leak into the image. The Liechtenstein
 cases use `fixtures/liechtenstein.osm`, a bbox cut of the 68 MB `l.osm` demo
-extract, so the suite is self-contained.
+extract, so the suite is self-contained; `fixtures/node-markers.osm` pins the
+5×5 unfilled/tagged/selected squares, the 16×16 POI icon and the 7×7
+multi-way and selected+multi-way markers at z19.
 
 After a deliberate visual change, regenerate the goldens and review the image
 diff before committing:

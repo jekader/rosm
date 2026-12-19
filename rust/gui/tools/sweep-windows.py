@@ -65,6 +65,7 @@ FIXTURES = {
     "dogfood-liechtenstein": "liechtenstein.osm",
     "building-hole": "building-hole.osm",
     "diagonal-fill": "diagonal-fill.osm",
+    "node-markers": "node-markers.osm",
 }
 
 # Fixture plugins a case enables, copied into the isolated plugin directory

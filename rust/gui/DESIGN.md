@@ -287,12 +287,23 @@ country extract (Liechtenstein: 357k nodes, 42k ways) cost seconds per frame.
   polygon's bounding box, and the nearest-segment search (join node to way,
   accuracy snapping) grows a box around the point through the way grid until
   the best segment is closer than the box or the whole document is covered.
-- **Node level of detail.** At most `NODE_DRAW_CAP` (10k) node circles are
+- **Node level of detail.** At most `NODE_DRAW_CAP` (10k) node markers are
   drawn; above that (JOSM hides nodes at low zoom too) only the selection and
   the node under the pointer are drawn. The cell count is an upper bound, so a
-  dense viewport is rejected before projecting every node.
+  dense viewport is rejected before projecting every node. From z17 on the
+  square markers stop growing at 5×5 logical points (7×7 for a node used by
+  more than one way): untagged nodes are unfilled yellow outlines, tagged
+  nodes without an icon are cyan fills, selected nodes are red fills, and POI
+  icons stay fixed at 16×16. The `node:connection` pseudo-class is fed from
+  the existing sorted node-to-ways index, so multi-way membership costs one
+  lookup per node. At z16 the markers remain 2×2 dots, and below z16 nodes are
+  hidden.
 - **Batched shapes.** Ways go to egui as one `Shape::line` each, in id order;
-  consecutive way points closer than a pixel are merged when zoomed out.
+  consecutive way points closer than a pixel are merged only below z16, where
+  node markers are hidden. From z16 up every way vertex stays a real point and
+  Douglas-Peucker simplification is disabled, so the circular footway in
+  `footways.osm` keeps all 20 of its vertices at z19 even at the slow-frame
+  adaptive level; the vertex budget still bounds the frame at every zoom.
   Thick strokes of a recorded paint are pre-expanded into the equivalent
   `egui::Mesh` (see [`src/waymesh.rs`](src/waymesh.rs)): miter joins, both
   sides and the one-pixel anti-aliasing feather of egui's own tessellation.
@@ -401,7 +412,10 @@ are JOSM's `resources/images/statusline` artwork (GPL-2.0+). The old
 "LOD major only" text is gone: the adaptive level is a frame-HUD detail (the
 HUD is off by default), not a status field, and the adaptive ladder only
 simplifies way geometry with a 2 px or 4 px tolerance - labels, node symbols
-and every way stay drawn at every level.
+and every way stay drawn at every level. The geometry simplification itself
+(2 px / 4 px Douglas-Peucker) is a below-z16 optimization only: at z16 and
+above, where node markers and way points are visible, way geometry is drawn
+unsimplified and the vertex budget remains the hard cap.
 
 ## Map paint styles (MapCSS)
 
@@ -447,8 +461,16 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   size, colour, halo, offset, line position). The canvas draws multipolygon
   relation fills and way fills first, then way lines sorted by
   `z-index`/`major-z-index`, then `repeat-image` tiles, then labels, then nodes
-  (symbol, icon, label). Selection and hover highlights stay on top and keep
-  their fixed accent colours. View → Style → Area fill opacity (default 0.6,
+  (symbol, icon, label). Square node symbols at z17+ use the JOSM default
+  sizes in logical points: 5×5 unfilled yellow outline, 5×5 cyan fill for
+  tagged nodes without a POI icon, 5×5 red fill when selected, and 7×7 when
+  the node is a connection (`node:connection`, more than one containing way);
+  combined states keep the 7×7 connection size and selected overrides the fill
+  red while a POI keeps its 16×16 icon. The px values are logical points, so
+  egui's `pixels_per_point` scales them on HiDPI displays just like JOSM's
+  DPI-adjusted node squares, while the 9 pt chrome scale rules stay on the
+  shell. Selection and hover highlights stay on top and keep their fixed
+  accent colours. View → Style → Area fill opacity (default 0.6,
   saved as `[map] area_fill_opacity`) multiplies the alpha of polygon fills and
   repeat-image patterns only: casings, outlines, labels, nodes and
   selection/draft overlays keep full strength, so imagery shows through areas.

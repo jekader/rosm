@@ -1660,3 +1660,46 @@ window at its fit view showed all 178 ways at `LOD full`; after 74 slow frames
 it read `LOD coarse` with all footways, the closed middle footway ring and the
 service ways still drawn. The headless full-level render never showed the bug,
 which is why the earlier screenshot-only tests missed it.
+
+
+## Round 13 (item 151): node marker polish and no high-zoom way simplification
+
+The owner reported two rendering issues on `footways.osm`: at about zoom 19
+the circular way was missing its points, and nodes were too large at zoom 20
+(8×8 filled squares from treating JOSM's `symbol-size` as a radius). They
+asked for the nodes to stop growing at z17, be about 5×5 unfilled there,
+show a red fill when selected, a cyan fill for tagged nodes without a POI
+icon, and 7×7 for nodes that are members of several ways, while keeping POI
+icons at 16×16.
+
+Root causes and changes:
+
+- **High-zoom simplification** was applied through both `screen_way`'s 1 px
+  point merge and the 2/4 px adaptive Douglas-Peucker tolerance regardless of
+  zoom. At z19 the 20-point circular footway ring in `footways.osm` collapsed
+  to about half its points under the coarse tolerance. Both the point merge
+  and the tolerance are now zero from z16 up, where node markers are visible;
+  the vertex budget remains the hard cap, and far zoom still simplifies for
+  safety. A footway-middle regression drives 120 slow frames to the bottom
+  adaptive level at z19 and asserts all 42 way points (including all 20 ring
+  points) stay painted.
+- **Node marker geometry** was drawn at `2 * symbol-size` and always filled
+  with the amber fallback, so the JOSM default `symbol-size: 4` node produced
+  an 8×8 filled square. From z17 on ordinary markers now use exact logical
+  sizes: 5×5 unfilled yellow outline from the style's stroke, 5×5 cyan fill
+  when the style has a tag fill and no POI icon, 5×5 red fill when selected
+  (the red selected square keeps its size and has a matching outline), and
+  7×7 when the node belongs to more than one way via the existing
+  `ways_using_node` `ParentIndex` lookup and the new `node:connection`
+  pseudo-class. POI icons remain fixed at 16×16 and never get a cyan square;
+  a selected POI keeps its icon with a red frame. Sizes are logical points,
+  so HiDPI `pixels_per_point` scales them (2× gives 10×10 physical px for a
+  5 px marker) while the 9 pt chrome scale remains separate. The outline is
+  four inside bars so the outer box is exact and the budget cost stays
+  conservative.
+- **Coverage and docs**: `fixtures/node-markers.osm` plus script shows all
+  states at z19; map tessellation tests check zooms 17/18/19/20, screenshot
+  tests check pixel sizes/fills and 2× HiDPI scaling, and a new golden pins
+  the frame. README, DESIGN, FEATURES and the committed goldens/map
+  screenshot were refreshed. No new UI strings or locale changes were
+  needed.

@@ -207,6 +207,16 @@ fn cases() -> Vec<Case> {
             style: None,
             tolerance: strict,
         },
+        // Node marker polish: 5x5 unfilled/tagged/selected squares, a fixed
+        // 16x16 POI icon, 7x7 multi-way squares and a red selected+multi-way.
+        Case {
+            name: "node-markers",
+            fixture: "fixtures/node-markers.osm",
+            script: "node-markers",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
     ]
 }
 

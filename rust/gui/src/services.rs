@@ -2242,7 +2242,7 @@ impl RosmApp {
         }
         tags.push((
             "created_by".to_owned(),
-            format!("ROSM {}", env!("CARGO_PKG_VERSION")),
+            format!("ROSM {}", crate::build_info::VERSION),
         ));
         Ok(tags)
     }
@@ -3221,7 +3221,12 @@ impl RosmApp {
         let url = match self.oauth_authorize_url() {
             Ok(url) => url,
             Err(error) => {
-                self.services.settings.error = Some(error);
+                // The Server tab's OAuth fields sit in a scroll area, so the
+                // inline error can be out of sight. Mirror it where the owner
+                // always sees it: the status bar and the Preferences footer.
+                self.services.settings.error = Some(error.clone());
+                self.shell.preferences.error = Some(error.clone());
+                self.shell.set_status(error);
                 return;
             }
         };
@@ -3238,15 +3243,24 @@ impl RosmApp {
                 self.services.settings.error = listener_error.map(|error| {
                     format!("Could not listen for the redirect ({error}); paste the code below")
                 });
-                self.services.settings.message = Some(
-                    "Authorize the application in the browser; the code is captured automatically when the redirect arrives (or paste it below)."
-                        .to_owned(),
-                );
+                let message = "Authorize the application in the browser; the code is captured automatically when the redirect arrives (or paste it below).";
+                self.services.settings.message = Some(message.to_owned());
+                self.shell.preferences.message = Some(message.to_owned());
+                match &self.services.settings.error {
+                    Some(error) => {
+                        self.shell.preferences.error = Some(error.clone());
+                        self.shell.set_status(error.clone());
+                    }
+                    None => self.shell.set_status(message),
+                }
             }
             Err(error) => {
-                self.services.settings.error = Some(format!(
+                let error = format!(
                     "Could not open a browser ({error}); open the URL below manually"
-                ));
+                );
+                self.services.settings.error = Some(error.clone());
+                self.shell.preferences.error = Some(error.clone());
+                self.shell.set_status(error);
             }
         }
     }
@@ -3254,7 +3268,14 @@ impl RosmApp {
     /// Polls the redirect listener; when the browser arrives with a code it is
     /// exchanged for a token. Called once per frame from the shell.
     pub fn poll_oauth_redirect(&mut self) {
-        if !self.services.settings.open {
+        // The listener belongs to the account window or to Preferences ->
+        // Server. It must survive while the Server tab is open, otherwise the
+        // authorization page's redirect is never captured.
+        let visible = self.services.settings.open
+            || (self.shell.preferences.open
+                && self.shell.preferences.tab
+                    == crate::ui::preferences::PreferencesTab::Server);
+        if !visible {
             self.services.settings.redirect = None;
             return;
         }
@@ -4322,6 +4343,24 @@ fn decode_import_bytes(bytes: &[u8]) -> Result<ImportedData, String> {
 /// Opens `url` in the system browser. Best effort: a headless session has no
 /// browser, and the caller shows the URL for copying instead.
 fn open_in_browser(url: &str) -> Result<(), String> {
+    // The desktop convention first: BROWSER may carry a command with
+    // arguments ("firefox --new-window").
+    if let Some(browser) = std::env::var_os("BROWSER") {
+        let browser = browser.to_string_lossy();
+        let mut parts = browser.split_whitespace();
+        if let Some(program) = parts.next() {
+            let status = std::process::Command::new(program)
+                .args(parts)
+                .arg(url)
+                .status()
+                .map_err(|error| error.to_string())?;
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(format!("{program} exited with {status}"))
+            };
+        }
+    }
     let (program, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
         ("open", &[])
     } else if cfg!(target_os = "windows") {
@@ -4329,12 +4368,16 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     } else {
         ("xdg-open", &[])
     };
-    std::process::Command::new(program)
+    let status = std::process::Command::new(program)
         .args(args)
         .arg(url)
         .status()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{program} exited with {status}"))
+    }
 }
 
 fn kind_of(primitive: PrimitiveRef) -> PrimitiveKind {
@@ -6096,6 +6139,40 @@ mod tests {
     fn the_authorization_url_needs_a_client_id() {
         let (mut app, _) = app_with(Vec::new());
         assert!(app.oauth_authorize_url().is_err());
+    }
+
+    #[test]
+    fn authorizing_from_preferences_reports_a_missing_client_id() {
+        // The OAuth fields sit in the Server tab's scroll area, so an inline
+        // error can be out of sight: the click must also reach the status bar
+        // and the Preferences footer.
+        let (mut app, _) = app_with(Vec::new());
+        app.shell.preferences.open = true;
+        app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Server;
+        app.services.settings.client_id.clear();
+        app.start_oauth_authorization();
+        let error = app.services.settings.error.clone().unwrap_or_default();
+        assert!(error.contains("client id"), "{error}");
+        assert!(app.shell.status.contains("client id"), "{}", app.shell.status);
+        assert!(app.shell.preferences.error.is_some());
+    }
+
+    #[test]
+    fn the_oauth_redirect_listener_survives_while_the_server_tab_is_open() {
+        let (mut app, _) = app_with(Vec::new());
+        let uri = "http://127.0.0.1:0/oauth_authorization";
+        // Closed windows drop the listener so the port is not held forever.
+        app.services.settings.redirect = Some(crate::settings::RedirectListener::start(uri).unwrap());
+        app.services.settings.open = false;
+        app.shell.preferences.open = false;
+        app.poll_oauth_redirect();
+        assert!(app.services.settings.redirect.is_none());
+        // Preferences -> Server keeps it alive for the browser redirect.
+        app.services.settings.redirect = Some(crate::settings::RedirectListener::start(uri).unwrap());
+        app.shell.preferences.open = true;
+        app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Server;
+        app.poll_oauth_redirect();
+        assert!(app.services.settings.redirect.is_some());
     }
 
     #[test]

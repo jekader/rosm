@@ -96,6 +96,7 @@ OPTIONS:
     --validate-dump <out>   Run the validator once and write every finding as TSV.
     --mcp                   Serve the MCP agent API on stdin/stdout (headless).
     --agent-http <port>     Serve the loopback HTTP agent API on this port (headless).
+    --file-dialog-probe     Report which file chooser this environment would use.
     --token <token>         The bearer token the HTTP agent API requires.
     --allow-write-dir <D>   Let an agent save under this directory.
     --frames <N>            Frames per view for --bench-perf (default 10).
@@ -206,6 +207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut validate_dump: Option<PathBuf> = None;
     let mut mcp = false;
     let mut agent_http: Option<u16> = None;
+    let mut file_dialog_probe = false;
     let mut token: Option<String> = None;
     let mut allow_write_dir: Option<PathBuf> = None;
 
@@ -346,6 +348,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 pixels_per_point = Some(parsed);
             }
             "--check-layout" => check_layout = true,
+            "--file-dialog-probe" => file_dialog_probe = true,
             "--mcp" => mcp = true,
             "--agent-http" => {
                 let value = args.next().ok_or_else(|| {
@@ -434,6 +437,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let file = file;
+    if file_dialog_probe {
+        file_picker::print_probe();
+        return Ok(());
+    }
     if mcp || agent_http.is_some() {
         return run_agent(file.as_deref(), mcp, agent_http, token, allow_write_dir);
     }
@@ -687,6 +694,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Interactive start: offer crash leftovers and, when no file was named,
     // the stored session. Headless runs returned above, so they never read or
     // write the user's real autosave/session directories.
+    // This is the only place a system file chooser becomes available: a real
+    // user click in the visible window. Scripted, headless and agent runs
+    // returned above and keep the in-app selector.
+    app.allow_system_file_dialog = true;
     app.startup_check();
 
     let mut options = eframe::NativeOptions {

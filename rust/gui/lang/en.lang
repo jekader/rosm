@@ -1818,3 +1818,4 @@ URL copied to the clipboard	URL copied to the clipboard
 Changes discarded	Changes discarded
 Preferences cancelled	Preferences cancelled
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.
+The system file dialog is unavailable; using the in-app selector	The system file dialog is unavailable; using the in-app selector

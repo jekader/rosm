@@ -1808,3 +1808,4 @@ URL copied to the clipboard	URL 已複製到剪貼簿
 Changes discarded	已捨棄變更
 Preferences cancelled	已取消偏好設定
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	關閉會保留立即生效的變更；取消會還原開啟對話框時的設定。外掛啟用選項於下次啟動時生效。
+The system file dialog is unavailable; using the in-app selector	系統檔案對話框無法使用；將使用內建選擇器

@@ -1808,3 +1808,4 @@ URL copied to the clipboard	URL in die Zwischenablage kopiert
 Changes discarded	Änderungen verworfen
 Preferences cancelled	Einstellungen abgebrochen
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	Schließen übernimmt die Änderungen, die sofort wirken; Abbrechen stellt die Einstellungen beim Öffnen des Dialogs wieder her. Die Plugin-Auswahl gilt ab dem nächsten Start.
+The system file dialog is unavailable; using the in-app selector	Der Systemdateidialog ist nicht verfügbar; der integrierte Auswahldialog wird verwendet

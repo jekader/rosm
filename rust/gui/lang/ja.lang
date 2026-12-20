@@ -1808,3 +1808,4 @@ URL copied to the clipboard	URL をクリップボードにコピーしました
 Changes discarded	変更を破棄しました
 Preferences cancelled	設定をキャンセルしました
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	閉じるは即時反映された変更を保持し、キャンセルはダイアログを開いた時点の設定に戻します。プラグインの有効化は次回起動時に反映されます。
+The system file dialog is unavailable; using the in-app selector	システムのファイルダイアログを利用できないため、組み込みのセレクターを使用します

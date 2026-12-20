@@ -1809,3 +1809,4 @@ URL copied to the clipboard	הכתובת הועתקה ללוח
 Changes discarded	השינויים בוטלו
 Preferences cancelled	ההגדרות בוטלו
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	סגירה שומרת את השינויים שמוחלים מיד; ביטול משחזר את ההגדרות ממועד פתיחת הדו-שיח. בחירת התוספים תוחל בהפעלה הבאה.
+The system file dialog is unavailable; using the in-app selector	תיבת הדו-שיח של המערכת לבחירת קבצים אינה זמינה; נעשה שימוש בבורר המובנה

@@ -180,6 +180,10 @@ pub struct RosmApp {
     /// headless runs (`--script`, `--screenshot`, `--bench-*`) turn this off
     /// so a demo state never clobbers the user's preferences.
     pub persist_ui_settings: bool,
+    /// Whether this run may open a system (portal/helper) file chooser. Only
+    /// the interactive window enables it after the headless modes returned;
+    /// tests and agent transports keep the in-app selector.
+    pub allow_system_file_dialog: bool,
     /// The pure-Rust file selector shared by the open/save/GPX dialogs.
     pub file_dialog: FileDialog,
     /// What the next picked path should do.
@@ -340,6 +344,7 @@ impl RosmApp {
             started_with_file: false,
             settings_path: None,
             persist_ui_settings: true,
+            allow_system_file_dialog: false,
             file_dialog: FileDialog::new(),
             file_dialog_target: None,
             filters: crate::filter::FilterState::default(),
@@ -655,9 +660,12 @@ impl RosmApp {
     /// Opens a file or save selector: the desktop's own chooser when one is
     /// installed, else the in-app `egui-file-dialog`.
     fn pick_file(&mut self, kind: crate::file_picker::PickerKind, target: FileDialogTarget) {
-        // Scripted and headless runs must never open (and wait on) a native
-        // dialog; they use the in-app selector, which the screenshot drives.
-        if !self.persist_ui_settings || self.headless {
+        // Only a real user click in the interactive window may open a system
+        // dialog. Scripted and headless runs use the in-app selector, which
+        // the screenshot drives, and never spawn a native process.
+        let interactive =
+            self.allow_system_file_dialog && self.persist_ui_settings && !self.headless;
+        if !interactive {
             self.open_in_app_file_dialog(kind, target);
             return;
         }
@@ -666,13 +674,19 @@ impl RosmApp {
             crate::file_picker::PickerKind::Save => self.shell.t("Save File"),
         };
         let start = self.file_dialog_start_dir(&target);
-        match crate::file_picker::pick(kind, start.as_deref(), title) {
+        match crate::file_picker::pick(kind, start.as_deref(), title, interactive) {
             crate::file_picker::PickOutcome::Picked(path) => {
                 self.file_dialog_target = Some(target);
                 self.apply_picked_path(path, None);
             }
             crate::file_picker::PickOutcome::Cancelled => {}
             crate::file_picker::PickOutcome::Unavailable => {
+                // The system chooser could not open (no portal, no helper or a
+                // protocol error): say so instead of silently switching.
+                self.shell.set_status(
+                    self.shell
+                        .t("The system file dialog is unavailable; using the in-app selector"),
+                );
                 self.open_in_app_file_dialog(kind, target);
             }
         }
@@ -9677,6 +9691,22 @@ mod tests {
             app.file_dialog_target,
             Some(FileDialogTarget::ExportSearch)
         );
+    }
+
+    #[test]
+    fn the_system_file_chooser_is_opt_in() {
+        let mut app = app();
+        assert!(!app.allow_system_file_dialog);
+        // Persisting settings is not enough: the interactive entry point must
+        // enable the system chooser explicitly.
+        app.persist_ui_settings = true;
+        app.pick_open_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::OpenOsm));
+        // A headless run keeps the in-app selector even if a caller flipped it.
+        app.allow_system_file_dialog = true;
+        app.headless = true;
+        app.pick_save_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::SaveOsm));
     }
 
     #[test]

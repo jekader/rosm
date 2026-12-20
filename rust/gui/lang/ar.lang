@@ -1808,3 +1808,4 @@ URL copied to the clipboard	تم نسخ عنوان URL إلى الحافظة
 Changes discarded	تم تجاهل التغييرات
 Preferences cancelled	تم إلغاء التفضيلات
 Close keeps the changes, which apply immediately; Cancel restores the settings from when the dialog opened. Plugin enable choices apply at the next start.	الإغلاق يحتفظ بالتغييرات التي تُطبَّق فورًا؛ إلغاء يستعيد الإعدادات من لحظة فتح النافذة. خيارات الإضافات تُطبَّق في التشغيل التالي.
+The system file dialog is unavailable; using the in-app selector	مربع حوار الملفات في النظام غير متاح؛ سيتم استخدام المنتقي المدمج

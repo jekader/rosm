@@ -184,24 +184,29 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   selected ways by a metre distance, enforces the API area limit and merges
   the result as one undo step.
 - **File chooser**: In the interactive window Open and Save prefer the XDG
-  desktop portal (`org.freedesktop.portal.FileChooser`, spoken over D-Bus
-  through `gdbus`), then the desktop helper dialogs (`zenity`, `qarma`,
-  `kdialog` or `yad`) when one is installed, and fall back to the bundled
-  pure-Rust selector otherwise; `ROSM_SYSTEM_FILE_DIALOG=0` forces the bundled
-  one. Scripted, headless, agent and test runs always use the bundled selector,
-  so a `--script`, `--screenshot`, MCP/HTTP or `cargo test` invocation cannot
-  open a native window by accident. One system dialog runs at a time; its
-  helper processes are killed and an unanswered request is closed when it
-  ends, times out (`ROSM_FILE_DIALOG_TIMEOUT` seconds, 30 minutes by default)
-  or the call unwinds. The portal receives the dialog title, the start folder
-  and `a(sa(us))` file-type filters for open, and its Request/Response
-  handshake is waited on; a cancel is final, while a portal that never showed
-  a dialog falls back to the helpers. `rosm-gui --file-dialog-probe` prints
-  the portal, helper and backend decision for the current environment without
-  opening anything, and a failed interactive system dialog says so in the
-  status line before the bundled selector appears. The parent-window token is
-  empty because eframe does not expose the X11/Wayland native handle; the
-  portal accepts an empty parent. The bundled selector's
+  desktop portal (`org.freedesktop.portal.FileChooser`), spoken directly over
+  the session bus by a small built-in D-Bus client, then the desktop helper
+  dialogs (`zenity`, `qarma`, `kdialog` or `yad`) when one is installed, and
+  fall back to the bundled pure-Rust selector otherwise;
+  `ROSM_SYSTEM_FILE_DIALOG=0` forces the bundled one. Scripted, headless,
+  agent and test runs always use the bundled selector, so a `--script`,
+  `--screenshot`, MCP/HTTP or `cargo test` invocation cannot open a native
+  window by accident. One system dialog runs at a time and the request keeps
+  its bus connection open for as long as the chooser is up, so closing the
+  chooser without a file resolves the action at once instead of waiting for a
+  Response that the portal would drop with the caller. Closing, a portal
+  error, the portal service vanishing and repeated open/cancel cycles all end
+  the wait; on a timeout (`ROSM_FILE_DIALOG_TIMEOUT` seconds, 30 minutes by
+  default) the request is closed through the portal and the wait ends
+  anyway. The portal receives the dialog title, the start folder and
+  `a(sa(us))` file-type filters for open; a cancel is final, while a portal
+  that never showed a dialog falls back to the helpers.
+  `rosm-gui --file-dialog-probe` prints the portal, helper and backend
+  decision for the current environment without opening anything, and a failed
+  interactive system dialog says so in the status line before the bundled
+  selector appears. The parent-window token is empty because eframe does not
+  expose the X11/Wayland native handle; the portal accepts an empty parent.
+  The bundled selector's
   icons are plain glyphs the bundled fonts carry, so no button shows an empty
   rectangle.
 - **Recent files and close changeset**: File → Open recent reopens the last ten

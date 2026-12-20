@@ -39,6 +39,7 @@ mod media;
 mod merge;
 mod osm;
 mod preset_text;
+mod portal;
 mod relations;
 mod remote_control;
 mod restart;

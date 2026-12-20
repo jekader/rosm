@@ -3,29 +3,30 @@
 //! The GUI's own selector is `egui-file-dialog`, which runs everywhere but
 //! looks different from the desktop. On Linux the preferred native dialog is
 //! the XDG desktop portal (`org.freedesktop.portal.FileChooser` over D-Bus),
-//! which is what sandboxed apps and modern desktops use. The portal is spoken
-//! through the `gdbus` command-line helper because the GUI crate carries no
-//! D-Bus dependency; when `gdbus`, the session bus or the portal is missing
-//! the common helper dialogs (`zenity`, `kdialog`, `qarma`, `yad`) are tried,
-//! and the in-app dialog is the fallback when none is installed (or when the
-//! spawn fails). `ROSM_SYSTEM_FILE_DIALOG=0|off|false` forces the in-app
-//! dialog.
+//! which is what sandboxed apps and modern desktops use; it is spoken
+//! directly by [`crate::portal`] over the session bus. When the session bus or
+//! the portal is missing the common helper dialogs (`zenity`, `kdialog`,
+//! `qarma`, `yad`) are tried, and the in-app dialog is the fallback when none
+//! is installed (or when the spawn fails). `ROSM_SYSTEM_FILE_DIALOG=0|off|false`
+//! forces the in-app dialog.
 //!
 //! System choosers are opt-in: only the interactive GUI passes
 //! `interactive = true`, so scripted, headless, agent and test runs can never
 //! spawn a visible dialog by accident. At most one dialog runs at a time, and
-//! the helper processes are killed (and an unanswered request closed) when the
-//! dialog ends, times out or the call unwinds.
+//! the helper processes are killed when the dialog ends, times out or the call
+//! unwinds.
 //!
-//! The helpers (and the portal) are ordinary processes: the dialog blocks the
-//! caller until the user picks or cancels, exactly like a modal file chooser.
+//! The chooser is modal: the dialog blocks the caller until the user picks or
+//! cancels, exactly like a file chooser window.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+#[cfg(test)]
+use std::sync::atomic::AtomicU64;
 
 /// What the file chooser is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +79,7 @@ impl Helper {
 /// Which chooser `pick` should use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Backend {
-    /// The XDG desktop portal over D-Bus (`gdbus`).
+    /// The XDG desktop portal over D-Bus.
     Portal,
     /// One of the legacy helper programs.
     Helper(Helper),
@@ -148,8 +149,9 @@ fn installed_on_path(program: &str) -> bool {
 }
 
 /// Prints the file-chooser decision for this environment without opening
-/// anything (`--file-dialog-probe`): the portal and helper probes only run
-/// `gdbus introspect` and a `PATH` check, never a dialog.
+/// anything (`--file-dialog-probe`): the portal probe only asks the session
+/// bus for the portal name and the helper probe is a `PATH` check, never a
+/// dialog.
 pub fn print_probe() {
     let env_override = std::env::var("ROSM_SYSTEM_FILE_DIALOG").ok();
     let disabled = disabled_by_env(env_override.as_deref());
@@ -167,7 +169,7 @@ pub fn print_probe() {
         if portal {
             "available (org.freedesktop.portal.FileChooser)"
         } else {
-            "unavailable (no gdbus, no session bus or no FileChooser interface)"
+            "unavailable (no session bus or no desktop portal)"
         }
     );
     for (program, _) in HELPERS {
@@ -376,8 +378,9 @@ fn pick_with(
         runner.helper_installed(program)
     }) {
         Backend::Portal => match runner.portal(kind, start, title) {
-            // The portal never showed a dialog (no `gdbus`, no request
-            // handle): the helpers are still a native option.
+            // The portal never showed a dialog (no session bus, no portal
+            // service, no request handle): the helpers are still a native
+            // option.
             (PickOutcome::Unavailable, false) => pick_helper(runner, kind, start, title),
             // A dialog was shown, so its answer is final. A close, abort or
             // timeout without a usable answer is a cancel: opening another
@@ -477,62 +480,38 @@ fn run_helper_command(mut command: Command, timeout: Duration) -> PickOutcome {
 // XDG desktop portal
 // ----------------------------------------------------------------------
 
-/// The portal's well-known name and object.
-const PORTAL_DEST: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
-
-/// Whether the session bus has a `FileChooser` portal.
-///
-/// The introspection output is checked for the interface instead of trusting
-/// the service name alone: some portal implementations own the name but miss
-/// an interface.
 fn portal_available() -> bool {
-    let output = Command::new("gdbus")
-        .args([
-            "introspect",
-            "--session",
-            "--dest",
-            PORTAL_DEST,
-            "--object-path",
-            PORTAL_PATH,
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    match output {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout)
-                .contains("interface org.freedesktop.portal.FileChooser")
-        }
-        _ => false,
+    crate::portal::available()
+}
+
+/// Maps one portal Response onto the picker outcome.
+fn portal_outcome(code: u32, uris: &[String]) -> PickOutcome {
+    match code {
+        0 => uris
+            .first()
+            .and_then(|uri| file_uri_to_path(uri))
+            // A success without a usable URI is a broken portal, not a
+            // choice: let the caller try the next dialog.
+            .map(PickOutcome::Picked)
+            .unwrap_or(PickOutcome::Unavailable),
+        1 => PickOutcome::Cancelled,
+        _ => PickOutcome::Unavailable,
     }
 }
 
-/// One `org.freedesktop.portal.Request.Response` signal.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PortalResponse {
-    /// The request object path the signal belongs to.
-    pub request: String,
-    /// 0 success, 1 user cancelled, 2 other error.
-    pub code: u32,
-    /// `uris` from the results table (file URIs, usually one).
-    pub uris: Vec<String>,
-}
-
-impl PortalResponse {
-    /// What the caller should do with this signal.
-    pub fn outcome(&self) -> PickOutcome {
-        match self.code {
-            0 => match self.uris.first().and_then(|uri| file_uri_to_path(uri)) {
-                Some(path) => PickOutcome::Picked(path),
-                // A success without a usable URI is a broken portal, not a
-                // choice: let the caller try the next dialog.
-                None => PickOutcome::Unavailable,
-            },
-            1 => PickOutcome::Cancelled,
-            _ => PickOutcome::Unavailable,
-        }
-    }
+/// Runs the portal dialog and waits for its Response. The bool says whether a
+/// dialog was actually requested: when it was, `pick` must not open a second
+/// chooser for the same action.
+fn pick_portal(kind: PickerKind, start: Option<&Path>, title: &str) -> (PickOutcome, bool) {
+    let kind = match kind {
+        PickerKind::Open => crate::portal::Kind::Open,
+        PickerKind::Save => crate::portal::Kind::Save,
+    };
+    let (response, shown) = crate::portal::choose(kind, start, title, dialog_timeout());
+    let outcome = response.map_or(PickOutcome::Unavailable, |response| {
+        portal_outcome(response.code, &response.uris)
+    });
+    (outcome, shown)
 }
 
 /// Turns a `file://` URI into a local path (percent-escapes decoded).
@@ -571,178 +550,6 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Quotes `text` as a GVariant text-format string.
-fn variant_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('\'');
-    for character in text.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\'' => out.push_str("\\'"),
-            other => out.push(other),
-        }
-    }
-    out.push('\'');
-    out
-}
-
-/// A fresh `handle_token`, unique within the process and valid in an object
-/// path.
-fn next_handle_token() -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    format!(
-        "rosm_{}_{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
-/// The `a{sv}` options for one OpenFile/SaveFile request.
-fn portal_options(
-    kind: PickerKind,
-    start: Option<&Path>,
-    handle_token: &str,
-) -> String {
-    let mut fields = vec![
-        format!("'handle_token': <{}>", variant_string(handle_token)),
-        "'modal': <true>".to_owned(),
-    ];
-    if let Some(directory) = start {
-        let mut text = directory.to_string_lossy().into_owned();
-        if !text.ends_with('/') {
-            text.push('/');
-        }
-        fields.push(format!("'current_folder': <b{}>", variant_string(&text)));
-    }
-    if kind == PickerKind::Open {
-        // The selector opens OSM, GPX, session, style and media files; the
-        // filters only group them, "All files" stays available.
-        let filters = [
-            (
-                "OSM files",
-                ["*.osm", "*.pbf", "*.xml", "*.gz", "*.bz2", "*.jos", "*.joz"].as_slice(),
-            ),
-            ("GPX tracks", ["*.gpx"].as_slice()),
-            ("ROSM sessions and styles", ["*.rosmsession", "*.mapcss"].as_slice()),
-            ("Photos and audio", ["*.png", "*.jpg", "*.jpeg", "*.wav", "*.flac", "*.ogg"].as_slice()),
-            ("All files", ["*"].as_slice()),
-        ]
-        .iter()
-        .map(|(name, patterns)| {
-            // a(sa(us)): each pattern is (0, glob) or (1, MIME type). The
-            // annotation and the uint32 keep GVariant from inferring
-            // a(sa(is)), which the portal rejects as an invalid filter list.
-            let patterns: Vec<String> = patterns
-                .iter()
-                .map(|pattern| format!("(uint32 0, {})", variant_string(pattern)))
-                .collect();
-            format!(
-                "({}, [{}])",
-                variant_string(name),
-                patterns.join(", ")
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-        fields.push(format!("'filters': <@a(sa(us)) [{filters}]>"));
-    }
-    format!("{{{}}}", fields.join(", "))
-}
-
-/// The `gdbus call` arguments for one portal request.
-fn portal_call_args(kind: PickerKind, title: &str, options: &str) -> Vec<String> {
-    let method = match kind {
-        PickerKind::Open => "OpenFile",
-        PickerKind::Save => "SaveFile",
-    };
-    vec![
-        "call".to_owned(),
-        "--session".to_owned(),
-        "--dest".to_owned(),
-        PORTAL_DEST.to_owned(),
-        "--object-path".to_owned(),
-        PORTAL_PATH.to_owned(),
-        "--method".to_owned(),
-        format!("org.freedesktop.portal.FileChooser.{method}"),
-        // parent_window: an x11/wayland foreign handle is not available from
-        // eframe's window here; the portal accepts an empty string.
-        String::new(),
-        title.to_owned(),
-        options.to_owned(),
-    ]
-}
-
-/// The `gdbus monitor` arguments that watch for the Request.Response signal.
-fn portal_monitor_args() -> Vec<String> {
-    vec![
-        "monitor".to_owned(),
-        "--session".to_owned(),
-        "--dest".to_owned(),
-        PORTAL_DEST.to_owned(),
-    ]
-}
-
-/// The request object path from `gdbus call` output, e.g.
-/// `(objectpath '/org/freedesktop/portal/desktop/request/1_6/t123',)`.
-///
-/// gdbus quotes the object path in real output, while hand-written examples
-/// often omit the quotes; both forms are accepted.
-pub fn parse_request_path(output: &str) -> Option<String> {
-    let start = output.find('/')?;
-    let path: String = output[start..]
-        .chars()
-        .take_while(|character| !matches!(character, '\'' | ',' | ')'))
-        .collect();
-    path.starts_with('/').then_some(path)
-}
-
-/// Parses one `gdbus monitor` line for a Request.Response signal.
-pub fn parse_response(line: &str) -> Option<PortalResponse> {
-    let marker = ": org.freedesktop.portal.Request.Response (";
-    let (request, rest) = line.split_once(marker)?;
-    let request = request.trim().to_owned();
-    let rest = rest.trim_start();
-    let code = rest
-        .strip_prefix("uint32 ")?
-        .split(|character: char| !character.is_ascii_digit())
-        .next()?
-        .parse()
-        .ok()?;
-    // The results are a `a{sv}` dictionary printed as GVariant text; only the
-    // `uris` array is used.
-    let mut uris = Vec::new();
-    if let Some((_, after)) = rest.split_once("'uris': <[")
-        && let Some((list, _)) = after.split_once(']')
-    {
-        let mut chars = list.chars();
-        while let Some(character) = chars.next() {
-            if character != '\'' {
-                continue;
-            }
-            let mut uri = String::new();
-            let mut escaped = false;
-            for character in chars.by_ref() {
-                if escaped {
-                    uri.push(character);
-                    escaped = false;
-                } else if character == '\\' {
-                    escaped = true;
-                } else if character == '\'' {
-                    break;
-                } else {
-                    uri.push(character);
-                }
-            }
-            uris.push(uri);
-        }
-    }
-    Some(PortalResponse {
-        request,
-        code,
-        uris,
-    })
-}
-
 /// A portal chooser may legitimately stay open for a long time, so the
 /// no-answer timeout is generous. `ROSM_FILE_DIALOG_TIMEOUT` (seconds)
 /// overrides it for constrained environments and tests.
@@ -758,178 +565,6 @@ fn dialog_timeout_from(value: Option<&str>) -> Duration {
         .filter(|seconds| *seconds > 0)
         .map(Duration::from_secs)
         .unwrap_or(DEFAULT_DIALOG_TIMEOUT)
-}
-
-/// The `gdbus monitor` child and the lines it prints. Dropping it kills the
-/// child, so every early return (and a panic) leaves no helper behind.
-struct Monitor {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-}
-
-impl Monitor {
-    fn spawn() -> std::io::Result<Self> {
-        let mut child = Command::new("gdbus")
-            .args(portal_monitor_args())
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| std::io::Error::other("gdbus monitor has no stdout"))?;
-        let (sender, lines) = mpsc::channel();
-        // A reader thread gives the response wait a timeout; killing the child
-        // closes the pipe and ends the thread.
-        std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        Ok(Self { child, lines })
-    }
-
-    /// Waits for the monitor's banner: the signal match is installed by then.
-    fn ready(&mut self) -> bool {
-        self.lines.recv_timeout(Duration::from_secs(10)).is_ok()
-    }
-
-    /// The first Response signal for `request`, or `None` on timeout or EOF.
-    fn response(&mut self, request: &str, timeout: Duration) -> Option<PortalResponse> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            let left = deadline.checked_duration_since(Instant::now())?;
-            let line = self.lines.recv_timeout(left).ok()?;
-            if let Some(parsed) = parse_response(&line)
-                && parsed.request == request
-            {
-                return Some(parsed);
-            }
-        }
-    }
-}
-
-impl Drop for Monitor {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-/// Asks the portal to close a request that never answered (timeout, monitor
-/// EOF). Best effort and bounded: a broken portal must not hang the UI here,
-/// so the helper is killed after a couple of seconds.
-fn close_request(request: &str) {
-    let Ok(mut child) = Command::new("gdbus")
-        .args([
-            "call",
-            "--session",
-            "--dest",
-            PORTAL_DEST,
-            "--object-path",
-            request,
-            "--method",
-            "org.freedesktop.portal.Request.Close",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return;
-    };
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return;
-            }
-        }
-    }
-}
-
-/// A portal request that has not answered yet.
-///
-/// Dropping it asks the portal to close the request, so a timeout, an early
-/// return or a panic cannot leave the dialog open. A normal Response marks it
-/// answered and sends no Close (the portal has already destroyed it).
-struct PendingRequest {
-    path: String,
-    answered: bool,
-}
-
-impl PendingRequest {
-    fn new(path: String) -> Self {
-        Self {
-            path,
-            answered: false,
-        }
-    }
-
-    fn answered(&mut self) {
-        self.answered = true;
-    }
-
-    fn needs_close(&self) -> bool {
-        !self.answered
-    }
-}
-
-impl Drop for PendingRequest {
-    fn drop(&mut self) {
-        if self.needs_close() {
-            close_request(&self.path);
-        }
-    }
-}
-
-/// Runs the portal dialog and waits for its Response signal. The bool says
-/// whether a dialog was actually shown: when it was, `pick` must not open a
-/// second chooser for the same action.
-fn pick_portal(kind: PickerKind, start: Option<&Path>, title: &str) -> (PickOutcome, bool) {
-    let token = next_handle_token();
-    let options = portal_options(kind, start, &token);
-    let mut monitor = match Monitor::spawn() {
-        Ok(monitor) => monitor,
-        Err(_) => return (PickOutcome::Unavailable, false),
-    };
-    if !monitor.ready() {
-        return (PickOutcome::Unavailable, false);
-    }
-    let call = Command::new("gdbus")
-        .args(portal_call_args(kind, title, &options))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    let (request, shown) = match call {
-        Ok(output) if output.status.success() => (
-            parse_request_path(&String::from_utf8_lossy(&output.stdout)),
-            true,
-        ),
-        _ => (None, false),
-    };
-    let Some(path) = request else {
-        return (PickOutcome::Unavailable, shown);
-    };
-    let mut request = PendingRequest::new(path);
-    let response = monitor.response(&request.path, dialog_timeout());
-    if response.is_some() {
-        request.answered();
-    }
-    (
-        response.map_or(PickOutcome::Unavailable, |response| response.outcome()),
-        true,
-    )
 }
 
 #[cfg(test)]
@@ -1021,133 +656,6 @@ mod tests {
     }
 
     #[test]
-    fn the_portal_call_names_the_method_the_parent_and_the_options() {
-        let options = portal_options(PickerKind::Open, None, "rosm_7_0");
-        let call = portal_call_args(PickerKind::Open, "Open file", &options);
-        assert_eq!(call[..2], ["call", "--session"]);
-        assert_eq!(
-            call[6..9],
-            [
-                "--method",
-                "org.freedesktop.portal.FileChooser.OpenFile",
-                ""
-            ]
-        );
-        assert_eq!(call[9], "Open file");
-        assert_eq!(call[10], options);
-        let save = portal_call_args(PickerKind::Save, "Save File", &options);
-        assert_eq!(
-            save[7],
-            "org.freedesktop.portal.FileChooser.SaveFile"
-        );
-    }
-
-    #[test]
-    fn portal_options_carry_the_token_filters_and_start_folder() {
-        let options = portal_options(PickerKind::Open, Some(Path::new("/home/user")), "token_1");
-        assert!(options.starts_with("{'handle_token': <'token_1'>"), "{options}");
-        assert!(options.contains("'modal': <true>"), "{options}");
-        assert!(options.contains("'current_folder': <b'/home/user/'>"), "{options}");
-        // The portal validates the filter list as a(sa(us)); an inferred
-        // a(sa(is)) is rejected before any dialog is shown.
-        assert!(options.contains("'filters': <@a(sa(us)) ["), "{options}");
-        assert!(
-            options.contains("('OSM files', [(uint32 0, '*.osm'), (uint32 0, '*.pbf')"),
-            "{options}"
-        );
-        assert!(options.contains("('All files', [(uint32 0, '*')])"), "{options}");
-        // A save dialog asks for a name, so it gets no open filters.
-        let save = portal_options(PickerKind::Save, None, "token_2");
-        assert!(!save.contains("'filters'"), "{save}");
-        assert!(!save.contains("current_folder"), "{save}");
-    }
-
-    #[test]
-    fn portal_options_quote_awkward_values() {
-        let options = portal_options(
-            PickerKind::Save,
-            Some(Path::new("/home/o'brien\\maps")),
-            "token",
-        );
-        assert!(
-            options.contains("<b'/home/o\\'brien\\\\maps/'>"),
-            "{options}"
-        );
-        assert!(!options.contains("o'brien"), "{options}");
-    }
-
-    #[test]
-    fn the_request_path_is_read_from_the_call_output() {
-        // Real gdbus output quotes the object path.
-        assert_eq!(
-            parse_request_path(
-                "(objectpath '/org/freedesktop/portal/desktop/request/1_6/t123',)"
-            )
-            .as_deref(),
-            Some("/org/freedesktop/portal/desktop/request/1_6/t123")
-        );
-        assert_eq!(
-            parse_request_path(
-                "(objectpath /org/freedesktop/portal/desktop/request/1_6/t123,)"
-            )
-            .as_deref(),
-            Some("/org/freedesktop/portal/desktop/request/1_6/t123")
-        );
-        assert_eq!(parse_request_path("()"), None);
-        assert_eq!(parse_request_path("garbage"), None);
-    }
-
-    #[test]
-    fn a_response_signal_gives_the_uri_and_the_code() {
-        let line = "/org/freedesktop/portal/desktop/request/1_6/t123: \
-                    org.freedesktop.portal.Request.Response (uint32 0, \
-                    {'uris': <['file:///home/user/My%20map.osm']>, \
-                     'choices': <@a(ss) []>})";
-        let response = parse_response(line).unwrap();
-        assert_eq!(
-            response.request,
-            "/org/freedesktop/portal/desktop/request/1_6/t123"
-        );
-        assert_eq!(response.code, 0);
-        assert_eq!(response.uris, ["file:///home/user/My%20map.osm"]);
-        assert_eq!(
-            response.outcome(),
-            PickOutcome::Picked(PathBuf::from("/home/user/My map.osm"))
-        );
-        // A cancel closes the dialog; an error falls back to the next chooser.
-        let cancel = parse_response(
-            "/r/1: org.freedesktop.portal.Request.Response (uint32 1, {})",
-        )
-        .unwrap();
-        assert_eq!(cancel.outcome(), PickOutcome::Cancelled);
-        let error = parse_response(
-            "/r/2: org.freedesktop.portal.Request.Response (uint32 2, {})",
-        )
-        .unwrap();
-        assert_eq!(error.outcome(), PickOutcome::Unavailable);
-        // A success without a URI is a broken portal, not a choice.
-        let empty = parse_response(
-            "/r/3: org.freedesktop.portal.Request.Response (uint32 0, {})",
-        )
-        .unwrap();
-        assert_eq!(empty.outcome(), PickOutcome::Unavailable);
-    }
-
-    #[test]
-    fn unrelated_monitor_lines_are_ignored() {
-        assert_eq!(
-            parse_response("Monitoring signals from all objects owned by x"),
-            None
-        );
-        assert_eq!(
-            parse_response(
-                "/x: org.freedesktop.portal.Settings.SettingChanged ('a', 'b')"
-            ),
-            None
-        );
-    }
-
-    #[test]
     fn file_uris_decode_and_other_hosts_are_refused() {
         assert_eq!(
             file_uri_to_path("file:///tmp/a%20b.osm"),
@@ -1163,6 +671,24 @@ mod tests {
     }
 
     #[test]
+    fn portal_responses_map_to_the_picker_outcome() {
+        assert_eq!(
+            portal_outcome(0, &["file:///home/user/a.osm".to_owned()]),
+            PickOutcome::Picked(PathBuf::from("/home/user/a.osm"))
+        );
+        // Closing the chooser without a file is a cancelled action; a portal
+        // error or a success without a URI is only a fallback when nothing
+        // was shown.
+        assert_eq!(portal_outcome(1, &[]), PickOutcome::Cancelled);
+        assert_eq!(portal_outcome(2, &[]), PickOutcome::Unavailable);
+        assert_eq!(portal_outcome(0, &[]), PickOutcome::Unavailable);
+        assert_eq!(
+            portal_outcome(0, &["https://example.test/a".to_owned()]),
+            PickOutcome::Unavailable
+        );
+    }
+
+    #[test]
     fn a_suppressed_pick_launches_no_process() {
         let before = SYSTEM_LAUNCHES.load(Ordering::Relaxed);
         assert_eq!(
@@ -1172,7 +698,7 @@ mod tests {
         assert_eq!(
             SYSTEM_LAUNCHES.load(Ordering::Relaxed),
             before,
-            "a non-interactive pick must not start gdbus or a helper"
+            "a non-interactive pick must not start a helper"
         );
     }
 
@@ -1248,17 +774,6 @@ mod tests {
             PickOutcome::Cancelled
         );
         assert_eq!(runner.calls, ["portal:Save"]);
-    }
-
-    #[test]
-    fn only_an_unanswered_portal_request_is_closed_on_drop() {
-        // A Response (a pick or a cancel) means the portal is done with the
-        // request; a dropped unanswered one still needs Request.Close.
-        let mut request = PendingRequest::new("/r/1".to_owned());
-        assert!(request.needs_close());
-        request.answered();
-        assert!(!request.needs_close());
-        drop(request);
     }
 
     #[test]
@@ -1358,31 +873,6 @@ mod tests {
             DialogSlot::acquire().is_some(),
             "the slot is free once the dialog ends"
         );
-    }
-
-    #[test]
-    fn the_response_wait_skips_other_requests_and_times_out() {
-        use std::sync::mpsc::{Receiver, Sender};
-        let (sender, receiver): (Sender<String>, Receiver<String>) = mpsc::channel();
-        let mut monitor = Monitor {
-            child: Command::new("true").spawn().expect("true starts"),
-            lines: receiver,
-        };
-        sender
-            .send("/r/other: org.freedesktop.portal.Request.Response (uint32 1, {})".to_owned())
-            .expect("sent");
-        sender
-            .send("/r/mine: org.freedesktop.portal.Request.Response (uint32 0, {'uris': <['file:///a.osm']>})".to_owned())
-            .expect("sent");
-        let response = monitor
-            .response("/r/mine", Duration::from_secs(1))
-            .expect("the matching response");
-        assert_eq!(response.code, 0);
-        // Nothing else arrives: the wait ends at the deadline instead of
-        // blocking forever on the pipe.
-        let started = Instant::now();
-        assert_eq!(monitor.response("/r/mine", Duration::from_millis(20)), None);
-        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

@@ -201,8 +201,13 @@ pub fn style_scaled(visuals: Visuals, body_size: f32) -> Style {
     // debug build painted orange "Unaligned" lines along dock and window
     // edges that landed on fractional coordinates. Those are a diagnostic
     // for egui's own development, not something ROSM users should ever see:
-    // keep the option off in every build profile.
-    style.debug.show_unaligned = false;
+    // keep the option off in every build profile. egui itself only compiles
+    // `Style::debug` into debug builds, so a release build has nothing to
+    // turn off.
+    #[cfg(debug_assertions)]
+    {
+        style.debug.show_unaligned = false;
+    }
     style.spacing.item_spacing = egui::vec2(8.0, 6.0) * scale;
     style.spacing.button_padding = egui::vec2(8.0, 3.0) * scale;
     style.spacing.menu_margin = scaled_margin(body_size, Margin::symmetric(8, 5));
@@ -462,6 +467,9 @@ mod tests {
         );
     }
 
+    // egui only exposes the option when debug assertions are on; a release
+    // build compiles the whole overlay out, so there is nothing to check.
+    #[cfg(debug_assertions)]
     #[test]
     fn the_unaligned_debug_overlay_is_never_enabled() {
         // egui turns this on in debug builds; ROSM must not paint the orange

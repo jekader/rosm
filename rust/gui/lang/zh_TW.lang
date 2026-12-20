@@ -31,7 +31,6 @@
 /path/to/layer.osm	沒有任何相關資訊,
 /path/to/photos or IMG_0001.jpg	沒有任何相關資訊,
 /path/to/style.mapcss	沒有任何問題
-/path/to/track.gpx	沒有任何相關資訊
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -167,7 +166,6 @@ Bounds	邊界
 Box…	這是一場車.
 Brightness	亮度
 Browse…	這裡有許多人.
-Built with egui and wgpu.	搭建以Egui和Wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	內建的 Rust 模組和 WASM 插件從插件目錄中加載.
 Built-in service list (no cached JOSM catalogue)	內建服務列表 (沒有預存的 JOSM目錄)
 By elevation	通過高度
@@ -612,7 +610,6 @@ Imagery providers reset to JOSM defaults	圖像提供者重新設定為 JOSM 默
 Imagery tile caches cleared	圖片藏庫已清除
 Imagery, GPX and photos	照片,GPX及照片
 Import	匯入
-Import GPX	進口GPX
 Import a GPX track	進口 GPX 軌跡
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	輸入地標記的JPEG照片或WAV/FLAC/OGG音訊檔案.照片從 EXIF獲得其位置;每個時間檔案都按相對相對時放置在GPX軌跡上.
 Imported {0}	進口 {0}
@@ -938,7 +935,6 @@ Paste tags onto the selection	貼在選項上
 Pasted {0} primitive(s){1}	已貼上 {0} 個圖元{1}
 Pasted {0} tag(s) onto {1} primitive(s)	已將 {0} 個標籤貼到 {1} 個圖元上
 Path	小徑
-Path to a GPX file:	進入GPX檔案的路徑:
 Path to an OSM XML or PBF file:	進入 OSM XML 或 PBF 文件的路徑:
 Path to save the OSM XML file:	保存 OSM XML 文件的路徑:
 Periodically snapshot modified layers	定期拍攝的變更層次
@@ -1467,7 +1463,6 @@ Track position	軌跡位置
 Track segments	線路段
 Track segments to ways	追蹤部分到路徑
 Tracks	標籤
-Tracks, routes and waypoints are drawn over the OSM data.	該系統的數據將描繪了軌跡,路線和路線點.
 Transparent	透明性
 Trust this build	相信這個建構
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	受信任的位置：{0}。其他位置的訪客在 SHA-256 列入允許清單之前會保持停用；它絕不會在未提示的情況下執行。

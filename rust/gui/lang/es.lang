@@ -31,7 +31,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -165,7 +164,6 @@ Bounds	Límites
 Box…	Caja…
 Brightness	Brillo
 Browse…	Examinar…
-Built with egui and wgpu.	Creado con egui y wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Módulos Rust integrados y plugins WASM cargados desde el directorio de plugins. Un cambio aquí se guarda de inmediato; Recargar plugins lo aplica sin reiniciar ROSM.
 Built-in service list (no cached JOSM catalogue)	Lista de servicios integrada (sin catálogo JOSM en caché)
 By elevation	Por elevación
@@ -608,7 +606,6 @@ Imagery providers reset to JOSM defaults	Proveedores de imágenes restablecidos 
 Imagery tile caches cleared	Cachés de teselas de imágenes vaciadas
 Imagery, GPX and photos	Imágenes, GPX y fotos
 Import	Importar
-Import GPX	Importar GPX
 Import a GPX track	Importar una traza GPX
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Importar fotos JPEG geolocalizadas o archivos de audio WAV/FLAC/OGG. Las fotos toman su posición de EXIF; cada archivo con marca de tiempo se coloca en una traza GPX por tiempo al correlacionar.
 Imported {0}	{0} importado

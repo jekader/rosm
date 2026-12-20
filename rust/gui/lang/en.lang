@@ -29,7 +29,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -163,7 +162,6 @@ Bounds	Bounds
 Box…	Box…
 Brightness	Brightness
 Browse…	Browse…
-Built with egui and wgpu.	Built with egui and wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.
 Built-in service list (no cached JOSM catalogue)	Built-in service list (no cached JOSM catalogue)
 By elevation	By elevation
@@ -611,7 +609,6 @@ Imagery providers reset to JOSM defaults	Imagery providers reset to JOSM default
 Imagery tile caches cleared	Imagery tile caches cleared
 Imagery, GPX and photos	Imagery, GPX and photos
 Import	Import
-Import GPX	Import GPX
 Import a GPX track	Import a GPX track
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.
 Imported {0}	Imported {0}
@@ -937,7 +934,6 @@ Paste tags onto the selection	Paste tags onto the selection
 Pasted {0} primitive(s){1}	Pasted {0} primitive(s){1}
 Pasted {0} tag(s) onto {1} primitive(s)	Pasted {0} tag(s) onto {1} primitive(s)
 Path	Path
-Path to a GPX file:	Path to a GPX file:
 Path to an OSM XML or PBF file:	Path to an OSM XML or PBF file:
 Path to save the OSM XML file:	Path to save the OSM XML file:
 Periodically snapshot modified layers	Periodically snapshot modified layers
@@ -1455,7 +1451,6 @@ Track position	Track position
 Track segments	Track segments
 Track segments to ways	Track segments to ways
 Tracks	Tracks
-Tracks, routes and waypoints are drawn over the OSM data.	Tracks, routes and waypoints are drawn over the OSM data.
 Transparent	Transparent
 Trust this build	Trust this build
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.

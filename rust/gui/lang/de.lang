@@ -31,7 +31,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -167,7 +166,6 @@ Bounds	Grenzen
 Box…	Rahmen…
 Brightness	Helligkeit
 Browse…	Durchsuchen…
-Built with egui and wgpu.	Gebaut mit egui und wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Eingebaute Rust-Module und WASM-Plugins aus dem Plugin-Verzeichnis. Eine Änderung hier wird sofort gespeichert; Plugins neu laden wendet sie an, ohne ROSM neu zu starten.
 Built-in service list (no cached JOSM catalogue)	Eingebaute Dienstliste (kein zwischengespeicherter JOSM-Katalog)
 By elevation	Nach Höhe
@@ -612,7 +610,6 @@ Imagery providers reset to JOSM defaults	Hintergrundbild-Anbieter auf JOSM-Stand
 Imagery tile caches cleared	Hintergrundbild-Kachel-Caches geleert
 Imagery, GPX and photos	Hintergrundbilder, GPX und Fotos
 Import	Importieren
-Import GPX	GPX importieren
 Import a GPX track	Eine GPX-Spur importieren
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Georeferenzierte JPEG-Fotos oder WAV/FLAC/OGG-Audiodateien importieren. Fotos erhalten ihre Position aus EXIF; jede zeitgestempelte Datei wird beim Korrelieren nach Zeit auf eine GPX-Spur gelegt.
 Imported {0}	{0} importiert
@@ -938,7 +935,6 @@ Paste tags onto the selection	Merkmale in die Auswahl einfügen
 Pasted {0} primitive(s){1}	{0} Primitiv(e) eingefügt{1}
 Pasted {0} tag(s) onto {1} primitive(s)	{0} Merkmal(e) in {1} Primitiv(e) eingefügt
 Path	Pfad
-Path to a GPX file:	Pfad zu einer GPX-Datei:
 Path to an OSM XML or PBF file:	Pfad zu einer OSM-XML- oder PBF-Datei:
 Path to save the OSM XML file:	Pfad zum Speichern der OSM-XML-Datei:
 Periodically snapshot modified layers	Geänderte Ebenen regelmäßig sichern
@@ -1467,7 +1463,6 @@ Track position	Spurposition
 Track segments	Spursegmente
 Track segments to ways	Spursegmente zu Linien
 Tracks	Spuren
-Tracks, routes and waypoints are drawn over the OSM data.	Spuren, Routen und Wegpunkte werden über den OSM-Daten gezeichnet.
 Transparent	Transparent
 Trust this build	Diesem Build vertrauen
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	Vertrauenswürdiger Ort: {0}. Ein Gast anderswo bleibt deaktiviert, bis seine SHA-256 in der Erlaubnisliste steht; er läuft nie stillschweigend.

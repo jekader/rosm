@@ -31,7 +31,6 @@
 /path/to/layer.osm	/المسار/إلى/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos أو IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/المسار/إلى/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -167,7 +166,6 @@ Bounds	الحدود
 Box…	صندوق…
 Brightness	سطوع
 Browse…	تصفح…
-Built with egui and wgpu.	بنيت مع egui وwgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	تم تحميل وحدات Rust المضمنة ومكونات WASM الإضافية من دليل المكونات الإضافية. يتم حفظ التغيير هنا على الفور؛ يتم تطبيق إعادة تحميل المكونات الإضافية دون إعادة تشغيل ROSM.
 Built-in service list (no cached JOSM catalogue)	قائمة الخدمات المضمنة (لا يوجد كتالوج JOSM مخبأ)
 By elevation	بالارتفاع
@@ -612,7 +610,6 @@ Imagery providers reset to JOSM defaults	يتم إعادة تعيين موفري
 Imagery tile caches cleared	تم مسح ذاكرة التخزين المؤقت لتجانب الصور
 Imagery, GPX and photos	الصور، GPX والصور
 Import	يستورد
-Import GPX	استيراد جي بي اكس
 Import a GPX track	استيراد مسار GPX
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	استيراد صور JPEG ذات علامات جغرافية أو ملفات صوتية WAV/FLAC/OGG. الصور تحصل على موقعها من EXIF؛ يتم وضع كل ملف محدد بوقت على مسار GPX حسب الوقت الذي يتم فيه الارتباط.
 Imported {0}	مستورد {0}
@@ -938,7 +935,6 @@ Paste tags onto the selection	لصق العلامات على التحديد
 Pasted {0} primitive(s){1}	تم لصق {0} من العناصر الأولية{1}
 Pasted {0} tag(s) onto {1} primitive(s)	تم لصق {0} علامة (علامات) على {1} علامة (علامات) أولية
 Path	درب/ممر
-Path to a GPX file:	المسار إلى ملف GPX:
 Path to an OSM XML or PBF file:	المسار إلى ملف OSM XML أو PBF:
 Path to save the OSM XML file:	المسار لحفظ ملف OSM XML:
 Periodically snapshot modified layers	لقطة دورية للطبقات المعدلة
@@ -1467,7 +1463,6 @@ Track position	موقف المسار
 Track segments	قطاعات المسار
 Track segments to ways	تتبع شرائح إلى طرق
 Tracks	المسارات
-Tracks, routes and waypoints are drawn over the OSM data.	يتم رسم المسارات والطرق ونقاط الطريق عبر بيانات OSM.
 Transparent	شفاف
 Trust this build	ثق بهذا البناء
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	الموقع الموثوق به: {0}. ويظل الضيف في مكان آخر معطلاً حتى يتم إدراج SHA-256 الخاص به في القائمة المسموح بها؛ لا يعمل بصمت أبدًا.

@@ -32,7 +32,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos או IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -166,7 +165,6 @@ Bounds	גבולות
 Box…	קוּפסָה…
 Brightness	בְּהִירוּת
 Browse…	לְדַפדֵף…
-Built with egui and wgpu.	נבנה עם egui ו-wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	מודולי Rust מובנים ותוספי WASM נטענים מספריית התוספים. שינוי כאן נשמר מיד; טען מחדש תוספים מחיל אותו מבלי להפעיל מחדש את ROSM.
 Built-in service list (no cached JOSM catalogue)	רשימת שירותים מובנית (ללא קטלוג JOSM שמור)
 By elevation	לפי גובה
@@ -609,7 +607,6 @@ Imagery providers reset to JOSM defaults	ספקי התמונות התאפסו ל
 Imagery tile caches cleared	מטמון אריחי התמונות נוקו
 Imagery, GPX and photos	תמונות, GPX ותמונות
 Import	יְבוּא
-Import GPX	ייבוא ​​GPX
 Import a GPX track	ייבוא ​​רצועת GPX
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	ייבא תמונות JPEG מתויגות גיאוגרפי או קובצי שמע WAV/FLAC/OG. תמונות מקבלות את עמדתן מ-EXIF; כל קובץ מתוזמן מוצב במסלול GPX לפי הזמן שבו אתה מתאם.
 Imported {0}	מיובא {0}
@@ -934,7 +931,6 @@ Paste tags onto the selection	הדבק תגיות על הבחירה
 Pasted {0} primitive(s){1}	הודבקו {0} פרימיטיביים{1}
 Pasted {0} tag(s) onto {1} primitive(s)	הודבקו {0} תגים על {1} פרימיטיביים
 Path	נָתִיב
-Path to a GPX file:	נתיב לקובץ GPX:
 Path to an OSM XML or PBF file:	נתיב לקובץ OSM XML או PBF:
 Path to save the OSM XML file:	נתיב לשמירת קובץ ה-OSM XML:
 Periodically snapshot modified layers	שכבות משתנות מעת לעת
@@ -1449,7 +1445,6 @@ Track position	מיקום מסלול
 Track segments	עקוב אחר קטעים
 Track segments to ways	עקוב אחר קטעים לדרכים
 Tracks	מסלולים
-Tracks, routes and waypoints are drawn over the OSM data.	מסלולים, מסלולים ונקודות ציון מצוירים על נתוני ה-OSM.
 Transparent	שָׁקוּף
 Trust this build	סמוך על המבנה הזה
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	מיקום מהימן: {0}. אורח במקום אחר נשאר מושבת עד שה-SHA-256 שלו מופיע ברשימת ההיתרים; זה אף פעם לא פועל בשקט.

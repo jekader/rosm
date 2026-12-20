@@ -31,7 +31,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos или IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -167,7 +166,6 @@ Bounds	Границы
 Box…	Прямоугольник…
 Brightness	Яркость
 Browse…	Обзор…
-Built with egui and wgpu.	Собрано на egui и wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Встроенные модули Rust и плагины WASM, загруженные из каталога плагинов. Изменения здесь сохраняются сразу; Перезагрузить плагины применяет их без перезапуска ROSM.
 Built-in service list (no cached JOSM catalogue)	Встроенный список сервисов (без кэшированного каталога JOSM)
 By elevation	По высоте
@@ -612,7 +610,6 @@ Imagery providers reset to JOSM defaults	Провайдеры подложки �
 Imagery tile caches cleared	Кэши тайлов подложки очищены
 Imagery, GPX and photos	Подложка, GPX и фото
 Import	Импорт
-Import GPX	Импорт GPX
 Import a GPX track	Импортировать трек GPX
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	Импортировать геотегированные JPEG-фотографии или аудиофайлы WAV/FLAC/OGG. Фото берут позицию из EXIF; каждый файл со временем ставится на трек GPX по времени при сопоставлении.
 Imported {0}	Импортировано {0}
@@ -938,7 +935,6 @@ Paste tags onto the selection	Вставить теги в выделение
 Pasted {0} primitive(s){1}	Вставлено примитивов: {0}{1}
 Pasted {0} tag(s) onto {1} primitive(s)	Вставлено тегов {0} в примитивы: {1}
 Path	Путь
-Path to a GPX file:	Путь к файлу GPX:
 Path to an OSM XML or PBF file:	Путь к файлу OSM XML или PBF:
 Path to save the OSM XML file:	Путь для сохранения файла OSM XML:
 Periodically snapshot modified layers	Периодически сохранять снимки изменённых слоёв
@@ -1467,7 +1463,6 @@ Track position	Позиция трека
 Track segments	Сегменты трека
 Track segments to ways	Сегменты трека в линии
 Tracks	Треки
-Tracks, routes and waypoints are drawn over the OSM data.	Треки, маршруты и путевые точки рисуются поверх данных OSM.
 Transparent	Прозрачный
 Trust this build	Доверять этой сборке
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	Доверенное расположение: {0}. Гость в другом месте остаётся отключённым, пока его SHA-256 не попадёт в список разрешённых; он никогда не запускается молча.

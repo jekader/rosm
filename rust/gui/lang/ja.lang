@@ -31,7 +31,6 @@
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos または IMG_0001.jpg
 /path/to/style.mapcss	/path/to/style.mapcss
-/path/to/track.gpx	/path/to/track.gpx
 100	100
 13.3777	13.3777
 52.5163	52.5163
@@ -167,7 +166,6 @@ Bounds	境界
 Box…	箱...
 Brightness	明るさ
 Browse…	ブラウズ...
-Built with egui and wgpu.	エグイとWGPUで作られています
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	プラグインディレクトリからロードされたRust モジュールとWASMプラグインを組み込み.ここで変更はすぐに保存されます.ROSMを再起動せずにReloadプラグインが適用します.
 Built-in service list (no cached JOSM catalogue)	組み込みサービスリスト (キャッシュされた JOSM カタログがない)
 By elevation	標高順
@@ -612,7 +610,6 @@ Imagery providers reset to JOSM defaults	画像提供者は JOSM デフォルト
 Imagery tile caches cleared	画像タイルのキャッシュがクリア
 Imagery, GPX and photos	画像,GPXと写真
 Import	インポート
-Import GPX	GPX をインポート
 Import a GPX track	GPXトラックを輸入する
 Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get their position from EXIF; every timed file is placed on a GPX track by time when you correlate.	ジオタグ付きのJPEG写真またはWAV/FLAC/OGGオーディオファイルをインポートする.写真はEXIFから位置を取得する.各タイムファイルは,対応時にGPXトラックに配置されます.
 Imported {0}	輸入 {0}
@@ -938,7 +935,6 @@ Paste tags onto the selection	選択にタグを貼る
 Pasted {0} primitive(s){1}	{0} 個のプリミティブを貼り付けました{1}
 Pasted {0} tag(s) onto {1} primitive(s)	{0}タグを{1}原始に粘着する
 Path	小道
-Path to a GPX file:	GPXファイルへのパス:
 Path to an OSM XML or PBF file:	OSM XML または PBF ファイルへのパス:
 Path to save the OSM XML file:	OSM XML ファイル保存するパス:
 Periodically snapshot modified layers	定期的にスナップショットで修正されたレイヤー
@@ -1467,7 +1463,6 @@ Track position	軌跡位置
 Track segments	軌道の段落
 Track segments to ways	路線への段落を追跡
 Tracks	痕跡
-Tracks, routes and waypoints are drawn over the OSM data.	OSMデータに軌跡,ルート,経路点が描かれます.
 Transparent	透明性
 Trust this build	この建物を信頼する
 Trusted location: {0}. A guest elsewhere stays disabled until its SHA-256 is on the allow-list; it never runs silently.	信頼された場所: {0}。それ以外のゲストは SHA-256 が許可リストに入るまで無効です。暗黙に実行されることはありません。

@@ -366,7 +366,7 @@ pub fn run_action(app: &mut RosmApp, ctx: &egui::Context, action: PaletteAction)
                 app.shell.style_settings_error = None;
             }
             ShellAction::Imagery => app.layers.imagery_dialog = true,
-            ShellAction::Gpx => app.layers.gpx_dialog = true,
+            ShellAction::Gpx => app.pick_gpx_file(),
             ShellAction::Geocode => app.open_geocode_dialog(),
             ShellAction::RemoteControl => app.remote_control.dialog = true,
             ShellAction::About => app.shell.about_dialog = true,

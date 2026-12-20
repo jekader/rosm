@@ -738,6 +738,21 @@ impl RosmApp {
         self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::ImportGpx);
     }
 
+    /// Imports a GPX file chosen by a selector as a new overlay layer.
+    pub fn import_gpx_path(&mut self, path: &Path) {
+        match self.layers.import_gpx(path) {
+            Ok(index) => {
+                crate::layer_dock::place_new_layer(
+                    self,
+                    crate::layer_dock::LayerRef::Extra(index),
+                );
+                self.shell
+                    .set_status(self.shell.tf("Imported {0}", &[&path.display()]));
+            }
+            Err(error) => self.shell.set_status(error),
+        }
+    }
+
     /// Opens the file selector for a MapCSS stylesheet.
     pub fn pick_style_file(&mut self) {
         self.pick_file(crate::file_picker::PickerKind::Open, FileDialogTarget::StyleFile);
@@ -1014,8 +1029,7 @@ impl RosmApp {
                 }
             }
             Some(FileDialogTarget::ImportGpx) => {
-                self.layers.gpx_path = path.display().to_string();
-                self.import_gpx_layer();
+                self.import_gpx_path(&path);
             }
             Some(FileDialogTarget::ImportPreset) => {
                 if let Err(error) = self.load_preset_file(&path) {

@@ -705,8 +705,6 @@ impl ImageryKind {
 /// The extra layers plus the add-layer dialogs.
 pub struct Layers {
     pub items: Vec<Layer>,
-    pub gpx_dialog: bool,
-    pub gpx_path: String,
     /// The MergeGpxLayerDialog state: the layer index and conversion options.
     pub gpx_merge_dialog: bool,
     pub gpx_merge_index: Option<usize>,
@@ -770,8 +768,6 @@ impl Default for Layers {
     fn default() -> Self {
         Self {
             items: Vec::new(),
-            gpx_dialog: false,
-            gpx_path: String::new(),
             gpx_merge_dialog: false,
             gpx_merge_index: None,
             gpx_merge: GpxMergeOptions::default(),
@@ -1596,26 +1592,6 @@ impl RosmApp {
         Ok(())
     }
 
-    /// Imports the GPX path typed in the dialog.
-    pub fn import_gpx_layer(&mut self) {
-        let path = PathBuf::from(self.layers.gpx_path.trim());
-        if path.as_os_str().is_empty() {
-            self.layers.error = Some("Enter a GPX file path".to_owned());
-            return;
-        }
-        match self.layers.import_gpx(&path) {
-            Ok(index) => {
-                crate::layer_dock::place_new_layer(
-                    self,
-                    crate::layer_dock::LayerRef::Extra(index),
-                );
-                self.layers.gpx_dialog = false;
-                self.layers.error = None;
-                self.shell.set_status(self.shell.tf("Imported {0}", &[&path.display()]));
-            }
-            Err(error) => self.layers.error = Some(error),
-        }
-    }
 }
 
 /// A readable layer name from a tile URL: its host, or the template itself.

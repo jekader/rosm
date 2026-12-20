@@ -13,21 +13,20 @@ possible:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ File  Edit  View  Presets  Imagery  Plugins  Help                 │  menu bar
+│ File  Edit  View  Presets  Imagery  Plugins  Help                │  menu bar
 ├──────────────────────────────────────────────────────────────────┤
 │ Open Save │ ⬇ ⬆ │ Undo Redo │ 🔍 ⚙ │ Split Combine … Mirror │ Dock Dark │  toolbar
-├────┬─────────────────────────────────────────────┬───────────────┤
-│ ▶  │                                             │ ▾ Layers      │
-│ ✥  │                                             │  [x] file.osm │
-│ ✚  │                map canvas                   │   [x] Nodes   │
-│ ╱  │       (ways, nodes, selection, draft)       │   [x] Ways    │
-│ ⋯  │                                             │  + Data       │
-│    │                                             │  Fit to data  │
-│ F  │                                             │ ▾ Tags        │
-│    │                                             │  key | value  │
-│    │                                             │ ▸ Data browser│
-│    │                                             │ ▸ Changesets  │
-├────┴─────────────────────────────────────────────┴───────────────┤
+├────┬─────────────────────────────────┬───────────────────────────┤
+│ ▶  │                                 │ ▾ Layers                  │
+│ ✥  │                                 │  [x] file.osm             │
+│ ✚  │           map canvas            │   [x] Nodes               │
+│ ╱  │ (ways, nodes, selection, draft) │   [x] Ways                │
+│ ⋯  │                                 │ + Data  + GPX  Fit to data│
+│    │                                 │ ▾ Tags                    │
+│ F  │                                 │  key | value              │
+│    │                                 │ ▸ Data browser            │
+│    │                                 │ ▸ Changesets              │
+├────┴─────────────────────────────────┴───────────────────────────┤
 │ lat 52.9002 │ lon 8.4001 │ hdg 227° │ ang 164° │ 75 m │ Way -3 · Main St │ help … │  status
 └──────────────────────────────────────────────────────────────────┘
 ```

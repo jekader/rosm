@@ -6,7 +6,6 @@ use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     imagery_window(app, ui);
-    gpx_window(app, ui);
     gpx_merge_window(app, ui);
     save_layers_window(app, ui);
     crate::ui::gpx::windows(app, ui);
@@ -352,54 +351,4 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
-    if !app.layers.gpx_dialog {
-        return;
-    }
-    let mut open = true;
-    crate::ui::windows::window(
-        app,
-        ui.ctx(),
-        "import_gpx",
-        tr.t("Import GPX"),
-        egui::vec2(420.0, 180.0),
-    )
-    .resizable(false)
-    .open(&mut open)
-    .show(ui.ctx(), |ui| {
-            ui.label(tr.t("Path to a GPX file:"));
-            let path = if app.layers.gpx_path.is_empty() {
-                tr.t("/path/to/track.gpx").to_owned()
-            } else {
-                app.layers.gpx_path.clone()
-            };
-            crate::ui::rtl::horizontal(ui, |ui| {
-                ui.label(RichText::new(path).weak());
-                if ui.button(tr.t("Browse…")).clicked() {
-                    app.pick_gpx_file();
-                }
-            });
-            crate::ui::rtl::horizontal(ui, |ui| {
-                if ui.button(tr.t("Import")).clicked() {
-                    app.import_gpx_layer();
-                }
-                if ui.button(tr.t("Cancel")).clicked() {
-                    app.layers.gpx_dialog = false;
-                }
-            });
-            if let Some(error) = &app.layers.error {
-                ui.add_space(4.0);
-                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
-            }
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(tr.t("Tracks, routes and waypoints are drawn over the OSM data."))
-                    .weak()
-                    .size(11.5),
-            );
-        });
-    if !open {
-        app.layers.gpx_dialog = false;
-    }
-}
+

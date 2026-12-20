@@ -707,7 +707,9 @@ fn layer_row(
 
 fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    crate::ui::rtl::horizontal(ui, |ui| {
+    // One row for the three buttons; the wrapped row only breaks when the
+    // dock is at its narrowest and a long translation cannot fit.
+    crate::ui::rtl::horizontal_wrapped(ui, |ui| {
         if ui
             .small_button(tr.t("+ Data"))
             .on_hover_text(tr.t("Add an empty OSM data layer"))
@@ -720,17 +722,16 @@ fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {
             .on_hover_text(tr.t("Import a GPX track"))
             .clicked()
         {
-            app.layers.gpx_dialog = true;
-            app.layers.error = None;
+            app.pick_gpx_file();
+        }
+        if ui
+            .small_button(tr.t("Fit to data"))
+            .on_hover_text(tr.t("Frame all loaded data (F)"))
+            .clicked()
+        {
+            app.request_fit();
         }
     });
-    if ui
-        .button(tr.t("Fit to data"))
-        .on_hover_text(tr.t("Frame all loaded data (F)"))
-        .clicked()
-    {
-        app.request_fit();
-    }
 }
 
 /// The right-click menu of one layer row, drawn as a floating area so a
@@ -2702,6 +2703,93 @@ mod tests {
         );
         // The imagery menu and the Add imagery dialog remain the entry points.
         assert!(!app.layers.imagery_dialog);
+    }
+
+    fn render_layer_list_rects(
+        app: &mut RosmApp,
+        width: f32,
+    ) -> Vec<(String, egui::Rect)> {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, 700.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| layer_list(app, ui));
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_rects(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn fit_to_data_shares_the_row_with_the_add_layer_buttons() {
+        for language in crate::i18n::Language::all() {
+            crate::bidi::set_current_direction(language.direction());
+            for width in [224.0, 300.0, 520.0] {
+                let mut app = RosmApp::new(rosm_core::xml::parse_str(
+                    "<osm version='0.6'><node id='1' lat='0' lon='0'/></osm>",
+                ));
+                app.shell.language = language;
+                let texts = render_layer_list_rects(&mut app, width);
+                let rect = |label: &str| {
+                    texts
+                        .iter()
+                        .find(|(text, _)| text == label)
+                        .map(|(_, rect)| *rect)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{} at {width}: {label:?} is missing: {texts:?}",
+                                language.code()
+                            )
+                        })
+                };
+                let data = rect(language.t("+ Data"));
+                let gpx = rect(language.t("+ GPX"));
+                let fit = rect(language.t("Fit to data"));
+                for (name, control) in
+                    [("+ Data", data), ("+ GPX", gpx), ("Fit to data", fit)]
+                {
+                    assert!(
+                        control.left() >= -1.0 && control.right() <= width + 1.0,
+                        "{} at {width}: {name} overflows the dock: {control:?}",
+                        language.code()
+                    );
+                }
+                // At the usual dock widths all three share one row; at the
+                // minimum width a long translation may wrap, but must stay
+                // fully visible right below the row.
+                for (name, control) in [("+ Data", data), ("+ GPX", gpx), ("Fit to data", fit)] {
+                    let same_row = (control.center().y - gpx.center().y).abs() <= 1.0;
+                    if width >= 300.0 {
+                        assert!(
+                            same_row,
+                            "{} at {width}: {name} left the add-layer row: {control:?} vs {gpx:?}",
+                            language.code()
+                        );
+                    } else {
+                        assert!(
+                            same_row || control.top() >= gpx.bottom() - 1.0,
+                            "{} at {width}: {name} is clipped between rows: {control:?} vs {gpx:?}",
+                            language.code()
+                        );
+                    }
+                }
+                for (first, second) in [(data, gpx), (gpx, fit), (data, fit)] {
+                    let overlap = first.intersect(second);
+                    assert!(
+                        overlap.width() <= 1.0 || overlap.height() <= 1.0,
+                        "{} at {width}: buttons overlap: {first:?} {second:?}",
+                        language.code()
+                    );
+                }
+            }
+        }
+        crate::bidi::set_current_direction(crate::i18n::Direction::Ltr);
     }
 
     #[test]

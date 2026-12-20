@@ -1070,8 +1070,9 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "gpx-dialog" => {
-            app.layers.gpx_dialog = true;
-            app.layers.error = None;
+            // Screenshot hook: the GPX open selector (the in-app one in a
+            // scripted run), the same chooser the + GPX button opens.
+            app.pick_gpx_file();
         }
         "imagery-dialog" => {
             app.layers.imagery_dialog = true;

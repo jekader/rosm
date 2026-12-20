@@ -2163,6 +2163,56 @@ impl Drop for RedirectListener {
     }
 }
 
+/// Escapes text that is embedded into the redirect page: the OAuth `error` /
+/// `error_description` values and the request path come from the browser and
+/// must never turn into markup.
+fn html_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The complete HTML document shown in the browser after the OAuth redirect.
+fn redirect_page(message: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n\
+         <html lang=\"en\">\n\
+         <head>\n\
+         <meta charset=\"utf-8\">\n\
+         <title>ROSM authorization</title>\n\
+         </head>\n\
+         <body>\n\
+         <p>{}</p>\n\
+         </body>\n\
+         </html>\n",
+        html_escape(message)
+    )
+}
+
+/// Wraps `body` in a minimal HTTP/1.1 response. `Content-Length` is the byte
+/// length of the whole body (never of a fragment inside it), so a browser
+/// displays every byte including the closing markup.
+fn http_response(status: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\n\
+         Connection: close\r\n\
+         \r\n\
+         {body}",
+        body.len()
+    )
+}
+
 fn serve_redirect(mut stream: TcpStream, expected_path: &str) -> Result<RedirectResult, String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut request = Vec::new();
@@ -2190,7 +2240,7 @@ fn serve_redirect(mut stream: TcpStream, expected_path: &str) -> Result<Redirect
             "The OAuth redirect arrived on {target_path}, expected {expected_path}"
         ))
     };
-    let (status, body) = match &result {
+    let (status, message) = match &result {
         Ok(RedirectResult { error: Some(error), .. }) => (
             "400 Bad Request",
             format!("Authorization failed: {error}. You can close this window."),
@@ -2204,12 +2254,10 @@ fn serve_redirect(mut stream: TcpStream, expected_path: &str) -> Result<Redirect
             format!("{error}. You can close this window."),
         ),
     };
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: {}\r\n\r\n<html><body><p>{body}</p></body></html>",
-        body.len()
-    );
+    let response = http_response(status, &redirect_page(&message));
     let _ = stream.write_all(response.as_bytes());
     let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
     result
 }
 
@@ -2825,6 +2873,65 @@ mod tests {
         let result = result.expect("the listener answers").unwrap();
         assert_eq!(result.code.as_deref(), Some("the-code"));
         assert_eq!(result.state.as_deref(), Some("the-state"));
+    }
+
+    /// Sends `request` to a fresh redirect listener and splits the raw answer
+    /// into its header block and body exactly as a browser reads it.
+    fn raw_redirect_response(request: &str) -> (String, String) {
+        let listener = RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", listener.port())).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+            .split_once("\r\n\r\n")
+            .map(|(head, body)| (head.to_owned(), body.to_owned()))
+            .expect("the response has a header/body separator")
+    }
+
+    /// The `Content-Length` a browser honours.
+    fn content_length(head: &str) -> usize {
+        head.lines()
+            .find_map(|line| line.strip_prefix("Content-Length: "))
+            .expect("the response declares its length")
+            .trim()
+            .parse()
+            .unwrap()
+    }
+
+    #[test]
+    fn the_authorization_response_page_is_complete() {
+        let (head, body) = raw_redirect_response(
+            "GET /oauth_authorization?code=the-code&state=the-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        );
+        assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+        assert_eq!(content_length(&head), body.len(), "{body}");
+        assert!(
+            body.contains("Authorization received. You can close this window and return to ROSM."),
+            "{body}"
+        );
+        assert!(body.trim_end().ends_with("</html>"), "{body}");
+    }
+
+    #[test]
+    fn a_non_ascii_error_page_is_complete_and_escapes_markup() {
+        // A browser can send anything in the query: non-ASCII text (so the
+        // declared length must count bytes, not characters) and HTML markup.
+        let (head, body) = raw_redirect_response(
+            "GET /oauth_authorization?error=caf%C3%A9%20%3Cb%3E&state=x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        );
+        assert!(head.starts_with("HTTP/1.1 400 Bad Request"), "{head}");
+        assert_eq!(content_length(&head), body.len(), "{body}");
+        assert!(
+            body.contains("Authorization failed: café &lt;b&gt;."),
+            "{body}"
+        );
+        assert!(
+            !body.contains("<b>"),
+            "the query text must not become markup: {body}"
+        );
+        assert!(body.contains("You can close this window."), "{body}");
+        assert!(body.trim_end().ends_with("</html>"), "{body}");
     }
 
     #[test]

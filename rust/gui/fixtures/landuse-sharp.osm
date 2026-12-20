@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Subset of the landuse demo: way 1038634111 (landuse=farmland), whose
+     southern tip is a sharp corner that used to spill the partial fill. -->
+<osm version='0.6' generator='rosm'>
+  <node id='9565252490' lat='46.9609522' lon='28.8269225' visible='true'/>
+  <node id='9565252491' lat='46.9606401' lon='28.8271196' visible='true'/>
+  <node id='9565252492' lat='46.9601587' lon='28.827455' visible='true'/>
+  <node id='9565252493' lat='46.9601226' lon='28.8274713' visible='true'/>
+  <node id='9565252494' lat='46.9599284' lon='28.8274997' visible='true'/>
+  <node id='9565252495' lat='46.9591848' lon='28.827516' visible='true'/>
+  <node id='9565252496' lat='46.9602516' lon='28.8258837' visible='true'/>
+  <way id='1038634111' visible='true' version='1'>
+    <nd ref='9565252490'/>
+    <nd ref='9565252491'/>
+    <nd ref='9565252492'/>
+    <nd ref='9565252493'/>
+    <nd ref='9565252494'/>
+    <nd ref='9565252495'/>
+    <nd ref='9565252496'/>
+    <nd ref='9565252490'/>
+    <tag k='landuse' v='farmland'/>
+  </way>
+</osm>

@@ -1324,10 +1324,18 @@ fn paint_area_fill(
     building: bool,
 ) {
     if use_partial_fill(rings, style, building) {
-        let mut mesh = egui::Mesh::default();
-        for (ring, outer) in rings {
-            crate::area::fill_band_mesh(&mut mesh, ring, style.fill_extent, *outer, color);
+        let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (ring, _) in rings {
+            for point in *ring {
+                min_y = min_y.min(point.y);
+                max_y = max_y.max(point.y);
+            }
         }
+        // The band is thin, but its join wedges can span several pixels at a
+        // sharp corner: keep the same ~200 scanline cap as the full fill.
+        let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
+        let mut mesh = egui::Mesh::default();
+        crate::area::fill_band_mesh_clipped(&mut mesh, rings, style.fill_extent, color, step);
         if !mesh.is_empty() {
             painter.add(egui::Shape::mesh(mesh));
         }

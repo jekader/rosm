@@ -227,6 +227,22 @@ fn cases() -> Vec<Case> {
             style: None,
             tolerance: strict,
         },
+        // The sharp southern tip of way 1038634111: the partial-fill band must
+        // stay inside the landuse area instead of spilling past the corner.
+        // The tight budget is deliberate; the old spill covered ~0.3% of the
+        // frame while a correct render is byte-identical.
+        Case {
+            name: "landuse-sharp",
+            fixture: "fixtures/landuse-sharp.osm",
+            script: "landuse-sharp",
+            size: (800, 600),
+            style: None,
+            tolerance: Tolerance {
+                max_mean: 0.05,
+                max_fraction: 0.0005,
+                pixel_threshold: 12,
+            },
+        },
     ]
 }
 

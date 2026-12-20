@@ -109,12 +109,6 @@ struct EdgeScan {
 }
 
 impl EdgeScan {
-    fn new(rings: &[Vec<Pos2>]) -> Self {
-        let mut scan = Self::default();
-        scan.reset(rings.iter().map(Vec::as_slice));
-        scan
-    }
-
     /// Rebuilds the edge list for another set of rings, reusing the allocations.
     fn reset<'a>(&mut self, rings: impl IntoIterator<Item = &'a [Pos2]>) {
         self.edges.clear();
@@ -355,11 +349,35 @@ pub fn fill_mesh_step_clipped(
     clip_rings: &[Vec<Pos2>],
     clip_even_odd: bool,
 ) {
+    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+    let clip_rings: Vec<&[Pos2]> = clip_rings.iter().map(Vec::as_slice).collect();
+    fill_mesh_step_clipped_slices(
+        mesh,
+        &rings,
+        color,
+        step,
+        even_odd,
+        &clip_rings,
+        clip_even_odd,
+    );
+}
+
+/// [`fill_mesh_step_clipped`] over borrowed rings.
+#[allow(clippy::too_many_arguments)]
+pub fn fill_mesh_step_clipped_slices(
+    mesh: &mut Mesh,
+    rings: &[&[Pos2]],
+    color: Color32,
+    step: f32,
+    even_odd: bool,
+    clip_rings: &[&[Pos2]],
+    clip_even_odd: bool,
+) {
     let step = step.max(0.01);
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
     for ring in rings {
-        for point in ring {
+        for point in *ring {
             min_y = min_y.min(point.y);
             max_y = max_y.max(point.y);
         }
@@ -367,8 +385,10 @@ pub fn fill_mesh_step_clipped(
     if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
         return;
     }
-    let mut scan = EdgeScan::new(rings);
-    let mut clip_scan = EdgeScan::new(clip_rings);
+    let mut scan = EdgeScan::default();
+    scan.reset(rings.iter().copied());
+    let mut clip_scan = EdgeScan::default();
+    clip_scan.reset(clip_rings.iter().copied());
     let mut crossings = Vec::new();
     let mut clip_crossings = Vec::new();
     let mut top = Vec::new();
@@ -554,9 +574,12 @@ pub fn signed_area(ring: &[Pos2]) -> f32 {
 /// An inward (material-side) band along every edge of a ring.
 ///
 /// `outer` rings keep their interior on the material side. Inner rings are
-/// reversed first so the material side is outside the hole. The band is a
-/// quad per edge, which is enough for the JOSM default style's `fill-extent`
-/// look and never needs a polygon offset.
+/// reversed first so the material side is outside the hole. Every edge gets a
+/// quad offset inward by `extent`, plus a join quad at its end vertex: a miter
+/// while it stays within [`BAND_MITER_LIMIT`] half-widths of the vertex, a
+/// bevel beyond that, the same join rule Java's `BasicStroke` uses for JOSM's
+/// partial fill. The pieces overlap at corners, so the caller unions them with
+/// the non-zero rule.
 pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
     if ring.len() < 3 || extent <= 0.0 {
         return Vec::new();
@@ -567,10 +590,11 @@ pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
     if (area > 0.0) != want_positive {
         points.reverse();
     }
-    let mut quads = Vec::with_capacity(points.len());
+    let mut bands = Vec::with_capacity(points.len() * 2);
     for index in 0..points.len() {
         let a = points[index];
         let b = points[(index + 1) % points.len()];
+        let c = points[(index + 2) % points.len()];
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let length = (dx * dx + dy * dy).sqrt();
         if length <= f32::EPSILON {
@@ -580,37 +604,66 @@ pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
         // clockwise outer ring and a counter-clockwise hole ring.
         let (nx, ny) = (-dy / length, dx / length);
         let offset = egui::vec2(nx * extent, ny * extent);
-        quads.push(vec![a, b, b + offset, a + offset]);
-    }
-    quads
-}
+        bands.push(vec![a, b, b + offset, a + offset]);
 
-/// Adds convex polygons (two triangles each) to `mesh`.
-pub fn fill_quads(mesh: &mut Mesh, quads: &[Vec<Pos2>], color: Color32) {
-    for quad in quads {
-        if quad.len() < 3 {
+        // The join at `b` between this edge and the next one. Offset lines of
+        // adjacent edges cross on the material side; the wedge between the two
+        // quads is filled up to the crossing (miter) or by the chord (bevel).
+        let (dx, dy) = (c.x - b.x, c.y - b.y);
+        let next_length = (dx * dx + dy * dy).sqrt();
+        if next_length <= f32::EPSILON {
             continue;
         }
-        let index = mesh.vertices.len() as u32;
-        for point in quad {
-            mesh.colored_vertex(*point, color);
+        let next_offset = egui::vec2(-dy / next_length * extent, dx / next_length * extent);
+        let (first, second) = (b + offset, b + next_offset);
+        let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        if cross.abs() <= f32::EPSILON {
+            continue;
         }
-        for corner in 1..quad.len() as u32 - 1 {
-            mesh.add_triangle(index, index + corner, index + corner + 1);
+        let t = ((second.x - first.x) * (c.y - b.y) - (second.y - first.y) * (c.x - b.x)) / cross;
+        let miter = first + (b - a) * t;
+        let mut join = if (miter - b).length() <= BAND_MITER_LIMIT * extent {
+            vec![b, first, miter, second]
+        } else {
+            vec![b, first, second]
+        };
+        // Non-zero unions need every piece wound the same way.
+        if signed_area(&join) < 0.0 {
+            join.reverse();
         }
+        bands.push(join);
     }
+    bands
 }
 
-/// Adds the partial-fill band along one ring's edges to `mesh`.
-pub fn fill_band_mesh(
+/// Miter limit of the band joins, in half-widths: matches the limit JOSM's
+/// partial fill passes to Java's `BasicStroke`.
+const BAND_MITER_LIMIT: f32 = 4.0;
+
+/// Adds the partial-fill band along the rings' edges to `mesh`, clipped to the
+/// even-odd area the rings enclose. The band is a union of inward quads and
+/// their joins, so sharp corners stay inside the area instead of spilling past
+/// the opposite edge the way a bare per-edge quad does.
+pub fn fill_band_mesh_clipped(
     mesh: &mut Mesh,
-    ring: &[Pos2],
+    rings: &[(&[Pos2], bool)],
     extent: f32,
-    outer: bool,
     color: Color32,
+    step: f32,
 ) {
-    let quads = edge_bands(ring, extent, outer);
-    fill_quads(mesh, &quads, color);
+    if extent <= 0.0 {
+        return;
+    }
+    let mut band: Vec<Vec<Pos2>> = Vec::new();
+    for (ring, outer) in rings {
+        band.extend(edge_bands(ring, extent, *outer));
+    }
+    if band.is_empty() {
+        return;
+    }
+    let pieces: Vec<&[Pos2]> = band.iter().map(Vec::as_slice).collect();
+    let clip: Vec<&[Pos2]> = rings.iter().map(|(ring, _)| *ring).collect();
+    fill_mesh_step_clipped_slices(mesh, &pieces, color, step, false, &clip, true);
 }
 
 #[cfg(test)]
@@ -708,7 +761,13 @@ mod tests {
     #[test]
     fn edge_bands_stay_on_the_material_side() {
         let bands = edge_bands(&square(0.0, 10.0), 2.0, true);
-        assert_eq!(bands.len(), 4);
+        assert_eq!(bands.len(), 8, "four edge quads and four joins");
+        // Every piece of a convex ring's band, joins included, lies inside.
+        assert!(
+            bands.iter().flatten().all(|point| {
+                (0.0..=10.0).contains(&point.x) && (0.0..=10.0).contains(&point.y)
+            })
+        );
         // The top edge band lies inside the square.
         let top = &bands[0];
         assert!(top.iter().all(|point| point.y >= 0.0 && point.y <= 2.0));
@@ -740,6 +799,90 @@ mod tests {
         assert!((ring_area(&rings) - 100.0).abs() < 1.0);
         assert!((ring_perimeter(&rings) - 40.0).abs() < 0.01);
         assert!(signed_area(&square(0.0, 10.0)) > 0.0);
+    }
+
+    /// The seven nodes of way 1038634111 (`landuse=farmland`) from the landuse
+    /// demo file, in ring order as (lat, lon). Its southern tip is the sharp
+    /// corner the owner reported, where a per-edge band used to spill out.
+    const SHARP_WAY: [(f64, f64); 7] = [
+        (46.9609522, 28.8269225),
+        (46.9606401, 28.8271196),
+        (46.9601587, 28.8274550),
+        (46.9601226, 28.8274713),
+        (46.9599284, 28.8274997),
+        (46.9591848, 28.8275160),
+        (46.9602516, 28.8258837),
+    ];
+
+    /// Projects the way to screen points the way the map does at zoom 18.
+    fn sharp_way_ring() -> Vec<Pos2> {
+        let (cx, cy) = crate::map::project(46.9593, 28.82745);
+        let zoom = 2f64.powi(18) * 256.0 / 360.0;
+        SHARP_WAY
+            .iter()
+            .map(|&(lat, lon)| {
+                let (x, y) = crate::map::project(lat, lon);
+                Pos2::new(((x - cx) * zoom) as f32, (-(y - cy) * zoom) as f32)
+            })
+            .collect()
+    }
+
+    /// Distance from `point` to the closest ring segment.
+    fn ring_distance(ring: &[Pos2], point: Pos2) -> f32 {
+        let mut best = f32::INFINITY;
+        for index in 0..ring.len() {
+            let a = ring[index];
+            let b = ring[(index + 1) % ring.len()];
+            let ab = b - a;
+            let length_sq = ab.length_sq();
+            let t = if length_sq <= f32::EPSILON {
+                0.0
+            } else {
+                ((point - a).dot(ab) / length_sq).clamp(0.0, 1.0)
+            };
+            best = best.min(point.distance(a + ab * t));
+        }
+        best
+    }
+
+    #[test]
+    fn partial_fill_band_stays_inside_a_sharp_area_and_covers_the_rim() {
+        let ring = sharp_way_ring();
+        let rings = [(&ring[..], true)];
+        let mut mesh = Mesh::default();
+        fill_band_mesh_clipped(&mut mesh, &rings, 25.0, Color32::RED, 2.0);
+        assert!(!mesh.is_empty());
+        let area = vec![ring.clone()];
+        let (min_x, max_x) = ring
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), point| {
+                (min.min(point.x), max.max(point.x))
+            });
+        let (min_y, max_y) = ring
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), point| {
+                (min.min(point.y), max.max(point.y))
+            });
+        let mut y = min_y + 1.0;
+        while y < max_y {
+            let mut x = min_x + 1.0;
+            while x < max_x {
+                let point = Pos2::new(x, y);
+                let count = coverage(&mesh, point);
+                if !contains_point(&area, point) {
+                    assert_eq!(count, 0, "painted outside the area at {point:?}");
+                } else if ring_distance(&ring, point) < 20.0
+                    // A scanline fill closes each tip one band short, as the
+                    // full-fill test above documents; skip rows near vertices.
+                    && ring.iter().all(|vertex| (vertex.y - y).abs() > 4.0)
+                {
+                    assert!(count >= 1, "band leaves a gap at {point:?}");
+                }
+                assert!(count <= 1, "double coverage at {point:?}");
+                x += 2.0;
+            }
+            y += 2.0;
+        }
     }
 
     /// Coverage count of every triangle of `mesh` at `point` (0 outside,

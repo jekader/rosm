@@ -1970,6 +1970,11 @@ mod tests {
             "{texts:?}"
         );
         assert!(texts.contains(&"ROSM is based on JOSM."), "{texts:?}");
+        // The version lines already say which egui/wgpu this build uses.
+        assert!(
+            !texts.iter().any(|text| text.contains("Built with egui and wgpu")),
+            "the redundant egui/wgpu sentence is gone: {texts:?}"
+        );
     }
 }
 
@@ -2453,8 +2458,6 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 crate::build_info::EGUI_VERSION,
                 crate::build_info::WGPU_VERSION
             ));
-            ui.add_space(6.0);
-            ui.label(RichText::new(tr.t("Built with egui and wgpu.")).weak());
             ui.add_space(6.0);
             ui.label(tr.t("ROSM is based on JOSM."));
             if ui.link("josm.openstreetmap.de").clicked() {

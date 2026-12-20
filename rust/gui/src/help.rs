@@ -75,10 +75,17 @@ have negative ids until then.
 Choose the OSM server under Preferences -> Server: OpenStreetMap by default,
 or the OSM development server. The OAuth endpoints and the built-in
 application are derived from the API URL, so normal use only needs the
-authorization button.
+authorization button. The built-in production client is JOSM's OAuth
+application, so the OSM site shows JOSM's name for it.
 
 Custom servers and your own OAuth 2 application belong in Advanced OAuth
-settings. Local files never need a token or a network connection.
+settings. To authorize ROSM under its own name, register an OAuth 2
+application on the server's website (openstreetmap.org:
+https://www.openstreetmap.org/oauth2/applications) with exactly the redirect
+URI shown there and the scopes you request, then enter its client ID and
+secret. The application name on the authorized-apps page comes from that
+registration, not from ROSM's authorization request. Local files never need
+a token or a network connection.
 ",
     },
     HelpTopic {

@@ -2478,6 +2478,17 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                         });
                         ui.end_row();
                     });
+                ui.label(
+                    RichText::new(tr.tf(
+                        "Register this exact redirect URI with your OAuth 2 application on the server: {0}",
+                        &[&format!(
+                            "{}/oauth2/applications",
+                            oauth.website.trim_end_matches('/')
+                        )],
+                    ))
+                    .weak()
+                    .size(11.5),
+                );
             }
             ui.separator();
             crate::ui::rtl::field(ui, tr.t("Refresh token"), |ui| {

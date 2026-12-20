@@ -686,8 +686,18 @@ owner. Three-line check on the Plasma 6.7/Wayland machine:
   saved refresh token. Custom servers and your own OAuth 2 application (client
   id, client secret, endpoints, redirect URI, scope) live under the collapsed
   Advanced OAuth settings section; built-in credentials never appear there
-  and are never sent to a custom server. Changing the server drops the old
-  server's token and custom credentials. Web links (Advanced info (web),
+  and are never sent to a custom server. To authorize ROSM under its own name
+  instead of JOSM's built-in client, register an OAuth 2 application on the
+  server's website (openstreetmap.org:
+  <https://www.openstreetmap.org/oauth2/applications>) with exactly the
+  redirect URI shown in Advanced OAuth settings (default
+  `http://127.0.0.1:8111/oauth_authorization`) and the scopes you request,
+  then untick Use default settings and enter its client ID and secret. The
+  application name on the server's authorized-applications page comes from
+  that registration, not from ROSM's authorization request; the built-in
+  production client is JOSM's public PKCE application, so the OSM site lists
+  it as JOSM. Changing the server drops the old server's token and custom
+  credentials. Web links (Advanced info (web),
   History (web), Copy server URLs, changeset pages) follow the selected
   server's website, and downloads, uploads, notes, remote control and object
   history all use the chosen API. GUI state (theme, dock visibility,

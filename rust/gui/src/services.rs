@@ -6671,6 +6671,15 @@ mod tests {
         app.services.settings.client_secret = "custom secret".to_owned();
         let url = app.oauth_authorize_url().unwrap();
         assert!(url.contains("client_id=custom%20id"));
+        let verifier = app.services.settings.code_verifier.clone();
+        let challenge = rosm_core::api::pkce_code_challenge(&verifier);
+        assert!(url.contains("code_challenge_method=S256"), "{url}");
+        assert!(url.contains(&format!("code_challenge={challenge}")), "{url}");
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"),
+            "{url}"
+        );
+        assert!(!url.contains("client_secret"), "{url}");
         app.services.settings.code = "custom-code".to_owned();
         app.exchange_oauth_code();
         assert_eq!(app.services.settings.error, None);
@@ -6680,9 +6689,71 @@ mod tests {
         let body = requests[0].body.as_deref().unwrap();
         assert!(body.contains("client_id=custom%20id"));
         assert!(body.contains("client_secret=custom%20secret"));
+        assert!(
+            body.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"),
+            "{body}"
+        );
+        assert!(body.contains(&format!("code_verifier={verifier}")), "{body}");
         assert!(!body.contains("edPII614"), "{body}");
         assert!(!body.contains("QZt6n1"), "{body}");
         assert!(!body.contains("SWnmRD4"), "{body}");
+    }
+
+    #[test]
+    fn a_user_registered_osm_application_uses_its_credentials_and_redirect() {
+        // The owner's case: the production API stays selected, but the user
+        // registered their own OAuth 2 application on openstreetmap.org
+        // (redirect http://127.0.0.1:8111/oauth_authorization) and entered its
+        // client id/secret under Advanced OAuth settings. Both the authorize
+        // URL and the token request must carry exactly that application and
+        // redirect URI, with PKCE, and none of JOSM's built-in credentials.
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"own-app","refresh_token":"own-refresh","expires_in":60}"#,
+        )]);
+        app.services.settings.oauth_use_defaults = false;
+        app.services.settings.seed_custom_oauth_fields();
+        app.services.settings.client_id = "own-client".to_owned();
+        app.services.settings.client_secret = "own-secret".to_owned();
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(
+            url.starts_with("https://www.openstreetmap.org/oauth2/authorize?"),
+            "{url}"
+        );
+        assert!(url.contains("client_id=own-client"), "{url}");
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"),
+            "{url}"
+        );
+        assert!(url.contains("code_challenge_method=S256"), "{url}");
+        assert!(!url.contains("edPII614"), "{url}");
+        let verifier = app.services.settings.code_verifier.clone();
+        let challenge = rosm_core::api::pkce_code_challenge(&verifier);
+        assert!(
+            url.contains(&format!("code_challenge={challenge}")),
+            "{url}"
+        );
+        app.services.settings.code = "own-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("client_id=own-client"), "{body}");
+        assert!(body.contains("client_secret=own-secret"), "{body}");
+        assert!(
+            body.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"),
+            "{body}"
+        );
+        assert!(
+            body.contains(&format!("code_verifier={verifier}")),
+            "{body}"
+        );
+        assert!(!body.contains("edPII614"), "{body}");
+        assert_eq!(app.services.settings.refresh_token, "own-refresh");
     }
 
     #[test]

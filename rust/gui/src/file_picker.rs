@@ -39,10 +39,12 @@ pub enum PickerKind {
 pub enum PickOutcome {
     /// The user picked a path.
     Picked(PathBuf),
-    /// The user closed the native dialog.
+    /// The user closed the native dialog, or it aborted or timed out after it
+    /// had been shown. The action is over: the caller keeps its state and must
+    /// not open a second selector on top.
     Cancelled,
-    /// No native helper is installed (or it could not be started): the caller
-    /// should open the in-app dialog.
+    /// No native chooser was shown (no portal, no helper, spawn failure): the
+    /// caller may open the in-app dialog.
     Unavailable,
 }
 
@@ -375,9 +377,13 @@ fn pick_with(
     }) {
         Backend::Portal => match runner.portal(kind, start, title) {
             // The portal never showed a dialog (no `gdbus`, no request
-            // handle): the helpers are still a native option. Once a dialog
-            // was shown its answer is final, so a cancel cannot open another.
+            // handle): the helpers are still a native option.
             (PickOutcome::Unavailable, false) => pick_helper(runner, kind, start, title),
+            // A dialog was shown, so its answer is final. A close, abort or
+            // timeout without a usable answer is a cancel: opening another
+            // chooser here would leave the user with two stacked dialogs and
+            // no way back to the main window.
+            (PickOutcome::Unavailable, true) => PickOutcome::Cancelled,
             (outcome, _) => outcome,
         },
         Backend::Helper(helper) => runner.helper(helper, kind, start, title),
@@ -403,15 +409,63 @@ fn pick_with_helper(
     start: Option<&Path>,
     title: &str,
 ) -> PickOutcome {
-    let output = match helper_command(helper, kind, start, title).output() {
-        Ok(output) => output,
+    run_helper_command(helper_command(helper, kind, start, title), dialog_timeout())
+}
+
+/// Runs one helper chooser to completion.
+///
+/// The process is waited on with the dialog timeout and killed and reaped
+/// when it outlives it, so a helper whose window was closed but whose process
+/// did not exit cannot block the UI forever. The standard output is read on
+/// its own thread: a grandchild that inherits the pipe cannot make the wait
+/// hang either.
+fn run_helper_command(mut command: Command, timeout: Duration) -> PickOutcome {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
         Err(_) => return PickOutcome::Unavailable,
     };
-    if !output.status.success() {
-        // Both zenity and kdialog use a non-zero exit for Cancel.
+    let (sender, lines) = mpsc::channel();
+    if let Some(stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                text.push_str(&line);
+                text.push('\n');
+            }
+            let _ = sender.send(text);
+        });
+    }
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            // Timed out (or the wait failed): close the dialog ourselves.
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return PickOutcome::Cancelled;
+            }
+        }
+    };
+    if !status.success() {
+        // Both zenity and kdialog use a non-zero exit for Cancel, and a
+        // helper killed by a signal is a closed dialog too.
         return PickOutcome::Cancelled;
     }
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    // The process is gone; give the reader a moment to hand over what it
+    // printed, but do not wait on an inherited pipe.
+    let text = lines
+        .recv_timeout(Duration::from_millis(250))
+        .unwrap_or_default();
+    let path = text.trim().to_owned();
     if path.is_empty() {
         PickOutcome::Cancelled
     } else {
@@ -804,6 +858,41 @@ fn close_request(request: &str) {
     }
 }
 
+/// A portal request that has not answered yet.
+///
+/// Dropping it asks the portal to close the request, so a timeout, an early
+/// return or a panic cannot leave the dialog open. A normal Response marks it
+/// answered and sends no Close (the portal has already destroyed it).
+struct PendingRequest {
+    path: String,
+    answered: bool,
+}
+
+impl PendingRequest {
+    fn new(path: String) -> Self {
+        Self {
+            path,
+            answered: false,
+        }
+    }
+
+    fn answered(&mut self) {
+        self.answered = true;
+    }
+
+    fn needs_close(&self) -> bool {
+        !self.answered
+    }
+}
+
+impl Drop for PendingRequest {
+    fn drop(&mut self) {
+        if self.needs_close() {
+            close_request(&self.path);
+        }
+    }
+}
+
 /// Runs the portal dialog and waits for its Response signal. The bool says
 /// whether a dialog was actually shown: when it was, `pick` must not open a
 /// second chooser for the same action.
@@ -829,12 +918,13 @@ fn pick_portal(kind: PickerKind, start: Option<&Path>, title: &str) -> (PickOutc
         ),
         _ => (None, false),
     };
-    let Some(request) = request else {
+    let Some(path) = request else {
         return (PickOutcome::Unavailable, shown);
     };
-    let response = monitor.response(&request, dialog_timeout());
-    if response.is_none() {
-        close_request(&request);
+    let mut request = PendingRequest::new(path);
+    let response = monitor.response(&request.path, dialog_timeout());
+    if response.is_some() {
+        request.answered();
     }
     (
         response.map_or(PickOutcome::Unavailable, |response| response.outcome()),
@@ -1158,6 +1248,93 @@ mod tests {
             PickOutcome::Cancelled
         );
         assert_eq!(runner.calls, ["portal:Save"]);
+    }
+
+    #[test]
+    fn only_an_unanswered_portal_request_is_closed_on_drop() {
+        // A Response (a pick or a cancel) means the portal is done with the
+        // request; a dropped unanswered one still needs Request.Close.
+        let mut request = PendingRequest::new("/r/1".to_owned());
+        assert!(request.needs_close());
+        request.answered();
+        assert!(!request.needs_close());
+        drop(request);
+    }
+
+    #[test]
+    fn a_shown_portal_that_aborts_is_a_cancel_not_a_second_dialog() {
+        // The dialog was shown but closed/aborted without a usable answer.
+        // Opening the helper or the in-app selector now would stack a second
+        // chooser on top of the action the user just cancelled.
+        let mut runner = mock();
+        runner.portal_result = Some((PickOutcome::Unavailable, true));
+        assert_eq!(
+            pick_with(&mut runner, None, true, PickerKind::Open, None, "Open"),
+            PickOutcome::Cancelled
+        );
+        assert_eq!(runner.calls, ["portal:Open"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_closed_or_failed_helper_process_is_a_cancel() {
+        let mut exit_one = Command::new("sh");
+        exit_one.args(["-c", "exit 1"]);
+        assert_eq!(
+            run_helper_command(exit_one, Duration::from_secs(5)),
+            PickOutcome::Cancelled
+        );
+        let mut killed = Command::new("sh");
+        killed.args(["-c", "kill -TERM $$"]);
+        assert_eq!(
+            run_helper_command(killed, Duration::from_secs(5)),
+            PickOutcome::Cancelled
+        );
+        // A helper that prints nothing selected nothing.
+        let mut empty = Command::new("sh");
+        empty.args(["-c", "exit 0"]);
+        assert_eq!(
+            run_helper_command(empty, Duration::from_secs(5)),
+            PickOutcome::Cancelled
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_never_exits_is_killed_at_the_timeout() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 30"]);
+        let started = Instant::now();
+        assert_eq!(
+            run_helper_command(command, Duration::from_millis(150)),
+            PickOutcome::Cancelled
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the helper wait ignored its timeout: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_prints_a_path_picks_it() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf '/home/user/track.gpx\\n'"]);
+        assert_eq!(
+            run_helper_command(command, Duration::from_secs(5)),
+            PickOutcome::Picked(PathBuf::from("/home/user/track.gpx"))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unstartable_helper_is_unavailable() {
+        let command = Command::new("/nonexistent/rosm-file-helper");
+        assert_eq!(
+            run_helper_command(command, Duration::from_secs(1)),
+            PickOutcome::Unavailable
+        );
     }
 
     #[test]

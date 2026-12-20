@@ -188,6 +188,11 @@ pub struct RosmApp {
     pub file_dialog: FileDialog,
     /// What the next picked path should do.
     pub file_dialog_target: Option<FileDialogTarget>,
+    /// The selector was open on the previous frame, to notice its close.
+    file_dialog_was_open: bool,
+    /// A native chooser just returned; repaint once so the window does not
+    /// look frozen after the blocking dialog closes.
+    picker_repaint: bool,
     /// The filter list and its cached hide/disable marks.
     pub filters: crate::filter::FilterState,
     /// The validator panel and its last results.
@@ -347,6 +352,8 @@ impl RosmApp {
             allow_system_file_dialog: false,
             file_dialog: FileDialog::new(),
             file_dialog_target: None,
+            file_dialog_was_open: false,
+            picker_repaint: false,
             filters: crate::filter::FilterState::default(),
             validator: ValidatorState::default(),
             plugins: rosm_core::plugin::Registry::with_builtins(),
@@ -669,20 +676,30 @@ impl RosmApp {
             self.open_in_app_file_dialog(kind, target);
             return;
         }
+        // A selector cancelled earlier may have left its target behind; the
+        // native chooser sets it again only when it really picks a file.
+        self.file_dialog_target = None;
         let title = match kind {
             crate::file_picker::PickerKind::Open => self.shell.t("Open file"),
             crate::file_picker::PickerKind::Save => self.shell.t("Save File"),
         };
         let start = self.file_dialog_start_dir(&target);
-        match crate::file_picker::pick(kind, start.as_deref(), title, interactive) {
+        let outcome = crate::file_picker::pick(kind, start.as_deref(), title, interactive);
+        // The native dialog blocked this thread; ask for one more frame so the
+        // window repaints and does not look frozen after it closes.
+        self.picker_repaint = true;
+        match outcome {
             crate::file_picker::PickOutcome::Picked(path) => {
                 self.file_dialog_target = Some(target);
                 self.apply_picked_path(path, None);
             }
+            // A close, abort or timeout after the dialog was shown is final:
+            // opening the in-app selector here would stack a second chooser
+            // on top of the action the user just cancelled.
             crate::file_picker::PickOutcome::Cancelled => {}
             crate::file_picker::PickOutcome::Unavailable => {
-                // The system chooser could not open (no portal, no helper or a
-                // protocol error): say so instead of silently switching.
+                // No system chooser could be started (no portal, no helper):
+                // say so instead of silently switching.
                 self.shell.set_status(
                     self.shell
                         .t("The system file dialog is unavailable; using the in-app selector"),
@@ -928,6 +945,9 @@ impl RosmApp {
 
     /// Draws the file selector and applies the picked path to its action.
     pub fn poll_file_dialog(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.picker_repaint) {
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.shell.restart_pending) {
             self.restart_now(ctx);
         }
@@ -941,10 +961,27 @@ impl RosmApp {
             self.shell.restart_after_save = false;
             self.shell.set_status(self.shell.t("Restart cancelled"));
         }
-        let Some(path) = self.file_dialog.take_picked() else {
-            return;
-        };
-        self.apply_picked_path(path, Some(ctx));
+        if let Some(path) = self.file_dialog.take_picked() {
+            self.apply_picked_path(path, Some(ctx));
+        }
+        self.settle_file_dialog(ctx);
+    }
+
+    /// After the selector closes, drop its pending target and any keyboard
+    /// focus a field inside it kept: an invisible focused widget would swallow
+    /// the next keystrokes and make the window look unresponsive.
+    fn settle_file_dialog(&mut self, ctx: &egui::Context) {
+        let open = self.file_dialog.state() == &egui_file_dialog::DialogState::Open;
+        if self.file_dialog_was_open && !open {
+            self.file_dialog_target = None;
+            ctx.memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            });
+            ctx.request_repaint();
+        }
+        self.file_dialog_was_open = open;
     }
 
     /// Applies a path picked by either selector to the pending
@@ -9690,6 +9727,35 @@ mod tests {
         assert_eq!(
             app.file_dialog_target,
             Some(FileDialogTarget::ExportSearch)
+        );
+    }
+
+    #[test]
+    fn a_closed_file_selector_drops_its_target_and_focus() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        // The next frame finds the selector closed (cancel or pick): neither
+        // the pending target nor a focused field inside the vanished window
+        // may survive, or the next keystrokes would go nowhere.
+        app.prepare_file_dialog(FileDialogTarget::ImportGpx);
+        app.file_dialog_was_open = true;
+        let field = egui::Id::unique("selector-field");
+        ctx.memory_mut(|memory| memory.request_focus(field));
+        app.settle_file_dialog(&ctx);
+        assert_eq!(app.file_dialog_target, None);
+        assert_eq!(ctx.memory(|memory| memory.focused()), None);
+        assert!(!app.file_dialog_was_open);
+
+        // A selector that is still open keeps its pending target.
+        app.open_in_app_file_dialog(
+            crate::file_picker::PickerKind::Open,
+            FileDialogTarget::ImportGpx,
+        );
+        app.poll_file_dialog(&ctx);
+        assert!(app.file_dialog_was_open);
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::ImportGpx)
         );
     }
 
